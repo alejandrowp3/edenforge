@@ -1,0 +1,55 @@
+# EdenForge
+
+EdenForge is an independent, non-commercial companion for _Another Eden: The Cat Beyond Time and Space_. Build a character roster, track progression, and share a read-only snapshot when asking other players for team-building advice.
+
+- Register individual playable styles and track rarity, Stellar Awakening, and Light or Shadow points.
+- Search and filter the roster by name, style, element, weapon, and ownership.
+- Keep your collection in the browser, with JSON backups and snapshot links that work without an account.
+
+## Quick start
+
+Use Node.js 24 LTS and pnpm 10.24.0. Run these commands from the repository root.
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [EdenForge](http://127.0.0.1:3000). A fresh checkout runs with a nine-form demo catalog. The app uses Next.js and React, with TanStack Query for catalog data and Zustand for local collection state.
+
+## Catalog and artwork
+
+**Private development catalog.** Place your own copy of the source dataset at `research/collection.json`, then run `pnpm catalog:update`. The command validates the input, reports additions and changes, and keeps the last valid catalog if validation fails. Back up `research/generated/catalog.json` privately to preserve the ID registry. When a source slug changes, pass `--aliases aliases.json` after the input path and map each new slug to its retired slug.
+
+**Public demo.** Use `pnpm catalog:update --public path-to-normalized.json` to update the curated demo. Use the schema in [the demo catalog](public/data/characters.v1.json) as a reference. Publish only independently verified factual metadata and material cleared for redistribution.
+
+**Portraits.** Keep source artwork under `research/`. Import an authorized image with:
+
+```sh
+pnpm portrait:import aldo research/portraits/aldo.png --credit "Creator" --permission "Permission or license reference"
+```
+
+The importer produces a transparent WebP and records its provenance. For a portrait cleared for public redistribution, record the attribution and permission, then explicitly allowlist its exact output path in both `.gitignore` and `.vercelignore` before importing with `--public`. Use `--source` to record a public source page for a local image. The demo uses elemental emblems as portrait fallbacks.
+
+## Development and deployment
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm start
+```
+
+Run `pnpm format` to apply Prettier. Dependencies resolve from the official npm registry using the committed lockfile and strict peer checks. ESLint 9 is pinned for compatibility with the Next.js ESLint preset's plugins.
+
+For Vercel, use the Next.js preset, Node.js 24, and the repository root. A production build serves the curated demo and needs no environment variables. Keep environment files, credentials, machine-specific settings, player exports, and the private research directory outside version control.
+
+## Credits and attribution
+
+- **Wright Flyer Studios (WFS)** develops _Another Eden: The Cat Beyond Time and Space_. EdenForge is a fan project. [Official game site](https://en.another-eden.jp/)
+- **Gacha.gg** provides a reference for cross-checking factual character metadata in the public demo. [Another Eden character reference](https://www.gacha.gg/another-eden/characters)
+- **Another Tier and its Chinese community mirror** are credited for the optional private catalog adapter's input. [Another Tier](https://anothertier.com/) · [Chinese community mirror](https://github.com/handsomer89/another-tier-cn/blob/main/data/collection.json)
+
+Attribution identifies the source. Public inclusion of third-party artwork or datasets requires separate redistribution permission.

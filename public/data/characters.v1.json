@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "version": "demo-v1",
+  "scope": "demo",
+  "provenance": [
+    "https://en.another-eden.jp/",
+    "https://en.another-eden.jp/kof/",
+    "https://www.gacha.gg/another-eden/characters"
+  ],
+  "forms": [
+    {
+      "id": "aldo",
+      "identityId": "aldo",
+      "sourceId": "aldo",
+      "name": "Aldo",
+      "style": "NS",
+      "elements": ["fire"],
+      "weapon": "sword",
+      "lightShadow": "light",
+      "stellar": true,
+      "rarities": [3, 4, 5],
+      "personalities": []
+    },
+    {
+      "id": "amy",
+      "identityId": "amy",
+      "sourceId": "amy",
+      "name": "Amy",
+      "style": "NS",
+      "elements": ["wind"],
+      "weapon": "fists",
+      "lightShadow": "light",
+      "stellar": true,
+      "rarities": [3, 4, 5],
+      "personalities": []
+    },
+    {
+      "id": "cyrus",
+      "identityId": "cyrus",
+      "sourceId": "cyrus",
+      "name": "Cyrus",
+      "style": "NS",
+      "elements": ["water"],
+      "weapon": "katana",
+      "lightShadow": "light",
+      "stellar": true,
+      "rarities": [3, 4, 5],
+      "personalities": []
+    },
+    {
+      "id": "feinne",
+      "identityId": "feinne",
+      "sourceId": "feinne",
+      "name": "Feinne",
+      "style": "NS",
+      "elements": ["none"],
+      "weapon": "staff",
+      "lightShadow": "shadow",
+      "rarities": [3, 4, 5],
+      "personalities": []
+    },
+    {
+      "id": "guildna",
+      "identityId": "guildna",
+      "sourceId": "guildna",
+      "name": "Guildna",
+      "style": "NS",
+      "elements": ["fire"],
+      "weapon": "sword",
+      "lightShadow": "shadow",
+      "stellar": true,
+      "rarities": [4, 5],
+      "personalities": []
+    },
+    {
+      "id": "riica",
+      "identityId": "riica",
+      "sourceId": "riica",
+      "name": "Riica",
+      "style": "NS",
+      "elements": ["earth"],
+      "weapon": "hammer",
+      "lightShadow": "light",
+      "stellar": true,
+      "rarities": [3, 4, 5],
+      "personalities": []
+    },
+    {
+      "id": "suzette",
+      "identityId": "suzette",
+      "sourceId": "suzette",
+      "name": "Suzette",
+      "style": "NS",
+      "elements": ["wind"],
+      "weapon": "lance",
+      "lightShadow": "light",
+      "stellar": true,
+      "rarities": [4, 5],
+      "personalities": []
+    },
+    {
+      "id": "suzette-as",
+      "identityId": "suzette",
+      "sourceId": "suzette-as",
+      "name": "Suzette",
+      "style": "AS",
+      "elements": ["wind"],
+      "weapon": "lance",
+      "lightShadow": "light",
+      "rarities": [5],
+      "personalities": []
+    },
+    {
+      "id": "suzette-es",
+      "identityId": "suzette",
+      "sourceId": "suzette-es",
+      "name": "Suzette",
+      "style": "ES",
+      "elements": ["fire"],
+      "weapon": "hammer",
+      "lightShadow": "light",
+      "rarities": [5],
+      "personalities": []
+    }
+  ]
+}
