@@ -68,10 +68,10 @@ export const CharacterCard = memo(function CharacterCard({
   onToggle?: (id: string) => void;
 }) {
   const owned = progress?.owned ?? false;
-  const supportedStellar =
-    form.stellar === true ||
-    (form.stellar === undefined && progress?.stellar === true);
-  const awakened = supportedStellar && owned && progress?.stellar === true;
+  const awakened = owned && progress?.stellar === true;
+  const stellarLabel = awakened
+    ? "Stellar Awakened · player-reported"
+    : "Stellar Awakening available";
   const displayName =
     form.alias && form.style.startsWith("AC") ? form.alias : form.name;
   const element =
@@ -111,20 +111,14 @@ export const CharacterCard = memo(function CharacterCard({
         <span className="style-badge" title={styleLabels[form.style]}>
           {form.style}
         </span>
-        {supportedStellar && (
+        {(form.stellar === true || awakened) && (
           <span
             className={clsx("stellar-badge", awakened && "is-awakened")}
-            title={
-              awakened ? "Stellar Awakened" : "Stellar Awakening available"
-            }
+            title={stellarLabel}
           >
             <Sparkles size={14} aria-hidden="true" />
             <span>SA</span>
-            <span className="sr-only">
-              {awakened
-                ? " · Stellar Awakened"
-                : " · Stellar Awakening available"}
-            </span>
+            <span className="sr-only"> · {stellarLabel}</span>
           </span>
         )}
       </div>

@@ -94,8 +94,7 @@ export function CollectionScreen({
   const formIds = new Set(forms.map((form) => form.id));
   const owned = forms.filter((form) => progressFor(collection, form.id)?.owned);
   const awakened = owned.filter(
-    (form) =>
-      form.stellar !== false && progressFor(collection, form.id)?.stellar,
+    (form) => progressFor(collection, form.id)?.stellar,
   ).length;
   const unknownOwned = Object.keys(collection.forms).filter(
     (id) => !formIds.has(id) && progressFor(collection, id)?.owned,
@@ -583,6 +582,7 @@ function ProgressDialog({
     ? titleCase(form.lightShadow) + " points"
     : "Light / Shadow points";
   const editable = onSave && progress?.owned;
+  const canRecordStellar = form.stellar !== false || progress?.stellar === true;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -592,10 +592,9 @@ function ProgressDialog({
     onSave?.(
       {
         rarity: rarity ? Number(rarity) : undefined,
-        stellar:
-          form.stellar === true
-            ? formData.has("stellar") || undefined
-            : progress?.stellar,
+        stellar: canRecordStellar
+          ? formData.has("stellar") || undefined
+          : progress?.stellar,
       },
       score === "" || score === null ? undefined : Number(score),
     );
@@ -642,6 +641,14 @@ function ProgressDialog({
             <dd>{form.rarities.map((value) => `${value}★`).join(", ")}</dd>
           </>
         )}
+        <dt>Stellar eligibility</dt>
+        <dd>
+          {form.stellar === true
+            ? "Available"
+            : form.stellar === false
+              ? "Unavailable according to this catalog"
+              : "Unverified"}
+        </dd>
         {form.portrait && (
           <>
             <dt>Portrait credit</dt>
@@ -688,14 +695,14 @@ function ProgressDialog({
               placeholder="Unrecorded"
             />
           </label>
-          {form.stellar === true && (
+          {canRecordStellar && (
             <label className="check-label">
               <input
                 name="stellar"
                 type="checkbox"
                 defaultChecked={progress?.stellar}
               />{" "}
-              Stellar Awakened
+              Stellar Awakened in my game
             </label>
           )}
           <div className="actions dialog-actions">
@@ -712,12 +719,10 @@ function ProgressDialog({
               <dd>{progress.rarity ? `${progress.rarity}★` : "Unrecorded"}</dd>
               <dt>{pointLabel}</dt>
               <dd>{points ?? "Unrecorded"}</dd>
-              {(form.stellar === true || progress.stellar === true) && (
-                <>
-                  <dt>Stellar Awakening</dt>
-                  <dd>{progress.stellar ? "Awakened" : "Available"}</dd>
-                </>
-              )}
+              <dt>Recorded awakening</dt>
+              <dd>
+                {progress.stellar ? "Awakened (player-reported)" : "Unrecorded"}
+              </dd>
             </dl>
           )}
           {onSave && !progress?.owned && (
@@ -848,10 +853,12 @@ export function Credits({ catalog }: { catalog?: Catalog }) {
           </>
         ) : (
           <>
-            The public catalog records verified names, forms, and observed star
-            ranks from official WFS encounter and crossover pages.{" "}
+            The public catalog uses official WFS encounter and crossover pages
+            for character and rank references.{" "}
             <a href="https://www.gacha.gg/another-eden/characters">Gacha.gg</a>{" "}
-            provides a reference for other character facts.
+            and <a href="https://altema.jp/anaden/charalist-2">Altema</a>{" "}
+            provide independent references for character attributes and
+            personality tags.
           </>
         )}
       </p>

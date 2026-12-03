@@ -24,7 +24,7 @@ Links generated on localhost open only on the device running that instance. Use 
 
 **Private development catalog.** Place your own copy of the source dataset at `research/collection.json`, then run `pnpm catalog:update`. The command validates the input, reports additions and changes, and keeps the last valid catalog if validation fails. Back up `research/generated/catalog.json` privately to preserve the ID registry. When a source slug changes, pass `--aliases aliases.json` after the input path and map each new slug to its retired slug.
 
-**Public catalog.** Use `pnpm catalog:update --public path-to-normalized.json` to update the [public catalog](public/data/characters.v1.json). Its provenance includes official WFS encounter and crossover pages. The listed rarities are observed ranks. Fields without verified data are left empty, and players can record the rank shown in their game.
+**Public catalog.** Use `pnpm catalog:update --public path-to-normalized.json` to update the [public catalog](public/data/characters.v1.json). The catalog cross-checks form and rank data against WFS announcements and character profiles. Element lists and personality tags can be partial. A missing awakening eligibility value means the sources did not establish it. Players can record an awakening they have observed in their game.
 
 **Portraits.** Keep source artwork under `research/`. Import an authorized image with:
 
@@ -33,6 +33,12 @@ pnpm portrait:import aldo research/portraits/aldo.png --credit "Creator" --permi
 ```
 
 The importer produces a transparent WebP and records its provenance. For a portrait cleared for public redistribution, record the attribution and permission, then add the exact exception `!/public/portraits/<form-id>.webp` to both `.gitignore` and `.vercelignore` before importing with `--public`. Use `--source` to record a public source page for a local image.
+
+For a local batch, create a private manifest with entries such as `{"sourceId":"aldo","input":"portraits/aldo.png"}` inside a JSON array. Local inputs are relative to the manifest. Entries can also use authorized HTTPS image URLs and supply their own `credit`, `permission`, and `source` fields.
+
+```sh
+pnpm portrait:import --manifest research/portraits.json --credit "Creator" --permission "Permission or license reference"
+```
 
 Another Tier serves portraits by form slug. The Encounter Simulator maps its own internal character IDs and rarity suffixes to artwork extracted from the game. These mappings help match authorized images to EdenForge form IDs. Public redistribution still requires permission from the rights holder. [Another Tier](https://anothertier.com/) · [Encounter Simulator mappings and image provenance](https://github.com/ae-encounter-sim/ae-encounter-sim.github.io)
 
@@ -53,7 +59,8 @@ For Vercel, use the Next.js preset, Node.js 24, and the repository root. A produ
 ## Credits and attribution
 
 - **Wright Flyer Studios (WFS)** develops _Another Eden: The Cat Beyond Time and Space_. EdenForge is a fan project. [Official game site](https://en.another-eden.jp/)
-- **Gacha.gg** provides a reference for cross-checking factual character metadata in the public demo. [Another Eden character reference](https://www.gacha.gg/another-eden/characters)
+- **Gacha.gg** provides a reference for cross-checking factual character attributes and available star ranks. [Another Eden character reference](https://www.gacha.gg/another-eden/characters)
+- **Altema** provides Japanese references for checking equipment and personality tags. [Character index](https://altema.jp/anaden/charalist-2)
 - **Another Tier and its Chinese community mirror** are credited for the optional private catalog adapter's input. [Another Tier](https://anothertier.com/) · [Chinese community mirror](https://github.com/handsomer89/another-tier-cn/blob/main/data/collection.json)
 
 Attribution identifies the source. Public inclusion of third-party artwork or datasets requires separate redistribution permission.
