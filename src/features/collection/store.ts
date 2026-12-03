@@ -14,6 +14,7 @@ import {
 
 type Data = { collection: Collection };
 type Status = "loading" | "ready" | "protected";
+export type Replacement = "saved" | "unsaved" | "blocked";
 type CollectionState = Data & {
   status: Status;
   issue: string | null;
@@ -24,7 +25,7 @@ type CollectionState = Data & {
     patch: Partial<FormProgress>,
     value: number | undefined,
   ) => void;
-  replace: (collection: Collection) => void;
+  replace: (collection: Collection) => Replacement;
   report: (status: Status, issue?: string) => void;
 };
 
@@ -34,10 +35,18 @@ const envelope = z.strictObject({
 });
 const writeIssue =
   "Changes are available in this tab, but browser storage could not save them. Export a JSON backup before leaving.";
+const persistVersion = 1;
+
+function serialize(value: { state: Data; version?: number }) {
+  const serialized = JSON.stringify(value);
+  if (new TextEncoder().encode(serialized).byteLength > maxCollectionBytes)
+    throw new Error("Saved collection is too large.");
+  return serialized;
+}
 
 export function createCollectionStore(getStorage = () => window.localStorage) {
   let protectedStorage = false;
-  let lastValue: string | null = null;
+  let lastValue: string | null | undefined;
   const onSaveError = (failed: boolean): void => {
     const issue = failed ? writeIssue : null;
     if (store.getState().issue !== issue)
@@ -54,16 +63,13 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
     },
     setItem(name, value) {
       if (protectedStorage) return;
-      const serialized = JSON.stringify(value);
-      if (serialized === lastValue) return;
       let failed = false;
       try {
-        if (
-          new TextEncoder().encode(serialized).byteLength > maxCollectionBytes
-        )
-          throw new Error("Saved collection is too large.");
-        getStorage().setItem(name, serialized);
-        lastValue = serialized;
+        const serialized = serialize(value);
+        if (serialized !== lastValue) {
+          getStorage().setItem(name, serialized);
+          lastValue = serialized;
+        }
       } catch {
         failed = true;
       }
@@ -76,7 +82,7 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
 
   const store = createStore<CollectionState>()(
     persist<CollectionState, [], [], Data>(
-      (set) => ({
+      (set, get) => ({
         collection: emptyCollection,
         status: "loading",
         issue: null,
@@ -109,12 +115,44 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
               },
             };
           }),
-        replace: (collection) => set({ collection }),
+        replace: (collection): Replacement => {
+          const data = storedStateSchema.parse({ collection });
+          if (protectedStorage) {
+            try {
+              const browserStorage = getStorage();
+              const current = browserStorage.getItem(storageKey);
+              if (current !== (lastValue ?? null)) {
+                set({
+                  issue:
+                    "The saved data changed in another tab or became readable. Reload before replacing it.",
+                });
+                return "blocked";
+              }
+              const serialized = serialize({
+                state: data,
+                version: persistVersion,
+              });
+              browserStorage.setItem(storageKey, serialized);
+              lastValue = serialized;
+            } catch {
+              set({
+                issue:
+                  "Recovery could not write to browser storage. The saved data was left untouched. Export a JSON backup or try again.",
+              });
+              return "blocked";
+            }
+            protectedStorage = false;
+            set({ ...data, status: "ready", issue: null });
+            return "saved";
+          }
+          set(data);
+          return get().issue ? "unsaved" : "saved";
+        },
         report: (status, issue) => set({ status, issue: issue ?? null }),
       }),
       {
         name: storageKey,
-        version: 1,
+        version: persistVersion,
         storage,
         skipHydration: true,
         partialize: ({ collection }) => ({ collection }),
@@ -128,9 +166,10 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
             protectedStorage = true;
             state.report(
               "protected",
-              "The saved collection could not be opened. EdenForge left it untouched. Changes in this tab can be exported as JSON.",
+              "EdenForge could not open the saved collection and left it untouched. Import a backup or start over to recover browser storage.",
             );
           } else {
+            protectedStorage = false;
             state.report("ready");
           }
         },

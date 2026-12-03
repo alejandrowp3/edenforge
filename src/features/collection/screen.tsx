@@ -31,6 +31,7 @@ import {
 } from "../catalog/schema";
 import { CharacterCard, elementLabels, titleCase, weaponLabels } from "./card";
 import {
+  emptyCollection,
   exportCollection,
   maxCollectionBytes,
   pointsFor,
@@ -40,11 +41,13 @@ import {
   type FormProgress,
 } from "./model";
 import { encodeShare } from "./share";
+import type { Replacement } from "./store";
 
 type Props = {
   catalog: Catalog;
   collection: Collection;
   issue?: string | null;
+  recoveryRequired?: boolean;
   toggle?: (id: string) => void;
   update?: (
     id: string,
@@ -52,7 +55,7 @@ type Props = {
     patch: Partial<FormProgress>,
     points: number | undefined,
   ) => void;
-  replace?: (collection: Collection) => void;
+  replace?: (collection: Collection) => Replacement;
 };
 
 const statusLabels = { all: "All forms", owned: "Owned", missing: "Missing" };
@@ -63,6 +66,7 @@ export function CollectionScreen({
   catalog,
   collection,
   issue,
+  recoveryRequired = false,
   toggle,
   update,
   replace,
@@ -75,7 +79,9 @@ export function CollectionScreen({
     toggle ? "all" : "owned",
   );
   const [details, setDetails] = useState<Form | null>(null);
-  const [pendingImport, setPendingImport] = useState<Collection | null>(null);
+  const [replacement, setReplacement] = useState<Collection | "empty" | null>(
+    null,
+  );
   const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -154,7 +160,7 @@ export function CollectionScreen({
     try {
       if (file.size > maxCollectionBytes)
         throw new Error("This collection file is too large.");
-      setPendingImport(readCollection(await file.text()));
+      setReplacement(readCollection(await file.text()));
     } catch (error) {
       setNotice({
         message:
@@ -186,7 +192,7 @@ export function CollectionScreen({
               : "Build your roster, track progression, and share it with other players."}
           </p>
           <span className="catalog-label">
-            {catalog.scope === "local" ? "Local catalog" : "Demo catalog"}{" "}
+            {catalog.scope === "local" ? "Local catalog" : "Public catalog"}{" "}
             <span aria-hidden="true">·</span> {forms.length} playable forms
           </span>
         </div>
@@ -253,6 +259,16 @@ export function CollectionScreen({
           {issue}
         </p>
       )}
+      {recoveryRequired && (
+        <div className="actions">
+          <button className="button" onClick={() => fileInput.current?.click()}>
+            Import a backup
+          </button>
+          <button className="button" onClick={() => setReplacement("empty")}>
+            Start over
+          </button>
+        </div>
+      )}
       {unknownOwned.length > 0 && (
         <details className="notice unknown">
           <summary>
@@ -260,6 +276,12 @@ export function CollectionScreen({
             {unknownOwned.length === 1 ? "form is" : "forms are"} outside this
             catalog
           </summary>
+          {readOnly && (
+            <p>
+              This catalog can display full character details only for the forms
+              it contains. The snapshot still includes the IDs below.
+            </p>
+          )}
           <ul>
             {unknownOwned.map((id) => {
               const progress = progressFor(collection, id);
@@ -449,39 +471,57 @@ export function CollectionScreen({
               ? (patch, value) => {
                   update(details.id, details.identityId, patch, value);
                   setDetails(null);
-                  setNotice({ message: "Progression saved." });
+                  setNotice({ message: "Progression updated." });
                 }
               : undefined
           }
         />
       )}
-      {pendingImport && replace && (
+      {replacement && replace && (
         <Dialog
-          title="Replace your collection?"
-          onClose={() => setPendingImport(null)}
+          title={
+            replacement === "empty"
+              ? "Start a new collection?"
+              : "Replace your collection?"
+          }
+          onClose={() => setReplacement(null)}
         >
           <p>
-            This import contains{" "}
-            {
-              Object.values(pendingImport.forms).filter((form) => form.owned)
-                .length
-            }{" "}
-            owned forms. It will replace your current collection and
-            progression.
+            {replacement === "empty"
+              ? "This will replace the saved data and any progress in this tab with an empty collection."
+              : recoveryRequired
+                ? "This backup will replace the unreadable saved data and any progress in this tab."
+                : "This backup will replace your current collection and progression."}
           </p>
           <div className="actions dialog-actions">
-            <button className="button" onClick={() => setPendingImport(null)}>
+            <button className="button" onClick={() => setReplacement(null)}>
               Cancel
             </button>
             <button
               className="button primary"
               onClick={() => {
-                replace(pendingImport);
-                setPendingImport(null);
-                setNotice({ message: "Collection imported." });
+                const result = replace(
+                  replacement === "empty" ? emptyCollection : replacement,
+                );
+                setReplacement(null);
+                setNotice(null);
+                if (result === "saved") {
+                  setNotice({
+                    message: recoveryRequired
+                      ? "Browser storage recovered."
+                      : "Collection imported.",
+                  });
+                } else if (result === "unsaved") {
+                  setNotice({
+                    message: "Collection imported into this tab only.",
+                    error: true,
+                  });
+                }
               }}
             >
-              Replace collection
+              {replacement === "empty"
+                ? "Start empty collection"
+                : "Replace collection"}
             </button>
           </div>
         </Dialog>
@@ -489,6 +529,7 @@ export function CollectionScreen({
       {sharing && (
         <ShareDialog
           collection={collection}
+          localCatalog={catalog.scope === "local"}
           onClose={() => setSharing(false)}
           onExport={download}
         />
@@ -541,7 +582,6 @@ function ProgressDialog({
   const pointLabel = form.lightShadow
     ? titleCase(form.lightShadow) + " points"
     : "Light / Shadow points";
-  const choices = form.rarities ?? [2, 3, 4, 5];
   const editable = onSave && progress?.owned;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -598,7 +638,7 @@ function ProgressDialog({
         )}
         {form.rarities && (
           <>
-            <dt>Rarities</dt>
+            <dt>Observed rarities</dt>
             <dd>{form.rarities.map((value) => `${value}★`).join(", ")}</dd>
           </>
         )}
@@ -619,17 +659,21 @@ function ProgressDialog({
         <form className="progress-form" onSubmit={submit}>
           <label>
             Current rarity
-            <select name="rarity" defaultValue={progress?.rarity ?? ""}>
-              <option value="">Unrecorded</option>
-              {(progress?.rarity && !choices.includes(progress.rarity)
-                ? [...choices, progress.rarity].sort()
-                : choices
-              ).map((value) => (
-                <option key={value} value={value}>
-                  {value} stars
-                </option>
-              ))}
-            </select>
+            <input
+              name="rarity"
+              type="number"
+              inputMode="numeric"
+              min="2"
+              max="5"
+              step="1"
+              defaultValue={progress?.rarity}
+              placeholder="Unrecorded"
+            />
+            <span>
+              {form.rarities
+                ? "Enter the star rank shown in your game."
+                : "Catalog rarity is unverified. Enter the star rank shown in your game."}
+            </span>
           </label>
           <label>
             {pointLabel}
@@ -687,16 +731,24 @@ function ProgressDialog({
 
 function ShareDialog({
   collection,
+  localCatalog,
   onClose,
   onExport,
 }: {
   collection: Collection;
+  localCatalog: boolean;
   onClose: () => void;
   onExport: () => void;
 }) {
   const [link, setLink] = useState("");
   const [feedback, setFeedback] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
+  const host = window.location.hostname;
+  const loopback =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127(?:\.[0-9]{1,3}){3}$/.test(host) ||
+    host === "[::1]";
 
   async function createLink() {
     setBusy(true);
@@ -726,9 +778,21 @@ function ShareDialog({
   return (
     <Dialog title="Share your collection" onClose={onClose}>
       <p>
-        Anyone with the link can view a read-only snapshot. Future collection
-        changes stay in your personal roster.
+        A snapshot captures your current collection. The viewer shows full
+        character details for the form IDs in its catalog.
       </p>
+      {loopback && (
+        <p className="notice">
+          This is a local link. It opens on this device only while EdenForge is
+          running here. Export JSON to send your collection to someone else.
+        </p>
+      )}
+      {localCatalog && (
+        <p>
+          Some forms in your local catalog may appear only as IDs in the public
+          app.
+        </p>
+      )}
       {link && (
         <label className="share-field">
           Snapshot link
@@ -784,10 +848,10 @@ export function Credits({ catalog }: { catalog?: Catalog }) {
           </>
         ) : (
           <>
-            The demo uses a small set of factual game metadata cross-referenced
-            with{" "}
+            The public catalog records verified names, forms, and observed star
+            ranks from official WFS encounter and crossover pages.{" "}
             <a href="https://www.gacha.gg/another-eden/characters">Gacha.gg</a>{" "}
-            and WFS.
+            provides a reference for other character facts.
           </>
         )}
       </p>

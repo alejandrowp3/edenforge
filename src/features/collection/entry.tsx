@@ -107,6 +107,7 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
       catalog={catalog}
       collection={collection}
       issue={issue}
+      recoveryRequired={status === "protected"}
       toggle={toggle}
       update={update}
       replace={replace}

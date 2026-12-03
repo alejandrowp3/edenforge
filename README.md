@@ -16,13 +16,15 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [EdenForge](http://127.0.0.1:3000). A fresh checkout runs with a nine-form demo catalog. The app uses Next.js and React, with TanStack Query for catalog data and Zustand for local collection state.
+Open [EdenForge](http://127.0.0.1:3000). A fresh checkout runs with the public catalog. The app uses Next.js and React, with TanStack Query for catalog data and Zustand for local collection state.
+
+Links generated on localhost open only on the device running that instance. Use a JSON export to send a collection from a local checkout. A shared link can show full details only for forms in the viewer's catalog. Other owned form IDs remain visible in the snapshot.
 
 ## Catalog and artwork
 
 **Private development catalog.** Place your own copy of the source dataset at `research/collection.json`, then run `pnpm catalog:update`. The command validates the input, reports additions and changes, and keeps the last valid catalog if validation fails. Back up `research/generated/catalog.json` privately to preserve the ID registry. When a source slug changes, pass `--aliases aliases.json` after the input path and map each new slug to its retired slug.
 
-**Public demo.** Use `pnpm catalog:update --public path-to-normalized.json` to update the curated demo. Use the schema in [the demo catalog](public/data/characters.v1.json) as a reference. Publish only independently verified factual metadata and material cleared for redistribution.
+**Public catalog.** Use `pnpm catalog:update --public path-to-normalized.json` to update the [public catalog](public/data/characters.v1.json). Its provenance includes official WFS encounter and crossover pages. The listed rarities are observed ranks. Fields without verified data are left empty, and players can record the rank shown in their game.
 
 **Portraits.** Keep source artwork under `research/`. Import an authorized image with:
 
@@ -30,7 +32,9 @@ Open [EdenForge](http://127.0.0.1:3000). A fresh checkout runs with a nine-form 
 pnpm portrait:import aldo research/portraits/aldo.png --credit "Creator" --permission "Permission or license reference"
 ```
 
-The importer produces a transparent WebP and records its provenance. For a portrait cleared for public redistribution, record the attribution and permission, then explicitly allowlist its exact output path in both `.gitignore` and `.vercelignore` before importing with `--public`. Use `--source` to record a public source page for a local image. The demo uses elemental emblems as portrait fallbacks.
+The importer produces a transparent WebP and records its provenance. For a portrait cleared for public redistribution, record the attribution and permission, then add the exact exception `!/public/portraits/<form-id>.webp` to both `.gitignore` and `.vercelignore` before importing with `--public`. Use `--source` to record a public source page for a local image.
+
+Another Tier serves portraits by form slug. The Encounter Simulator maps its own internal character IDs and rarity suffixes to artwork extracted from the game. These mappings help match authorized images to EdenForge form IDs. Public redistribution still requires permission from the rights holder. [Another Tier](https://anothertier.com/) · [Encounter Simulator mappings and image provenance](https://github.com/ae-encounter-sim/ae-encounter-sim.github.io)
 
 ## Development and deployment
 
@@ -44,7 +48,7 @@ pnpm start
 
 Run `pnpm format` to apply Prettier. Dependencies resolve from the official npm registry using the committed lockfile and strict peer checks. ESLint 9 is pinned for compatibility with the Next.js ESLint preset's plugins.
 
-For Vercel, use the Next.js preset, Node.js 24, and the repository root. A production build serves the curated demo and needs no environment variables. Keep environment files, credentials, machine-specific settings, player exports, and the private research directory outside version control.
+For Vercel, use the Next.js preset, Node.js 24, and the repository root. A production build serves the public catalog and needs no environment variables. Keep environment files, credentials, machine-specific settings, player exports, and the private research directory outside version control.
 
 ## Credits and attribution
 

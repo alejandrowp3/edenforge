@@ -63,10 +63,18 @@ try {
     const previousForms = new Map(
       previous?.catalog.forms.map((form) => [form.id, form]),
     );
+    const publicForms = new Map(
+      publicCatalog.forms.map((form) => [form.id, form]),
+    );
     bundle.catalog.forms.forEach((form) => {
       const portrait = previousForms.get(form.id)?.portrait;
       if (portrait) form.portrait = portrait;
+      const ranks = publicForms.get(form.id)?.rarities;
+      if (ranks) form.rarities = ranks;
     });
+    bundle.catalog.provenance = [
+      ...new Set([...bundle.catalog.provenance, ...publicCatalog.provenance]),
+    ];
     bundle.catalog = versionCatalog(bundle.catalog);
     report(previous?.catalog, bundle.catalog);
     await atomicWrite(localPath, JSON.stringify(bundle, null, 2) + "\n");

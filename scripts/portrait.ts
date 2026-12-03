@@ -39,6 +39,19 @@ try {
   if (!form)
     throw new Error(`Form ${id} does not exist in the selected catalog.`);
 
+  const output = values.public
+    ? `public/portraits/${id}.webp`
+    : `research/generated/portraits/${id}.webp`;
+  if (values.public) {
+    for (const ignore of [".gitignore", ".vercelignore"]) {
+      const rules = (await readFile(ignore, "utf8")).split(/\r?\n/);
+      if (!rules.includes(`!/${output}`)) {
+        throw new Error(
+          `Allowlist /${output} in ${ignore} after verifying public redistribution permission.`,
+        );
+      }
+    }
+  }
   const remote = /^https:\/\//i.test(input);
   if (!remote && /^[a-z]+:\/\//i.test(input))
     throw new Error("Use a local file or a public HTTPS URL.");
@@ -74,10 +87,7 @@ try {
     revision: createHash("sha256").update(webp).digest("hex").slice(0, 16),
   };
   const nextCatalog = versionCatalog(catalog);
-  const directory = values.public
-    ? "public/portraits"
-    : "research/generated/portraits";
-  await atomicWrite(`${directory}/${id}.webp`, webp);
+  await atomicWrite(output, webp);
   await atomicWrite(
     path,
     JSON.stringify(

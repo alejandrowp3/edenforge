@@ -74,8 +74,9 @@ export const CharacterCard = memo(function CharacterCard({
   const awakened = supportedStellar && owned && progress?.stellar === true;
   const displayName =
     form.alias && form.style.startsWith("AC") ? form.alias : form.name;
-  const element = form.elements.find((value) => value !== "none") ?? "none";
-  const ElementIcon = elementIcons[element];
+  const element =
+    form.elements.find((value) => value !== "none") ?? form.elements[0];
+  const ElementIcon = elementIcons[element ?? "none"];
   const WeaponIcon = form.weapon ? weaponIcons[form.weapon] : null;
   const portrait = form.portrait
     ? `${portraitRoot}/${form.id}.webp?v=${revision}`
@@ -142,7 +143,9 @@ export const CharacterCard = memo(function CharacterCard({
         <div className="card-meta">
           <span>
             <ElementIcon size={13} aria-hidden="true" />
-            {elementLabels[element] ?? titleCase(element)}
+            {element
+              ? (elementLabels[element] ?? titleCase(element))
+              : "Element unverified"}
           </span>
           {form.weapon && WeaponIcon && (
             <span>

@@ -63,7 +63,7 @@ export const catalogSchema = z
     schemaVersion: z.literal(1),
     version: stableId,
     scope: z.enum(["demo", "local"]),
-    provenance: z.array(sourceUrl).min(1).max(12),
+    provenance: z.array(sourceUrl).min(1).max(24),
     forms: z.array(formSchema).min(1).max(2500),
   })
   .superRefine(({ forms }, ctx) => {

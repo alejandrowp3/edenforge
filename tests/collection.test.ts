@@ -183,6 +183,61 @@ test("persisted collection migrates supported data and protects rejected data", 
   assert.doesNotThrow(() => unavailable.getState().toggle("aldo"));
 });
 
+test("confirmed recovery preserves unreadable bytes on failure and restores persistence on success", async () => {
+  const storage = memoryStorage();
+  const corrupt = "{invalid";
+  storage.setItem(storageKey, corrupt);
+  let rejectWrites = false;
+  const store = createCollectionStore(() => ({
+    ...storage,
+    setItem(key, value) {
+      if (rejectWrites) throw new Error("Quota exceeded");
+      storage.setItem(key, value);
+    },
+  }));
+  await store.persist.rehydrate();
+  store.getState().toggle("amy");
+  assert.equal(storage.getItem(storageKey), corrupt);
+  const imported = readCollection(
+    exportCollection({ forms: { aldo: { owned: true } }, points: {} }),
+  );
+
+  rejectWrites = true;
+  assert.equal(store.getState().replace(imported), "blocked");
+  assert.match(store.getState().issue ?? "", /could not write/);
+  assert.equal(storage.getItem(storageKey), corrupt);
+  assert.equal(progressFor(store.getState().collection, "amy")?.owned, true);
+
+  rejectWrites = false;
+  storage.setItem(storageKey, "changed in another tab");
+  assert.equal(store.getState().replace(imported), "blocked");
+  assert.equal(storage.getItem(storageKey), "changed in another tab");
+  storage.setItem(storageKey, corrupt);
+
+  assert.equal(store.getState().replace(imported), "saved");
+  assert.equal(store.getState().status, "ready");
+  store.getState().toggle("cyrus");
+  const reopened = createCollectionStore(() => storage);
+  await reopened.persist.rehydrate();
+  assert.equal(
+    progressFor(reopened.getState().collection, "aldo")?.owned,
+    true,
+  );
+  assert.equal(
+    progressFor(reopened.getState().collection, "cyrus")?.owned,
+    true,
+  );
+
+  storage.setItem(storageKey, corrupt);
+  const startingOver = createCollectionStore(() => storage);
+  await startingOver.persist.rehydrate();
+  assert.equal(startingOver.getState().replace(emptyCollection), "saved");
+  assert.deepEqual(
+    JSON.parse(storage.getItem(storageKey)!).state.collection,
+    emptyCollection,
+  );
+});
+
 test("a realistic snapshot stays compact and decoding never writes to personal storage", async () => {
   const personalStorage = memoryStorage();
   const personal = createCollectionStore(() => personalStorage);
