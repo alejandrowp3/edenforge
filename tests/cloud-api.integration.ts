@@ -194,10 +194,28 @@ test("authenticated cloud API isolates users and commits revision-checked operat
     { forms: {}, points: {} },
   );
 
-  const revoked = await fetch(`${sessionUrl}/sign-out`, {
+  const signOut = new URL("/api/auth/sign-out", origin);
+  assert.equal(
+    (await fetch(signOut, { method: "POST", headers: headers(b, a.id) }))
+      .status,
+    403,
+  );
+  assert.equal((await read(b)).status, 200);
+  const revoked = await fetch(signOut, {
     method: "POST",
-    headers: { Cookie: a.cookie, Origin: auth.origin },
+    headers: headers(a),
   });
   assert.ok(revoked.ok);
+  assert.equal(revoked.headers.getSetCookie().length, 0);
   assert.equal((await read(a)).status, 401);
+  assert.equal((await read(b)).status, 200);
+  const callback = await fetch(
+    new URL("/auth/complete?audit_parameter=discard", origin),
+    { redirect: "manual" },
+  );
+  assert.equal(
+    new URL(callback.headers.get("location")!, origin).href,
+    new URL("/?auth=error", origin).href,
+  );
+  assert.equal(callback.headers.get("referrer-policy"), "no-referrer");
 });

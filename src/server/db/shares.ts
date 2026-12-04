@@ -1,8 +1,14 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import {
   hostedPrefix,
+  hostedSnapshotSchema,
   type ShareAction,
 } from "../../features/collection/hosted-share.ts";
 import {
@@ -105,7 +111,35 @@ export async function manageShare(
       status: 413,
       body: { error: "This collection is too large to share." },
     };
-  if (action.action === "preview") return { status: 200, body: snapshot };
+  const secret = process.env.NEON_AUTH_COOKIE_SECRET;
+  if (!secret) throw new Error("Hosted share review signing is unavailable.");
+  const review = createHmac("sha256", secret)
+    .update(
+      JSON.stringify([
+        "edenforge-hosted-share-v1",
+        account,
+        action.revision,
+        action.privacy,
+        Object.entries(snapshot.collection.forms).sort(),
+        Object.entries(snapshot.collection.points).sort(),
+      ]),
+    )
+    .digest("hex");
+  if (action.action === "preview")
+    return { status: 200, body: { ...snapshot, review } };
+  if (
+    !timingSafeEqual(
+      Buffer.from(review, "hex"),
+      Buffer.from(action.review, "hex"),
+    )
+  )
+    return {
+      status: 409,
+      body: {
+        error:
+          "The reviewed snapshot changed. Preview it again before creating a link.",
+      },
+    };
 
   const links = await listShares(tx, account);
   if (links.filter((link) => link.status === "Active").length >= activeLimit)
@@ -129,14 +163,20 @@ export async function manageShare(
       ? null
       : sql`now() + ${Number(action.expiration)}::integer * interval '1 day'`;
   // Name only the columns the runtime is permitted to insert.
-  await tx.execute(sql`
+  const [created] = (
+    await tx.execute(sql`
     insert into ${collectionShares} (user_id, token_digest, snapshot, privacy, revision, expires_at)
     values (${account}, ${digestOf(token)}, ${JSON.stringify(snapshot)}::jsonb,
             ${JSON.stringify(action.privacy)}::jsonb, ${action.revision}, ${expiry})
-  `);
+    returning id
+  `)
+  ).rows;
   return {
     status: 201,
-    body: { url: new URL(`/s${hostedPrefix}${token}`, origin).href },
+    body: {
+      id: created.id,
+      url: new URL(`/s${hostedPrefix}${token}`, origin).href,
+    },
   };
 }
 
@@ -145,10 +185,10 @@ export async function resolveShare(token: string) {
   try {
     const [row] = (
       await connection.db.execute(
-        sql`select edenforge.resolve_collection_share(${digestOf(token)}) as snapshot`,
+        sql`select edenforge.resolve_collection_share_with_privacy(${digestOf(token)}) as snapshot`,
       )
     ).rows;
-    return collectionSchema.safeParse(row?.snapshot);
+    return hostedSnapshotSchema.safeParse(row?.snapshot);
   } finally {
     await connection.close();
   }

@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     const result = await resolveShare(parsed.data.token);
     return result.success ? shareReply(result.data) : unavailable();
   } catch {
+    console.warn("edenforge.shares.resolve_unavailable");
     return shareReply(
       { error: "Shared collections are temporarily unavailable. Try again." },
       503,

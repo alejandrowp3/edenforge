@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { accountHeaders, authConfig } from "../../../../server/auth";
+import { accountHeader } from "../../../../features/collection/cloud-model";
+import {
+  accountHeaders,
+  authConfig,
+  verifiedAccount,
+} from "../../../../server/auth";
 
 const socialRequest = z.object({ provider: z.enum(["google", "discord"]) });
 
@@ -25,7 +30,26 @@ export async function POST(
     response.headers.set("Cache-Control", accountHeaders["Cache-Control"]);
     return response;
   }
-  if (path === "sign-out") return forward(request);
+  if (path === "sign-out") {
+    try {
+      const account = await verifiedAccount();
+      if (!account) return reply("Session expired.", 401);
+      if (request.headers.get(accountHeader) !== account.id)
+        return reply("Account changed.", 403);
+      // The SDK revokes the session from this same request's cookie. Suppress
+      // clearing cookies in the response, which might arrive after another sign-in.
+      const headers = new Headers(request.headers);
+      headers.set("Content-Type", "application/json");
+      headers.delete("Content-Length");
+      const response = await forward(
+        new Request(request.url, { method: "POST", headers, body: "{}" }),
+      );
+      if (!response.ok) return reply("Sign-out could not be confirmed.", 503);
+      return Response.json({ success: true }, { headers: accountHeaders });
+    } catch {
+      return reply("Sign-out could not be confirmed.", 503);
+    }
+  }
   if (path !== "sign-in/social") return reply("Not found", 404);
 
   const input = socialRequest.safeParse(await request.json().catch(() => null));

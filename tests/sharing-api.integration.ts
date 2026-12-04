@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { sql } from "drizzle-orm";
 import { accountHeader } from "../src/features/collection/cloud-model.ts";
 import { type SharePrivacy } from "../src/features/collection/hosted-share.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
+import { purgeAccount } from "../src/server/db/account-lifecycle.ts";
 
 test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation and concurrent limits", async (t) => {
   const origin = new URL(process.env.NEON_AUTH_APP_ORIGIN ?? "about:blank");
@@ -32,9 +34,9 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
       has_column_privilege(current_user, 'edenforge.collection_shares','snapshot','SELECT') as raw_snapshot,
       has_column_privilege(current_user, 'edenforge.collection_shares','token_digest','SELECT') as raw_digest,
       has_column_privilege(current_user, 'edenforge.collection_shares','snapshot','UPDATE') as mutate_snapshot,
-      has_function_privilege(current_user,'edenforge.resolve_collection_share(text)','EXECUTE') as can_resolve,
+      has_function_privilege(current_user,'edenforge.resolve_collection_share_with_privacy(text)','EXECUTE') as can_resolve,
       (select prosecdef and proowner = (select relowner from pg_class where oid = 'edenforge.collection_shares'::regclass)
-        from pg_proc where oid = 'edenforge.resolve_collection_share(text)'::regprocedure) as scoped_definer,
+        from pg_proc where oid = 'edenforge.resolve_collection_share_with_privacy(text)'::regprocedure) as scoped_definer,
       (select count(id)::integer from edenforge.collection_shares) as unscoped_rows
   `)
   ).rows;
@@ -51,7 +53,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   const [grants] = (
     await admin.db.execute(sql`
     select exists (select from pg_proc p cross join lateral aclexplode(p.proacl) a
-      where p.oid = 'edenforge.resolve_collection_share(text)'::regprocedure and a.grantee = 0) as public_grant
+      where p.oid = 'edenforge.resolve_collection_share_with_privacy(text)'::regprocedure and a.grantee = 0) as public_grant
   `)
   ).rows;
   assert.equal(grants.public_grant, false);
@@ -92,6 +94,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   ) =>
     fetch(new URL(path, origin), {
       headers: {
+        Connection: "close",
         Origin: origin.origin,
         "Content-Type": "application/json",
         ...(user && {
@@ -106,12 +109,23 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   const resolve = (token: string) =>
     call("/api/shares/resolve", undefined, { token });
   const all = { rarity: true, stellar: true, points: true };
-  const creation = (revision: number, privacy = all, expiration = "30") => ({
+  const creation = (
+    revision: number,
+    privacy = all,
+    expiration = "30",
+    review = "0".repeat(64),
+  ) => ({
     action: "create",
     revision,
     privacy,
     expiration,
+    review,
   });
+  async function reviewed(user: Account, revision: number, privacy = all) {
+    const result = await manage(user, { action: "preview", revision, privacy });
+    assert.equal(result.status, 200);
+    return result.json();
+  }
   const tokenOf = (url: string) => {
     const link = new URL(url);
     assert.equal(link.origin, origin.origin);
@@ -125,9 +139,10 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
     privacy?: SharePrivacy,
     expiration?: string,
   ) {
+    const { review } = await reviewed(user, revision, privacy);
     const response = await manage(
       user,
-      creation(revision, privacy, expiration),
+      creation(revision, privacy, expiration, review),
     );
     assert.equal(response.status, 201, `Create returned ${response.status}.`);
     return tokenOf((await response.json()).url);
@@ -165,12 +180,8 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   assert.equal(firstWrite.status, 200);
   t.diagnostic(`First POST ${firstWrite.headers.get("server-timing")}`);
   assert.equal((await manage(a, creation(0))).status, 409);
-  const preview = await manage(a, {
-    action: "preview",
-    revision: 1,
-    privacy: all,
-  });
-  assert.equal(preview.status, 200);
+  const { review: approval, ...preview } = await reviewed(a, 1);
+  assert.match(approval, /^[a-f0-9]{64}$/);
   const expected = {
     version: 1,
     collection: {
@@ -178,7 +189,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
       points: { aldo: 0 },
     },
   };
-  assert.deepEqual(await preview.json(), expected);
+  assert.deepEqual(preview, expected);
   const token = await create(a, 1);
   const opened = await resolve(token);
   assert.equal(opened.status, 200);
@@ -188,7 +199,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   const text = await opened.text();
   for (const identifier of [a.id, b.id, a.email, b.email])
     assert.ok(!text.includes(identifier));
-  assert.deepEqual(JSON.parse(text), expected);
+  assert.deepEqual(JSON.parse(text), { ...expected, privacy: all });
   const [saved] = (
     await admin.db.execute(sql`
     select token_digest, revision from edenforge.collection_shares where user_id = ${a.id}
@@ -236,7 +247,10 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
           typeof projected.collection.forms.aldo
         >
       )[field];
-    assert.deepEqual(await (await resolve(privateToken)).json(), projected);
+    assert.deepEqual(await (await resolve(privateToken)).json(), {
+      ...projected,
+      privacy,
+    });
   }
   const options = await (await manage(a)).json();
   assert.ok(options.some((item: typeof link) => item.expiresAt === null));
@@ -255,7 +269,10 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   assert.equal(nextWrite.status, 200);
   t.diagnostic(`Repeat POST ${nextWrite.headers.get("server-timing")}`);
   assert.equal((await manage(a, creation(1))).status, 409);
-  assert.deepEqual(await (await resolve(token)).json(), expected);
+  assert.deepEqual(await (await resolve(token)).json(), {
+    ...expected,
+    privacy: all,
+  });
   const expiredToken = randomBytes(24).toString("base64url");
   const digest = createHash("sha256").update(expiredToken).digest("hex");
   await admin.db.execute(sql`
@@ -280,8 +297,11 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   assert.equal(new Set(bodies).size, 1);
 
   for (let i = 0; i < 8; i++) await create(a, 2);
+  const current = await reviewed(a, 2);
   const concurrent = await Promise.all(
-    Array.from({ length: 4 }, () => manage(a, creation(2))),
+    Array.from({ length: 4 }, () =>
+      manage(a, creation(2, all, "30", current.review)),
+    ),
   );
   assert.deepEqual(
     concurrent.map((response) => response.status).sort(),
@@ -296,6 +316,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
 
   // If creation gets the revision lock first, it may publish the reviewed
   // empty snapshot. If the write wins, creation must report a stale revision.
+  const bReview = await reviewed(b, 0);
   const [racingWrite, racingShare] = await Promise.all([
     call("/api/collection", b, {
       revision: 0,
@@ -305,7 +326,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
         patch: { forms: { amy: { owned: true } }, points: {} },
       },
     }),
-    manage(b, creation(0)),
+    manage(b, creation(0, all, "30", bReview.review)),
   ]);
   assert.equal(racingWrite.status, 200);
   assert.ok([201, 409].includes(racingShare.status));
@@ -314,6 +335,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
     assert.deepEqual(await (await resolve(racingToken)).json(), {
       version: 1,
       collection: { forms: {}, points: {} },
+      privacy: all,
     });
   }
 
@@ -331,4 +353,116 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   `)
   ).rows;
   assert.equal(retained.count, 64);
+
+  const historic = "test-historic-" + randomUUID();
+  const extra = await account();
+  const writtenHistory = await call("/api/collection", extra, {
+    revision: 0,
+    mutationId: randomUUID(),
+    operation: {
+      kind: "patch",
+      patch: {
+        forms: { [historic]: { owned: true, stellar: false } },
+        points: { aldo: 0 },
+      },
+    },
+  });
+  assert.equal(writtenHistory.status, 200);
+  const oldReview = await reviewed(extra, 1);
+  assert.deepEqual(oldReview.collection.points, {});
+  await admin.db
+    .execute(sql`insert into edenforge.character_forms (id, identity_id, metadata)
+    values (${historic}, 'aldo', '{}'::jsonb)`);
+  try {
+    assert.equal(
+      (await manage(extra, creation(1, all, "never", oldReview.review))).status,
+      409,
+    );
+    const newReview = await reviewed(extra, 1);
+    assert.deepEqual(newReview.collection.points, { aldo: 0 });
+    const [first, second] = await Promise.all([
+      manage(extra, creation(1, all, "never", newReview.review)),
+      manage(extra, creation(1, all, "never", newReview.review)),
+    ]);
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    const one = await first.json();
+    const two = await second.json();
+    assert.notEqual(one.id, two.id);
+    assert.equal(
+      (await manage(extra, { action: "revoke", id: one.id })).status,
+      200,
+    );
+    assert.equal((await resolve(tokenOf(one.url))).status, 404);
+    const remaining = await resolve(tokenOf(two.url));
+    assert.equal(remaining.status, 200);
+    assert.deepEqual((await remaining.json()).collection, newReview.collection);
+    await purgeAccount(admin.db, extra.id);
+    await purgeAccount(admin.db, extra.id);
+    assert.equal((await resolve(tokenOf(two.url))).status, 404);
+    assert.equal((await call("/api/collection", extra)).status, 403);
+    assert.equal(
+      (await manage(extra, creation(1, all, "never", newReview.review))).status,
+      403,
+    );
+    assert.equal((await call("/api/collection", a)).status, 200);
+    const project = process.env.EDENFORGE_TEST_NEON_PROJECT_ID;
+    const profile = process.env.EDENFORGE_TEST_NEON_PROFILE;
+    if (project && profile) {
+      for (const value of [project, profile, extra.id])
+        assert.match(value, /^[A-Za-z0-9_-]+$/);
+      const cli = (args: string[]) =>
+        spawnSync(
+          process.platform === "win32" ? "cmd.exe" : "npx",
+          [
+            ...(process.platform === "win32" ? ["/d", "/c", "npx"] : []),
+            "--yes",
+            "neonctl@9.13.0",
+            "neon-auth",
+            ...args,
+            "--project-id",
+            project,
+            "--branch",
+            "development",
+            "--profile",
+            profile,
+            "--output",
+            "json",
+          ],
+          { encoding: "utf8", timeout: 30_000 },
+        );
+      const status = cli(["status"]);
+      assert.equal(
+        status.status,
+        0,
+        "Could not verify the development Auth branch.",
+      );
+      assert.ok(
+        status.stdout.includes(auth.hostname),
+        "CLI development branch does not match test Auth.",
+      );
+      t.diagnostic(
+        "Neon CLI development Auth endpoint matches the test target.",
+      );
+      const removed = cli(["user", "delete", extra.id]);
+      assert.equal(
+        removed.status,
+        0,
+        "Managed Auth deletion did not complete.",
+      );
+      assert.equal((await call("/api/account", extra)).status, 401);
+      assert.equal((await call("/api/collection", a)).status, 200);
+      t.diagnostic(
+        "Managed Auth identity deleted through Neon CLI after the app purge.",
+      );
+    } else {
+      t.diagnostic(
+        "Managed Auth provider deletion requires the development Neon CLI project and profile.",
+      );
+    }
+  } finally {
+    await admin.db.execute(
+      sql`delete from edenforge.character_forms where id = ${historic}`,
+    );
+  }
 });

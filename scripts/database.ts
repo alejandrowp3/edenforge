@@ -1,10 +1,11 @@
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { seedCatalog } from "../src/server/db/catalog.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
+import { purgeAccount } from "../src/server/db/account-lifecycle.ts";
 
 const action = process.argv[2];
-if (action !== "migrate" && action !== "seed")
-  throw new Error("Choose migrate or seed.");
+if (action !== "migrate" && action !== "seed" && action !== "purge-account")
+  throw new Error("Choose migrate, seed or purge-account.");
 try {
   const connection = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
   try {
@@ -14,6 +15,23 @@ try {
         migrationsSchema: "edenforge_migrations",
       });
       console.log("Migrations applied.");
+    } else if (action === "purge-account") {
+      const account = process.argv[3];
+      const database = new URL(
+        process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "",
+      );
+      if (
+        !account ||
+        process.argv[4] !== database.hostname ||
+        process.argv[5] !== decodeURIComponent(database.pathname.slice(1))
+      )
+        throw new Error(
+          "Supply the account ID, direct host and database name.",
+        );
+      await purgeAccount(connection.db, account);
+      console.log(
+        "Application data purged. Complete managed Auth deletion and verify the old session.",
+      );
     } else {
       console.log(await seedCatalog(connection.db));
     }

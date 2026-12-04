@@ -6,9 +6,15 @@ import {
 } from "../../features/collection/model.ts";
 import { openDatabase } from "./connection.ts";
 import {
+  accountDigest,
+  accountLock,
+  AccountDeletedError,
+} from "./account-lifecycle.ts";
+import {
   characterForms,
   characterIdentities,
   collectionForms,
+  deletedAccounts,
   identityProgress,
 } from "./schema.ts";
 
@@ -34,8 +40,14 @@ export async function withCollectionSession<T>(
   const run = (db: Database) =>
     db.transaction(async (tx) => {
       await tx.execute(
-        sql`select set_config('edenforge.user_id', ${userId}, true)`,
+        sql`select set_config('edenforge.user_id', ${userId}, true), pg_advisory_xact_lock_shared(${accountLock(userId)})`,
       );
+      const [status] = (
+        await tx.execute(sql`select exists(
+        select 1 from ${deletedAccounts} where account_digest = ${accountDigest(userId)}
+      ) as deleted`)
+      ).rows;
+      if (status.deleted) throw new AccountDeletedError();
       return operation(tx, userId);
     });
   if (connection) return run(connection);

@@ -3,7 +3,7 @@ import { authConfig } from "./server/auth";
 
 const completeAuth = authConfig?.auth.middleware({ loginUrl: "/?auth=error" });
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (
     !authConfig ||
     !completeAuth ||
@@ -11,7 +11,24 @@ export function proxy(request: NextRequest) {
   ) {
     return new NextResponse(null, { status: 404 });
   }
-  return completeAuth(request);
+  const response = await completeAuth(request);
+  const location = response.headers.get("Location");
+  if (location) {
+    const target = new URL(location, authConfig.origin);
+    response.headers.set(
+      "Location",
+      new URL(
+        target.origin === authConfig.origin &&
+          target.pathname === "/auth/complete"
+          ? "/auth/complete"
+          : "/?auth=error",
+        authConfig.origin,
+      ).href,
+    );
+  }
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }
 
 export const config = { matcher: "/auth/complete" };

@@ -17,6 +17,7 @@ import {
   withCollectionSession,
   type CollectionTransaction,
 } from "../../../server/db/collection";
+import { AccountDeletedError } from "../../../server/db/account-lifecycle";
 
 function reply(
   body: unknown,
@@ -82,7 +83,10 @@ export async function GET(request: Request) {
       performance.now() - start,
     );
     return reply(result, 200, timing);
-  } catch {
+  } catch (error) {
+    if (error instanceof AccountDeletedError)
+      return reply({ error: "Account unavailable." }, 403);
+    console.warn("edenforge.collection.read_unavailable");
     return reply({ error: "Cloud collection unavailable." }, 503);
   }
 }
@@ -138,8 +142,11 @@ export async function POST(request: Request) {
     );
     return reply(result.snapshot, result.conflict ? 409 : 200, timing);
   } catch (error) {
+    if (error instanceof AccountDeletedError)
+      return reply({ error: "Account unavailable." }, 403);
     if (error instanceof CollectionLimitError)
       return reply({ error: "This collection exceeds its size limit." }, 413);
+    console.warn("edenforge.collection.write_unconfirmed");
     return reply({ error: "Cloud collection unavailable." }, 503);
   }
 }

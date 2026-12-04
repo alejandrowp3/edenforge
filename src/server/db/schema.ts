@@ -19,6 +19,10 @@ import type { SharePrivacy } from "../../features/collection/hosted-share.ts";
 export const edenforge = pgSchema("edenforge");
 const stableIdPattern = sql.raw("'^[a-z0-9][a-z0-9-]{0,79}$'");
 
+export const deletedAccounts = edenforge.table("deleted_accounts", {
+  accountDigest: text("account_digest").primaryKey(),
+});
+
 export const collectionShares = edenforge.table(
   "collection_shares",
   {

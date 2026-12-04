@@ -4,6 +4,7 @@ import { authConfig, verifiedAccount } from "../../../server/auth";
 import { withCollectionSession } from "../../../server/db/collection";
 import { listShares, manageShare } from "../../../server/db/shares";
 import { readShareRequest, shareReply } from "../../../server/share-http";
+import { AccountDeletedError } from "../../../server/db/account-lifecycle";
 
 async function authorize(request: Request) {
   const account = await verifiedAccount();
@@ -20,7 +21,9 @@ export async function GET(request: Request) {
     return shareReply(
       await withCollectionSession(async () => ({ user: account }), listShares),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof AccountDeletedError)
+      return shareReply({ error: "Account unavailable." }, 403);
     return shareReply(
       { error: "Shared links are temporarily unavailable." },
       503,
@@ -47,7 +50,9 @@ export async function POST(request: Request) {
       (tx, id) => manageShare(tx, id, parsed.data, origin),
     );
     return shareReply(result.body, result.status);
-  } catch {
+  } catch (error) {
+    if (error instanceof AccountDeletedError)
+      return shareReply({ error: "Account unavailable." }, 403);
     return shareReply(
       {
         error:
