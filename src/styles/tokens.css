@@ -1,7 +1,7 @@
 /* GENERATED from edenforge.tokens.json by scripts/tokens.ts. Do not edit by hand. */
 :root, .light {
   color-scheme: light;
-  --ef-font-serif: var(--font-ef-serif), 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --ef-font-serif: var(--font-ef-serif), 'Palatino Linotype', Palatino, Georgia, serif;
   --ef-font-sans: var(--font-ef-sans), 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   --ef-r-xs: 3px;
   --ef-r-sm: 6px;

@@ -67,3 +67,9 @@ export function sectionByLetter<T>(
 export function formLabel(form: Form, styleLabel: string) {
   return `${form.name}${form.alias && isAlter(form) ? ` (${form.alias})` : ""} · ${styleLabel}`;
 }
+
+/** Resolves a form ID to its identity ID using the catalog. Unknown forms resolve to undefined. */
+export function identityLookup(forms: readonly Form[]) {
+  const map = new Map(forms.map((form) => [form.id, form.identityId]));
+  return (formId: string) => map.get(formId);
+}

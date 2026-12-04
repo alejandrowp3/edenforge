@@ -132,7 +132,7 @@ export function ToastRegion({
               <button
                 type="button"
                 onClick={() => toast.action?.run()}
-                className="flex h-9 shrink-0 items-center rounded-sm px-2.5 font-bold text-gold hover:bg-white/10"
+                className="flex h-9 shrink-0 items-center rounded-sm px-2.5 font-semibold text-gold hover:bg-white/10"
               >
                 {toast.action.label}
               </button>
@@ -201,7 +201,7 @@ export function Badge({
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-bold leading-none tracking-[0.06em]",
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none tracking-[0.06em]",
         tone === "solid" && "bg-text text-canvas",
         tone === "outline" &&
           "border border-gold-ink px-[5px] py-0.5 tracking-[0.04em] text-gold-ink",

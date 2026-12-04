@@ -22,7 +22,7 @@ export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
       view: "codex",
-      density: "auto",
+      density: "compact",
       ready: false,
       setView: (view) => set({ view }),
       setDensity: (density) => set({ density }),

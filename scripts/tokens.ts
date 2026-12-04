@@ -41,7 +41,7 @@ export function buildTokensCss(t: Tokens) {
   let base = "";
   base += row(
     "font-serif",
-    `var(--font-ef-serif), ${t.font.serif.replace(/^'Source Serif 4', /, "")}`,
+    `var(--font-ef-serif), ${t.font.serif.replace(/^'Marcellus', /, "")}`,
   );
   base += row(
     "font-sans",

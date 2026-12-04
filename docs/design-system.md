@@ -11,11 +11,18 @@ Approved identity: parchment (light) and night-navy (dark) surfaces, gold as orn
 
 ## Typography
 
-Source Serif 4 and Source Sans 3 (SIL OFL 1.1) are self-hosted through `next/font/google` in `src/app/layout.tsx`. They are not the Another Eden game typefaces. Serif: brand, titles, character names, Alter alias (italic), section letters, statistics, the primary button, important dialogs. Sans: everything operable or dense. Use scale classes (`text-h1`, `text-name-md`, `text-meta`, `text-badge`, …). `src/lib/cn.ts` teaches tailwind-merge about them, so always compose classes with `cn`.
+Marcellus (display) and Source Sans 3 (interface), both SIL OFL 1.1, are self-hosted through `next/font/google` in `src/app/layout.tsx`. They are not the Another Eden game typefaces. No other families are shipped.
+
+- **Marcellus** (`font-serif`): brand and tagline, page headings, character names, section letters, large statistics, decorative headings. It has one regular weight, so never add `font-semibold`/`font-bold` to serif text and never use italic (`font-synthesis: none` is set). Build hierarchy with size, colour, line height and spacing.
+- **Source Sans 3** (`font-sans`, weights 400, 500, 600): navigation, filters, search, buttons, controls, metadata, dialog body copy, toasts, notices, secondary statistics. Regular and medium for most text; semibold only for meaningful emphasis.
+- **Alter aliases** use Source Sans 3 Medium in `gold-ink` (Marcellus has no italic). Tokens: `alias` in `edenforge.tokens.json`.
+- Functional sizes: body 15px, buttons and navigation 15px, labels 13.5–14px, metadata 13px, badges 11px minimum. Use the scale classes (`text-h1`, `text-name-md`, …) or the documented arbitrary px values, and always compose classes with `cn` (`src/lib/cn.ts`).
 
 ## Responsive
 
-Base <640, `md` 640, `lg` 1024, `xl` 1280. Below `lg`: app bar, icon-only view switcher, density inside the Filters sheet, letter sheet. `lg`+: sidebar, 3-way view switcher, alphabet rail. `xl`: inline 280px filter panel; 640–1279 drawer; <640 bottom sheet. Touch targets are 44px (filter chips are 38px visually with an extended hit area). Respect `env(safe-area-inset-*)`.
+Breakpoints: base <640, `md` 640, `lg` 1024, `xl` 1280. Below `lg`: app bar, bottom navigation, icon-only view switcher, density inside the filter sheet, letter sheet. `lg`+: sidebar, three-way view switcher, alphabet rail. `xl`: inline 264px filter panel; 640–1279 drawer; <640 bottom sheet.
+
+The collection uses the **Adaptive Wide-Screen Codex** composition: the filter panel and a flexible column (max 1800px) are centred together, and records fill the column in as many columns as fit (`recordColumns` in `screen.tsx`): compact records from 310px, comfortable records from 600px, always one column when the space is narrower. Records keep their own height (`items-start`). The column is a container (`@container`): from 1180px of container width the heading and actions sit beside the progress summary, and the summary itself uses two columns up to 1040px of its own width and four beyond. Compact Codex is the default density; stored explicit choices (compact, comfortable, grid) are kept.
 
 ## Shell and screens
 
@@ -45,3 +52,11 @@ Stable form and identity IDs; Alter identities are separate records. Awakening e
 ## Artwork
 
 Only authorized portraits at `public/portraits/<form id>.webp` (see the importer and ignore files for how to approve each path). Never ship game art, fan art or invented portraits for real characters, never hotlink. The element-tinted crest is the permanent fallback. Future assets: 4:5, about 600×750, face in the upper third.
+
+## Sharing and statistics
+
+A share link and the "Shared view" preview are built by the same `snapshotOf` (`share.ts`): owned forms, the rarity you recorded, optional awakenings and the Light/Shadow points of only the shared characters. The share dialog disables its option while a link is being created and discards a result that no longer matches the options. Stellar Awakening statistics (`stats.ts`) keep three populations apart: awakened on verified-eligible forms (against the verified total), awakened on forms with unconfirmed eligibility, and the total recorded. Unknown eligibility is never counted as available or unavailable.
+
+## Performance notes
+
+Per-control confirmation animations are CSS keyframes (`animate-ef-pop|seal|ring`), not motion components: hundreds of controls render at once. Records use `content-visibility`. There is no virtualization; measure before adding any.

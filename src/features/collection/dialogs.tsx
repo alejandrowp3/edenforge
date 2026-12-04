@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Download, Link2, Upload } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { Dialog } from "../../components/dialog";
@@ -335,7 +341,7 @@ export function ReplaceDialog({
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
             <div className={cell}>
               <span className="font-sans text-[13px] text-text-3">Current</span>
-              <span className="font-serif text-[26px] font-semibold tabular-nums">
+              <span className="font-serif text-[26px] font-normal tabular-nums">
                 {recovery ? "—" : countOwned(current)}
               </span>
               <span className="font-sans text-[13px] text-text-2">
@@ -348,7 +354,7 @@ export function ReplaceDialog({
               <span className="truncate font-sans text-[13px] text-text-3">
                 {fileName}
               </span>
-              <span className="font-serif text-[26px] font-semibold tabular-nums">
+              <span className="font-serif text-[26px] font-normal tabular-nums">
                 {countOwned(incoming)}
               </span>
               <span className="font-sans text-[13px] text-text-2">
@@ -382,7 +388,7 @@ export function ReplaceDialog({
 }
 
 export function ShareDialog({
-  collection,
+  snapshot,
   localCatalog,
   includeAwakenings,
   onIncludeAwakenings,
@@ -390,7 +396,8 @@ export function ShareDialog({
   onExport,
   onPreview,
 }: {
-  collection: Collection;
+  /** Exactly what the link will carry; the same object the preview shows. */
+  snapshot: Collection;
   localCatalog: boolean;
   includeAwakenings: boolean;
   onIncludeAwakenings: (value: boolean) => void;
@@ -404,6 +411,10 @@ export function ShareDialog({
     error?: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const latest = useRef(snapshot);
+  useEffect(() => {
+    latest.current = snapshot;
+  }, [snapshot]);
   const host = window.location.hostname;
   const loopback =
     host === "localhost" ||
@@ -415,10 +426,17 @@ export function ShareDialog({
     setBusy(true);
     setFeedback(null);
     try {
-      const url = await encodeShare(
-        snapshotOf(collection, includeAwakenings),
-        window.location.href,
-      );
+      const requested = snapshot;
+      const url = await encodeShare(requested, window.location.href);
+      if (latest.current !== requested) {
+        // The privacy configuration changed while the link was being built: never expose or copy it.
+        setLink("");
+        setFeedback({
+          message: "The options changed. Create the link again.",
+          error: true,
+        });
+        return;
+      }
       setLink(url);
       try {
         await navigator.clipboard.writeText(url);
@@ -449,11 +467,12 @@ export function ShareDialog({
         type="button"
         role="switch"
         aria-checked={includeAwakenings}
+        disabled={busy}
         onClick={() => {
           onIncludeAwakenings(!includeAwakenings);
           setLink("");
         }}
-        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[15px] font-semibold"
+        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[15px] font-semibold disabled:opacity-60"
       >
         Include Stellar Awakenings
         <span
@@ -530,25 +549,6 @@ export function ShareDialog({
   );
 }
 
-/** The read-only snapshot a share link carries: owned forms only, optionally without awakenings. */
-export function snapshotOf(
-  collection: Collection,
-  includeAwakenings: boolean,
-): Collection {
-  const forms = Object.fromEntries(
-    Object.entries(collection.forms)
-      .filter(([, state]) => state.owned)
-      .map(([id, state]) => [
-        id,
-        includeAwakenings ? state : { ...state, stellar: undefined },
-      ]),
-  );
-  return {
-    forms: JSON.parse(JSON.stringify(forms)),
-    points: collection.points,
-  };
-}
-
 export function Credits({ catalog }: { catalog?: Catalog }) {
   return (
     <details
@@ -620,8 +620,8 @@ export function Credits({ catalog }: { catalog?: Catalog }) {
           </ul>
         ) : null}
         <p>
-          Typefaces: Source Serif 4 and Source Sans 3 by Adobe, licensed under
-          the SIL Open Font License 1.1.
+          Typefaces: Marcellus by Astigmatic and Source Sans 3 by Adobe, both
+          licensed under the SIL Open Font License 1.1.
         </p>
       </div>
     </details>

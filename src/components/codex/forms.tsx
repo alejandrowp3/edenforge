@@ -68,7 +68,7 @@ export function FormChip({
         role="img"
         aria-label={`${label}: ${stateText(owned, awakened)}`}
         className={cn(
-          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13.5px] font-bold tracking-[0.02em]",
+          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13.5px] font-semibold tracking-[0.02em]",
           owned
             ? "border-owned bg-owned-tint text-owned-ink"
             : "border-border text-missing-ink",
@@ -290,7 +290,7 @@ export function PortraitTile({
       >
         <span
           className={cn(
-            "truncate font-serif font-semibold leading-[1.15] text-text",
+            "truncate font-serif font-normal leading-[1.15] text-text",
             tileSize,
           )}
         >
@@ -299,7 +299,7 @@ export function PortraitTile({
         <span
           className={cn(
             "min-h-3.5 truncate font-sans text-[12px] font-medium leading-[1.2]",
-            alter ? "font-serif italic text-gold-ink" : "text-text-2",
+            alter ? "font-medium text-gold-ink" : "text-text-2",
           )}
         >
           {alter ? (form.alias ?? "Alter") : ""}

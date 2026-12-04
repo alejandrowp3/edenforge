@@ -1,50 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Crimson_Pro,
-  Inter,
-  Marcellus,
-  Source_Sans_3,
-  Source_Serif_4,
-} from "next/font/google";
+import { Marcellus, Source_Sans_3 } from "next/font/google";
 import { Providers } from "../components/providers";
 import "./globals.css";
 
-const serif = Source_Serif_4({
+// Marcellus has a single regular weight: hierarchy comes from size, colour and spacing, never synthetic bold.
+const serif = Marcellus({
   subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  style: ["normal", "italic"],
+  weight: "400",
   display: "swap",
   variable: "--font-ef-serif",
 });
 const sans = Source_Sans_3({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   display: "swap",
   variable: "--font-ef-sans",
-});
-
-// SPIKE: experimental typography candidates. preload is off so they are only fetched when selected.
-const marcellus = Marcellus({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-  preload: false,
-  variable: "--font-spike-marcellus",
-});
-const crimson = Crimson_Pro({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  display: "swap",
-  preload: false,
-  variable: "--font-spike-crimson",
-});
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-  preload: false,
-  variable: "--font-spike-inter",
 });
 
 export const metadata: Metadata = {
@@ -75,7 +45,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${serif.variable} ${sans.variable} ${marcellus.variable} ${crimson.variable} ${inter.variable}`}
+      className={`${serif.variable} ${sans.variable}`}
       suppressHydrationWarning
     >
       <body>

@@ -7,6 +7,50 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --animate-ef-pop: ef-pop 320ms var(--ef-ease-emphasized);
+  --animate-ef-seal: ef-seal 260ms var(--ef-ease-emphasized);
+  --animate-ef-ring: ef-ring 460ms var(--ef-ease-out) forwards;
+  --animate-ef-fade: ef-fade var(--ef-dur-base) var(--ef-ease-out);
+  @keyframes ef-pop {
+    0% {
+      transform: scale(0.6);
+    }
+    55% {
+      transform: scale(1.18);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes ef-seal {
+    0% {
+      transform: scale(0.7);
+    }
+    60% {
+      transform: scale(1.1);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes ef-ring {
+    from {
+      opacity: 0.7;
+      transform: scale(0.5);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+  }
+  @keyframes ef-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
   --breakpoint-md: 40rem;
   --breakpoint-lg: 64rem;
   --breakpoint-xl: 80rem;
@@ -84,6 +128,7 @@
     color: var(--ef-text);
     font-family: var(--ef-font-sans);
     -webkit-font-smoothing: antialiased;
+    font-synthesis: none;
     text-rendering: optimizeLegibility;
     scroll-padding-top: 8rem;
   }

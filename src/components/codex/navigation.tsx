@@ -7,6 +7,7 @@ import { paths } from "../icon-paths";
 import { PathIcon, StarGlyph } from "../icons";
 import { SegmentedControl, type SegmentOption } from "../ui/fields";
 import { ProgressBar } from "../ui/feedback";
+import type { awakeningStats } from "../../features/collection/stats";
 
 export type ViewChoice = "compact" | "comfortable" | "grid";
 
@@ -90,15 +91,17 @@ export type StageStat = {
   total: number;
 };
 
-/** Desktop strip with four blocks, or the one-line mobile summary. All numbers come from the real catalog and collection. */
+/**
+ * Progress summary. On mobile it is one line. Otherwise four blocks that adapt to their own width:
+ * two columns up to 1040px (so the style values never crowd or overlap) and four columns beyond it.
+ * Every number comes from the real catalog and the player's collection.
+ */
 export function CompletionSummary({
   owned,
   total,
   companionsDone,
   companions,
-  awakened,
-  verifiedEligible,
-  unconfirmed,
+  awakening,
   stages,
   percent,
   compact,
@@ -107,9 +110,7 @@ export function CompletionSummary({
   total: number;
   companionsDone: number;
   companions: number;
-  awakened: number;
-  verifiedEligible: number;
-  unconfirmed: number;
+  awakening: ReturnType<typeof awakeningStats>;
   stages: StageStat[];
   percent: number;
   compact: boolean;
@@ -118,14 +119,15 @@ export function CompletionSummary({
     return (
       <section aria-label="Progress" className="flex flex-col gap-[7px]">
         <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[24px] font-semibold leading-none tabular-nums">
+          <span className="font-serif text-[24px] leading-none tabular-nums">
             {owned}
           </span>
           <span className="font-sans text-[13.5px] text-text-3">
             / {total} forms
           </span>
           <span className="ml-auto font-sans text-[13px] font-medium tabular-nums text-text-2">
-            {companionsDone}/{companions} complete · {awakened} awakened
+            {companionsDone}/{companions} complete · {awakening.awakenedTotal}{" "}
+            awakened
           </span>
         </div>
         <ProgressBar
@@ -135,82 +137,105 @@ export function CompletionSummary({
       </section>
     );
   }
+  const unconfirmedNote =
+    awakening.awakenedUnconfirmed + awakening.awakenedUnavailable > 0
+      ? `+${awakening.awakenedUnconfirmed + awakening.awakenedUnavailable} on unconfirmed forms`
+      : null;
+  const divider = "@[1040px]:border-l @[1040px]:border-border @[1040px]:pl-5";
   return (
     <section
       aria-label="Progress"
-      className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] items-end gap-6 rounded-lg border border-border bg-surface px-5 py-3 shadow-ef-1"
+      className="@container rounded-lg border border-border bg-surface px-5 py-2.5 shadow-ef-1"
     >
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className="font-sans text-[13px] font-medium text-text-3">
-          Forms owned
-        </span>
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[36px] font-semibold leading-none tabular-nums">
-            {owned}
+      <div className="grid grid-cols-2 items-end gap-x-6 gap-y-4 @[1040px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.6fr)]">
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="font-sans text-[13px] font-medium text-text-3">
+            Forms owned
           </span>
-          <span className="font-sans text-[13.5px] text-text-3">/ {total}</span>
-          <span className="ml-auto font-sans text-[13.5px] font-semibold tabular-nums text-owned-ink">
-            {percent}%
-          </span>
-        </div>
-        <ProgressBar
-          value={percent}
-          label={`${owned} of ${total} forms owned`}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5 border-l border-border pl-5">
-        <span className="font-sans text-[13px] font-medium text-text-3">
-          Companions complete
-        </span>
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[26px] font-semibold leading-none tabular-nums">
-            {companionsDone}
-          </span>
-          <span className="font-sans text-[13.5px] text-text-3">
-            / {companions}
-          </span>
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5 border-l border-border pl-5">
-        <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
-          <StarGlyph size={12} filled className="text-sa" />
-          Stellar Awakening
-        </span>
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[26px] font-semibold leading-none tabular-nums">
-            {awakened}
-          </span>
-          <span
-            className="font-sans text-[13.5px] text-text-3"
-            title={`${unconfirmed} forms have unconfirmed eligibility and are not counted.`}
-          >
-            / {verifiedEligible} verified
-          </span>
-        </div>
-      </div>
-      <div className="grid min-w-0 grid-cols-4 gap-2.5 border-l border-border pl-5 lg:gap-3">
-        {stages.map((stage) => (
-          <div
-            key={stage.key}
-            title={stage.full}
-            className="flex min-w-0 flex-col gap-1.5"
-          >
-            <span className="font-sans text-[11.5px] font-bold tracking-[0.06em] text-text-3">
-              {stage.label}
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-serif text-[36px] leading-none tabular-nums">
+              {owned}
             </span>
-            <span className="whitespace-nowrap font-sans text-[13px] font-semibold tabular-nums lg:text-[13.5px]">
-              {stage.owned}/{stage.total}
+            <span className="font-sans text-[13.5px] text-text-3">
+              / {total}
             </span>
-            <div className="h-[3px] overflow-hidden rounded-[2px] bg-secondary">
-              <div
-                className="h-full bg-owned opacity-75 transition-[width] duration-slower ease-standard"
-                style={{
-                  width: `${stage.total ? (stage.owned / stage.total) * 100 : 0}%`,
-                }}
-              />
-            </div>
+            <span className="ml-auto font-sans text-[13.5px] font-semibold tabular-nums text-owned-ink">
+              {percent}%
+            </span>
           </div>
-        ))}
+          <ProgressBar
+            value={percent}
+            label={`${owned} of ${total} forms owned`}
+          />
+        </div>
+        <div className={cn("flex min-w-0 flex-col gap-1.5", divider)}>
+          <span className="font-sans text-[13px] font-medium text-text-3">
+            Companions complete
+          </span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-serif text-[28px] leading-none tabular-nums">
+              {companionsDone}
+            </span>
+            <span className="font-sans text-[13.5px] text-text-3">
+              / {companions}
+            </span>
+          </div>
+        </div>
+        <div
+          className="flex min-w-0 flex-col gap-1.5 @[1040px]:border-l @[1040px]:border-border @[1040px]:pl-5"
+          title={`${awakening.unconfirmedForms} forms have unconfirmed eligibility. They are not counted as available or unavailable.`}
+        >
+          <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
+            <StarGlyph size={12} filled className="text-sa" />
+            Stellar Awakening
+          </span>
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className="font-serif text-[28px] leading-none tabular-nums">
+              {awakening.awakenedVerified}
+            </span>
+            <span className="font-sans text-[13.5px] text-text-3">
+              / {awakening.verifiedEligible} verified
+            </span>
+          </div>
+          {unconfirmedNote && (
+            <span className="font-sans text-[12.5px] text-text-3">
+              {unconfirmedNote}
+            </span>
+          )}
+          <span className="sr-only">
+            {awakening.awakenedVerified} of {awakening.verifiedEligible} forms
+            with verified eligibility awakened.{" "}
+            {awakening.awakenedUnconfirmed + awakening.awakenedUnavailable}{" "}
+            awakened on forms with unconfirmed eligibility.{" "}
+            {awakening.unconfirmedForms} forms have unconfirmed eligibility.
+          </span>
+        </div>
+        <div
+          className={cn("grid min-w-0 grid-cols-4 gap-x-3 gap-y-1", divider)}
+        >
+          {stages.map((stage) => (
+            <div
+              key={stage.key}
+              title={stage.full}
+              className="flex min-w-0 flex-col gap-1.5"
+            >
+              <span className="font-sans text-[12px] font-semibold tracking-[0.06em] text-text-3">
+                {stage.label}
+              </span>
+              <span className="whitespace-nowrap font-sans text-[13.5px] font-semibold tabular-nums">
+                {stage.owned}/{stage.total}
+              </span>
+              <div className="h-[3px] overflow-hidden rounded-[2px] bg-secondary">
+                <div
+                  className="h-full bg-owned opacity-75 transition-[width] duration-slower ease-standard"
+                  style={{
+                    width: `${stage.total ? (stage.owned / stage.total) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -251,7 +276,7 @@ export function LetterHeading({
           touch ? "cursor-pointer" : "cursor-default",
         )}
       >
-        <span className="min-w-[22px] font-serif text-[24px] font-semibold leading-none text-gold-ink sm:text-[28px]">
+        <span className="min-w-[22px] font-serif text-[24px] font-normal leading-none text-gold-ink sm:text-[28px]">
           {letter}
         </span>
         <span
@@ -330,7 +355,7 @@ export function AlphabetRail({
               aria-label={`Jump to ${letter}`}
               onClick={() => onJump(letter)}
               className={cn(
-                "grid h-[17px] w-[22px] place-items-center rounded-full p-0 font-sans text-[11px] font-bold leading-none sm:h-5 sm:text-[12px]",
+                "grid h-[17px] w-[22px] place-items-center rounded-full p-0 font-sans text-[11px] font-semibold leading-none sm:h-5 sm:text-[12px]",
                 !enabled
                   ? "text-[color-mix(in_oklab,var(--ef-text-3)_45%,transparent)]"
                   : letter === shown
@@ -346,7 +371,7 @@ export function AlphabetRail({
       {scrub && available.has(scrub) && (
         <div
           aria-hidden="true"
-          className="fixed right-14 top-[40%] z-30 grid size-16 place-items-center rounded-lg border border-border-deco bg-raised font-serif text-[34px] font-semibold text-gold-ink shadow-ef-3"
+          className="fixed right-14 top-[40%] z-30 grid size-16 place-items-center rounded-lg border border-border-deco bg-raised font-serif text-[34px] font-normal text-gold-ink shadow-ef-3"
         >
           {scrub}
         </div>
@@ -380,7 +405,7 @@ export function LetterSheet({
               window.setTimeout(() => onJump(letter), 0);
             }}
             className={cn(
-              "h-12 rounded-md border bg-surface font-serif text-[19px] font-semibold",
+              "h-12 rounded-md border bg-surface font-serif text-[19px] font-normal",
               letter === current ? "border-selected-border" : "border-border",
               available.has(letter) ? "text-text" : "text-text-3 opacity-45",
             )}

@@ -108,3 +108,28 @@ export async function decodeShare(fragment: string): Promise<Collection> {
     );
   }
 }
+
+/**
+ * The data a share link carries: owned forms with their recorded rarity, optionally their awakenings, and the
+ * Light/Shadow points of only those characters. Used for both the preview and the generated link so they match.
+ */
+export function snapshotOf(
+  collection: Collection,
+  includeAwakenings: boolean,
+  identityOf: (formId: string) => string | undefined,
+): Collection {
+  const forms: Collection["forms"] = {};
+  const identities = new Set<string>();
+  for (const [id, state] of Object.entries(collection.forms)) {
+    if (!state.owned) continue;
+    const { stellar, ...rest } = state;
+    forms[id] =
+      includeAwakenings && stellar !== undefined ? { ...rest, stellar } : rest;
+    const identity = identityOf(id);
+    if (identity) identities.add(identity);
+  }
+  const points = Object.fromEntries(
+    Object.entries(collection.points).filter(([id]) => identities.has(id)),
+  );
+  return { forms, points };
+}

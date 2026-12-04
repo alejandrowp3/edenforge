@@ -229,55 +229,82 @@
   },
   "element": {
     "fire": {
-      "ink": { "light": "#9B4630", "dark": "#FFAC97" },
+      "ink": {
+        "light": "#9B4630",
+        "dark": "#FFAC97"
+      },
       "fill": "#DD785E",
       "icon": "Flame",
       "label": "Fire"
     },
     "water": {
-      "ink": { "light": "#0F68A2", "dark": "#8BCBFF" },
+      "ink": {
+        "light": "#0F68A2",
+        "dark": "#8BCBFF"
+      },
       "fill": "#479FE4",
       "icon": "Droplet",
       "label": "Water"
     },
     "earth": {
-      "ink": { "light": "#915200", "dark": "#F2B77C" },
+      "ink": {
+        "light": "#915200",
+        "dark": "#F2B77C"
+      },
       "fill": "#CF8531",
       "icon": "Mountain",
       "label": "Earth"
     },
     "wind": {
-      "ink": { "light": "#21763C", "dark": "#93D7A1" },
+      "ink": {
+        "light": "#21763C",
+        "dark": "#93D7A1"
+      },
       "fill": "#54AF6B",
       "icon": "Wind",
       "label": "Wind"
     },
     "thunder": {
-      "ink": { "light": "#796100", "dark": "#D9C475" },
+      "ink": {
+        "light": "#796100",
+        "dark": "#D9C475"
+      },
       "fill": "#B2961D",
       "icon": "Zap",
       "label": "Thunder"
     },
     "shade": {
-      "ink": { "light": "#734F99", "dark": "#D3B4FA" },
+      "ink": {
+        "light": "#734F99",
+        "dark": "#D3B4FA"
+      },
       "fill": "#AB82D9",
       "icon": "Moon",
       "label": "Shade"
     },
     "crystal": {
-      "ink": { "light": "#94436D", "dark": "#F7A9CD" },
+      "ink": {
+        "light": "#94436D",
+        "dark": "#F7A9CD"
+      },
       "fill": "#D474A4",
       "icon": "Gem",
       "label": "Crystal"
     },
     "none": {
-      "ink": { "light": "#5B646F", "dark": "#BCC5CF" },
+      "ink": {
+        "light": "#5B646F",
+        "dark": "#BCC5CF"
+      },
       "fill": "#8E9AA6",
       "icon": "Circle",
       "label": "Non-elemental"
     },
     "unknown": {
-      "ink": { "light": "#5A6676", "dark": "#AEB7C4" },
+      "ink": {
+        "light": "#5A6676",
+        "dark": "#AEB7C4"
+      },
       "fill": "transparent",
       "icon": "CircleHelp",
       "label": "Unknown element"
@@ -299,9 +326,7 @@
   },
   "space": {
     "0": 0,
-    "0.5": 2,
     "1": 4,
-    "1.5": 6,
     "2": 8,
     "3": 12,
     "4": 16,
@@ -310,31 +335,40 @@
     "8": 32,
     "10": 40,
     "12": 48,
-    "16": 64
+    "16": 64,
+    "0.5": 2,
+    "1.5": 6
   },
-  "radius": { "xs": 3, "sm": 6, "md": 8, "lg": 12, "xl": 18, "full": 9999 },
+  "radius": {
+    "xs": 3,
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 18,
+    "full": 9999
+  },
   "font": {
-    "serif": "'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
+    "serif": "'Marcellus', 'Palatino Linotype', Palatino, Georgia, serif",
     "sans": "'Source Sans 3', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
   },
   "type": {
     "display": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [34, 1.05, "-0.01em"],
       "desktop": [44, 1.02, "-0.015em"],
       "use": "Shared-collection owner name, marketing/empty hero only"
     },
     "h1": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [26, 1.1, "-0.005em"],
       "desktop": [34, 1.08, "-0.01em"],
       "use": "Page title (My Collection)"
     },
     "h2": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [20, 1.2, "0"],
       "desktop": [24, 1.2, "0"],
       "use": "Section heading, dialog title"
@@ -348,43 +382,42 @@
     },
     "name-lg": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [20, 1.15, "0"],
       "desktop": [22, 1.15, "0"],
       "use": "Character name, comfortable record"
     },
     "name-md": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [17, 1.2, "0"],
       "desktop": [17, 1.2, "0"],
       "use": "Character name, compact record"
     },
     "name-sm": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [13.5, 1.15, "0"],
       "desktop": [14.5, 1.15, "0"],
       "use": "Character name, portrait grid plate"
     },
     "alias": {
-      "family": "serif",
-      "weight": 400,
-      "style": "italic",
-      "mobile": [13, 1.25, "0"],
-      "desktop": [14, 1.25, "0"],
-      "use": "Alter name (Moonlight Flower)"
+      "family": "sans",
+      "weight": 500,
+      "mobile": [13.5, 1.25, "0.01em"],
+      "desktop": [14, 1.25, "0.01em"],
+      "use": "Alter name. Marcellus has no italic, so aliases use Source Sans 3 Medium in gold ink."
     },
     "letter": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [24, 1, "0"],
       "desktop": [28, 1, "0"],
       "use": "Alphabetical section letter (gold-ink)"
     },
     "stat": {
       "family": "serif",
-      "weight": 600,
+      "weight": 400,
       "mobile": [28, 1, "-0.01em"],
       "desktop": [36, 1, "-0.01em"],
       "numeric": "tabular-nums lining-nums",
@@ -448,17 +481,17 @@
       "use": "Style badges NS/AS/ES (never below 10.5px)"
     },
     "button-primary": {
-      "family": "serif",
+      "family": "sans",
       "weight": 600,
-      "mobile": [16, 1, "0.01em"],
-      "desktop": [16, 1, "0.01em"],
-      "use": "Primary (serif) buttons"
+      "mobile": [15, 1, "0.005em"],
+      "desktop": [15, 1, "0.005em"],
+      "use": "Primary buttons"
     },
     "button": {
       "family": "sans",
-      "weight": 600,
-      "mobile": [14.5, 1, "0.01em"],
-      "desktop": [14.5, 1, "0.01em"],
+      "weight": 500,
+      "mobile": [15, 1, "0.005em"],
+      "desktop": [15, 1, "0.005em"],
       "use": "Secondary / tertiary / icon-label buttons"
     }
   },
@@ -477,12 +510,29 @@
       "emphasized": "cubic-bezier(0.3, 1.45, 0.5, 1)"
     },
     "spring": {
-      "press": { "stiffness": 600, "damping": 34, "mass": 0.6 },
-      "sheet": { "stiffness": 420, "damping": 40, "mass": 1 },
-      "pop": { "stiffness": 520, "damping": 18, "mass": 0.7 }
+      "press": {
+        "stiffness": 600,
+        "damping": 34,
+        "mass": 0.6
+      },
+      "sheet": {
+        "stiffness": 420,
+        "damping": 40,
+        "mass": 1
+      },
+      "pop": {
+        "stiffness": 520,
+        "damping": 18,
+        "mass": 0.7
+      }
     }
   },
-  "breakpoint": { "sm": 0, "md": 640, "lg": 1024, "xl": 1280 },
+  "breakpoint": {
+    "sm": 0,
+    "md": 640,
+    "lg": 1024,
+    "xl": 1280
+  },
   "container": {
     "content": 1180,
     "reading": 640,
@@ -491,8 +541,16 @@
     "dialog": 520,
     "sheetMax": 640
   },
-  "border": { "hairline": 1, "control": 1.5, "focus": 2, "frameInset": 3 },
-  "touch": { "min": 44, "minPointer": 32 },
+  "border": {
+    "hairline": 1,
+    "control": 1.5,
+    "focus": 2,
+    "frameInset": 3
+  },
+  "touch": {
+    "min": 44,
+    "minPointer": 32
+  },
   "bevel": 6,
   "disabledOpacity": 0.45
 }

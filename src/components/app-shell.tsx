@@ -12,7 +12,6 @@ import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
 import { NavIcon, PathIcon } from "./icons";
 import { paths } from "./icon-paths";
-import { SpikePanel } from "../spike/panel";
 
 const subscribe = () => () => {};
 const useMounted = () =>
@@ -112,7 +111,6 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
       >
         Skip to collection
       </JumpLink>
-      <SpikePanel />
       <div className="relative flex h-dvh overflow-hidden bg-canvas text-text">
         <aside
           aria-label="Primary"
@@ -121,10 +119,10 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
           <div className="flex items-center gap-2.5 px-2">
             <Symbol size={30} gold />
             <div className="flex flex-col gap-0.5">
-              <span className="font-serif text-[21px] font-semibold leading-none tracking-[0.01em]">
+              <span className="font-serif text-[21px] font-normal leading-none tracking-[0.01em]">
                 EdenForge
               </span>
-              <span className="font-serif text-[13px] italic text-text-3">
+              <span className="font-serif text-[13px] tracking-[0.02em] text-text-3">
                 The traveller’s codex
               </span>
             </div>
@@ -188,7 +186,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                       }
                     />
                     <span className="flex-1">{item.label}</span>
-                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[11px] font-bold tracking-[0.04em] text-text-3">
+                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[11px] font-semibold tracking-[0.04em] text-text-3">
                       PREVIEW
                     </span>
                   </>,
@@ -247,7 +245,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex h-[calc(56px+var(--ef-safe-top))] flex-none items-center gap-2.5 border-b border-border bg-sunken pb-0 pl-4 pr-1 pt-[var(--ef-safe-top)] lg:hidden">
             <Symbol size={26} gold />
-            <span className="flex-1 font-serif text-[20px] font-semibold tracking-[0.01em]">
+            <span className="flex-1 font-serif text-[20px] font-normal tracking-[0.01em]">
               EdenForge
             </span>
             <button

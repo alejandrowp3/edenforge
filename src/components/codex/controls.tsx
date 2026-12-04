@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { cn } from "../../lib/cn";
-import { ease, t } from "../../lib/motion";
 import { SealGlyph, StarGlyph } from "../icons";
 
 export type Awakening = "available" | "unknown" | "unavailable";
@@ -38,7 +36,7 @@ export function StyleBadge({
     <span
       title={label}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-bold leading-none tracking-[0.04em]",
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none tracking-[0.04em]",
         another ? "bg-gold text-on-sa" : "bg-plate text-text",
         style === "ES" && "shadow-[inset_0_0_0_1px_var(--ef-gold-ink)]",
         className,
@@ -56,6 +54,10 @@ export function usePress() {
   return [presses, () => setPresses((n) => n + 1)] as const;
 }
 
+/**
+ * Confirmation animations are plain CSS keyframes (see tailwind.css): hundreds of records render these controls,
+ * so they must stay cheap. They only run after a press, and reduced motion neutralizes them globally.
+ */
 export function SealPop({
   presses,
   owned,
@@ -67,19 +69,13 @@ export function SealPop({
   size: number;
   tone?: "owned" | "current";
 }) {
-  const reduced = useReducedMotion() ?? false;
   return (
-    <motion.span
+    <span
       key={presses}
-      initial={false}
-      animate={
-        presses && owned && !reduced ? { scale: [0.7, 1.1, 1] } : { scale: 1 }
-      }
-      transition={{ duration: 0.26, ease: ease.emphasized }}
-      className="inline-flex"
+      className={cn("inline-flex", presses > 0 && owned && "animate-ef-seal")}
     >
       <SealGlyph owned={owned} size={size} tone={tone} />
-    </motion.span>
+    </span>
   );
 }
 
@@ -96,34 +92,19 @@ export function StarPop({
   dashed: boolean;
   className?: string;
 }) {
-  const reduced = useReducedMotion() ?? false;
   const play = presses > 0 && awakened;
   return (
     <>
-      {play && !reduced && (
-        <motion.span
+      {play && (
+        <span
           key={"ring" + presses}
           aria-hidden="true"
-          initial={{ opacity: 0.7, scale: 0.5 }}
-          animate={{ opacity: 0, scale: 1.6 }}
-          transition={{ duration: 0.46, ease: ease.out }}
-          className="pointer-events-none absolute left-1/2 top-1/2 -ml-[13px] -mt-[13px] size-[26px] rounded-full border-[1.5px] border-sa"
+          className="animate-ef-ring pointer-events-none absolute left-1/2 top-1/2 -ml-[13px] -mt-[13px] size-[26px] rounded-full border-[1.5px] border-sa opacity-0"
         />
       )}
-      <motion.span
+      <span
         key={presses}
-        initial={false}
-        animate={
-          play
-            ? reduced
-              ? { opacity: [0.5, 1] }
-              : { scale: [0.6, 1.18, 1] }
-            : { scale: 1 }
-        }
-        transition={
-          reduced ? t(true).saPop : { duration: 0.32, ease: ease.emphasized }
-        }
-        className="relative inline-flex"
+        className={cn("relative inline-flex", play && "animate-ef-pop")}
       >
         <StarGlyph
           size={size}
@@ -131,7 +112,7 @@ export function StarPop({
           dashed={dashed}
           className={className}
         />
-      </motion.span>
+      </span>
     </>
   );
 }
@@ -206,7 +187,7 @@ export function StarSegment({
       {unknown && (
         <span
           aria-hidden="true"
-          className="absolute right-1 top-[3px] font-sans text-[10px] font-bold text-unknown-ink"
+          className="absolute right-1 top-[3px] font-sans text-[10px] font-semibold text-unknown-ink"
         >
           ?
         </span>
@@ -279,7 +260,7 @@ export function AwakenButton({
       <StarPop presses={presses} awakened={awakened} size={15} dashed={false} />
       {awakened ? "Awakened" : "Awaken"}
       {unknown && (
-        <span aria-hidden="true" className="font-bold">
+        <span aria-hidden="true" className="font-semibold">
           ?
         </span>
       )}

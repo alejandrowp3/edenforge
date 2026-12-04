@@ -1,10 +1,8 @@
 "use client";
 
 import { memo, useId } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { t } from "../../lib/motion";
 import type { Form } from "../../features/catalog/schema";
 import type { Identity } from "../../features/collection/identities";
 import type { FormProgress } from "../../features/collection/model";
@@ -54,7 +52,6 @@ export const CharacterRecord = memo(
     portraitSrc,
     actions,
   }: RecordProps) {
-    const reduced = useReducedMotion() ?? false;
     const panel = useId();
     const comfy = density === "comfortable";
     const lead = identity.forms[0];
@@ -91,13 +88,14 @@ export const CharacterRecord = memo(
           initialSize={comfy ? 40 : 24}
           glyphSize={comfy ? 22 : 14}
           dim={ownedCount === 0}
+          className="min-[640px]:row-span-2"
           frameOpacity={ownedCount ? 0.85 : 0.35}
         />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-h-7 min-w-0 items-center gap-2">
             <h3
               className={cn(
-                "min-w-0 truncate font-serif font-semibold leading-[1.15] text-text",
+                "min-w-0 truncate font-serif font-normal leading-[1.15] text-text",
                 comfy ? "text-[20px] md:text-[22px]" : "text-[18px]",
               )}
               title={identity.name}
@@ -135,7 +133,7 @@ export const CharacterRecord = memo(
             )}
           </div>
           {identity.alter && identity.alias && (
-            <span className="-mt-[3px] truncate font-serif text-[14px] italic text-gold-ink">
+            <span className="-mt-[3px] truncate font-sans text-[14px] font-medium tracking-[0.01em] text-gold-ink">
               {identity.alias}
             </span>
           )}
@@ -174,34 +172,30 @@ export const CharacterRecord = memo(
               ))}
             </div>
           )}
-          <AnimatePresence initial={false}>
-            {showCards && (
-              <motion.div
-                id={`${panel}-forms`}
-                key="forms"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={t(reduced).expand}
-                className="mt-2 grid gap-2 grid-cols-1 sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]"
-              >
-                {visible.map((form) => (
-                  <FormCard
-                    key={form.id}
-                    form={form}
-                    progress={progress[form.id]}
-                    actions={actions}
-                  />
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
           {hidden > 0 && (
-            <span className="mt-1 font-sans text-[12.5px] italic text-text-3">
+            <span className="mt-1 font-sans text-[12.5px] text-text-3">
               {hidden} more {hidden === 1 ? "form" : "forms"} hidden by filters
             </span>
           )}
         </div>
+        {showCards && (
+          <div
+            id={`${panel}-forms`}
+            className={cn(
+              "col-span-2 grid grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1 min-[640px]:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]",
+              !comfy && "animate-ef-fade",
+            )}
+          >
+            {visible.map((form) => (
+              <FormCard
+                key={form.id}
+                form={form}
+                progress={progress[form.id]}
+                actions={actions}
+              />
+            ))}
+          </div>
+        )}
         <span
           aria-hidden="true"
           className="absolute bottom-0 left-0 h-0.5 bg-linear-to-r from-owned to-border-deco transition-[width] duration-slower ease-standard"

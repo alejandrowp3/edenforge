@@ -72,7 +72,7 @@ export function PortraitArt({
     >
       <span
         className={cn(
-          "absolute inset-0 grid place-items-center font-serif font-semibold opacity-[.62]",
+          "absolute inset-0 grid place-items-center font-serif font-normal opacity-[.62]",
           inkClass[key],
         )}
         style={{

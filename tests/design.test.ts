@@ -3,8 +3,17 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createCollectionStore } from "../src/features/collection/store.ts";
 import { progressFor } from "../src/features/collection/model.ts";
-import { groupIdentities } from "../src/features/collection/identities.ts";
-import { catalogSchema } from "../src/features/catalog/schema.ts";
+import {
+  groupIdentities,
+  identityLookup,
+} from "../src/features/collection/identities.ts";
+import { awakeningStats } from "../src/features/collection/stats.ts";
+import {
+  decodeShare,
+  encodeShare,
+  snapshotOf,
+} from "../src/features/collection/share.ts";
+import { catalogSchema, type Form } from "../src/features/catalog/schema.ts";
 import {
   buildThemeCss,
   buildTokensCss,
@@ -137,4 +146,101 @@ test("replacing the collection invalidates earlier undo actions", async () => {
   assert.deepEqual(Object.keys(store.getState().collection.forms), ["fresh"]);
   const next = store.getState().toggle("fresh")!;
   assert.equal(store.getState().undo(next), "undone");
+});
+
+const form = (id: string, identityId: string, stellar?: boolean) =>
+  ({
+    id,
+    identityId,
+    name: id,
+    style: "NS",
+    elements: [],
+    personalities: [],
+    sourceId: id,
+    stellar,
+  }) as unknown as Form;
+
+test("EF-02: awakening statistics keep verified, unconfirmed and unavailable populations apart", () => {
+  const forms = [
+    form("verified-awake", "a", true),
+    form("verified-open", "b", true),
+    form("unknown-awake", "c", undefined),
+    form("unknown-open", "d", undefined),
+    form("unavailable", "e", false),
+    form("verified-unowned", "f", true),
+  ];
+  const stats = awakeningStats(forms, {
+    forms: {
+      "verified-awake": { owned: true, stellar: true },
+      "verified-open": { owned: true },
+      "unknown-awake": { owned: true, stellar: true },
+      // Awakening recorded but ownership removed: not counted anywhere.
+      "verified-unowned": { owned: false, stellar: true },
+    },
+    points: {},
+  });
+  assert.equal(stats.verifiedEligible, 3);
+  assert.equal(stats.awakenedVerified, 1);
+  assert.equal(stats.unconfirmedForms, 2);
+  assert.equal(stats.awakenedUnconfirmed, 1);
+  assert.equal(stats.awakenedTotal, 2);
+});
+
+test("EF-03: snapshots carry only owned forms and the Light/Shadow points of those characters", () => {
+  const forms = [
+    form("amy", "amy"),
+    form("amy-as", "amy"),
+    form("bo", "bo"),
+    form("cy", "cy"),
+  ];
+  const identityOf = identityLookup(forms);
+  const collection = {
+    forms: {
+      amy: { owned: true, rarity: 5, stellar: true },
+      "amy-as": { owned: false, rarity: 4 },
+      bo: { owned: false, stellar: true },
+      "retired-form": { owned: true },
+    },
+    points: { amy: 12, bo: 30, cy: 7, ghost: 1 },
+  };
+  const shared = snapshotOf(collection, true, identityOf);
+  assert.deepEqual(Object.keys(shared.forms).sort(), ["amy", "retired-form"]);
+  assert.deepEqual(shared.forms.amy, { owned: true, rarity: 5, stellar: true });
+  assert.deepEqual(
+    shared.points,
+    { amy: 12 },
+    "points of characters that are not shared must not leak",
+  );
+  const withoutAwakenings = snapshotOf(collection, false, identityOf);
+  assert.deepEqual(withoutAwakenings.forms.amy, { owned: true, rarity: 5 });
+  // The full local collection is never modified.
+  assert.equal(collection.points.bo, 30);
+  assert.equal(collection.forms["amy-as"].rarity, 4);
+});
+
+test("EF-01: the decoded link reflects the privacy option and older links still open", async () => {
+  const forms = [form("amy", "amy")];
+  const collection = {
+    forms: { amy: { owned: true, stellar: true, rarity: 5 } },
+    points: { amy: 9 },
+  };
+  for (const include of [false, true]) {
+    const link = await encodeShare(
+      snapshotOf(collection, include, identityLookup(forms)),
+      "https://example.test/",
+    );
+    const decoded = await decodeShare(link.slice(link.indexOf("#")));
+    assert.equal(decoded.forms.amy.stellar, include ? true : undefined);
+    assert.equal(decoded.forms.amy.rarity, 5);
+    assert.equal(decoded.points.amy, 9);
+  }
+  // A link made before minimization may carry points of other characters; it must still decode unchanged.
+  const legacy = await encodeShare(
+    { forms: { amy: { owned: true } }, points: { amy: 1, other: 2 } },
+    "https://example.test/",
+  );
+  assert.deepEqual(
+    (await decodeShare(legacy.slice(legacy.indexOf("#")))).points,
+    { amy: 1, other: 2 },
+  );
 });

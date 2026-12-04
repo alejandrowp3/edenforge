@@ -10,7 +10,7 @@ import {
   useState,
   type ChangeEvent,
 } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { Lock, Search, Share2 } from "lucide-react";
 import {
   Button,
@@ -44,9 +44,13 @@ import { PathIcon } from "../../components/icons";
 import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
-import { t } from "../../lib/motion";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
-import { groupIdentities, sectionByLetter, type Identity } from "./identities";
+import {
+  groupIdentities,
+  identityLookup,
+  sectionByLetter,
+  type Identity,
+} from "./identities";
 import {
   ActiveFilters,
   FilterPanelBody,
@@ -74,7 +78,8 @@ import {
   type FormProgress,
 } from "./model";
 import { usePreferences } from "./preferences";
-import { useSpike } from "../../spike/store";
+import { awakeningStats } from "./stats";
+import { snapshotOf } from "./share";
 import type { Replacement } from "./store";
 
 type Props = {
@@ -103,17 +108,14 @@ type Props = {
 
 const toolbarHeight = 68;
 
-/** SPIKE: record columns per desktop layout option. A keeps the approved single column (two-up when compact). */
-function recordColumns(
-  layout: "a" | "b" | "c",
-  density: "compact" | "comfortable",
-) {
-  if (layout === "c")
-    return density === "compact"
-      ? "[grid-template-columns:repeat(auto-fill,minmax(400px,1fr))]"
-      : "[grid-template-columns:repeat(auto-fill,minmax(540px,1fr))]";
-  if (density === "compact") return "@[680px]:grid-cols-2";
-  return layout === "b" ? "@[860px]:grid-cols-2" : "";
+/**
+ * Adaptive Codex columns: as many columns as fit the available width. Compact records need about 310px (portrait,
+ * name and a wrapped row of form chips); comfortable records need about 600px so two form cards sit side by side.
+ */
+function recordColumns(density: "compact" | "comfortable") {
+  return density === "compact"
+    ? "[grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr))]"
+    : "[grid-template-columns:repeat(auto-fill,minmax(min(600px,100%),1fr))]";
 }
 
 export function CollectionScreen({
@@ -139,9 +141,8 @@ export function CollectionScreen({
   const medium = useIsMedium();
   const extraLarge = useMediaQuery("(min-width: 80rem)");
   const { view, density, setView, setDensity, ready } = usePreferences();
-  const layout = useSpike((state) => state.layout);
   const effectiveDensity =
-    density === "auto" ? (large ? "comfortable" : "compact") : density;
+    density === "comfortable" ? "comfortable" : "compact";
 
   const [filters, setFilters] = useState<Filters>(() => emptyFilters(readOnly));
   const [panelOpen, setPanelOpen] = useState(true);
@@ -205,15 +206,9 @@ export function CollectionScreen({
   const stats = useMemo(() => {
     const isOwned = (id: string) => collection.forms[id]?.owned === true;
     const owned = forms.filter((form) => isOwned(form.id)).length;
-    const awakened = forms.filter(
-      (form) => isOwned(form.id) && collection.forms[form.id]?.stellar,
-    ).length;
+    const awakening = awakeningStats(forms, collection);
     const done = identities.filter((identity) =>
       identity.forms.every((form) => isOwned(form.id)),
-    ).length;
-    const verified = forms.filter((form) => form.stellar === true).length;
-    const unconfirmed = forms.filter(
-      (form) => form.stellar === undefined,
     ).length;
     const stage = (
       key: string,
@@ -232,10 +227,8 @@ export function CollectionScreen({
     };
     return {
       owned,
-      awakened,
+      awakening,
       done,
-      verified,
-      unconfirmed,
       stages: [
         stage("NS", "NS", styleLabels.NS, (form) => form.style === "NS"),
         stage("AS", "AS", styleLabels.AS, (form) => form.style === "AS"),
@@ -245,7 +238,7 @@ export function CollectionScreen({
         ),
       ],
     };
-  }, [forms, identities, collection.forms]);
+  }, [forms, identities, collection]);
   const percent =
     stats.owned === forms.length
       ? 100
@@ -541,7 +534,6 @@ export function CollectionScreen({
   if (!ready) return null;
 
   const inlineFilters = extraLarge && panelOpen;
-  const viewKey = view === "grid" ? "grid" : effectiveDensity;
   const filterBody = (overlay: boolean) => (
     <FilterPanelBody
       filters={filters}
@@ -559,6 +551,11 @@ export function CollectionScreen({
     />
   );
   const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} forms`;
+  const shareSnapshot = snapshotOf(
+    collection,
+    includeAwakenings,
+    identityLookup(forms),
+  );
   const emptyCodex =
     variant === "mine" && stats.owned === 0 && !recoveryRequired;
   const summaryProps = {
@@ -566,9 +563,7 @@ export function CollectionScreen({
     total: forms.length,
     companionsDone: stats.done,
     companions: identities.length,
-    awakened: stats.awakened,
-    verifiedEligible: stats.verified,
-    unconfirmed: stats.unconfirmed,
+    awakening: stats.awakening,
     stages: stats.stages,
     percent,
   };
@@ -578,10 +573,7 @@ export function CollectionScreen({
       {inlineFilters && (
         <aside
           aria-label="Filter and sort"
-          className={cn(
-            "sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex",
-            layout === "c" ? "w-[264px]" : "w-[280px]",
-          )}
+          className="sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] w-[264px] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex"
         >
           <span className="font-sans text-[17px] font-semibold">
             Filter &amp; sort
@@ -590,14 +582,7 @@ export function CollectionScreen({
         </aside>
       )}
 
-      <div
-        className={cn(
-          "flex min-w-0 flex-1 flex-col gap-3 px-4 pb-12 pt-4 md:px-6 lg:px-8",
-          { a: "max-w-[880px]", b: "max-w-[1360px]", c: "max-w-[1800px]" }[
-            layout
-          ],
-        )}
-      >
+      <div className="@container flex min-w-0 max-w-[1800px] flex-1 flex-col gap-3 px-4 pb-12 pt-4 md:px-6 lg:px-8">
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -658,62 +643,66 @@ export function CollectionScreen({
           </div>
         )}
 
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span
-              className={cn(
-                "hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink",
-                layout !== "c" && "md:block",
-              )}
-            >
-              {readOnly
-                ? variant === "preview"
-                  ? "Preview"
-                  : "Shared collection"
-                : "Codex"}
-            </span>
-            <h1
-              id="collection-title"
-              className="font-serif text-[26px] font-semibold leading-[1.06] tracking-[-0.01em] md:text-[30px] lg:text-[34px]"
-            >
-              {variant === "mine" ? "My Collection" : "Shared Collection"}
-            </h1>
-          </div>
-          {variant === "mine" && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                aria-label="Import or export"
-                onClick={() => setSheet("io")}
-                className={buttonClass(
-                  "secondary",
-                  "max-md:w-11 max-md:px-0 md:px-3.5",
-                )}
+        <div className="grid gap-3 @[1180px]:grid-cols-[minmax(250px,320px)_minmax(0,1fr)] @[1180px]:items-end @[1180px]:gap-6">
+          <header className="flex flex-wrap items-end justify-between gap-3 @[1180px]:flex-col @[1180px]:items-start @[1180px]:justify-end @[1180px]:gap-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink md:block lg:hidden">
+                {readOnly
+                  ? variant === "preview"
+                    ? "Preview"
+                    : "Shared collection"
+                  : "Codex"}
+              </span>
+              <h1
+                id="collection-title"
+                className="font-serif text-[26px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[30px] lg:text-[34px]"
               >
-                <PathIcon d={paths.importExport} size={18} />
-                <span className="max-md:sr-only">Import / Export</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Share collection"
-                onClick={() => setSheet("share")}
-                className={primaryClass}
-              >
-                <PrimaryFrame />
-                <Share2 size={17} strokeWidth={1.8} aria-hidden="true" />
-                Share
-              </button>
+                {variant === "mine" ? "My Collection" : "Shared Collection"}
+              </h1>
             </div>
-          )}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="application/json,.json"
-            onChange={(event) => void selectImport(event)}
-            hidden
-          />
-        </header>
-
+            {variant === "mine" && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  aria-label="Import or export"
+                  onClick={() => setSheet("io")}
+                  className={buttonClass(
+                    "secondary",
+                    "max-md:w-11 max-md:px-0 md:px-3.5",
+                  )}
+                >
+                  <PathIcon d={paths.importExport} size={18} />
+                  <span className="max-md:sr-only">Import / Export</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Share collection"
+                  onClick={() => setSheet("share")}
+                  className={primaryClass}
+                >
+                  <PrimaryFrame />
+                  <Share2 size={17} strokeWidth={1.8} aria-hidden="true" />
+                  Share
+                </button>
+              </div>
+            )}
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => void selectImport(event)}
+              hidden
+            />
+          </header>
+          <div className="min-w-0">
+            <div className="md:hidden">
+              <CompletionSummary compact {...summaryProps} />
+            </div>
+            <div className="hidden md:block">
+              <CompletionSummary compact={false} {...summaryProps} />
+            </div>
+          </div>
+        </div>
         {unknownOwned.length > 0 && (
           <InlineNotice tone="info">
             <details>
@@ -738,18 +727,11 @@ export function CollectionScreen({
           </InlineNotice>
         )}
 
-        <div className="md:hidden">
-          <CompletionSummary compact {...summaryProps} />
-        </div>
-        <div className="hidden md:block">
-          <CompletionSummary compact={false} {...summaryProps} />
-        </div>
-
         {emptyCodex && (
           <section className="flex flex-wrap items-center gap-[18px] rounded-lg border border-dashed border-border-control bg-surface px-5 py-[18px]">
             <Symbol size={56} gold />
             <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-1">
-              <h2 className="font-serif text-[20px] font-semibold">
+              <h2 className="font-serif text-[20px] font-normal">
                 A codex waiting for its first page
               </h2>
               <p className="font-sans text-[15px] leading-normal text-text-2">
@@ -808,7 +790,7 @@ export function CollectionScreen({
             {activeCount > 0 && (
               <span
                 aria-hidden="true"
-                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] text-[11.5px] font-bold text-on-owned"
+                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] text-[11.5px] font-semibold text-on-owned"
               >
                 {activeCount}
               </span>
@@ -865,11 +847,8 @@ export function CollectionScreen({
         )}
 
         <div className="flex min-w-0 items-start gap-2">
-          <motion.div
-            key={viewKey}
-            initial={{ opacity: 0, y: reduced ? 0 : 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={t(reduced).viewSwap}
+          <div
+            key={view}
             className="@container flex min-w-0 flex-1 flex-col gap-5"
           >
             {visible.length === 0 && (
@@ -880,7 +859,7 @@ export function CollectionScreen({
                   aria-hidden="true"
                   className="text-border-deco"
                 />
-                <h2 className="font-serif text-[20px] font-semibold">
+                <h2 className="font-serif text-[20px] font-normal">
                   No companions match
                 </h2>
                 <p className="max-w-[36ch] font-sans text-[14px] text-text-2">
@@ -918,7 +897,7 @@ export function CollectionScreen({
                         "grid gap-3",
                         effectiveDensity === "comfortable" &&
                           "gap-3.5 md:gap-5",
-                        recordColumns(layout, effectiveDensity),
+                        recordColumns(effectiveDensity),
                       )}
                     >
                       {section.items.map((identity) => (
@@ -973,7 +952,7 @@ export function CollectionScreen({
                     </ul>
                   </section>
                 ))}
-          </motion.div>
+          </div>
           {byName && visible.length > 0 && (
             <AlphabetRail
               available={letters}
@@ -1009,7 +988,7 @@ export function CollectionScreen({
       {sheet === "io" && (
         <ImportExportDialog
           owned={stats.owned}
-          awakened={stats.awakened}
+          awakened={stats.awakening.awakenedTotal}
           onExport={() => {
             download();
             setSheet(null);
@@ -1020,7 +999,7 @@ export function CollectionScreen({
       )}
       {sheet === "share" && (
         <ShareDialog
-          collection={collection}
+          snapshot={shareSnapshot}
           localCatalog={catalog.scope === "local"}
           includeAwakenings={includeAwakenings}
           onIncludeAwakenings={(value) => onIncludeAwakenings?.(value)}

@@ -23,7 +23,7 @@ const elementInk = (key: string) => `var(--ef-el-${elementKey(key)})`;
 function Banner({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5 rounded-md border border-dashed border-border-control px-3 py-2.5 font-sans text-[13.5px] text-text-2">
-      <span className="rounded-[3px] bg-text px-1.5 py-[3px] text-[11px] font-bold tracking-[0.06em] text-canvas">
+      <span className="rounded-[3px] bg-text px-1.5 py-[3px] text-[11px] font-semibold tracking-[0.06em] text-canvas">
         FUTURE REFERENCE
       </span>
       {children}
@@ -34,7 +34,7 @@ function Banner({ children }: { children: ReactNode }) {
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 className="font-serif text-[20px] font-semibold">{children}</h2>
+      <h2 className="font-serif text-[20px] font-normal">{children}</h2>
       <span
         aria-hidden="true"
         className="h-px flex-1 bg-linear-to-r from-border-deco to-transparent opacity-60"
@@ -76,7 +76,7 @@ function Crest({
       style={{ width, background: crestBackground(elementOf(form)) }}
     >
       <span
-        className="absolute inset-0 grid place-items-center pb-[16%] font-serif font-semibold opacity-60"
+        className="absolute inset-0 grid place-items-center pb-[16%] font-serif font-normal opacity-60"
         style={{ fontSize: text, color: elementInk(elementOf(form)) }}
       >
         {form.name.charAt(0)}
@@ -84,7 +84,7 @@ function Crest({
       <span className="absolute inset-[3px] rounded-sm border border-border-deco opacity-85" />
       {label && (
         <>
-          <span className="absolute left-2 top-2 rounded-[3px] bg-plate px-1.5 py-[3px] font-sans text-[11px] font-bold tracking-[0.06em] text-text-2">
+          <span className="absolute left-2 top-2 rounded-[3px] bg-plate px-1.5 py-[3px] font-sans text-[11px] font-semibold tracking-[0.06em] text-text-2">
             {label}
           </span>
           <StyleBadge
@@ -126,7 +126,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <span className={eyebrow}>Team Builder · sample</span>
-          <h1 className="font-serif text-[26px] font-semibold leading-[1.06] lg:text-[34px]">
+          <h1 className="font-serif text-[26px] font-normal leading-[1.06] lg:text-[34px]">
             Shade Breakers
           </h1>
         </div>
@@ -145,7 +145,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
               >
                 <Crest form={form} text={48} label={`Front ${i + 1}`} />
                 <span className="flex flex-col gap-1 px-3 pb-3 pt-2.5">
-                  <span className="truncate font-serif text-[18px] font-semibold leading-[1.15]">
+                  <span className="truncate font-serif text-[18px] font-normal leading-[1.15]">
                     {form.name}
                   </span>
                   <span className="flex items-center gap-1.5 font-sans text-[13px] text-text-2">
@@ -193,7 +193,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
                   <span
                     className={
                       form
-                        ? "font-serif text-[16px] font-semibold"
+                        ? "font-serif text-[16px] font-normal"
                         : "font-sans text-[14px] font-semibold text-text-2"
                     }
                   >
@@ -204,7 +204,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
             ))}
             <div className="flex min-h-[76px] items-center gap-3 rounded-lg border border-border-deco bg-surface py-2 pl-2 pr-3">
               <span
-                className="grid size-12 place-items-center rounded-full font-serif text-[18px] font-semibold text-el-wind shadow-[inset_0_0_0_1px_var(--ef-border-deco)]"
+                className="grid size-12 place-items-center rounded-full font-serif text-[18px] font-normal text-el-wind shadow-[inset_0_0_0_1px_var(--ef-border-deco)]"
                 style={{
                   background:
                     "color-mix(in oklab, var(--ef-el-wind-fill) 22%, var(--ef-surface))",
@@ -214,7 +214,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className={slotLabel}>Sidekick</span>
-                <span className="font-serif text-[16px] font-semibold">
+                <span className="font-serif text-[16px] font-normal">
                   Mossling
                 </span>
                 <span className="font-sans text-[12px] text-text-3">
@@ -224,7 +224,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
             </div>
           </div>
           <label className="mt-2 flex flex-col gap-2">
-            <span className="font-serif text-[18px] font-semibold">
+            <span className="font-serif text-[18px] font-normal">
               Strategy notes
             </span>
             <textarea
@@ -236,7 +236,7 @@ export function TeamPreview({ catalog }: { catalog: Catalog }) {
           </label>
         </section>
         <aside className={panel}>
-          <span className="font-serif text-[18px] font-semibold">
+          <span className="font-serif text-[18px] font-normal">
             Team summary
           </span>
           <div className="flex flex-col gap-2">
@@ -367,7 +367,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
         </span>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className={eyebrow}>Character build</span>
-          <h1 className="font-serif text-[26px] font-semibold leading-[1.06] lg:text-[34px]">
+          <h1 className="font-serif text-[26px] font-normal leading-[1.06] lg:text-[34px]">
             {form.name}
           </h1>
           <span className="flex flex-wrap items-center gap-2.5 font-sans text-[13.5px] text-text-2">
@@ -398,7 +398,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                       <span className={slotLabel}>{item.slot}</span>
-                      <span className="truncate font-serif text-[16px] font-semibold">
+                      <span className="truncate font-serif text-[16px] font-normal">
                         {item.name}
                       </span>
                       <span
@@ -452,7 +452,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
                       }}
                     />
                     <span className={slotLabel}>{slot.type}</span>
-                    <span className="font-serif text-[15px] font-semibold">
+                    <span className="font-serif text-[15px] font-normal">
                       {slot.name}
                     </span>
                     <span
@@ -474,7 +474,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
                   key={i}
                   className={`flex min-h-12 items-center gap-2.5 rounded-md border bg-surface py-1.5 pl-1.5 pr-3 ${name ? "border-border-control" : "border-dashed border-border-control"}`}
                 >
-                  <span className="grid size-[34px] place-items-center rounded-sm bg-secondary font-serif text-[15px] font-semibold text-gold-ink">
+                  <span className="grid size-[34px] place-items-center rounded-sm bg-secondary font-serif text-[15px] font-normal text-gold-ink">
                     {i + 1}
                   </span>
                   <span
@@ -488,7 +488,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
           </section>
         </div>
         <aside className={`${panel} gap-4`}>
-          <span className="font-serif text-[18px] font-semibold">
+          <span className="font-serif text-[18px] font-normal">
             Enhancement
           </span>
           <div className="flex flex-col gap-2.5">
@@ -497,7 +497,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
                 key={key}
                 className="grid grid-cols-[44px_1fr_auto] items-center gap-2.5 font-sans text-[13.5px]"
               >
-                <span className="font-bold tracking-[0.04em] text-text-2">
+                <span className="font-semibold tracking-[0.04em] text-text-2">
                   {key}
                 </span>
                 <span className="flex gap-1">
@@ -523,7 +523,7 @@ export function BuildPreview({ catalog }: { catalog: Catalog }) {
             ))}
           </div>
           <div className="h-px bg-border" />
-          <span className="font-serif text-[18px] font-semibold">
+          <span className="font-serif text-[18px] font-normal">
             Build check
           </span>
           <div className="flex flex-col gap-2 font-sans text-[13.5px] text-text-2">
