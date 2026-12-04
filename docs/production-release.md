@@ -1,8 +1,34 @@
-# Production release plan (awaiting owner approval)
+# Production release plan
 
-Nothing here has been applied to production. Each step needs the owner's explicit approval. The operator is the project owner, running commands from a trusted machine. **None of the backup, ledger or monitoring steps are automated.** They are manual routines.
+The owner approved steps 2 and 3 and the Neon Auth preparation on 2026-12-04; their status is under "Applied so far". Enabling Cloud Mode, the production environment variables and the deploy still need the owner's explicit approval. The operator is the project owner, running commands from a trusted machine. **None of the backup, ledger or monitoring steps are automated.** They are manual routines.
 
 Checks already verified on development resources are in [cloud-release.md](cloud-release.md).
+
+## Applied so far (2026-12-04)
+
+- Resolver rule `Resolve share links` (30 POST requests per 60 seconds per IP, default rate-limit action) is enabled and published on the live `edenforge` project. The live site is still v0.2.0 and has no such route, so the rule was verified by configuration only; its behavior was verified on a disposable project.
+- Production database: target confirmed as the `production` branch, database `neondb`, direct endpoint (different host from development) and empty before migration. Five migrations applied, catalog seeded (211 identities, 322 forms; second seed changed nothing), `pnpm db:verify` passed with the pooled runtime role. The runtime password was generated for the check and not stored; reset it with a fresh value when setting the production environment.
+- Production Neon Auth enabled on the `production` branch, database `neondb`. Localhost trust is disabled, email/password is disabled, and the only trusted domain is `https://edenforge.vercel.app`. Google still uses Neon's shared development provider until the owner adds the dedicated client. Do not enable Cloud Mode before that. The development branch is unchanged (localhost allowed, email/password on, preview origin trusted).
+- Not yet done: dedicated Google client, backup key, first backup and restore test, Vercel production environment, deploy, smoke tests.
+
+## Production Google OAuth values
+
+- Authorized redirect URI: `https://ep-winter-silence-bbjm78g3.neonauth.c-15.us-east-1.aws.neon.tech/neondb/auth/callback/google`
+- Authorized JavaScript origins: `https://edenforge.vercel.app` and `https://ep-winter-silence-bbjm78g3.neonauth.c-15.us-east-1.aws.neon.tech`
+- Neon trusted domain: `https://edenforge.vercel.app` (added)
+- Enter the client ID and secret in the Neon Console: production branch, Settings, Auth, OAuth providers. Do not use a command line that puts the secret in shell history. Use a separate client from the development one and keep its consent screen restricted to test users until the production smoke test passes.
+
+## Backup key custody (Windows)
+
+`scripts/backup-key.ps1` keeps the key out of Git, Vercel, logs and chat. In your own PowerShell window at the repository root:
+
+1. `powershell -File scripts/backup-key.ps1 init` generates 32 random bytes and stores them encrypted for your Windows user in `%USERPROFILE%.edenforgeackup-key.dpapi`. Backups go in `%USERPROFILE%.edenforgeackups`, a folder only your user can read.
+2. `powershell -File scripts/backup-key.ps1 reveal`, run once, only in your own terminal and not through the assistant, prints the key after you type REVEAL. Save it in your password manager, then clear the screen. Without a second copy, losing this machine makes every backup unreadable.
+3. Commands that need the key run as `powershell -File scripts/backup-key.ps1 run <command>`. The key exists only in that process.
+
+## First backup and restoration check
+
+With the production direct owner URL in `EDENFORGE_MIGRATION_DATABASE_URL` for that shell only: `pnpm db:backup` and `pnpm db:ledger` into the backups folder (through `backup-key.ps1 run`), then restore the pair into a disposable branch of production that has had `db:migrate` and `db:seed` applied, confirm the counts, and delete the branch. The backup is taken before any user exists, so it proves the procedure rather than preserving data. Repeat daily once users exist.
 
 ## 1. Order of operations
 
