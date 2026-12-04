@@ -168,7 +168,7 @@ export function FormCard({
           type="button"
           aria-label={`Details for ${label}`}
           onClick={() => actions.onDetails(form)}
-          className="-mr-1.5 flex h-9 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
+          className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
         >
           <Info size={13} aria-hidden="true" /> Details
         </button>

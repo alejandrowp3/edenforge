@@ -461,7 +461,9 @@ export function ShareDialog({
     <Dialog title="Share your codex" onClose={onClose}>
       <p className="font-sans text-[15px] leading-normal text-text-2">
         Creates a read-only snapshot of your collection as it is now. Later
-        changes won’t appear until you share again.
+        changes won’t appear until you share again. The snapshot includes the
+        forms you own, the rarity you recorded and the Light/Shadow points of
+        those characters.
       </p>
       <button
         type="button"

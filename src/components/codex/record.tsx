@@ -118,7 +118,7 @@ export const CharacterRecord = memo(
                 aria-controls={`${panel}-forms`}
                 aria-label={`Show details for ${identity.name}`}
                 onClick={() => onExpand(identity.id)}
-                className="-m-1.5 -mr-1.5 grid size-9 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+                className="-my-2 -mr-2.5 grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
               >
                 <ChevronDown
                   size={18}
