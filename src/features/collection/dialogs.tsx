@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -25,7 +25,7 @@ import {
   type Form,
 } from "../catalog/schema";
 import { type Collection, type FormProgress } from "./model";
-import { encodeShare } from "./share";
+import { encodeShare, publishShareLink } from "./share";
 
 const inputClass =
   "min-h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-body text-text placeholder:text-text-3";
@@ -405,16 +405,19 @@ export function ShareDialog({
   onExport: () => void;
   onPreview: () => void;
 }) {
-  const [link, setLink] = useState("");
+  const [generated, setGenerated] = useState<{
+    snapshot: Collection;
+    url: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     message: string;
     error?: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const latest = useRef(snapshot);
-  useEffect(() => {
-    latest.current = snapshot;
-  }, [snapshot]);
+  const request = useRef<AbortController | null>(null);
+  const closing = useRef(false);
+  const link = generated?.snapshot === snapshot ? generated.url : "";
+  useLayoutEffect(() => () => request.current?.abort(), [snapshot]);
   const host = window.location.hostname;
   const loopback =
     host === "localhost" ||
@@ -423,28 +426,29 @@ export function ShareDialog({
     host === "[::1]";
 
   async function createLink() {
+    if (closing.current || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setFeedback(null);
     try {
-      const requested = snapshot;
-      const url = await encodeShare(requested, window.location.href);
-      if (latest.current !== requested) {
-        // The privacy configuration changed while the link was being built: never expose or copy it.
-        setLink("");
-        setFeedback({
-          message: "The options changed. Create the link again.",
-          error: true,
-        });
-        return;
-      }
-      setLink(url);
-      try {
-        await navigator.clipboard.writeText(url);
-        setFeedback({ message: "Link copied." });
-      } catch {
-        setFeedback({ message: "Select the link below to copy it." });
-      }
+      await publishShareLink(
+        encodeShare(snapshot, window.location.href),
+        controller.signal,
+        async (url) => {
+          setGenerated({ snapshot, url });
+          let message: string;
+          try {
+            await navigator.clipboard.writeText(url);
+            message = "Link copied.";
+          } catch {
+            message = "Select the link below to copy it.";
+          }
+          if (!controller.signal.aborted) setFeedback({ message });
+        },
+      );
     } catch (error) {
+      if (controller.signal.aborted) return;
       setFeedback({
         message:
           error instanceof Error
@@ -453,12 +457,22 @@ export function ShareDialog({
         error: true,
       });
     } finally {
+      request.current = null;
       setBusy(false);
     }
   }
 
+  function cancelGeneration() {
+    closing.current = true;
+    request.current?.abort();
+  }
+
   return (
-    <Dialog title="Share your codex" onClose={onClose}>
+    <Dialog
+      title="Share your codex"
+      onClose={onClose}
+      onCloseStart={cancelGeneration}
+    >
       <p className="font-sans text-[15px] leading-normal text-text-2">
         Creates a read-only snapshot of your collection as it is now. Later
         changes won’t appear until you share again. The snapshot includes the
@@ -471,8 +485,10 @@ export function ShareDialog({
         aria-checked={includeAwakenings}
         disabled={busy}
         onClick={() => {
+          request.current?.abort();
           onIncludeAwakenings(!includeAwakenings);
-          setLink("");
+          setGenerated(null);
+          setFeedback(null);
         }}
         className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[15px] font-semibold disabled:opacity-60"
       >
@@ -527,7 +543,10 @@ export function ShareDialog({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          onClick={onPreview}
+          onClick={() => {
+            cancelGeneration();
+            onPreview();
+          }}
           className="h-10 px-1 font-sans text-[14px] font-semibold text-gold-ink underline underline-offset-[3px]"
         >
           Preview what others will see

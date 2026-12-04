@@ -3,8 +3,9 @@
 EdenForge is an independent, non-commercial companion for _Another Eden: The Cat Beyond Time and Space_. Build a character roster, track progression, and share a read-only snapshot when asking other players for team-building advice.
 
 - Register individual playable styles and track rarity, Stellar Awakening, and Light or Shadow points.
-- Search and filter the roster by name, style, element, weapon, and ownership.
-- Keep your collection in the browser, with JSON backups and snapshot links that work without an account.
+- Browse the Traveller’s Codex in Compact, Comfortable, or Portrait Grid view, with light, dark, and system themes.
+- Search, sort, and filter the roster by name, style, element, weapon, and ownership. Jump to a letter when sorting alphabetically.
+- Keep your collection in the browser with undo, JSON backups, and read-only snapshot links with optional awakening data.
 
 ## Quick start
 

@@ -11,6 +11,7 @@ import { awakeningStats } from "../src/features/collection/stats.ts";
 import {
   decodeShare,
   encodeShare,
+  publishShareLink,
   snapshotOf,
 } from "../src/features/collection/share.ts";
 import { catalogSchema, type Form } from "../src/features/catalog/schema.ts";
@@ -174,6 +175,7 @@ test("EF-02: awakening statistics keep verified, unconfirmed and unavailable pop
       "verified-awake": { owned: true, stellar: true },
       "verified-open": { owned: true },
       "unknown-awake": { owned: true, stellar: true },
+      unavailable: { owned: true, stellar: true },
       // Awakening recorded but ownership removed: not counted anywhere.
       "verified-unowned": { owned: false, stellar: true },
     },
@@ -183,7 +185,8 @@ test("EF-02: awakening statistics keep verified, unconfirmed and unavailable pop
   assert.equal(stats.awakenedVerified, 1);
   assert.equal(stats.unconfirmedForms, 2);
   assert.equal(stats.awakenedUnconfirmed, 1);
-  assert.equal(stats.awakenedTotal, 2);
+  assert.equal(stats.awakenedUnavailable, 1);
+  assert.equal(stats.awakenedTotal, 3);
 });
 
 test("EF-03: snapshots carry only owned forms and the Light/Shadow points of those characters", () => {
@@ -216,6 +219,33 @@ test("EF-03: snapshots carry only owned forms and the Light/Shadow points of tho
   // The full local collection is never modified.
   assert.equal(collection.points.bo, 30);
   assert.equal(collection.forms["amy-as"].rarity, 4);
+});
+
+test("EF-01: delayed generation can publish only the active share request", async () => {
+  const copied: string[] = [];
+  const publish = (url: string) => {
+    copied.push(url);
+  };
+  const old = Promise.withResolvers<string>();
+  const staleRequest = new AbortController();
+  const stale = publishShareLink(old.promise, staleRequest.signal, publish);
+  staleRequest.abort(); // The share configuration changed.
+  const fresh = new AbortController();
+  await publishShareLink(
+    Promise.resolve("current link"),
+    fresh.signal,
+    publish,
+  );
+  old.resolve("stale link");
+  await stale;
+
+  const pending = Promise.withResolvers<string>();
+  const closing = new AbortController();
+  const closed = publishShareLink(pending.promise, closing.signal, publish);
+  closing.abort(); // The modal started closing while encoding was pending.
+  pending.resolve("closed dialog link");
+  await closed;
+  assert.deepEqual(copied, ["current link"]);
 });
 
 test("EF-01: the decoded link reflects the privacy option and older links still open", async () => {

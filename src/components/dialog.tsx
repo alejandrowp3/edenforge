@@ -26,6 +26,7 @@ export function Dialog({
   eyebrow,
   children,
   onClose,
+  onCloseStart,
   placement = "auto",
   narrow = false,
   serif = true,
@@ -34,6 +35,7 @@ export function Dialog({
   eyebrow?: string;
   children: ReactNode;
   onClose: () => void;
+  onCloseStart?: () => void;
   placement?: DialogPlacement;
   narrow?: boolean;
   serif?: boolean;
@@ -65,8 +67,9 @@ export function Dialog({
   const requestClose = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    onCloseStart?.();
     setLeaving(true);
-  }, []);
+  }, [onCloseStart]);
 
   const offscreen =
     kind === "bottom"

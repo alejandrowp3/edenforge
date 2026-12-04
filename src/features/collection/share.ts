@@ -7,6 +7,15 @@ import {
 export const sharePrefix = "#collection=1.";
 const maxUrlLength = 6000;
 
+export async function publishShareLink(
+  pending: Promise<string>,
+  signal: AbortSignal,
+  publish: (url: string) => void | Promise<void>,
+) {
+  const link = await pending;
+  if (!signal.aborted) await publish(link);
+}
+
 async function readBounded(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,

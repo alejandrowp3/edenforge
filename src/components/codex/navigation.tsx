@@ -137,23 +137,19 @@ export function CompletionSummary({
       </section>
     );
   }
-  const unconfirmedNote =
-    awakening.awakenedUnconfirmed + awakening.awakenedUnavailable > 0
-      ? `+${awakening.awakenedUnconfirmed + awakening.awakenedUnavailable} on unconfirmed forms`
-      : null;
-  const divider = "@[1040px]:border-l @[1040px]:border-border @[1040px]:pl-5";
+  const divider = "@[660px]:border-l @[660px]:border-border @[660px]:pl-3";
   return (
     <section
       aria-label="Progress"
-      className="@container rounded-lg border border-border bg-surface px-5 py-2.5 shadow-ef-1"
+      className="@container rounded-lg border border-border bg-surface px-4 py-2.5 shadow-ef-1"
     >
-      <div className="grid grid-cols-2 items-end gap-x-6 gap-y-4 @[1040px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.6fr)]">
+      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-2 @[660px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(12.25rem,1.6fr)]">
         <div className="flex min-w-0 flex-col gap-2">
           <span className="font-sans text-[13px] font-medium text-text-3">
             Forms owned
           </span>
           <div className="flex items-baseline gap-1.5">
-            <span className="font-serif text-[36px] leading-none tabular-nums">
+            <span className="font-serif text-[30px] leading-none tabular-nums">
               {owned}
             </span>
             <span className="font-sans text-[13.5px] text-text-3">
@@ -182,7 +178,7 @@ export function CompletionSummary({
           </div>
         </div>
         <div
-          className="flex min-w-0 flex-col gap-1.5 @[1040px]:border-l @[1040px]:border-border @[1040px]:pl-5"
+          className={cn("flex min-w-0 flex-col gap-1.5", divider)}
           title={`${awakening.unconfirmedForms} forms have unconfirmed eligibility. They are not counted as available or unavailable.`}
         >
           <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
@@ -197,17 +193,20 @@ export function CompletionSummary({
               / {awakening.verifiedEligible} verified
             </span>
           </div>
-          {unconfirmedNote && (
+          {awakening.awakenedUnconfirmed > 0 && (
             <span className="font-sans text-[12.5px] text-text-3">
-              {unconfirmedNote}
+              +{awakening.awakenedUnconfirmed} on unconfirmed forms
+            </span>
+          )}
+          {awakening.awakenedUnavailable > 0 && (
+            <span className="font-sans text-[12.5px] text-text-3">
+              +{awakening.awakenedUnavailable} on forms marked unavailable
             </span>
           )}
           <span className="sr-only">
             {awakening.awakenedVerified} of {awakening.verifiedEligible} forms
-            with verified eligibility awakened.{" "}
-            {awakening.awakenedUnconfirmed + awakening.awakenedUnavailable}{" "}
-            awakened on forms with unconfirmed eligibility.{" "}
-            {awakening.unconfirmedForms} forms have unconfirmed eligibility.
+            with verified eligibility awakened. {awakening.unconfirmedForms}{" "}
+            forms have unconfirmed eligibility.
           </span>
         </div>
         <div

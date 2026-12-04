@@ -643,8 +643,8 @@ export function CollectionScreen({
           </div>
         )}
 
-        <div className="grid gap-3 @[1180px]:grid-cols-[minmax(250px,320px)_minmax(0,1fr)] @[1180px]:items-end @[1180px]:gap-6">
-          <header className="flex flex-wrap items-end justify-between gap-3 @[1180px]:flex-col @[1180px]:items-start @[1180px]:justify-end @[1180px]:gap-4">
+        <div className="grid gap-3 @[760px]:grid-cols-[minmax(264px,25%)_minmax(0,1fr)] @[760px]:items-center @[760px]:gap-5">
+          <header className="flex flex-wrap items-end justify-between gap-3 @[760px]:flex-col @[760px]:items-start">
             <div className="flex min-w-0 flex-col gap-1.5">
               <span className="hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink md:block lg:hidden">
                 {readOnly
@@ -661,7 +661,7 @@ export function CollectionScreen({
               </h1>
             </div>
             {variant === "mine" && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   aria-label="Import or export"
@@ -750,16 +750,14 @@ export function CollectionScreen({
               ? "0 1px 0 var(--ef-border), 0 8px 16px -12px rgba(0,0,0,0.35)"
               : "0 1px 0 transparent",
           }}
-          className="sticky top-0 z-[5] -mx-4 flex items-center gap-2 bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] px-4 py-3 backdrop-blur-sm transition-shadow duration-base md:-mx-6 md:px-6 lg:-mx-8 lg:px-8"
+          className="sticky top-0 z-[5] -mx-4 flex flex-wrap items-center gap-2 bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] px-4 py-2 backdrop-blur-sm transition-shadow duration-base md:-mx-6 md:px-6 lg:-mx-8 lg:px-8"
         >
           <SearchField
             label="Search companions"
-            placeholder={
-              medium ? "Search companions or Alter names" : "Search companions"
-            }
+            placeholder="Search companions"
             value={filters.search}
             onChange={(search) => patchFilters({ search })}
-            className="min-w-0 flex-[1_1_180px]"
+            className="min-w-0 flex-[1_1_140px]"
           />
           {large && (
             <SegmentedControl
