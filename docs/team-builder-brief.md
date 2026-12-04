@@ -35,7 +35,7 @@ The product owner reported these observations from ten screenshots of the Englis
 
 Batch 1 left same-identity style exclusivity, original/Alter coexistence, Sidekick style exclusivity, equipment persistence across presets, combat switching and Sub Aura behavior untested. The exact client build and complete global roster coverage also remain open.
 
-For future features, preserve the distinction between character identity and playable form, and keep actual collection progression separate from planned builds. Leave room for team-specific builds and model each equipped Grasta instance with its own Ore modifiers. Treat Sidekicks as a separate domain. Ability modeling should allow multiple conditional capabilities without single-role classifications or unsupported synergy scores. Equipment, skills, Grasta and combat simulation remain outside v0.4.0. Design and implementation remain on hold.
+For future features, preserve the distinction between character identity and playable form, and keep actual collection progression separate from planned builds. Leave room for team-specific builds and model each equipped Grasta instance with its own Ore modifiers. Treat Sidekicks as a separate domain. Ability modeling should allow multiple conditional capabilities without single-role classifications or unsupported synergy scores. Equipment, skills, Grasta and combat simulation remain outside v0.4.0. This section records discovery evidence.
 
 ### Owner client evidence — Batch 2
 
@@ -91,7 +91,7 @@ For a small future capability sample, use multi-label **offense**, **amplificati
 2. Open Sidekick selection and record global roster names and form labels. Equip Main and Sub, try Sub alone and try assigning the same Sidekick or both Kumos forms. Start an ordinary battle. Swap, record whether a turn advanced, and repeat to check same-turn limits. Trigger a documented Sub Aura and compare Korobo with Ashtear absent, in reserve and in frontline. Check at least one class unlock and one event recruit and note ranks, equipment slots and separate ownership cues.
 3. Check an ordinary reserve swap and one documented frontline or adjacency effect. Try one story or encounter formation with an enforced slot. Record just that encounter's restriction.
 4. In a spare preset, copy and reorder a party, then change a skill, weapon, Grasta and Sidekick before switching presets. Record which assignments save per character or per preset, the preset count and any built-in export/share action.
-5. Confirm global 3.18.0 entries for Gustave, Asellus, Polka and Rasz, plus Lovely Chef Awakening. Capture source-backed listing and form/identity information before approving catalog changes. Product approval is still needed for the stable scope and conditional picker. Keep design and implementation on hold.
+5. Confirm global 3.18.0 entries for Gustave, Asellus, Polka and Rasz, plus Lovely Chef Awakening. Capture source-backed listing and form/identity information before approving catalog changes. Product approval is still needed for the stable scope and conditional picker. Production UI and persistence remain on hold.
 
 ## Interaction direction for later design review
 
@@ -106,9 +106,9 @@ For a small future capability sample, use multi-label **offense**, **amplificati
 
 ### Handoff for visual design
 
-Claude Design can proceed with verified sample records. Use ordered frontline and reserve positions, separate Main/Sub assignments, strategy documentation, a team-specific planned build and a public read-only snapshot. Show how the view handles missing or user-defined Sidekicks. A full skill and equipment catalog is unnecessary for this exploration. Implementation remains on hold.
+Claude Design can proceed with verified sample records. Use ordered frontline and reserve positions, separate Main/Sub assignments, strategy documentation, a team-specific planned build and a public read-only snapshot. Show how the view handles missing or user-defined Sidekicks. A full skill and equipment catalog is unnecessary for this exploration. The approved implementation stops at the domain boundary.
 
-The handoff covers the named team library, ordered 4+2 character formation, and independent Main/Sub positions. Keep the Sidekick picker gated on owner acceptance of roster coverage and verification of assignment rules. Include ownership-aware character selection, team purpose and strategy notes, manual slot intent, known Light/Shadow subtotals with missing-data indicators, and factual element and weapon summaries. Support Guest and Cloud persistence in the eventual implementation and leave room for future team-specific builds. Hosted sharing follows in v0.4.1. The current increment ships catalog preparation only.
+The handoff covers the named team library, ordered 4+2 character formation, and independent Main/Sub positions. Keep the Sidekick picker gated on owner acceptance of roster coverage and verification of assignment rules. Include ownership-aware character selection, team purpose and strategy notes, manual slot intent, known Light/Shadow subtotals with missing-data indicators, and factual element and weapon summaries. Support Guest and Cloud persistence in the eventual implementation and leave room for future team-specific builds. Hosted sharing follows in v0.4.1. The current increment supplies the domain foundation for that experience.
 
 Ship named teams, rename, duplicate, delete with confirmation, place/replace/remove, move between rows and reorder. Let users plan with any supported form and filter to Owned. Show **Owned**, **Not recorded as owned** for an available collection with no owned mark, and **Ownership unknown** when the collection or form cannot be resolved. Where the player explicitly records unowned, label **Not owned**. Label actual values **Recorded**. A future planned-progression value needs a separate label and field. Selecting a form never writes to the collection.
 
@@ -117,3 +117,10 @@ Ship named teams, rename, duplicate, delete with confirmation, place/replace/rem
 - **Picker** — Open from a slot. Search by display name, style or alias. Reuse element, weapon and style filters. Explain a duplicate-identity conflict and offer an explicit move or replace action. Keep distinct Alters selectable.
 - **Summary and sharing** — Summarize filled slots and recorded element/weapon distribution with factual wording. Clearly mark drafts and unverified restrictions. Design a read-only visitor layout and share preview now, with progression hidden by default when sharing becomes available. Visiting a plan must leave the visitor's teams and collection intact.
 - **Visual direction** — Reuse Marcellus, Source Sans 3, semantic ivory and navy surfaces, antique gold accents and teal ownership markers. Explore light and dark at 390 px and desktop, including empty library, partial party, a duplicate conflict, unavailable metadata and a read-only view. Use the existing dialog, feedback and motion patterns.
+
+### Domain handoff for Claude Design
+
+- The six positions have a fixed order. Render positions 0–3 as frontline and 4–5 as reserves. Either row may be incomplete. Dragging or keyboard ordering moves the assignment and its notes. Position intent stays in its original slot.
+- Show a confirmation for replacing an occupied position or changing a planned style. Style replacement can retain the assignment's notes. Treat verified ordinary identity conflicts as errors. Show unknown references and unverified Sidekick or Alter restrictions as separate notices. User-defined Sidekick labels remain visibly distinct from catalog references.
+- Use the derived known totals and missing-data indicators for composition. A recorded zero is a known value, and an unowned form differs from an unrecorded one. Team edits leave collection progression intact.
+- Use verified sample records to explore the read-only share view. The private versioned team record contains IDs and planning notes. A future public snapshot needs a separate, explicit field selection.

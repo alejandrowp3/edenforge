@@ -1,0 +1,214 @@
+import { formationIssues, type CharacterCatalog } from "./formation.ts";
+import {
+  positions,
+  teamSchema,
+  type Assignment,
+  type Position,
+  type SidekickPosition,
+  type SidekickReference,
+  type Team,
+} from "./model.ts";
+
+export function createTeam(id: string, name: string): Team {
+  return teamSchema.parse({
+    version: 1,
+    id,
+    name,
+    slots: positions.map(() => ({ assignment: null })),
+    sidekicks: { main: null, sub: null },
+  });
+}
+
+export function editTeam(
+  team: Team,
+  details: Partial<Pick<Team, "name" | "purpose" | "strategyNotes">>,
+): Team {
+  return teamSchema.parse({
+    ...team,
+    name: details.name ?? team.name,
+    purpose: Object.hasOwn(details, "purpose") ? details.purpose : team.purpose,
+    strategyNotes: Object.hasOwn(details, "strategyNotes")
+      ? details.strategyNotes
+      : team.strategyNotes,
+  });
+}
+
+/** Caller allocates IDs so the operation has no clock, randomness or storage dependency. */
+export function duplicateTeam(
+  team: Team,
+  id: string,
+  assignmentIds: ReadonlyMap<string, string>,
+  name = team.name,
+): Team {
+  if (id === team.id) throw new Error("A copy needs a new team ID.");
+  const originalIds = new Set(
+    team.slots.flatMap(({ assignment }) => (assignment ? [assignment.id] : [])),
+  );
+  const copy = teamSchema.parse(team);
+  copy.id = id;
+  copy.name = name;
+  for (const slot of copy.slots) {
+    if (!slot.assignment) continue;
+    const newId = assignmentIds.get(slot.assignment.id);
+    if (!newId || originalIds.has(newId))
+      throw new Error("Every copied assignment needs a new ID.");
+    slot.assignment.id = newId;
+  }
+  return teamSchema.parse(copy);
+}
+
+function expectAssignment(
+  current: Assignment | null,
+  expected: Assignment | null,
+) {
+  if (
+    current?.id !== expected?.id ||
+    current?.formId !== expected?.formId ||
+    current?.notes !== expected?.notes
+  ) {
+    throw new Error(
+      "The slot has changed. Confirm the current assignment first.",
+    );
+  }
+}
+
+function setAssignment(
+  team: Team,
+  position: Position,
+  assignment: Assignment | null,
+): Team {
+  const slots = [...team.slots] as Team["slots"];
+  slots[position] = { ...slots[position], assignment };
+  return teamSchema.parse({ ...team, slots });
+}
+
+/** Pass null to require an empty position, or confirm the exact assignment being replaced. */
+export function assignCharacter(
+  team: Team,
+  position: Position,
+  assignment: Assignment,
+  expected: Assignment | null,
+  catalog: CharacterCatalog,
+): Team {
+  expectAssignment(team.slots[position].assignment, expected);
+  const next = setAssignment(team, position, assignment);
+  if (
+    formationIssues(next, catalog, new Set()).some(
+      (issue) =>
+        issue.kind === "conflict" && issue.positions.includes(position),
+    )
+  ) {
+    throw new Error(
+      "This character identity already occupies another position.",
+    );
+  }
+  return next;
+}
+
+export function replaceStyle(
+  team: Team,
+  position: Position,
+  expected: Assignment,
+  formId: string,
+  catalog: CharacterCatalog,
+): Team {
+  const original = catalog.get(expected.formId);
+  const replacement = catalog.get(formId);
+  if (
+    !original ||
+    !replacement ||
+    original.identityId !== replacement.identityId
+  ) {
+    throw new Error(
+      "Style replacement requires two known forms of the same identity.",
+    );
+  }
+  return assignCharacter(
+    team,
+    position,
+    { ...expected, formId },
+    expected,
+    catalog,
+  );
+}
+
+export function removeCharacter(
+  team: Team,
+  position: Position,
+  expected: Assignment,
+): Team {
+  expectAssignment(team.slots[position].assignment, expected);
+  return setAssignment(team, position, null);
+}
+
+export function editAssignmentNotes(
+  team: Team,
+  position: Position,
+  expected: Assignment,
+  notes?: string,
+): Team {
+  expectAssignment(team.slots[position].assignment, expected);
+  return setAssignment(team, position, { ...expected, notes });
+}
+
+export function editSlotIntent(
+  team: Team,
+  position: Position,
+  intent?: string,
+): Team {
+  const slots = [...team.slots] as Team["slots"];
+  slots[position] = { ...slots[position], intent };
+  return teamSchema.parse({ ...team, slots });
+}
+
+export function moveCharacter(
+  team: Team,
+  from: Position,
+  to: Position,
+  method: "move" | "swap" | "reorder",
+): Team {
+  if (from === to) return team;
+  if (!team.slots[from].assignment)
+    throw new Error("The source position is empty.");
+  const assignments = team.slots.map(({ assignment }) => assignment);
+  if (method === "reorder") {
+    const [moving] = assignments.splice(from, 1);
+    assignments.splice(to, 0, moving);
+  } else {
+    if (method === "move" && assignments[to]) {
+      throw new Error("The destination is occupied. Choose swap or reorder.");
+    }
+    [assignments[from], assignments[to]] = [assignments[to], assignments[from]];
+  }
+  const slots = team.slots.map((slot, index) => ({
+    ...slot,
+    assignment: assignments[index],
+  }));
+  return teamSchema.parse({ ...team, slots });
+}
+
+/** Pass null as the reference to remove the confirmed occupant. */
+export function setSidekick(
+  team: Team,
+  position: SidekickPosition,
+  reference: SidekickReference | null,
+  expected: SidekickReference | null,
+): Team {
+  const current = team.sidekicks[position];
+  const unchanged =
+    current?.kind === "catalog"
+      ? expected?.kind === "catalog" && current.formId === expected.formId
+      : current?.kind === "user-defined"
+        ? expected?.kind === "user-defined" &&
+          current.name === expected.name &&
+          current.style === expected.style
+        : expected === null;
+  if (!unchanged)
+    throw new Error(
+      "The Sidekick position has changed. Confirm the current reference first.",
+    );
+  return teamSchema.parse({
+    ...team,
+    sidekicks: { ...team.sidekicks, [position]: reference },
+  });
+}
