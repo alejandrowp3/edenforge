@@ -77,8 +77,8 @@ test("Neon development database enforces collection isolation and atomic writes"
     await runtime.db.execute(sql`
     select current_user as name, r.rolsuper as superuser, r.rolbypassrls as bypass,
       not exists (select 1 from pg_auth_members where member = r.oid) as no_memberships,
-      (select count(*) = 2 from pg_class c join pg_namespace n on c.relnamespace = n.oid
-       where n.nspname = 'edenforge' and c.relname in ('collection_forms', 'identity_progress')
+      (select count(*) = 3 from pg_class c join pg_namespace n on c.relnamespace = n.oid
+       where n.nspname = 'edenforge' and c.relname in ('collection_forms', 'identity_progress', 'collection_revisions')
          and c.relrowsecurity and c.relforcerowsecurity and c.relowner <> r.oid) as protected
     from pg_roles r where r.rolname = current_user
   `)
@@ -172,6 +172,24 @@ test("Neon development database enforces collection isolation and atomic writes"
   assert.deepEqual(await runtime.db.select().from(identityProgress), []);
   const asB = <T>(operation: Parameters<typeof withCollectionSession<T>>[1]) =>
     withCollectionSession(asUser(userB), operation, runtime.db);
+  assert.deepEqual(
+    await asB((tx) =>
+      tx
+        .delete(collectionForms)
+        .where(eq(collectionForms.userId, userA))
+        .returning(),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    await asB((tx) =>
+      tx
+        .delete(identityProgress)
+        .where(eq(identityProgress.userId, userA))
+        .returning(),
+    ),
+    [],
+  );
   assert.deepEqual(
     await asB((tx) =>
       tx

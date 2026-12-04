@@ -9,7 +9,11 @@ type DatabaseVariable =
   | "EDENFORGE_TEST_DATABASE_URL"
   | "EDENFORGE_TEST_MIGRATION_DATABASE_URL";
 
-export function openDatabase(variable: DatabaseVariable, max = 1) {
+export function openDatabase(
+  variable: DatabaseVariable,
+  max = 1,
+  onQuery?: () => void,
+) {
   const parsed = z
     .url({ protocol: /^postgres(?:ql)?$/ })
     .safeParse(process.env[variable]);
@@ -36,5 +40,8 @@ export function openDatabase(variable: DatabaseVariable, max = 1) {
   });
   // Idle connections may be closed by Neon. Query failures still reject to the caller.
   pool.on("error", () => {});
-  return { db: drizzle(pool), close: () => pool.end() };
+  return {
+    db: drizzle(pool, { logger: onQuery ? { logQuery: onQuery } : false }),
+    close: () => pool.end(),
+  };
 }

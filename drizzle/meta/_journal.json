@@ -15,6 +15,13 @@
       "when": 1796357285883,
       "tag": "0001_runtime_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796362938401,
+      "tag": "0002_collection_revision",
+      "breakpoints": true
     }
   ]
 }

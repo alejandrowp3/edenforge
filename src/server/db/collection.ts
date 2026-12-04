@@ -23,6 +23,7 @@ export async function withCollectionSession<T>(
   readSession: SessionReader,
   operation: (tx: CollectionTransaction, userId: string) => Promise<T>,
   connection?: Database,
+  onQuery?: () => void,
 ) {
   const userId = (await readSession())?.user.id;
   if (typeof userId !== "string" || !userId.trim() || userId.length > 255) {
@@ -38,7 +39,7 @@ export async function withCollectionSession<T>(
     });
   if (connection) return run(connection);
 
-  const requestConnection = openDatabase("EDENFORGE_DATABASE_URL");
+  const requestConnection = openDatabase("EDENFORGE_DATABASE_URL", 1, onQuery);
   try {
     return await run(requestConnection.db);
   } finally {
@@ -51,14 +52,19 @@ export async function writeProgress(
   tx: CollectionTransaction,
   userId: string,
   patch: Collection,
+  exact = false,
 ) {
   const { collection } = storedStateSchema.parse({ collection: patch });
   const forms = Object.keys(collection.forms).sort();
   const identities = Object.keys(collection.points).sort();
 
   if (forms.length) {
-    const stellar = sql`coalesce(excluded.stellar, ${collectionForms.stellar})`;
-    const rarity = sql`coalesce(excluded.rarity, ${collectionForms.rarity})`;
+    const stellar = exact
+      ? sql`excluded.stellar`
+      : sql`coalesce(excluded.stellar, ${collectionForms.stellar})`;
+    const rarity = exact
+      ? sql`excluded.rarity`
+      : sql`coalesce(excluded.rarity, ${collectionForms.rarity})`;
     await tx
       .insert(collectionForms)
       .values(

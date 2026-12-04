@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { z } from "zod";
+import { planEdit, type ProgressEdit, type ProgressPatch } from "./edits.ts";
 import {
   type Change,
   type Collection,
@@ -51,6 +52,20 @@ function serialize(value: { state: Data; version?: number }) {
   return serialized;
 }
 
+/** Reads a migration candidate without hydrating Zustand or rewriting the guest copy. */
+export function readGuestCollection(
+  storage: Pick<Storage, "getItem">,
+): Collection {
+  const raw = storage.getItem(storageKey);
+  if (raw === null) return emptyCollection;
+  if (new TextEncoder().encode(raw).byteLength > maxCollectionBytes)
+    throw new Error("Saved collection is too large.");
+  const saved = envelope.parse(JSON.parse(raw));
+  return saved.version === persistVersion
+    ? storedStateSchema.parse(saved.state).collection
+    : migrateCollection(saved.state, saved.version).collection;
+}
+
 export function createCollectionStore(getStorage = () => window.localStorage) {
   let protectedStorage = false;
   let epoch = 0;
@@ -89,10 +104,7 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
   };
 
   /** Applies a patch and returns a Change holding the previous and new values of only the touched entries. */
-  function commit(patch: {
-    forms?: Record<string, FormProgress | undefined>;
-    points?: Record<string, number | undefined>;
-  }): Change | null {
+  function commit(patch: ProgressPatch): Change | null {
     const { collection } = store.getState();
     const forms = { ...collection.forms };
     const points = { ...collection.points };
@@ -111,56 +123,22 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
     return change;
   }
 
+  function edit(command: ProgressEdit) {
+    const patch = planEdit(store.getState().collection, command);
+    return patch ? commit(patch) : null;
+  }
+
   const store = createStore<CollectionState>()(
     persist<CollectionState, [], [], Data>(
       (set, get) => ({
         collection: emptyCollection,
         status: "loading",
         issue: null,
-        toggle: (id) => {
-          const { collection } = get();
-          const previous = progressFor(collection, id);
-          let next: FormProgress | undefined;
-          if (
-            previous?.owned &&
-            previous.rarity === undefined &&
-            previous.stellar === undefined
-          ) {
-            next = undefined;
-          } else {
-            next = { ...previous, owned: !previous?.owned };
-          }
-          return commit({ forms: { [id]: next } });
-        },
-        awaken: (id, awakened) => {
-          const { collection } = get();
-          const previous = progressFor(collection, id);
-          // One atomic change: awakening an unowned form also registers it; clearing only removes the awakening.
-          const { stellar: _removed, ...rest } = previous ?? { owned: false };
-          void _removed;
-          const next: FormProgress = awakened
-            ? { ...rest, owned: true, stellar: true }
-            : { ...rest, owned: previous?.owned ?? false };
-          return commit({ forms: { [id]: next } });
-        },
-        markOwned: (ids) => {
-          const { collection } = get();
-          const forms: Record<string, FormProgress | undefined> = {};
-          for (const id of ids) {
-            const previous = progressFor(collection, id);
-            if (!previous?.owned) forms[id] = { ...previous, owned: true };
-          }
-          return Object.keys(forms).length ? commit({ forms }) : null;
-        },
-        update: (id, identityId, patch, value) => {
-          const { collection } = get();
-          const previous = progressFor(collection, id);
-          if (!previous?.owned) return null;
-          return commit({
-            forms: { [id]: { ...previous, ...patch } },
-            points: { [identityId]: value },
-          });
-        },
+        toggle: (id) => edit({ kind: "toggle", id }),
+        awaken: (id, awakened) => edit({ kind: "awaken", id, awakened }),
+        markOwned: (ids) => edit({ kind: "bulk", ids }),
+        update: (id, identityId, patch, points) =>
+          edit({ kind: "details", id, identityId, patch, points }),
         undo: (change) => {
           const { collection, status } = get();
           if (status === "loading" || change.epoch !== epoch)

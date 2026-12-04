@@ -9,6 +9,7 @@ import {
   smallint,
   text,
   timestamp,
+  uuid,
 } from "drizzle-orm/pg-core";
 import type { Form } from "../../features/catalog/schema.ts";
 
@@ -47,6 +48,17 @@ const playerColumns = () => ({
     .notNull()
     .defaultNow(),
 });
+
+export const collectionRevisions = edenforge.table(
+  "collection_revisions",
+  {
+    userId: text("user_id").primaryKey(),
+    revision: integer().notNull().default(0),
+    lastMutation: uuid("last_mutation"),
+    lastDigest: text("last_digest"),
+  },
+  (t) => [check("collection_revision_nonnegative", sql`${t.revision} >= 0`)],
+);
 
 export const collectionForms = edenforge.table(
   "collection_forms",

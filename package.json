@@ -1,6 +1,6 @@
 {
   "name": "edenforge",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -18,6 +18,7 @@
     "db:migrate": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts migrate",
     "db:seed": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts seed",
     "test:db": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/database.integration.ts",
+    "test:cloud-api": "node --test tests/cloud-api.integration.ts",
     "format": "prettier --write .",
     "catalog:update": "node scripts/catalog.ts",
     "portrait:import": "node scripts/portrait.ts",
