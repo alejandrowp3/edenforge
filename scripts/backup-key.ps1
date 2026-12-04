@@ -45,7 +45,8 @@ switch ($Action) {
     if (-not $Rest -or $Rest.Count -eq 0) { throw "Usage: backup-key.ps1 run <command> [args]" }
     $env:EDENFORGE_BACKUP_KEY = Read-Key
     try {
-      & $Rest[0] @($Rest | Select-Object -Skip 1)
+      $cmdArgs = @($Rest | Select-Object -Skip 1)
+      & $Rest[0] @cmdArgs
       exit $LASTEXITCODE
     } finally { Remove-Item Env:\EDENFORGE_BACKUP_KEY -ErrorAction SilentlyContinue }
   }
