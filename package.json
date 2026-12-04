@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts migrate",
     "db:seed": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts seed",
+    "db:verify": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/verify-database.ts",
     "db:purge-account": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts purge-account",
     "test:db": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/database.integration.ts",
     "test:cloud-api": "node --test tests/cloud-api.integration.ts",
@@ -24,7 +25,11 @@
     "format": "prettier --write .",
     "catalog:update": "node scripts/catalog.ts",
     "portrait:import": "node scripts/portrait.ts",
-    "tokens:build": "node scripts/tokens.ts"
+    "tokens:build": "node scripts/tokens.ts",
+    "db:backup": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts backup",
+    "db:ledger": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts ledger",
+    "db:restore": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts restore",
+    "test:deletion": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/account-deletion.integration.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

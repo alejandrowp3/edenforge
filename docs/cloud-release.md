@@ -2,8 +2,8 @@
 
 ## Before enabling Cloud Mode
 
-1. In a disposable branch restored from **development**, verify the schema, a synthetic collection and a hosted share. Rehearse rollback to the guest-only release while leaving the database schema in place. Verify the guest catalog and local copy, then return to the candidate and check the same cloud revision. The project's six-hour Neon history window is short-term recovery. Keep an encrypted backup with a documented retention period and test restoring it separately. Reapply completed account deletions before exposing restored data.
-2. Verify the production branch, direct endpoint and database separately from development. Set the migration owner's `EDENFORGE_MIGRATION_DATABASE_URL` only in the operator session. Confirm a recoverable backup, run `pnpm db:migrate` in order, then `pnpm db:seed`. Check runtime grants and RLS with the separate pooled `EDENFORGE_DATABASE_URL`. Keep the direct secret out of the deployment. For application rollback, the guest-only release can run with the additive migrations left in place. Avoid rolling back to a cloud build that predates the deletion fence while a deletion is in progress.
+1. In a disposable branch restored from **development**, verify the schema, a synthetic collection and a hosted share. Rehearse rollback to the guest-only release while leaving the database schema in place. Verify the guest catalog and local copy, then return to the candidate and check the same cloud revision. The project's six-hour Neon history window is short-term recovery. Keep an encrypted backup with a documented retention period and test restoring it separately. Replay the deletion ledger (see Backup, restore and rollback) before exposing restored data.
+2. Verify the production branch, direct endpoint and database separately from development. Set the migration owner's `EDENFORGE_MIGRATION_DATABASE_URL` only in the operator session. Confirm a recoverable backup, run `pnpm db:migrate` in order, then `pnpm db:seed`, then `pnpm db:verify` with both URLs set. Check runtime grants and RLS with the separate pooled `EDENFORGE_DATABASE_URL`. Keep the direct secret out of the deployment. For application rollback, the guest-only release can run with the additive migrations left in place. Avoid rolling back to a cloud build that predates the deletion fence while a deletion is in progress.
 3. Build and run with production `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and the exact HTTPS `NEON_AUTH_APP_ORIGIN`. Use the pooled runtime URL. Verify Google with an authorized account, including the actual callback, trusted origin, HTTPS cookie attributes, refresh, switch, logout and revocation. Leave `NEON_AUTH_DISCORD_ENABLED=false` until Discord has been configured and verified.
 4. Check application 5xx, resolver 429s and Neon compute, storage and egress during rollout. Error events should contain a fixed operation name and status only. Keep URLs containing fragments, headers, database errors and player payloads out of telemetry. If error or traffic budgets are exceeded, tighten the route-specific edge rule, temporarily block resolution at the edge, or roll the application back to guest-only while investigating.
 
@@ -52,14 +52,34 @@ Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filt
 
 ## Open release gates
 
-These are not verified by the repository tests and need operator evidence before Cloud Mode is enabled:
-
-- Real Google OAuth on the production origin: callback, trusted origin, HTTPS cookies, refresh, switch, logout.
 - Create and publish the resolver rule above on the live project after owner approval, then confirm one 429 at the edge.
-- A production migration rehearsal and an encrypted backup restore, separate from the development restore branch.
-- Log drain or alerting for the fixed `edenforge.*` warning events.
+- Real Google OAuth: the owner creates the client and enters its secret in Neon; then the checks below run on a fixed HTTPS preview, followed by the production-origin smoke test.
+- Production migration and seed on the real production branch, using the procedure above, followed by `pnpm db:verify`.
+- A retained encrypted backup with a documented retention period and key custody, taken before the first real user.
+- Manual daily monitoring during the first week, or approval for automated alerting.
 
-CF-12 remains deferred. The review measured 644–671 ms for reads, 1,040–1,133 ms for writes and 261–281 ms for connection setup, with a 91 ms median warm pooled query and a 0.058 ms indexed digest lookup. The deletion fence adds an account-state check. Measure connection reuse or stateless resolution separately after release.
+## Backup, restore and rollback
+
+Neon's six-hour history and branches are short-term recovery, not a backup. For a retained backup, with `EDENFORGE_MIGRATION_DATABASE_URL` set to the direct owner URL and `EDENFORGE_BACKUP_KEY` set to 32 random bytes in base64 (for example `openssl rand -base64 32`):
+
+1. `pnpm db:backup <file>` writes player tables (collections, progression, revisions, links, deletion tombstones) as AES-256-GCM ciphertext. The catalog is not included.
+2. `pnpm db:ledger <file>` writes only one-way deleted-account digests and revoked link IDs. Refresh it after every account deletion or link revocation and store it beside the backups. It contains no player data.
+3. Restore into a database that has already run `pnpm db:migrate` and `pnpm db:seed`: `pnpm db:restore <backup> <ledger>`. It refuses a non-empty target, rejects a wrong key or tampered file, then replays the ledger: accounts deleted after the backup are purged and tombstoned again, and links revoked after it are revoked again. Never restore without the ledger, and never expose a restored database before it succeeds.
+
+Keep keys and files out of Git and Vercel, with a documented retention period. The same procedure applies to a Neon branch restored from history: replay the current ledger before pointing the application at it.
+
+Application rollback: the guest-only v0.2.0 release uses no database or Auth, so the additive migrations stay in place and the cloud data is not touched.
+
+### Evidence from the 2026-12-04 rehearsal (development resources only)
+
+- Restore branch `edenforge-restore-b75de80f`: parent `development`, point in time 15:16:34Z, five migrations, 322 forms, 211 identities, synthetic collections and shares, one deletion tombstone. It expires on its own at 17:17Z.
+- Migration rehearsal on a disposable branch of the empty production schema: five migrations applied with the direct owner role, `db:seed` changed 211 identities and 322 forms, the second seed changed nothing, and `pnpm db:verify` passed with the pooled runtime role. It checks row-level security, runtime and PUBLIC privileges, resolver permissions and an empty-account view. The branch was deleted afterwards. Production was not touched.
+- Restore rehearsal: a development backup was encrypted (no player identifiers appear in the file), a wrong key was rejected, and the restore into an empty migrated database succeeded. Without the ledger a purged account and a revoked link came back; with the ledger the account stayed purged with its tombstone, the revoked link stayed revoked and the unrelated link stayed active.
+- Rollback rehearsal: after recording a synthetic cloud account at revision 7, the candidate was stopped and a build of the `v0.2.0` tag started on the same origin. It served the catalog and guest app, exposed no cloud API, and kept a guest ownership change across reloads. Returning to the candidate showed revision 7 with the same collection digest, and the guest copy survived both switches.
+
+### Account deletion evidence
+
+`tests/sharing-api.integration.ts` with the Neon CLI profile set ran the full lifecycle on synthetic accounts: app purge, repeat purge, managed Neon Auth user deletion, old session rejected with 401, hosted link unavailable, other account unaffected. `pnpm test:deletion` races 12 concurrent writes and share creations against the purge for four rounds and asserts no row survives, later requests are rejected, the other account is untouched and a repeat purge is safe. With the tombstone check removed it fails, so the test detects a broken fence.
 
 ## Google OAuth verification (development branch)
 
