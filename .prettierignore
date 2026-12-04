@@ -7,3 +7,5 @@ src/styles/theme.css
 src/components/brand/wordmark-path.ts
 design-review/
 .playwright-cli/
+.agents/
+tests/browser/

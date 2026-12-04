@@ -12,5 +12,6 @@ export default defineConfig([
     "out/**",
     "design-review/**",
     ".playwright-cli/**",
+    "tests/browser/**",
   ]),
 ]);

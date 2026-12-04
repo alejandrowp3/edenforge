@@ -57,6 +57,29 @@ Run `pnpm format` to apply Prettier. Dependencies resolve from the official npm 
 
 For Vercel, use the Next.js preset, Node.js 24, and the repository root. A production build serves the public catalog and needs no environment variables. Keep environment files, credentials, machine-specific settings, player exports, and the private research directory outside version control.
 
+### Neon development database
+
+The official Neon skills are versioned under `.agents/skills/`. Claude Code can install the same skills into its local project directory with `npx neonctl@9.13.0 skills --agent claude-code -y`. The shared `.mcp.json` uses OAuth scoped to EdenForge. Approve it and sign in from Claude Code when prompted.
+
+Guest mode uses local browser storage. Signed-in users with cloud configuration use their own Neon collection. Use an isolated Neon development branch with synthetic data and a separate production branch. Keep the database values from `.env.example` in `.env.database.local` or a secret manager.
+
+- Review the SQL in `drizzle/` before running `pnpm db:migrate` with a **direct** migration URL. The migration creates the `edenforge_runtime` login without a password or administrative role membership. Set its first password through the encrypted direct connection and keep it out of shell history and logs. Neon can rotate the password after it exists. Configure the **pooled** runtime URL separately and keep the migration credential out of the deployed application.
+- Run `pnpm db:seed` after migrating or updating `public/data/characters.v1.json`. The public JSON is authoritative. The seed validates it and upserts stable IDs without deleting historical rows. Player rows retain their original keys even when a matching catalog row is absent. Nullable catalog references and progression values preserve missing metadata.
+- Run `pnpm test:db` against a development database named `edenforge_test`. Configure the optional test Auth URL only for disposable development Auth; the suite creates synthetic users. Normal `pnpm test` and `pnpm build` require no database. No build applies migrations.
+- The Neon WebSocket driver runs short Drizzle transactions through the pooled endpoint. Each transaction applies the account ID from a verified session. Cloud writes lock and advance one collection revision, even for batch edits and replacements. A stale edit asks the user to review the current collection. A repeat of the last committed request returns its result. Existing row revisions are retained.
+- Run `pnpm test:cloud-api` against a running localhost build with development Auth and the pooled test database. Load `NEON_AUTH_APP_ORIGIN` and `EDENFORGE_TEST_AUTH_URL` into the test process. This suite creates synthetic accounts and exercises the real API.
+- Run `pnpm test:sharing-api` with the same configuration plus the development test runtime and migration URLs. The sharing suite verifies the real resolver permissions and uses the migration connection to prepare an expired synthetic link.
+
+### Accounts
+
+Set `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, and `NEON_AUTH_APP_ORIGIN` when building and serving the Auth-enabled app. Use the development Auth endpoint on localhost and generate a fresh cookie secret. Set `EDENFORGE_DATABASE_URL` to the pooled runtime URL to enable Cloud Mode. Signing in keeps the original browser copy and offers an explicit import, merge, or replacement. The guest copy and cloud collection stay separate. Exports and share links use confirmed cloud data.
+
+Google can use Neon's shared development provider. Before production, configure Google's OAuth consent screen and create a dedicated **Web application** client. Set its authorized redirect URI to `<NEON_AUTH_BASE_URL>/callback/google` using the production Auth branch URL. Add that client's credentials and the HTTPS app origin to the same Neon Auth branch. Keep Discord disabled until its OAuth credentials and `<NEON_AUTH_BASE_URL>/callback/discord` are configured and tested. Store provider credentials in Neon.
+
+Hosted sharing makes a read-only copy of a confirmed cloud revision. Link owners can revoke future access and create replacement links. Guest snapshot links remain self-contained and cannot be revoked. Accounts can keep 12 active links and 64 total records. The anonymous resolver uses an in-memory rate limit per application instance, so limits reset on restart and are independent across instances.
+
+See [cloud release operations](docs/cloud-release.md) for migration, rollback, recovery, account deletion and public resolver setup, and the [production release plan](docs/production-release.md).
+
 ## Credits and attribution
 
 - **Wright Flyer Studios (WFS)** develops _Another Eden: The Cat Beyond Time and Space_. EdenForge is a fan project. [Official game site](https://en.another-eden.jp/)

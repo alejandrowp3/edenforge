@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useId } from "react";
+import { count } from "../../lib/plural";
 import { ChevronDown } from "lucide-react";
 import { cn } from "../../lib/cn";
 import type { Form } from "../../features/catalog/schema";
@@ -73,7 +74,7 @@ export const CharacterRecord = memo(
     return (
       <article
         id={`identity-${identity.id}`}
-        aria-label={`${identity.name}${alterNote}, ${ownedCount} of ${total} forms owned`}
+        aria-label={`${identity.name}${alterNote}, ${ownedCount} of ${count(total, "form")} owned`}
         className={cn(
           "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-lg border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto] grid-cols-[var(--pw)_minmax(0,1fr)]",
           comfy

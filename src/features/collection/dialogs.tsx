@@ -26,6 +26,8 @@ import {
 } from "../catalog/schema";
 import { type Collection, type FormProgress } from "./model";
 import { encodeShare, publishShareLink } from "./share";
+import { count } from "../../lib/plural";
+import type { SharePrivacy } from "./hosted-share";
 
 const inputClass =
   "min-h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-body text-text placeholder:text-text-3";
@@ -44,12 +46,16 @@ export function ProgressDialog({
   points,
   onClose,
   onSave,
+  shared = false,
+  sharedPrivacy,
 }: {
   form: Form;
   progress?: FormProgress;
   points?: number;
   onClose: () => void;
   onSave?: (patch: Partial<FormProgress>, points: number | undefined) => void;
+  shared?: boolean;
+  sharedPrivacy?: SharePrivacy;
 }) {
   const name =
     form.alias && form.style.startsWith("AC") ? form.alias : form.name;
@@ -59,21 +65,33 @@ export function ProgressDialog({
   const editable = onSave && progress?.owned;
   // Unknown eligibility stays editable; only catalog-verified unavailability hides the control.
   const canRecordStellar = form.stellar !== false || progress?.stellar === true;
+  const touched = useRef(new Set<string>());
+  const absent = (field: keyof SharePrivacy) =>
+    !shared || sharedPrivacy?.[field] === true
+      ? "Unrecorded"
+      : sharedPrivacy?.[field] === false
+        ? "Not shared"
+        : "Unrecorded or not shared";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const rarity = formData.get("rarity");
     const score = formData.get("points");
-    onSave?.(
-      {
-        rarity: rarity ? Number(rarity) : undefined,
-        stellar: canRecordStellar
-          ? formData.has("stellar") || undefined
-          : progress?.stellar,
-      },
-      score === "" || score === null ? undefined : Number(score),
-    );
+    const patch: Partial<FormProgress> = {};
+    if (touched.current.has("rarity"))
+      patch.rarity = rarity ? Number(rarity) : undefined;
+    if (canRecordStellar && touched.current.has("stellar")) {
+      const awakening = formData.get("stellar");
+      patch.stellar =
+        awakening === "true" ? true : awakening === "false" ? false : undefined;
+    }
+    const nextPoints = touched.current.has("points")
+      ? score === "" || score === null
+        ? undefined
+        : Number(score)
+      : points;
+    onSave?.(patch, nextPoints);
   }
 
   return (
@@ -156,6 +174,7 @@ export function ProgressDialog({
             Your rarity
             <input
               name="rarity"
+              onChange={() => touched.current.add("rarity")}
               type="number"
               inputMode="numeric"
               min="2"
@@ -175,6 +194,7 @@ export function ProgressDialog({
             {pointLabel}
             <input
               name="points"
+              onChange={() => touched.current.add("points")}
               type="number"
               inputMode="numeric"
               min="0"
@@ -189,14 +209,22 @@ export function ProgressDialog({
             </span>
           </label>
           {canRecordStellar && (
-            <label className="flex min-h-11 items-center gap-3 font-sans text-body">
-              <input
+            <label className="flex flex-col gap-2 font-sans text-body">
+              Stellar Awakening in my game
+              <select
                 name="stellar"
-                type="checkbox"
-                defaultChecked={progress?.stellar}
-                className="size-5 accent-[var(--ef-owned)]"
-              />
-              Stellar Awakened in my game
+                onChange={() => touched.current.add("stellar")}
+                defaultValue={
+                  progress?.stellar === undefined
+                    ? ""
+                    : String(progress.stellar)
+                }
+                className={inputClass}
+              >
+                <option value="">Unrecorded</option>
+                <option value="false">Not awakened</option>
+                <option value="true">Awakened</option>
+              </select>
             </label>
           )}
           <div className="flex justify-end">
@@ -210,12 +238,18 @@ export function ProgressDialog({
           {progress?.owned && (
             <Facts>
               <dt>Your rarity</dt>
-              <dd>{progress.rarity ? `${progress.rarity}★` : "Unrecorded"}</dd>
+              <dd>
+                {progress.rarity ? `${progress.rarity}★` : absent("rarity")}
+              </dd>
               <dt>{pointLabel}</dt>
-              <dd>{points ?? "Unrecorded"}</dd>
+              <dd>{points ?? absent("points")}</dd>
               <dt>Recorded awakening</dt>
               <dd>
-                {progress.stellar ? "Awakened (player-reported)" : "Unrecorded"}
+                {progress.stellar === true
+                  ? "Awakened (player-reported)"
+                  : progress.stellar === false
+                    ? "Not awakened (player-reported)"
+                    : absent("stellar")}
               </dd>
             </Facts>
           )}
@@ -237,12 +271,14 @@ const sectionButton =
 export function ImportExportDialog({
   owned,
   awakened,
+  confirmedOnly,
   onExport,
   onImport,
   onClose,
 }: {
   owned: number;
   awakened: number;
+  confirmedOnly?: boolean;
   onExport: () => void;
   onImport: () => void;
   onClose: () => void;
@@ -250,8 +286,9 @@ export function ImportExportDialog({
   return (
     <Dialog title="Import & export" serif={false} onClose={onClose}>
       <p className="font-sans text-[15px] leading-normal text-text-2">
-        Backups are versioned JSON files. Keep one before switching devices or
-        clearing your browser.
+        {confirmedOnly
+          ? "Backups include changes already saved to cloud."
+          : "Backups are versioned JSON files. Keep one before switching devices or clearing your browser."}
       </p>
       <button type="button" onClick={onExport} className={sectionButton}>
         <Download
@@ -265,7 +302,7 @@ export function ImportExportDialog({
             Export backup
           </span>
           <span className="font-sans text-[13.5px] text-text-3">
-            {owned} forms · {awakened} awakenings
+            {count(owned, "form")} · {count(awakened, "awakening")}
           </span>
         </span>
       </button>
@@ -305,6 +342,9 @@ export function ReplaceDialog({
   catalogIds,
   onCancel,
   onConfirm,
+  busy = false,
+  blocked = false,
+  onReviewLatest,
 }: {
   mode: "import" | "empty";
   recovery: boolean;
@@ -314,6 +354,9 @@ export function ReplaceDialog({
   catalogIds: Set<string>;
   onCancel: () => void;
   onConfirm: () => void;
+  busy?: boolean;
+  blocked?: boolean;
+  onReviewLatest?: () => void;
 }) {
   const unknown = Object.keys(incoming.forms).filter(
     (id) => !catalogIds.has(id),
@@ -374,11 +417,27 @@ export function ReplaceDialog({
         </>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" onClick={onConfirm}>
-          {mode === "empty" ? "Start empty collection" : "Replace collection"}
+        <Button disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={blocked}
+          onClick={onReviewLatest ?? onConfirm}
+        >
+          {onReviewLatest
+            ? "Review latest collection"
+            : mode === "empty"
+              ? "Start empty collection"
+              : "Replace collection"}
         </Button>
       </div>
+      {onReviewLatest && (
+        <InlineNotice>
+          Your cloud collection changed. Review it again before replacing it.
+        </InlineNotice>
+      )}
       <p className="font-sans text-[12.5px] text-text-3">
         Replacing is a confirmed step and cannot be undone. Export a backup
         first if unsure.
@@ -389,6 +448,7 @@ export function ReplaceDialog({
 
 export function ShareDialog({
   snapshot,
+  confirmedOnly,
   localCatalog,
   includeAwakenings,
   onIncludeAwakenings,
@@ -398,6 +458,7 @@ export function ShareDialog({
 }: {
   /** Exactly what the link will carry; the same object the preview shows. */
   snapshot: Collection;
+  confirmedOnly?: boolean;
   localCatalog: boolean;
   includeAwakenings: boolean;
   onIncludeAwakenings: (value: boolean) => void;
@@ -477,8 +538,14 @@ export function ShareDialog({
         Creates a read-only snapshot of your collection as it is now. Later
         changes won’t appear until you share again. The snapshot includes the
         forms you own, the rarity you recorded and the Light/Shadow points of
-        those characters.
+        those characters. Anyone with this guest snapshot link can open it.
+        Guest links cannot be revoked.
       </p>
+      {confirmedOnly && (
+        <p className="text-sm text-text-2">
+          The snapshot includes changes already saved to cloud.
+        </p>
+      )}
       <button
         type="button"
         role="switch"

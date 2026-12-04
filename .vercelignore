@@ -11,6 +11,7 @@ edenforge-collection*.json
 .direnv/
 .local/
 .local-config/
+/.neon
 *.local
 *.local.*
 credentials*.json

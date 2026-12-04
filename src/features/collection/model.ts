@@ -7,7 +7,7 @@ const formProgress = z.strictObject({
   rarity: rarity.optional(),
 });
 export const points = z.number().int().min(0).max(255);
-const progressSchema = z
+export const progressSchema = z
   .strictObject({
     forms: z.record(stableId, formProgress),
     points: z.record(stableId, points),
@@ -91,8 +91,13 @@ export type Change = {
   points: Record<string, { before?: number; after?: number }>;
 };
 
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
+export function sameForm(a?: FormProgress, b?: FormProgress) {
+  return (
+    a?.owned === b?.owned &&
+    a?.rarity === b?.rarity &&
+    a?.stellar === b?.stellar
+  );
+}
 
 /**
  * Restores the entries a change touched to their previous values.
@@ -102,12 +107,12 @@ export function restoreChange(collection: Collection, change: Change) {
   const forms = { ...collection.forms };
   const points = { ...collection.points };
   for (const [id, entry] of Object.entries(change.forms)) {
-    if (!same(progressFor(collection, id), entry.after)) return null;
+    if (!sameForm(progressFor(collection, id), entry.after)) return null;
     if (entry.before === undefined) delete forms[id];
     else forms[id] = entry.before;
   }
   for (const [id, entry] of Object.entries(change.points)) {
-    if (!same(pointsFor(collection, id), entry.after)) return null;
+    if (pointsFor(collection, id) !== entry.after) return null;
     if (entry.before === undefined) delete points[id];
     else points[id] = entry.before;
   }

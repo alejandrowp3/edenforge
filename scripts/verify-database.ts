@@ -1,0 +1,110 @@
+// Read-only post-migration verification. Needs EDENFORGE_MIGRATION_DATABASE_URL (direct, owner)
+// and EDENFORGE_DATABASE_URL (pooled, runtime role). Writes nothing.
+import assert from "node:assert/strict";
+import { sql } from "drizzle-orm";
+import { openDatabase } from "../src/server/db/connection.ts";
+
+const owner = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
+const runtime = openDatabase("EDENFORGE_DATABASE_URL");
+const rows = async (db: typeof owner.db, query: ReturnType<typeof sql>) =>
+  (await db.execute(query)).rows as Record<string, unknown>[];
+const tables = [
+  "collection_forms",
+  "identity_progress",
+  "collection_revisions",
+  "collection_shares",
+  "deleted_accounts",
+];
+try {
+  const [state] = await rows(
+    owner.db,
+    sql`select (select count(*) from edenforge_migrations.__drizzle_migrations)::int migrations,
+      (select count(*) from edenforge.character_forms)::int forms,
+      (select count(*) from edenforge.character_identities)::int identities`,
+  );
+  assert.equal(state.migrations, 5, "Expected five applied migrations.");
+  assert.equal(state.forms, 322);
+  assert.equal(state.identities, 211);
+
+  for (const table of tables) {
+    const [flags] = await rows(
+      owner.db,
+      sql`select relrowsecurity rls, relforcerowsecurity forced from pg_class where oid = ${`edenforge.${table}`}::regclass`,
+    );
+    assert.ok(flags.rls, `${table} must enable row-level security.`);
+    // The owner purges shares and records deletions, so those two tables are not forced.
+    if (
+      [
+        "collection_forms",
+        "identity_progress",
+        "collection_revisions",
+      ].includes(table)
+    )
+      assert.ok(flags.forced, `${table} must force row-level security.`);
+    for (const privilege of ["TRUNCATE", "TRIGGER", "REFERENCES"]) {
+      const [grant] = await rows(
+        owner.db,
+        sql`select has_table_privilege('edenforge_runtime', ${`edenforge.${table}`}, ${privilege}) as allowed`,
+      );
+      assert.equal(
+        grant.allowed,
+        false,
+        `Runtime holds ${privilege} on ${table}.`,
+      );
+    }
+  }
+  const [role] = await rows(
+    owner.db,
+    sql`select rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls,
+      (select count(*) from pg_auth_members where member = r.oid)::int memberships
+      from pg_roles r where rolname = 'edenforge_runtime'`,
+  );
+  assert.ok(role.rolcanlogin);
+  assert.ok(
+    !role.rolsuper &&
+      !role.rolcreaterole &&
+      !role.rolcreatedb &&
+      !role.rolbypassrls,
+  );
+  assert.equal(role.memberships, 0);
+  for (const fn of [
+    "resolve_collection_share(text)",
+    "resolve_collection_share_with_privacy(text)",
+  ]) {
+    const [acl] = await rows(
+      owner.db,
+      sql`select has_function_privilege('edenforge_runtime', ${`edenforge.${fn}`}, 'EXECUTE') runtime,
+        has_function_privilege('public', ${`edenforge.${fn}`}, 'EXECUTE') public`,
+    );
+    assert.equal(acl.public, false, `PUBLIC can execute ${fn}.`);
+    assert.equal(acl.runtime, true, `Runtime cannot execute ${fn}.`);
+  }
+
+  // The runtime role itself, through the application connection.
+  const [seen] = await rows(
+    runtime.db,
+    sql`select current_user as name, (select count(*) from edenforge.character_forms)::int forms`,
+  );
+  assert.equal(seen.name, "edenforge_runtime");
+  assert.equal(seen.forms, 322);
+  for (const table of tables) {
+    const [visible] = await rows(
+      runtime.db,
+      sql`select count(*)::int n from ${sql.raw(`edenforge.${table}`)}`,
+    );
+    assert.equal(visible.n, 0, `${table} leaked rows without an account.`);
+  }
+  await assert.rejects(
+    runtime.db.execute(
+      sql`insert into edenforge.deleted_accounts values ('x')`,
+    ),
+  );
+  const [none] = await rows(
+    runtime.db,
+    sql`select edenforge.resolve_collection_share_with_privacy(${"0".repeat(64)}) as snapshot`,
+  );
+  assert.equal(none.snapshot, null);
+  console.log("Database verification passed.", state);
+} finally {
+  await Promise.all([owner.close(), runtime.close()]);
+}

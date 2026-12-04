@@ -7,10 +7,12 @@ edenforge-collection*.json
 
 # Environment, credentials, and machine-local configuration
 .env*
+!/.env.example
 .envrc
 .direnv/
 .local/
 .local-config/
+/.neon
 *.local
 *.local.*
 credentials*.json
@@ -40,7 +42,11 @@ id_ed25519*
 *.keystore
 
 # Editor, tooling, and generated output
-.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/neon/
+!/.agents/skills/neon-*/
 .claude/
 .codex/
 .cursor/

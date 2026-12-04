@@ -30,6 +30,7 @@ export function Dialog({
   placement = "auto",
   narrow = false,
   serif = true,
+  closeDisabled = false,
 }: {
   title: string;
   eyebrow?: string;
@@ -39,6 +40,7 @@ export function Dialog({
   placement?: DialogPlacement;
   narrow?: boolean;
   serif?: boolean;
+  closeDisabled?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -65,11 +67,11 @@ export function Dialog({
   }, []);
 
   const requestClose = useCallback(() => {
-    if (closing.current) return;
+    if (closing.current || closeDisabled) return;
     closing.current = true;
     onCloseStart?.();
     setLeaving(true);
-  }, [onCloseStart]);
+  }, [closeDisabled, onCloseStart]);
 
   const offscreen =
     kind === "bottom"
@@ -156,6 +158,7 @@ export function Dialog({
               aria-label="Close dialog"
               title="Close"
               onClick={requestClose}
+              disabled={closeDisabled}
               className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-md text-text-2 hover:bg-secondary"
             >
               <X size={20} strokeWidth={1.9} aria-hidden="true" />

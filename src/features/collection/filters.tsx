@@ -70,7 +70,11 @@ const styleKeys = (form: Form) =>
       ? ["Alter", "AS"]
       : [form.style];
 
-export type FormState = { owned: boolean; awakened: boolean };
+export type FormState = {
+  owned: boolean;
+  awakened?: boolean;
+  shared?: boolean;
+};
 
 export function matchesForm(
   form: Form,
@@ -106,7 +110,8 @@ export function matchesForm(
   if (filters.awakening === "awakened" && !state.awakened) return false;
   if (
     filters.awakening === "open" &&
-    (form.stellar === false || state.awakened)
+    (form.stellar === false ||
+      (state.shared ? state.awakened !== false : state.awakened))
   )
     return false;
   if (filters.alignment !== "any" && form.lightShadow !== filters.alignment)
@@ -192,6 +197,7 @@ export function FilterPanelBody({
   onChange,
   counts,
   showOwnership,
+  showAwakening = true,
   density,
   onDensity,
   overlay,
@@ -206,6 +212,7 @@ export function FilterPanelBody({
   counts: { all: number; owned: number; missing: number };
   /** Ownership lives in the toolbar on large screens and in this panel elsewhere. */
   showOwnership: boolean;
+  showAwakening?: boolean;
   density?: "compact" | "comfortable";
   onDensity?: (density: "compact" | "comfortable") => void;
   overlay: boolean;
@@ -311,16 +318,18 @@ export function FilterPanelBody({
           ))}
         </div>
       </fieldset>
-      <Segment
-        title="Stellar Awakening"
-        value={filters.awakening}
-        onChange={(awakening) => onChange({ awakening })}
-        options={[
-          { value: "any", label: "Any" },
-          { value: "awakened", label: "Awakened" },
-          { value: "open", label: "Not yet" },
-        ]}
-      />
+      {showAwakening && (
+        <Segment
+          title="Stellar Awakening"
+          value={filters.awakening}
+          onChange={(awakening) => onChange({ awakening })}
+          options={[
+            { value: "any", label: "Any" },
+            { value: "awakened", label: "Awakened" },
+            { value: "open", label: "Not yet" },
+          ]}
+        />
+      )}
       <Segment
         title="Light / Shadow"
         value={filters.alignment}
