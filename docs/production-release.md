@@ -80,3 +80,22 @@ If resolver 429s or 503s climb, tighten or temporarily block the route in the fi
 ## 5. Rollback
 
 Redeploy the previous guest-only production build (v0.2.0). The additive migrations and cloud data stay in place. If data must go back, restore the newest backup and ledger into a fresh branch.
+
+## Production release record: v0.3.5 (2026-12-04)
+
+Deployed from `main` at `0db4a90` (tag `v0.3.5`) to `https://edenforge.vercel.app` as deployment `dpl_EnMH1TvY8PHkRTUyMpNRKpKu8MMz`. The previous guest-only production deployment (`edenforge-eak3vo7ko`) is the rollback target; redeploy or promote it to roll back.
+
+Before release: the production Google provider was the dedicated standard client; localhost trust and email/password were disabled; the trusted domain was `https://edenforge.vercel.app`. The first encrypted backup and signed ledger (empty player tables, taken before any user existed) restored into a disposable branch, and a tampered ledger was refused. The production database passed `db:verify` with the runtime credential stored in Vercel. Final checks on the candidate: lint, typecheck, `pnpm test` (17), audit, `test:db`, `test:deletion`, `test:recovery`, cloud API, sharing API (with managed Auth deletion) and the four browser regressions all passed.
+
+Production smoke tests, real Google account, visible browser:
+
+- Home, catalog and Guest Mode load; anonymous `/api/collection` returns 401; email sign-up and Discord are rejected.
+- Google sign-in on the production origin completed. Session cookies were Secure, HttpOnly, SameSite=Lax. Reload and a fresh context loaded from saved cookies both restored the session.
+- Cloud persistence: a temporary form saved (revision 0 to 2), survived a reload, and was removed afterwards (revision 3, empty). The guest copy stayed unchanged throughout.
+- Hosted sharing: preview showed one owned form; a 7-day link was created (201); an anonymous visitor in a separate context resolved it (200) and saw the snapshot with no session; after revocation the same address returned 404 and the unavailable notice.
+- Sign-out returned 200; the old token then returned no account, 401 on `/api/collection`; the guest copy remained.
+- Failed callbacks: a bogus verifier and an external `callbackURL` ended on `/?auth=error` with `Referrer-Policy: no-referrer`; a tampered state at the Neon callback redirected to the Neon error page with `error=state_mismatch` and no session.
+- Console: no errors during the signed-in session.
+- Live rate-limit rule: 30 POSTs to `/api/shares/resolve` from one IP in a minute reached the function (404 for an unknown token); the 31st and 32nd returned the edge 429 with `x-vercel-mitigated`.
+
+Left as deferred or manual: a real consent denial and a second real Google account; automated alerting, Discord and CF-12. Daily encrypted backups and ledger refreshes with 30-day retention, and daily log, firewall and Neon usage checks for the first week, are manual owner routines. The test account in production holds no data.
