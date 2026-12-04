@@ -61,12 +61,18 @@ For Vercel, use the Next.js preset, Node.js 24, and the repository root. A produ
 
 The official Neon skills are versioned under `.agents/skills/`. Claude Code can install the same skills into its local project directory with `npx neonctl@9.13.0 skills --agent claude-code -y`. The shared `.mcp.json` uses OAuth scoped to EdenForge. Approve it and sign in from Claude Code when prompted.
 
-Guest mode uses local browser storage. The cloud foundation is server-only and has no public collection or authentication routes. Use an isolated Neon development branch with synthetic data and a separate production branch. Keep the values from `.env.example` in `.env.database.local` or a secret manager.
+Guest mode uses local browser storage. The cloud collection foundation is server-only and has no public collection routes. Use an isolated Neon development branch with synthetic data and a separate production branch. Keep the database values from `.env.example` in `.env.database.local` or a secret manager.
 
 - Review the SQL in `drizzle/` before running `pnpm db:migrate` with a **direct** migration URL. The migration creates the `edenforge_runtime` login without a password or administrative role membership. Set its first password through the encrypted direct connection and keep it out of shell history and logs. Neon can rotate the password after it exists. Configure the **pooled** runtime URL separately and keep the migration credential out of the deployed application.
 - Run `pnpm db:seed` after migrating or updating `public/data/characters.v1.json`. The public JSON is authoritative. The seed validates it and upserts stable IDs without deleting historical rows. Player rows retain their original keys even when a matching catalog row is absent. Nullable catalog references and progression values preserve missing metadata.
 - Run `pnpm test:db` against a development database named `edenforge_test`. Configure the optional test Auth URL only for disposable development Auth; the suite creates synthetic users. Normal `pnpm test` and `pnpm build` require no database. No build applies migrations.
-- The Neon WebSocket driver runs interactive Drizzle transactions over the pooled endpoint. A server-verified session supplies the account ID, which is scoped to the transaction for RLS. Keep the runtime credential server-side. Managed Neon Auth is compatible with this boundary. Its Next.js SDK can be evaluated again when wiring the live session reader. Row revisions support a future compare-and-set write without changing the guest collection format.
+- The Neon WebSocket driver runs interactive Drizzle transactions over the pooled endpoint. The account ID belongs to a verified server session and is scoped to the transaction for RLS. Row revisions support a future compare-and-set write without changing the guest collection format.
+
+### Accounts
+
+Set `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, and `NEON_AUTH_APP_ORIGIN` to enable managed Auth. Use the development Auth endpoint on localhost and generate a fresh cookie secret. An account identifies the signed-in user. The collection still belongs to this browser, including after sign-out or an account change.
+
+Google can use Neon's shared development provider. Before enabling Auth for an HTTPS deployment, register the app origin on the target Neon Auth branch and configure a dedicated Google OAuth client with `<NEON_AUTH_BASE_URL>/callback/google` as its redirect URI. For Discord, register `<NEON_AUTH_BASE_URL>/callback/discord` in the Discord application, add its client credentials to that Neon Auth branch, then set `NEON_AUTH_DISCORD_ENABLED=true`. Store provider credentials in Neon.
 
 ## Credits and attribution
 

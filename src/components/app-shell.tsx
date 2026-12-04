@@ -7,6 +7,7 @@ import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { CollectionEntry, type Screen } from "../features/collection/entry";
 import type { CatalogReference } from "../features/catalog/query";
 import { useShareFragment } from "../features/collection/hash";
+import { AccountTrigger } from "../features/account/account";
 import { cn } from "../lib/cn";
 import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
@@ -194,6 +195,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               )}
           </nav>
           <div className="mt-auto flex flex-col gap-3">
+            <AccountTrigger />
             <div
               role="radiogroup"
               aria-label="Theme"
@@ -248,6 +250,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
             <span className="flex-1 font-serif text-[20px] font-normal tracking-[0.01em]">
               EdenForge
             </span>
+            <AccountTrigger compact />
             <button
               type="button"
               aria-label={

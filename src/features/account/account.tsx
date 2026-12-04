@@ -1,0 +1,259 @@
+"use client";
+
+import { createAuthClient } from "@neon/auth/next";
+import { LogOut, UserRound, UsersRound } from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { Dialog } from "../../components/dialog";
+import { Button } from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
+
+const auth = createAuthClient();
+const AccountTriggerContext = createContext<{
+  label: string;
+  open: () => void;
+} | null>(null);
+const subscribe = () => () => {};
+
+type Account = { name: string; email: string };
+type Session =
+  | { state: "loading" | "guest" | "unavailable" }
+  | { state: "signed-in"; account: Account };
+type Action = "google" | "discord" | "sign-out" | "switch";
+
+export function AccountTrigger({ compact = false }: { compact?: boolean }) {
+  const trigger = useContext(AccountTriggerContext);
+  if (!trigger) return null;
+  return (
+    <Button
+      variant="tertiary"
+      aria-label={`Account · ${trigger.label}`}
+      aria-haspopup="dialog"
+      onClick={trigger.open}
+      className={
+        compact
+          ? "size-11 px-0 text-text-2"
+          : "w-full justify-start text-text-2"
+      }
+      icon={<UserRound size={18} aria-hidden="true" />}
+    >
+      {!compact && trigger.label}
+    </Button>
+  );
+}
+
+export function AccountProvider({
+  discord,
+  children,
+}: {
+  discord: boolean;
+  children: ReactNode;
+}) {
+  const [session, setSession] = useState<Session>({ state: "loading" });
+  const [open, setOpen] = useState(false);
+  const [callbackDismissed, setCallbackDismissed] = useState(false);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [error, setError] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const check = useRef<AbortController | null>(null);
+  const sessionChanging = useRef(false);
+  const callbackFailed = useSyncExternalStore(
+    subscribe,
+    () => new URLSearchParams(window.location.search).get("auth") === "error",
+    () => false,
+  );
+
+  function loadSession() {
+    if (sessionChanging.current) return;
+    check.current?.abort();
+    const controller = new AbortController();
+    check.current = controller;
+    void fetch("/api/auth/session", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const { account }: { account: Account | null } = await response.json();
+        if (!controller.signal.aborted)
+          setSession(
+            account ? { state: "signed-in", account } : { state: "guest" },
+          );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSession({ state: "unavailable" });
+      });
+  }
+
+  useEffect(() => {
+    void loadSession();
+    window.addEventListener("focus", loadSession);
+    return () => {
+      check.current?.abort();
+      window.removeEventListener("focus", loadSession);
+    };
+  }, []);
+
+  function dismissCallback() {
+    if (!callbackFailed) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("auth");
+    window.history.replaceState(window.history.state, "", url);
+    setCallbackDismissed(true);
+  }
+
+  async function changeSession(action: Action) {
+    if (sessionChanging.current) return;
+    sessionChanging.current = true;
+    check.current?.abort();
+    setBusy(action);
+    setError("");
+    dismissCallback();
+    try {
+      if (action === "google" || action === "discord") {
+        const result = await auth.signIn.social({ provider: action });
+        if (result.error || !result.data?.url) throw new Error();
+        // The SDK performs the OAuth redirect. Keep the pending state until navigation.
+        return;
+      }
+      const result = await auth.signOut();
+      if (result.error) throw new Error();
+      setSession({ state: "guest" });
+      setSwitching(action === "switch");
+      if (action === "sign-out") setOpen(false);
+    } catch {
+      setError(
+        action === "google" || action === "discord"
+          ? "Sign-in couldn’t start. Try again in a moment."
+          : "Sign-out couldn’t complete. Try again in a moment.",
+      );
+    }
+    sessionChanging.current = false;
+    setBusy(null);
+  }
+
+  const signedIn = session.state === "signed-in";
+  const label = signedIn
+    ? "Signed in"
+    : session.state === "guest"
+      ? "Guest"
+      : "Account";
+  return (
+    <AccountTriggerContext.Provider
+      value={{
+        label,
+        open: () => {
+          setOpen(true);
+          void loadSession();
+        },
+      }}
+    >
+      {children}
+      {(open || (callbackFailed && !callbackDismissed)) && (
+        <Dialog
+          title={switching && !signedIn ? "Switch account" : "Account"}
+          narrow
+          onClose={() => {
+            setOpen(false);
+            dismissCallback();
+          }}
+        >
+          {signedIn ? (
+            <div className="min-w-0 rounded-md border border-border bg-surface px-4 py-3">
+              <p className="break-words font-semibold text-text">
+                {session.account.name || "Signed in"}
+              </p>
+              <p className="break-all text-sm text-text-2">
+                {session.account.email}
+              </p>
+            </div>
+          ) : session.state === "loading" ? (
+            <p role="status" className="text-text-2">
+              Checking your account…
+            </p>
+          ) : (
+            <p className="text-text-2">
+              {switching
+                ? "Choose a sign-in provider for your other account."
+                : "You’re using EdenForge as a guest."}
+            </p>
+          )}
+          <p className="text-sm text-text-2">
+            Your collection is stored in this browser, including when you sign
+            in or switch accounts.
+          </p>
+          {(error || (callbackFailed && !callbackDismissed)) && (
+            <InlineNotice tone="error">
+              {error || "Sign-in couldn’t complete. Try again."}
+            </InlineNotice>
+          )}
+          {session.state === "unavailable" ? (
+            <InlineNotice
+              tone="error"
+              actions={
+                <Button
+                  onClick={() => {
+                    setSession({ state: "loading" });
+                    void loadSession();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              Account service is unavailable. Your local collection is still
+              available.
+            </InlineNotice>
+          ) : signedIn ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                icon={<UsersRound size={17} aria-hidden="true" />}
+                loading={busy === "switch"}
+                disabled={!!busy}
+                onClick={() => void changeSession("switch")}
+              >
+                Switch account
+              </Button>
+              <Button
+                variant="tertiary"
+                icon={<LogOut size={17} aria-hidden="true" />}
+                loading={busy === "sign-out"}
+                disabled={!!busy}
+                onClick={() => void changeSession("sign-out")}
+              >
+                Sign out
+              </Button>
+            </div>
+          ) : session.state === "guest" ? (
+            <div className="grid gap-2">
+              <Button
+                variant="primary"
+                loading={busy === "google"}
+                disabled={!!busy}
+                onClick={() => void changeSession("google")}
+              >
+                Continue with Google
+              </Button>
+              {discord && (
+                <Button
+                  loading={busy === "discord"}
+                  disabled={!!busy}
+                  onClick={() => void changeSession("discord")}
+                >
+                  Continue with Discord
+                </Button>
+              )}
+            </div>
+          ) : null}
+        </Dialog>
+      )}
+    </AccountTriggerContext.Provider>
+  );
+}
