@@ -57,6 +57,15 @@ Run `pnpm format` to apply Prettier. Dependencies resolve from the official npm 
 
 For Vercel, use the Next.js preset, Node.js 24, and the repository root. A production build serves the public catalog and needs no environment variables. Keep environment files, credentials, machine-specific settings, player exports, and the private research directory outside version control.
 
+### Neon development database
+
+Guest mode uses local browser storage. The cloud foundation is server-only and has no public collection or authentication routes. Use an isolated Neon development branch with synthetic data and a separate production branch. Keep the values from `.env.example` in `.env.database.local` or a secret manager.
+
+- Review the SQL in `drizzle/` before running `pnpm db:migrate` with a **direct** migration URL. The migration creates the `edenforge_runtime` login without a password or administrative role membership. Set a password using Neon's role password reset and configure the **pooled** runtime URL separately. Keep the migration credential out of the deployed application.
+- Run `pnpm db:seed` after migrating or updating `public/data/characters.v1.json`. The public JSON is authoritative. The seed validates it and upserts stable IDs without deleting historical rows. Player rows retain their original keys even when a matching catalog row is absent. Nullable catalog references and progression values preserve missing metadata.
+- Run `pnpm test:db` against a development database named `edenforge_test`. Configure the optional test Auth URL only for disposable development Auth; the suite creates synthetic users. Normal `pnpm test` and `pnpm build` require no database. No build applies migrations.
+- The Neon WebSocket driver runs interactive Drizzle transactions over the pooled endpoint. A server-verified session supplies the account ID, which is scoped to the transaction for RLS. Keep the runtime credential server-side. Managed Neon Auth is compatible with this boundary. Its Next.js SDK can be evaluated again when wiring the live session reader. Row revisions support a future compare-and-set write without changing the guest collection format.
+
 ## Credits and attribution
 
 - **Wright Flyer Studios (WFS)** develops _Another Eden: The Cat Beyond Time and Space_. EdenForge is a fan project. [Official game site](https://en.another-eden.jp/)

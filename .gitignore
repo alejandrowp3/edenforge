@@ -7,6 +7,7 @@ edenforge-collection*.json
 
 # Environment, credentials, and machine-local configuration
 .env*
+!/.env.example
 .envrc
 .direnv/
 .local/
