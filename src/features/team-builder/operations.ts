@@ -166,8 +166,19 @@ export function moveCharacter(
   from: Position,
   to: Position,
   method: "move" | "swap" | "reorder",
+  expected: Readonly<Team["slots"]>,
 ): Team {
   if (from === to) return team;
+  const affected =
+    method === "reorder"
+      ? positions.slice(Math.min(from, to), Math.max(from, to) + 1)
+      : [from, to];
+  for (const position of affected) {
+    expectAssignment(
+      team.slots[position].assignment,
+      expected[position].assignment,
+    );
+  }
   if (!team.slots[from].assignment)
     throw new Error("The source position is empty.");
   const assignments = team.slots.map(({ assignment }) => assignment);

@@ -7,11 +7,17 @@ import {
 import type { CharacterCatalog } from "./formation.ts";
 import { frontlinePositions, positions, type Team } from "./model.ts";
 
+export type CollectionAvailability =
+  { status: "available"; collection: Collection } | { status: "unavailable" };
+
+export type TeamOwnership = "owned" | "unowned" | "not-recorded" | "unknown";
+
 export function summarizeTeam(
   team: Team,
   catalog: CharacterCatalog,
-  collection: Collection,
+  source: CollectionAvailability,
 ) {
+  const collection = source.status === "available" ? source.collection : null;
   const elements: Partial<Record<Form["elements"][number], number>> = {};
   const weapons: Partial<Record<NonNullable<Form["weapon"]>, number>> = {};
   const points = {
@@ -34,7 +40,9 @@ export function summarizeTeam(
     else filledReserves++;
 
     const form = catalog.get(assignment.formId);
-    const progress = progressFor(collection, assignment.formId);
+    const progress = collection
+      ? progressFor(collection, assignment.formId)
+      : undefined;
     const tags = new Set(form?.elements);
     if (!tags.size) missingElementCount++;
     for (const element of tags)
@@ -52,8 +60,13 @@ export function summarizeTeam(
     } else {
       unresolvedForms.add(assignment.formId);
     }
-    const ownership =
-      progress === undefined ? "unknown" : progress.owned ? "owned" : "unowned";
+    const ownership: TeamOwnership = progress
+      ? progress.owned
+        ? "owned"
+        : "unowned"
+      : collection && form
+        ? "not-recorded"
+        : "unknown";
     return [
       {
         position,
@@ -67,7 +80,7 @@ export function summarizeTeam(
   });
 
   for (const [identityId, alignment] of identities) {
-    const recorded = pointsFor(collection, identityId);
+    const recorded = collection ? pointsFor(collection, identityId) : undefined;
     if (alignment === undefined || recorded === undefined) {
       missingProgressionCount++;
     } else {
@@ -76,6 +89,7 @@ export function summarizeTeam(
     }
   }
   return {
+    collectionStatus: source.status,
     filledFrontline,
     filledReserves,
     elements,

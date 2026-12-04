@@ -171,19 +171,22 @@ test("move, swap and cross-row reorder keep intent at its position and notes wit
   team = editSlotIntent(team, 0, "Opening position");
   team = editSlotIntent(team, 4, "Reserve intent");
   const edited = editAssignmentNotes(team, 4, alter, "Enter in turn two");
-  assert.throws(() => moveCharacter(edited, 0, 4, "move"), /occupied/);
-  const swapped = moveCharacter(edited, 0, 4, "swap");
+  assert.throws(
+    () => moveCharacter(edited, 0, 4, "move", edited.slots),
+    /occupied/,
+  );
+  const swapped = moveCharacter(edited, 0, 4, "swap", edited.slots);
   assert.equal(swapped.slots[0].assignment?.notes, "Enter in turn two");
   assert.deepEqual(swapped.slots[4], {
     intent: "Reserve intent",
     assignment: ordinary,
   });
-  const moved = moveCharacter(swapped, 4, 5, "move");
+  const moved = moveCharacter(swapped, 4, 5, "move", swapped.slots);
   assert.deepEqual(moved.slots[4], {
     intent: "Reserve intent",
     assignment: null,
   });
-  const reordered = moveCharacter(moved, 5, 0, "reorder");
+  const reordered = moveCharacter(moved, 5, 0, "reorder", moved.slots);
   assert.deepEqual(
     reordered.slots.map(({ assignment }) => assignment?.id),
     [
@@ -198,6 +201,25 @@ test("move, swap and cross-row reorder keep intent at its position and notes wit
   assert.equal(reordered.slots[0].intent, "Opening position");
   assert.equal(reordered.slots[4].intent, "Reserve intent");
   assert.equal(edited.slots[0].assignment?.id, "assignment-a");
+});
+
+test("stale moves and swaps check endpoints while reorders also check intervening slots", () => {
+  let team = assignCharacter(empty(), 0, ordinary, null, catalog);
+  team = assignCharacter(team, 4, alter, null, catalog);
+  const changedSource = editAssignmentNotes(team, 0, ordinary, "Other tab");
+  assert.throws(
+    () => moveCharacter(changedSource, 0, 5, "move", team.slots),
+    /slot has changed/i,
+  );
+  const changedTarget = removeCharacter(team, 4, alter);
+  assert.throws(
+    () => moveCharacter(changedTarget, 0, 4, "swap", team.slots),
+    /slot has changed/i,
+  );
+  assert.throws(
+    () => moveCharacter(changedTarget, 0, 5, "reorder", team.slots),
+    /slot has changed/i,
+  );
 });
 
 test("duplicated teams use independent IDs and copied nested data", () => {
@@ -322,7 +344,10 @@ test("composition counts form tags by slot, points by identity and distinguishes
   Object.freeze(collection.forms);
   Object.freeze(collection.points);
   Object.freeze(collection);
-  const summary = summarizeTeam(team, catalog, collection);
+  const summary = summarizeTeam(team, catalog, {
+    status: "available",
+    collection,
+  });
   assert.equal(summary.filledFrontline, 3);
   assert.equal(summary.filledReserves, 2);
   assert.deepEqual(summary.elements, { wind: 4, shade: 4 });
@@ -344,7 +369,7 @@ test("composition counts form tags by slot, points by identity and distinguishes
     ),
     [
       ["owned", false, true],
-      ["unknown", undefined, undefined],
+      ["not-recorded", undefined, undefined],
       ["unknown", undefined, undefined],
       ["unowned", undefined, undefined],
       ["owned", true, undefined],
