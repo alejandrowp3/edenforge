@@ -29,7 +29,8 @@
     "db:backup": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts backup",
     "db:ledger": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts ledger",
     "db:restore": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts restore",
-    "test:deletion": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/account-deletion.integration.ts"
+    "test:deletion": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/account-deletion.integration.ts",
+    "test:recovery": "node --conditions=react-server --test tests/recovery.integration.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

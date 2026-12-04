@@ -17,7 +17,7 @@ Users can open a GitHub issue asking for a private account-deletion contact. The
 
 1. Run `pnpm db:purge-account <auth-user-id> <direct-database-host> <database-name>` with the migration owner. The transaction fences new application requests, removes the account's shares, collection and revision, and leaves a one-way digest of the account ID to block stale sessions.
 2. Run `neon neon-auth user delete <auth-user-id> --project-id <project-id> --branch <branch-id>` under the operator's scoped Neon CLI login. This provider step is separate from the application transaction. If it fails, the fence remains active and rerunning the application purge is safe. Use [Neon's managed user deletion](https://neon.com/docs/cli/neon-auth#user-delete) to finish the identity step. An already absent identity satisfies it after verification.
-3. Verify that old hosted links return the generic unavailable response and existing sessions cannot access private endpoints. Previously downloaded exports, legacy self-contained links, guest copies and visitor copies remain outside the operator's control. Encrypted backups and Neon restore history can still contain older rows until their retention expires. Protect restores while replaying the deletion ledger.
+3. Verify that old hosted links return the generic unavailable response and existing sessions cannot access private endpoints. Previously downloaded exports, legacy self-contained links, guest copies and visitor copies remain outside the operator's control. Encrypted backups and Neon restore history can still contain older rows until their retention expires. Protect restores while replaying the deletion ledger. After each deletion or link revocation of concern, run `pnpm db:ledger` and store the new ledger with the backups.
 
 ## Development regressions
 
@@ -62,13 +62,19 @@ Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filt
 
 Neon's six-hour history and branches are short-term recovery, not a backup. For a retained backup, with `EDENFORGE_MIGRATION_DATABASE_URL` set to the direct owner URL and `EDENFORGE_BACKUP_KEY` set to 32 random bytes in base64 (for example `openssl rand -base64 32`):
 
-1. `pnpm db:backup <file>` writes player tables (collections, progression, revisions, links, deletion tombstones) as AES-256-GCM ciphertext. The catalog is not included.
-2. `pnpm db:ledger <file>` writes only one-way deleted-account digests and revoked link IDs. Refresh it after every account deletion or link revocation and store it beside the backups. It contains no player data.
-3. Restore into a database that has already run `pnpm db:migrate` and `pnpm db:seed`: `pnpm db:restore <backup> <ledger>`. It refuses a non-empty target, rejects a wrong key or tampered file, then replays the ledger: accounts deleted after the backup are purged and tombstoned again, and links revoked after it are revoked again. Never restore without the ledger, and never expose a restored database before it succeeds.
+1. `pnpm db:backup <file>` reads every player table in one read-only repeatable-read transaction, so the file is a consistent snapshot, and writes AES-256-GCM ciphertext.
+2. `pnpm db:ledger <file>` writes a signed ledger: one-way digests of deleted accounts and the IDs of every link that is active now. It holds no player data. Revoked links are pruned from the live table after 64 records per account, so the ledger lists what is alive rather than what was revoked.
+3. `pnpm db:restore <backup> <ledger>` needs both files and an empty, migrated and seeded database. It validates the ledger (schema, HMAC signature with the backup key, not future-dated, not older than the backup) before touching data, then does everything in one transaction: load, purge and tombstone deleted accounts, revoke every restored link that is not active in the ledger, and verify. Any failure rolls the database back to empty, so partial data is never visible.
 
-Keep keys and files out of Git and Vercel, with a documented retention period. The same procedure applies to a Neon branch restored from history: replay the current ledger before pointing the application at it.
+The application backup does **not** include managed Auth identities or the catalog. Identities live in Neon Auth and are recovered through Neon (branch restore or the provider). After restoring data into a different branch, point the application and Auth at consistent branches and replay the current ledger.
+
+Keep a fresh ledger: export one after every account deletion and daily with the backup. A deletion or revocation that happened after the newest stored ledger is not known to a disaster restore, so repeat it by hand from the operator log. Never expose a restored database before the restore command succeeds. Links created after the backup are lost by design.
+
+Keep keys and files out of Git, Vercel and chat, with a documented retention period. The same ledger replay applies to a Neon branch restored from history.
 
 Application rollback: the guest-only v0.2.0 release uses no database or Auth, so the additive migrations stay in place and the cloud data is not touched.
+
+`pnpm test:recovery` checks ledger validation, backup authentication and, against a disposable migrated database (`EDENFORGE_RECOVERY_TEST_DATABASE_URL` plus `EDENFORGE_RECOVERY_TEST_CONFIRM=disposable`; it empties the player tables), the snapshot isolation level, refusal of non-empty targets, full rollback after an injected failure, and that a deleted account and a pruned link stay dead.
 
 ### Evidence from the 2026-12-04 rehearsal (development resources only)
 

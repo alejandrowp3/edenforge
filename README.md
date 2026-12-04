@@ -78,7 +78,7 @@ Google can use Neon's shared development provider. Before production, configure 
 
 Hosted sharing makes a read-only copy of a confirmed cloud revision. Link owners can revoke future access and create replacement links. Guest snapshot links remain self-contained and cannot be revoked. Accounts can keep 12 active links and 64 total records. The anonymous resolver uses an in-memory rate limit per application instance, so limits reset on restart and are independent across instances.
 
-See [cloud release operations](docs/cloud-release.md) for migration, rollback, account deletion and public resolver setup.
+See [cloud release operations](docs/cloud-release.md) for migration, rollback, recovery, account deletion and public resolver setup, and the [production release plan](docs/production-release.md).
 
 ## Credits and attribution
 
