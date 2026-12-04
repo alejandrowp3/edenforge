@@ -1,0 +1,498 @@
+{
+  "$schema": "EdenForge Design Tokens v1.0",
+  "version": "1.0.0",
+  "authoritative": true,
+  "theme": {
+    "strategy": "next-themes attribute=\"class\"; .dark on <html>; light is :root default"
+  },
+  "color": {
+    "canvas": {
+      "light": "#F3EDDF",
+      "dark": "#172A44",
+      "usage": "App background"
+    },
+    "sunken": {
+      "light": "#EAE1CD",
+      "dark": "#12223A",
+      "usage": "Sidebar, app bar, bottom nav, sticky toolbar"
+    },
+    "surface": {
+      "light": "#FBF7EE",
+      "dark": "#1F3450",
+      "usage": "Cards, records, inputs"
+    },
+    "raised": {
+      "light": "#FFFDF8",
+      "dark": "#284062",
+      "usage": "Dialogs, sheets, popovers, menus"
+    },
+    "secondary": {
+      "light": "#EFE6D3",
+      "dark": "#1B2F4A",
+      "usage": "Wells, segmented track, hover fill"
+    },
+    "text": {
+      "light": "#1F3047",
+      "dark": "#F1EADB",
+      "usage": "Primary text, names, headings"
+    },
+    "text-2": {
+      "light": "#3F4E63",
+      "dark": "#D5CDBD",
+      "usage": "Secondary text, metadata"
+    },
+    "text-3": {
+      "light": "#5A6676",
+      "dark": "#AEB7C4",
+      "usage": "Muted text, captions, placeholders (>=4.5:1 on canvas/surface)"
+    },
+    "border": {
+      "light": "#DCCFB3",
+      "dark": "#33496A",
+      "usage": "Dividers, card borders (decorative, not a control boundary)"
+    },
+    "border-control": {
+      "light": "#8F7C55",
+      "dark": "#6F84A8",
+      "usage": "Control boundaries: inputs, checkboxes, missing chips (>=3:1)"
+    },
+    "border-deco": {
+      "light": "#947744",
+      "dark": "#C9AE76",
+      "usage": "Gold hairline frames, portrait frames, primary button border"
+    },
+    "gold": {
+      "light": "#C9A55E",
+      "dark": "#C9AE76",
+      "usage": "Decorative gold fills, brand symbol, never small text"
+    },
+    "gold-ink": {
+      "light": "#765D30",
+      "dark": "#DCC48E",
+      "usage": "Gold text: eyebrows, section letters, links (>=5:1)"
+    },
+    "primary-top": {
+      "light": "#34506F",
+      "dark": "#2E4A70",
+      "usage": "Primary button gradient start"
+    },
+    "primary-bottom": {
+      "light": "#1B2B3F",
+      "dark": "#182B46",
+      "usage": "Primary button gradient end"
+    },
+    "primary-hover-top": {
+      "light": "#3D5C80",
+      "dark": "#36557F",
+      "usage": "Primary hover gradient start"
+    },
+    "on-primary": {
+      "light": "#F6F0E2",
+      "dark": "#F3EDDF",
+      "usage": "Text on primary"
+    },
+    "secondary-action": {
+      "light": "#FBF7EE",
+      "dark": "#1F3450",
+      "usage": "Secondary button fill"
+    },
+    "owned": {
+      "light": "#2F6F72",
+      "dark": "#7FC6C9",
+      "usage": "Owned seal fill, progress fill"
+    },
+    "on-owned": {
+      "light": "#FBF7EE",
+      "dark": "#12223A",
+      "usage": "Glyph/text on owned fill"
+    },
+    "owned-ink": {
+      "light": "#255C5F",
+      "dark": "#9AD6D8",
+      "usage": "Owned label text"
+    },
+    "owned-tint": {
+      "light": "rgba(47,111,114,0.10)",
+      "dark": "rgba(127,198,201,0.14)",
+      "usage": "Owned chip / tile background"
+    },
+    "missing-ink": {
+      "light": "#5A6676",
+      "dark": "#AEB7C4",
+      "usage": "Not-owned label text"
+    },
+    "missing-border": {
+      "light": "#8F7C55",
+      "dark": "#6F84A8",
+      "usage": "Not-owned dashed outline"
+    },
+    "sa": {
+      "light": "#C9A55E",
+      "dark": "#E3CB8F",
+      "usage": "Stellar Awakening star fill"
+    },
+    "on-sa": {
+      "light": "#1F3047",
+      "dark": "#172A44",
+      "usage": "Text on SA fill"
+    },
+    "sa-ink": {
+      "light": "#765D30",
+      "dark": "#E8D29C",
+      "usage": "SA label text"
+    },
+    "sa-tint": {
+      "light": "rgba(201,165,94,0.16)",
+      "dark": "rgba(227,203,143,0.16)",
+      "usage": "SA segment background"
+    },
+    "unknown-ink": {
+      "light": "#5A6676",
+      "dark": "#AEB7C4",
+      "usage": "Unknown eligibility / untracked (always paired with \"?\" or label)"
+    },
+    "selected": {
+      "light": "rgba(31,48,71,0.08)",
+      "dark": "rgba(241,234,219,0.10)",
+      "usage": "Selected row / segment fill"
+    },
+    "selected-border": {
+      "light": "#1F3047",
+      "dark": "#F1EADB",
+      "usage": "Selected outline"
+    },
+    "focus": {
+      "light": "#1F3047",
+      "dark": "#E3CB8F",
+      "usage": "Focus ring (2px, 2px offset)"
+    },
+    "success": {
+      "light": "#2F6B45",
+      "dark": "#8FCB9B",
+      "usage": "Success text/icon"
+    },
+    "success-tint": {
+      "light": "rgba(47,107,69,0.10)",
+      "dark": "rgba(143,203,155,0.12)",
+      "usage": "Success notice bg"
+    },
+    "warning": {
+      "light": "#8A5A10",
+      "dark": "#E8B866",
+      "usage": "Warning text/icon"
+    },
+    "warning-tint": {
+      "light": "rgba(138,90,16,0.10)",
+      "dark": "rgba(232,184,102,0.12)",
+      "usage": "Warning notice bg"
+    },
+    "error": {
+      "light": "#A1352B",
+      "dark": "#F09A8E",
+      "usage": "Error text/icon, destructive button fill"
+    },
+    "on-error": {
+      "light": "#FFFFFF",
+      "dark": "#2A0E0A",
+      "usage": "Text on destructive fill"
+    },
+    "error-tint": {
+      "light": "rgba(161,53,43,0.09)",
+      "dark": "rgba(240,154,142,0.12)",
+      "usage": "Error notice bg"
+    },
+    "info": {
+      "light": "#2E5A86",
+      "dark": "#9CC3EB",
+      "usage": "Info text/icon"
+    },
+    "info-tint": {
+      "light": "rgba(46,90,134,0.09)",
+      "dark": "rgba(156,195,235,0.12)",
+      "usage": "Info notice bg"
+    },
+    "overlay": {
+      "light": "rgba(31,48,71,0.42)",
+      "dark": "rgba(6,14,28,0.66)",
+      "usage": "Modal / sheet scrim"
+    },
+    "plate": {
+      "light": "rgba(251,247,238,0.94)",
+      "dark": "rgba(18,34,58,0.92)",
+      "usage": "Name plate over portrait art"
+    },
+    "skeleton": {
+      "light": "#E6DCC6",
+      "dark": "#24395A",
+      "usage": "Skeleton block"
+    }
+  },
+  "element": {
+    "fire": {
+      "ink": { "light": "#9B4630", "dark": "#FFAC97" },
+      "fill": "#DD785E",
+      "icon": "Flame",
+      "label": "Fire"
+    },
+    "water": {
+      "ink": { "light": "#0F68A2", "dark": "#8BCBFF" },
+      "fill": "#479FE4",
+      "icon": "Droplet",
+      "label": "Water"
+    },
+    "earth": {
+      "ink": { "light": "#915200", "dark": "#F2B77C" },
+      "fill": "#CF8531",
+      "icon": "Mountain",
+      "label": "Earth"
+    },
+    "wind": {
+      "ink": { "light": "#21763C", "dark": "#93D7A1" },
+      "fill": "#54AF6B",
+      "icon": "Wind",
+      "label": "Wind"
+    },
+    "thunder": {
+      "ink": { "light": "#796100", "dark": "#D9C475" },
+      "fill": "#B2961D",
+      "icon": "Zap",
+      "label": "Thunder"
+    },
+    "shade": {
+      "ink": { "light": "#734F99", "dark": "#D3B4FA" },
+      "fill": "#AB82D9",
+      "icon": "Moon",
+      "label": "Shade"
+    },
+    "crystal": {
+      "ink": { "light": "#94436D", "dark": "#F7A9CD" },
+      "fill": "#D474A4",
+      "icon": "Gem",
+      "label": "Crystal"
+    },
+    "none": {
+      "ink": { "light": "#5B646F", "dark": "#BCC5CF" },
+      "fill": "#8E9AA6",
+      "icon": "Circle",
+      "label": "Non-elemental"
+    },
+    "unknown": {
+      "ink": { "light": "#5A6676", "dark": "#AEB7C4" },
+      "fill": "transparent",
+      "icon": "CircleHelp",
+      "label": "Unknown element"
+    }
+  },
+  "shadow": {
+    "shadow-1": {
+      "light": "0 1px 0 rgba(140,118,74,0.18)",
+      "dark": "0 1px 0 rgba(0,0,0,0.28)"
+    },
+    "shadow-2": {
+      "light": "0 1px 0 rgba(140,118,74,0.20), 0 8px 20px rgba(31,48,71,0.10)",
+      "dark": "0 1px 0 rgba(0,0,0,0.30), 0 10px 24px rgba(4,10,22,0.35)"
+    },
+    "shadow-3": {
+      "light": "0 2px 0 rgba(140,118,74,0.20), 0 24px 48px rgba(31,48,71,0.18)",
+      "dark": "0 2px 0 rgba(0,0,0,0.30), 0 24px 56px rgba(4,10,22,0.55)"
+    }
+  },
+  "space": {
+    "0": 0,
+    "0.5": 2,
+    "1": 4,
+    "1.5": 6,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64
+  },
+  "radius": { "xs": 3, "sm": 6, "md": 8, "lg": 12, "xl": 18, "full": 9999 },
+  "font": {
+    "serif": "'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif",
+    "sans": "'Source Sans 3', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+  },
+  "type": {
+    "display": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [34, 1.05, "-0.01em"],
+      "desktop": [44, 1.02, "-0.015em"],
+      "use": "Shared-collection owner name, marketing/empty hero only"
+    },
+    "h1": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [26, 1.1, "-0.005em"],
+      "desktop": [34, 1.08, "-0.01em"],
+      "use": "Page title (My Collection)"
+    },
+    "h2": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [20, 1.2, "0"],
+      "desktop": [24, 1.2, "0"],
+      "use": "Section heading, dialog title"
+    },
+    "h3": {
+      "family": "sans",
+      "weight": 600,
+      "mobile": [15, 1.3, "0"],
+      "desktop": [15, 1.3, "0"],
+      "use": "Panel/group heading inside cards"
+    },
+    "name-lg": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [20, 1.15, "0"],
+      "desktop": [22, 1.15, "0"],
+      "use": "Character name, comfortable record"
+    },
+    "name-md": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [17, 1.2, "0"],
+      "desktop": [17, 1.2, "0"],
+      "use": "Character name, compact record"
+    },
+    "name-sm": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [13.5, 1.15, "0"],
+      "desktop": [14.5, 1.15, "0"],
+      "use": "Character name, portrait grid plate"
+    },
+    "alias": {
+      "family": "serif",
+      "weight": 400,
+      "style": "italic",
+      "mobile": [13, 1.25, "0"],
+      "desktop": [14, 1.25, "0"],
+      "use": "Alter name (Moonlight Flower)"
+    },
+    "letter": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [24, 1, "0"],
+      "desktop": [28, 1, "0"],
+      "use": "Alphabetical section letter (gold-ink)"
+    },
+    "stat": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [28, 1, "-0.01em"],
+      "desktop": [36, 1, "-0.01em"],
+      "numeric": "tabular-nums lining-nums",
+      "use": "Progression statistics"
+    },
+    "body": {
+      "family": "sans",
+      "weight": 400,
+      "mobile": [15, 1.5, "0"],
+      "desktop": [15, 1.5, "0"],
+      "use": "Body copy, notices"
+    },
+    "body-serif": {
+      "family": "serif",
+      "weight": 400,
+      "mobile": [16, 1.5, "0"],
+      "desktop": [17, 1.5, "0"],
+      "use": "Important dialog body, empty-state copy"
+    },
+    "small": {
+      "family": "sans",
+      "weight": 400,
+      "mobile": [13, 1.4, "0"],
+      "desktop": [13, 1.4, "0"],
+      "use": "Secondary copy, helper text"
+    },
+    "meta": {
+      "family": "sans",
+      "weight": 500,
+      "mobile": [12.5, 1.3, "0.01em"],
+      "desktop": [12.5, 1.3, "0.01em"],
+      "use": "Element and weapon metadata, counts"
+    },
+    "label": {
+      "family": "sans",
+      "weight": 600,
+      "mobile": [13, 1, "0.02em"],
+      "desktop": [13, 1, "0.02em"],
+      "use": "Chips, segmented, form labels"
+    },
+    "eyebrow": {
+      "family": "sans",
+      "weight": 600,
+      "mobile": [11, 1, "0.14em"],
+      "desktop": [11.5, 1, "0.14em"],
+      "transform": "uppercase",
+      "use": "Eyebrows above titles (gold-ink)"
+    },
+    "caption": {
+      "family": "sans",
+      "weight": 500,
+      "mobile": [11.5, 1.35, "0.01em"],
+      "desktop": [11.5, 1.35, "0.01em"],
+      "use": "Captions, legal, sample-data labels"
+    },
+    "badge": {
+      "family": "sans",
+      "weight": 700,
+      "mobile": [10.5, 1, "0.04em"],
+      "desktop": [10.5, 1, "0.04em"],
+      "use": "Style badges NS/AS/ES (never below 10.5px)"
+    },
+    "button-primary": {
+      "family": "serif",
+      "weight": 600,
+      "mobile": [16, 1, "0.01em"],
+      "desktop": [16, 1, "0.01em"],
+      "use": "Primary (serif) buttons"
+    },
+    "button": {
+      "family": "sans",
+      "weight": 600,
+      "mobile": [14.5, 1, "0.01em"],
+      "desktop": [14.5, 1, "0.01em"],
+      "use": "Secondary / tertiary / icon-label buttons"
+    }
+  },
+  "motion": {
+    "duration": {
+      "instant": 80,
+      "fast": 140,
+      "base": 200,
+      "slow": 280,
+      "slower": 380
+    },
+    "easing": {
+      "standard": "cubic-bezier(0.2, 0, 0, 1)",
+      "out": "cubic-bezier(0.22, 0.8, 0.24, 1)",
+      "in": "cubic-bezier(0.4, 0, 1, 1)",
+      "emphasized": "cubic-bezier(0.3, 1.45, 0.5, 1)"
+    },
+    "spring": {
+      "press": { "stiffness": 600, "damping": 34, "mass": 0.6 },
+      "sheet": { "stiffness": 420, "damping": 40, "mass": 1 },
+      "pop": { "stiffness": 520, "damping": 18, "mass": 0.7 }
+    }
+  },
+  "breakpoint": { "sm": 0, "md": 640, "lg": 1024, "xl": 1280 },
+  "container": {
+    "content": 1180,
+    "reading": 640,
+    "sidebar": 232,
+    "filterPanel": 280,
+    "dialog": 520,
+    "sheetMax": 640
+  },
+  "border": { "hairline": 1, "control": 1.5, "focus": 2, "frameInset": 3 },
+  "touch": { "min": 44, "minPointer": 32 },
+  "bevel": 6,
+  "disabledOpacity": 0.45
+}

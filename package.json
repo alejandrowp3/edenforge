@@ -16,7 +16,8 @@
     "test": "node --test tests/*.test.ts",
     "format": "prettier --write .",
     "catalog:update": "node scripts/catalog.ts",
-    "portrait:import": "node scripts/portrait.ts"
+    "portrait:import": "node scripts/portrait.ts",
+    "tokens:build": "node scripts/tokens.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

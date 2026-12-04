@@ -82,3 +82,32 @@ export function migrateCollection(
 }
 
 export const storedStateSchema = z.strictObject({ collection: progressSchema });
+
+/** The previous and new value of every entry an action touched. Used for undo. */
+export type Change = {
+  forms: Record<string, { before?: FormProgress; after?: FormProgress }>;
+  points: Record<string, { before?: number; after?: number }>;
+};
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Restores the entries a change touched to their previous values.
+ * Returns null when any of them was modified since (another tab, another action), so unrelated edits are never overwritten.
+ */
+export function restoreChange(collection: Collection, change: Change) {
+  const forms = { ...collection.forms };
+  const points = { ...collection.points };
+  for (const [id, entry] of Object.entries(change.forms)) {
+    if (!same(progressFor(collection, id), entry.after)) return null;
+    if (entry.before === undefined) delete forms[id];
+    else forms[id] = entry.before;
+  }
+  for (const [id, entry] of Object.entries(change.points)) {
+    if (!same(pointsFor(collection, id), entry.after)) return null;
+    if (entry.before === undefined) delete points[id];
+    else points[id] = entry.before;
+  }
+  return { forms, points } satisfies Collection;
+}

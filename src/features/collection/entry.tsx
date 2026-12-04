@@ -9,7 +9,9 @@ import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
 import { decodeShare } from "./share";
 import { storageKey, type Collection } from "./model";
-import { CollectionScreen, Credits } from "./screen";
+import { CollectionScreen } from "./screen";
+import { Credits } from "./dialogs";
+import { Button, buttonClass } from "../../components/ui/button";
 
 function subscribeHash(callback: () => void) {
   window.addEventListener("hashchange", callback);
@@ -37,23 +39,20 @@ export function CollectionEntry({
   if (query.isError) {
     return (
       <>
-        <div className="placeholder" role="alert">
-          <RefreshCw aria-hidden="true" />
-          <h1>Character catalog unavailable</h1>
-          <p>Check your connection and try again.</p>
-          <div className="actions">
-            <button
-              className="button primary"
-              onClick={() => void query.refetch()}
-              disabled={query.isFetching}
-            >
-              Retry
-            </button>
-            <button className="button" onClick={() => window.location.reload()}>
-              Reload page
-            </button>
-          </div>
-        </div>
+        <StateBlock
+          icon={<RefreshCw aria-hidden="true" size={26} />}
+          title="Character catalog unavailable"
+          text="Check your connection and try again."
+        >
+          <Button
+            variant="primary"
+            onClick={() => void query.refetch()}
+            loading={query.isFetching}
+          >
+            Retry
+          </Button>
+          <Button onClick={() => window.location.reload()}>Reload page</Button>
+        </StateBlock>
         <Credits />
       </>
     );
@@ -67,12 +66,53 @@ export function CollectionEntry({
   );
 }
 
+export function StateBlock({
+  icon,
+  title,
+  text,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mt-6 grid justify-items-center gap-3 rounded-xl border border-border bg-surface px-6 py-14 text-center text-text-3"
+    >
+      {icon}
+      <h1 className="font-serif text-h1 font-semibold text-text">{title}</h1>
+      <p className="max-w-sm font-serif text-body-serif text-text-2">{text}</p>
+      {children && (
+        <div className="flex flex-wrap justify-center gap-2">{children}</div>
+      )}
+    </div>
+  );
+}
+
+/** Record-shaped skeleton. The only looping motion in the app, and it stops for reduced motion. */
 function Loading({ message }: { message: string }) {
   return (
-    <div className="placeholder loading" role="status">
-      <h1>Character Collection</h1>
-      <p>{message}</p>
-      <div className="loading-track" />
+    <div role="status" aria-label={message} className="grid gap-3 pt-2">
+      <p className="font-serif text-h1 font-semibold text-text">
+        My Collection
+      </p>
+      <p className="font-sans text-small text-text-2">{message}</p>
+      {Array.from({ length: 4 }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className="flex gap-3 rounded-xl border border-border bg-surface p-3"
+        >
+          <div className="aspect-[4/5] w-13 animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
+          <div className="grid flex-1 content-center gap-2">
+            <div className="h-4 w-1/2 animate-pulse rounded-xs bg-skeleton motion-reduce:animate-none" />
+            <div className="h-3 w-1/3 animate-pulse rounded-xs bg-skeleton motion-reduce:animate-none" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -83,6 +123,9 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
   const issue = useStore(store, (state) => state.issue);
   const collection = useStore(store, (state) => state.collection);
   const toggle = useStore(store, (state) => state.toggle);
+  const awaken = useStore(store, (state) => state.awaken);
+  const markOwned = useStore(store, (state) => state.markOwned);
+  const undo = useStore(store, (state) => state.undo);
   const update = useStore(store, (state) => state.update);
   const replace = useStore(store, (state) => state.replace);
   useEffect(() => {
@@ -109,6 +152,9 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
       issue={issue}
       recoveryRequired={status === "protected"}
       toggle={toggle}
+      awaken={awaken}
+      markOwned={markOwned}
+      undo={undo}
       update={update}
       replace={replace}
     />
@@ -141,14 +187,15 @@ function SharedCollection({
     return <Loading message="Opening the shared collection…" />;
   if (typeof snapshot === "string")
     return (
-      <div className="placeholder" role="alert">
-        <Link2Off aria-hidden="true" />
-        <h1>Collection link unavailable</h1>
-        <p>{snapshot}</p>
-        <a className="button primary" href="#roster">
+      <StateBlock
+        icon={<Link2Off aria-hidden="true" size={26} />}
+        title="Collection link unavailable"
+        text={snapshot}
+      >
+        <a className={buttonClass("secondary")} href="#roster">
           Open my collection
         </a>
-      </div>
+      </StateBlock>
     );
   return <CollectionScreen catalog={catalog} collection={snapshot} />;
 }

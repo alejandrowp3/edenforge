@@ -2,3 +2,6 @@ pnpm-lock.yaml
 research/
 .next/
 next-env.d.ts
+src/styles/tokens.css
+src/styles/theme.css
+src/components/brand/wordmark-path.ts

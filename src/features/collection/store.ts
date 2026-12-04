@@ -2,12 +2,15 @@ import { createStore } from "zustand/vanilla";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { z } from "zod";
 import {
+  type Change,
   type Collection,
   type FormProgress,
   emptyCollection,
   maxCollectionBytes,
   migrateCollection,
+  pointsFor,
   progressFor,
+  restoreChange,
   storageKey,
   storedStateSchema,
 } from "./model.ts";
@@ -18,13 +21,17 @@ export type Replacement = "saved" | "unsaved" | "blocked";
 type CollectionState = Data & {
   status: Status;
   issue: string | null;
-  toggle: (id: string) => void;
+  /** Every registration action returns the exact change it made, so it can be undone. */
+  toggle: (id: string) => Change | null;
+  awaken: (id: string, awakened: boolean) => Change | null;
+  markOwned: (ids: string[]) => Change | null;
   update: (
     id: string,
     identityId: string,
     patch: Partial<FormProgress>,
     value: number | undefined,
-  ) => void;
+  ) => Change | null;
+  undo: (change: Change) => "undone" | "conflict" | "unavailable";
   replace: (collection: Collection) => Replacement;
   report: (status: Status, issue?: string) => void;
 };
@@ -80,41 +87,87 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
     },
   };
 
+  /** Applies a patch and returns a Change holding the previous and new values of only the touched entries. */
+  function commit(patch: {
+    forms?: Record<string, FormProgress | undefined>;
+    points?: Record<string, number | undefined>;
+  }): Change | null {
+    const { collection } = store.getState();
+    const forms = { ...collection.forms };
+    const points = { ...collection.points };
+    const change: Change = { forms: {}, points: {} };
+    for (const [id, next] of Object.entries(patch.forms ?? {})) {
+      change.forms[id] = { before: progressFor(collection, id), after: next };
+      if (next === undefined) delete forms[id];
+      else forms[id] = next;
+    }
+    for (const [id, next] of Object.entries(patch.points ?? {})) {
+      change.points[id] = { before: pointsFor(collection, id), after: next };
+      if (next === undefined) delete points[id];
+      else points[id] = next;
+    }
+    store.setState({ collection: { forms, points } });
+    return change;
+  }
+
   const store = createStore<CollectionState>()(
     persist<CollectionState, [], [], Data>(
       (set, get) => ({
         collection: emptyCollection,
         status: "loading",
         issue: null,
-        toggle: (id) =>
-          set(({ collection }) => {
+        toggle: (id) => {
+          const { collection } = get();
+          const previous = progressFor(collection, id);
+          let next: FormProgress | undefined;
+          if (
+            previous?.owned &&
+            previous.rarity === undefined &&
+            previous.stellar === undefined
+          ) {
+            next = undefined;
+          } else {
+            next = { ...previous, owned: !previous?.owned };
+          }
+          return commit({ forms: { [id]: next } });
+        },
+        awaken: (id, awakened) => {
+          const { collection } = get();
+          const previous = progressFor(collection, id);
+          // One atomic change: awakening an unowned form also registers it; clearing only removes the awakening.
+          const { stellar: _removed, ...rest } = previous ?? { owned: false };
+          void _removed;
+          const next: FormProgress = awakened
+            ? { ...rest, owned: true, stellar: true }
+            : { ...rest, owned: previous?.owned ?? false };
+          return commit({ forms: { [id]: next } });
+        },
+        markOwned: (ids) => {
+          const { collection } = get();
+          const forms: Record<string, FormProgress | undefined> = {};
+          for (const id of ids) {
             const previous = progressFor(collection, id);
-            const forms = { ...collection.forms };
-            if (
-              previous?.owned &&
-              previous.rarity === undefined &&
-              previous.stellar === undefined
-            ) {
-              delete forms[id];
-            } else {
-              forms[id] = { ...previous, owned: !previous?.owned };
-            }
-            return { collection: { ...collection, forms } };
-          }),
-        update: (id, identityId, patch, value) =>
-          set(({ collection }) => {
-            const previous = progressFor(collection, id);
-            if (!previous?.owned) return { collection };
-            const points = { ...collection.points };
-            if (value === undefined) delete points[identityId];
-            else points[identityId] = value;
-            return {
-              collection: {
-                points,
-                forms: { ...collection.forms, [id]: { ...previous, ...patch } },
-              },
-            };
-          }),
+            if (!previous?.owned) forms[id] = { ...previous, owned: true };
+          }
+          return Object.keys(forms).length ? commit({ forms }) : null;
+        },
+        update: (id, identityId, patch, value) => {
+          const { collection } = get();
+          const previous = progressFor(collection, id);
+          if (!previous?.owned) return null;
+          return commit({
+            forms: { [id]: { ...previous, ...patch } },
+            points: { [identityId]: value },
+          });
+        },
+        undo: (change) => {
+          const { collection, status } = get();
+          if (status === "loading") return "unavailable";
+          const restored = restoreChange(collection, change);
+          if (!restored) return "conflict";
+          set({ collection: restored });
+          return "undone";
+        },
         replace: (collection): Replacement => {
           const data = storedStateSchema.parse({ collection });
           if (protectedStorage) {

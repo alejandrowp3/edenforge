@@ -1,35 +1,52 @@
 "use client";
 
 import {
+  useCallback,
   useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
-  type FormEvent,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  BookOpen,
-  Check,
-  Compass,
-  Download,
-  Link2,
-  Search,
-  Sparkles,
-  Upload,
-  X,
-} from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { Download, Link2, ListFilter, SearchX, Upload } from "lucide-react";
+import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/dialog";
+import { SearchField, SegmentedControl } from "../../components/ui/fields";
 import {
-  elements,
-  mirrorUrl,
-  styles,
-  styleLabels,
-  weapons,
-  type Catalog,
-  type Form,
-} from "../catalog/schema";
-import { CharacterCard, elementLabels, titleCase, weaponLabels } from "./card";
+  InlineNotice,
+  ToastRegion,
+  type ToastMessage,
+} from "../../components/ui/feedback";
+import { CharacterRecord } from "../../components/codex/record";
+import { PortraitTile, type FormActions } from "../../components/codex/forms";
+import {
+  AlphabetRail,
+  CompletionSummary,
+  LetterHeading,
+  LetterSheet,
+  ViewSwitcher,
+  jumpToLetter,
+  letterId,
+} from "../../components/codex/navigation";
+import { cn } from "../../lib/cn";
+import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
+import { t } from "../../lib/motion";
+import { styleLabels, type Catalog, type Form } from "../catalog/schema";
+import { groupIdentities, sectionByLetter, letterFor } from "./identities";
+import {
+  ActiveFilters,
+  FilterPanelContent,
+  activeFilterCount,
+  emptyFilters,
+  matchesText,
+  ownershipLabels,
+  type Filters,
+  type Ownership,
+} from "./filters";
+import { Credits, ProgressDialog, ReplaceDialog, ShareDialog } from "./dialogs";
 import {
   emptyCollection,
   exportCollection,
@@ -37,10 +54,11 @@ import {
   pointsFor,
   progressFor,
   readCollection,
+  type Change,
   type Collection,
   type FormProgress,
 } from "./model";
-import { encodeShare } from "./share";
+import { usePreferences } from "./preferences";
 import type { Replacement } from "./store";
 
 type Props = {
@@ -48,19 +66,18 @@ type Props = {
   collection: Collection;
   issue?: string | null;
   recoveryRequired?: boolean;
-  toggle?: (id: string) => void;
+  toggle?: (id: string) => Change | null;
+  awaken?: (id: string, awakened: boolean) => Change | null;
+  markOwned?: (ids: string[]) => Change | null;
   update?: (
     id: string,
     identityId: string,
     patch: Partial<FormProgress>,
     points: number | undefined,
-  ) => void;
+  ) => Change | null;
+  undo?: (change: Change) => "undone" | "conflict" | "unavailable";
   replace?: (collection: Collection) => Replacement;
 };
-
-const statusLabels = { all: "All forms", owned: "Owned", missing: "Missing" };
-type Ownership = keyof typeof statusLabels;
-type Notice = { message: string; error?: boolean };
 
 export function CollectionScreen({
   catalog,
@@ -68,30 +85,58 @@ export function CollectionScreen({
   issue,
   recoveryRequired = false,
   toggle,
+  awaken,
+  markOwned,
   update,
+  undo,
   replace,
 }: Props) {
-  const [search, setSearch] = useState("");
-  const [element, setElement] = useState("");
-  const [weapon, setWeapon] = useState("");
-  const [style, setStyle] = useState("");
-  const [ownership, setOwnership] = useState<Ownership>(
-    toggle ? "all" : "owned",
-  );
+  const readOnly = !toggle;
+  const reduced = useReducedMotion() ?? false;
+  const large = useIsLarge();
+  const medium = useIsMedium();
+  const extraLarge = useMediaQuery("(min-width: 80rem)");
+  const { view, density, setView, setDensity, ready } = usePreferences();
+  const effectiveDensity =
+    density === "auto" ? (large ? "comfortable" : "compact") : density;
+
+  const [filters, setFilters] = useState<Filters>(() => emptyFilters(readOnly));
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [lettersOpen, setLettersOpen] = useState(false);
   const [details, setDetails] = useState<Form | null>(null);
   const [replacement, setReplacement] = useState<Collection | "empty" | null>(
     null,
   );
   const [sharing, setSharing] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const term = useDeferredValue(search.trim().toLocaleLowerCase("en"));
-  const reduceMotion = useReducedMotion();
-  const readOnly = !toggle;
+  const toastId = useRef(0);
+  const anchor = useRef<string | null>(null);
+
+  useEffect(() => {
+    void usePreferences.persist.rehydrate();
+  }, []);
+
   const { forms } = catalog;
+  const term = useDeferredValue(filters.search.trim().toLocaleLowerCase("en"));
   const portraitRoot =
     catalog.scope === "local" ? "/local-catalog/portraits" : "/portraits";
-  const formIds = new Set(forms.map((form) => form.id));
+  const identities = useMemo(() => groupIdentities(forms), [forms]);
+  const formById = useMemo(
+    () => new Map(forms.map((form) => [form.id, form])),
+    [forms],
+  );
+  const formIds = useMemo(() => new Set(forms.map((form) => form.id)), [forms]);
+  const portraitFor = useCallback(
+    (form: Form) =>
+      form.portrait
+        ? `${portraitRoot}/${form.id}.webp?v=${catalog.version}`
+        : null,
+    [portraitRoot, catalog.version],
+  );
+
   const owned = forms.filter((form) => progressFor(collection, form.id)?.owned);
   const awakened = owned.filter(
     (form) => progressFor(collection, form.id)?.stellar,
@@ -99,43 +144,162 @@ export function CollectionScreen({
   const unknownOwned = Object.keys(collection.forms).filter(
     (id) => !formIds.has(id) && progressFor(collection, id)?.owned,
   );
-  const completion =
+  const percent =
     owned.length === forms.length
       ? 100
       : Math.min(99.9, Math.round((owned.length / forms.length) * 1000) / 10);
-  const visible = forms.filter((form) => {
-    if (element && !form.elements.some((value) => value === element))
-      return false;
-    if (weapon && weapon !== form.weapon) return false;
-    if (style && style !== form.style) return false;
-    const isOwned = progressFor(collection, form.id)?.owned ?? false;
-    if (
-      (ownership === "owned" && !isOwned) ||
-      (ownership === "missing" && isOwned)
-    )
-      return false;
-    return (
-      !term ||
-      `${form.name} ${form.alias ?? ""} ${form.style}`
-        .toLocaleLowerCase("en")
-        .includes(term)
-    );
-  });
-  const activeFilters = Boolean(
-    search ||
-    element ||
-    weapon ||
-    style ||
-    ownership !== (readOnly ? "owned" : "all"),
+
+  const visible = useMemo(
+    () =>
+      forms.filter((form) => {
+        if (
+          filters.element &&
+          !form.elements.some((value) => value === filters.element)
+        )
+          return false;
+        if (filters.weapon && filters.weapon !== form.weapon) return false;
+        if (filters.style && filters.style !== form.style) return false;
+        const isOwned = collection.forms[form.id]?.owned ?? false;
+        if (
+          (filters.ownership === "owned" && !isOwned) ||
+          (filters.ownership === "missing" && isOwned)
+        )
+          return false;
+        return matchesText(form, term);
+      }),
+    [
+      forms,
+      filters.element,
+      filters.weapon,
+      filters.style,
+      filters.ownership,
+      term,
+      collection.forms,
+    ],
+  );
+  const visibleByIdentity = useMemo(() => {
+    const map = new Map<string, Form[]>();
+    for (const form of visible) {
+      const list = map.get(form.identityId);
+      if (list) list.push(form);
+      else map.set(form.identityId, [form]);
+    }
+    return map;
+  }, [visible]);
+  const visibleIdentities = useMemo(
+    () => identities.filter((identity) => visibleByIdentity.has(identity.id)),
+    [identities, visibleByIdentity],
+  );
+  const sections = useMemo(
+    () => sectionByLetter(visibleIdentities, (identity) => identity.letter),
+    [visibleIdentities],
+  );
+  const gridSections = useMemo(
+    () =>
+      sectionByLetter(
+        visibleIdentities.flatMap(
+          (identity) => visibleByIdentity.get(identity.id) ?? [],
+        ),
+        (form) => letterFor(form.name),
+      ),
+    [visibleIdentities, visibleByIdentity],
+  );
+  const letters = useMemo(
+    () => new Set(sections.map((section) => section.letter)),
+    [sections],
   );
 
-  function resetFilters() {
-    setSearch("");
-    setElement("");
-    setWeapon("");
-    setStyle("");
-    setOwnership(readOnly ? "owned" : "all");
-  }
+  const filterCount = activeFilterCount(filters, readOnly);
+  const narrowed = filterCount > 0 || Boolean(term);
+  const patchFilters = (patch: Partial<Filters>) =>
+    setFilters((current) => ({ ...current, ...patch }));
+  const clearFilters = () => setFilters(emptyFilters(readOnly));
+  const missingShown = visible.filter(
+    (form) => !progressFor(collection, form.id)?.owned,
+  );
+
+  const announce = useCallback(
+    (message: string, change?: Change | null) => {
+      toastId.current += 1;
+      const id = toastId.current;
+      setToast({
+        id,
+        message,
+        action:
+          change && undo
+            ? {
+                label: "Undo",
+                run: () => {
+                  const result = undo(change);
+                  toastId.current += 1;
+                  setToast(
+                    result === "undone"
+                      ? { id: toastId.current, message: "Change undone." }
+                      : {
+                          id: toastId.current,
+                          tone: "error",
+                          message:
+                            "Could not undo: this record changed since. Nothing was overwritten.",
+                        },
+                  );
+                },
+              }
+            : undefined,
+      });
+    },
+    [undo],
+  );
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(
+      () => setToast(null),
+      toast.action ? 9000 : 5000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const nameOf = useCallback(
+    (id: string) => {
+      const form = formById.get(id);
+      return form
+        ? `${form.alias && form.style.startsWith("AC") ? form.alias : form.name} · ${styleLabels[form.style]}`
+        : id;
+    },
+    [formById],
+  );
+  const onToggle = useCallback(
+    (id: string) => {
+      const change = toggle?.(id);
+      if (!change) return;
+      announce(
+        change.forms[id]?.after?.owned
+          ? `Added ${nameOf(id)} to your collection.`
+          : `Removed ${nameOf(id)} from your collection. Rarity and awakening notes are kept.`,
+        change,
+      );
+    },
+    [toggle, announce, nameOf],
+  );
+  const onAwaken = useCallback(
+    (id: string, awakened: boolean) => {
+      const change = awaken?.(id, awakened);
+      if (!change) return;
+      const entry = change.forms[id];
+      announce(
+        !awakened
+          ? `Cleared Stellar Awakening for ${nameOf(id)}.`
+          : entry?.before?.owned
+            ? `Recorded Stellar Awakening for ${nameOf(id)}.`
+            : `Added ${nameOf(id)} and recorded Stellar Awakening.`,
+        change,
+      );
+    },
+    [awaken, announce, nameOf],
+  );
+  const actions = useMemo<FormActions>(
+    () => ({ readOnly, onToggle, onAwaken, onDetails: setDetails }),
+    [readOnly, onToggle, onAwaken],
+  );
 
   function download() {
     const url = URL.createObjectURL(
@@ -148,73 +312,113 @@ export function CollectionScreen({
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNotice({ message: "Collection exported." });
+    announce("Collection exported.");
   }
 
   async function selectImport(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setNotice(null);
+    setError(null);
     try {
       if (file.size > maxCollectionBytes)
         throw new Error("This collection file is too large.");
       setReplacement(readCollection(await file.text()));
-    } catch (error) {
-      setNotice({
-        message:
-          error instanceof Error
-            ? error.message
-            : "The file could not be imported.",
-        error: true,
-      });
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "The file could not be imported.",
+      );
     }
   }
 
+  function currentLetter() {
+    let found: string | null = null;
+    for (const heading of document.querySelectorAll<HTMLElement>(
+      "h2[id^='letter-']",
+    )) {
+      if (heading.getBoundingClientRect().top > 180) break;
+      found = heading.id.replace("letter-", "").replace("other", "#");
+    }
+    return found;
+  }
+  function changeView(apply: () => void) {
+    anchor.current = currentLetter();
+    apply();
+  }
+  useLayoutEffect(() => {
+    if (anchor.current) {
+      document
+        .getElementById(letterId(anchor.current))
+        ?.scrollIntoView({ block: "start" });
+      anchor.current = null;
+    }
+  }, [view, effectiveDensity]);
+
+  if (!ready) return null;
+
+  const filterPanel = (showOwnership: boolean, densityControl: boolean) => (
+    <FilterPanelContent
+      forms={forms}
+      filters={filters}
+      onChange={patchFilters}
+      showOwnership={showOwnership}
+      density={
+        densityControl && view === "codex" ? effectiveDensity : undefined
+      }
+      onDensity={(next) => changeView(() => setDensity(next))}
+    />
+  );
+  const inlinePanel = extraLarge && panelOpen;
+  const viewKey = view === "grid" ? "grid" : effectiveDensity;
+
   return (
-    <>
-      <section className="hero" aria-labelledby="collection-title">
-        <div className="hero-orbit" aria-hidden="true">
-          <Compass strokeWidth={0.7} />
-        </div>
-        <div className="hero-content">
-          <div className="eyebrow">
-            <BookOpen size={15} aria-hidden="true" />{" "}
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-1">
+        <div className="min-w-0">
+          <p className="font-sans text-eyebrow font-semibold uppercase text-gold-ink">
             {readOnly ? "Read-only snapshot" : "Another Eden"}
-          </div>
-          <h1 id="collection-title">
-            {readOnly ? "Shared Collection" : "Character Collection"}
-          </h1>
-          <p>
-            {readOnly
-              ? "Explore the forms and progression captured in this snapshot."
-              : "Build your roster, track progression, and share it with other players."}
           </p>
-          <span className="catalog-label">
-            {catalog.scope === "local" ? "Local catalog" : "Public catalog"}{" "}
-            <span aria-hidden="true">·</span> {forms.length} playable forms
-          </span>
+          <h1
+            id="collection-title"
+            className="mt-1 font-serif text-h1 font-semibold text-text"
+          >
+            {readOnly ? "Shared Collection" : "My Collection"}
+          </h1>
+          <p className="mt-1 font-sans text-small text-text-2">
+            {catalog.scope === "local" ? "Local catalog" : "Public catalog"} ·{" "}
+            {forms.length} playable forms · {identities.length} characters
+          </p>
         </div>
-        {!readOnly && (
-          <div className="actions hero-actions">
-            <button
-              className="button primary"
-              onClick={() => {
-                setNotice(null);
-                setSharing(true);
-              }}
+        {readOnly ? (
+          <a
+            href="#roster"
+            className="inline-flex min-h-11 items-center rounded-md border-[1.5px] border-border-control bg-secondary-action px-4 font-sans text-button font-semibold text-text hover:bg-secondary"
+          >
+            Open my collection
+          </a>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              onClick={() => setSharing(true)}
+              icon={<Link2 size={17} aria-hidden="true" />}
             >
-              <Link2 size={16} aria-hidden="true" /> Share collection
-            </button>
-            <button className="button" onClick={download}>
-              <Download size={16} aria-hidden="true" /> Export
-            </button>
-            <button
-              className="button"
+              Share
+            </Button>
+            <Button
+              onClick={download}
+              icon={<Download size={16} aria-hidden="true" />}
+            >
+              Export
+            </Button>
+            <Button
               onClick={() => fileInput.current?.click()}
+              icon={<Upload size={16} aria-hidden="true" />}
             >
-              <Upload size={16} aria-hidden="true" /> Import
-            </button>
+              Import
+            </Button>
             <input
               ref={fileInput}
               type="file"
@@ -224,240 +428,325 @@ export function CollectionScreen({
             />
           </div>
         )}
-        {readOnly && (
-          <a className="button hero-actions" href="#roster">
-            Open my collection
-          </a>
-        )}
-      </section>
+      </header>
 
-      <div aria-live="polite" className="feedback">
-        <AnimatePresence initial={false}>
-          {notice && (
-            <motion.div
-              className={notice.error ? "notice error" : "notice"}
-              key={notice.message}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <span>{notice.message}</span>
-              <button
-                className="icon-button"
-                aria-label="Dismiss feedback"
-                onClick={() => setNotice(null)}
-              >
-                <X size={16} />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-      {issue && (
-        <p className="notice error" role="alert">
-          {issue}
-        </p>
+      {readOnly && (
+        <InlineNotice
+          tone="info"
+          title="You are viewing someone else's snapshot."
+        >
+          This page is read-only and never changes your own collection.
+        </InlineNotice>
       )}
+      {error && (
+        <InlineNotice tone="error" onDismiss={() => setError(null)}>
+          {error}
+        </InlineNotice>
+      )}
+      {issue && <InlineNotice tone="error">{issue}</InlineNotice>}
       {recoveryRequired && (
-        <div className="actions">
-          <button className="button" onClick={() => fileInput.current?.click()}>
-            Import a backup
-          </button>
-          <button className="button" onClick={() => setReplacement("empty")}>
-            Start over
-          </button>
-        </div>
+        <InlineNotice
+          tone="warning"
+          title="Your saved collection could not be opened."
+          actions={
+            <>
+              <Button onClick={() => fileInput.current?.click()}>
+                Import a backup
+              </Button>
+              <Button onClick={() => setReplacement("empty")}>
+                Start over
+              </Button>
+            </>
+          }
+        >
+          The unreadable data was left untouched. Replacing it is always
+          confirmed first.
+        </InlineNotice>
       )}
       {unknownOwned.length > 0 && (
-        <details className="notice unknown">
-          <summary>
-            {unknownOwned.length} owned{" "}
-            {unknownOwned.length === 1 ? "form is" : "forms are"} outside this
-            catalog
-          </summary>
-          {readOnly && (
-            <p>
-              This catalog can display full character details only for the forms
-              it contains. The snapshot still includes the IDs below.
-            </p>
-          )}
-          <ul>
-            {unknownOwned.map((id) => {
-              const progress = progressFor(collection, id);
-              return (
-                <li key={id}>
-                  {id}
-                  {progress?.rarity ? ` · ${progress.rarity}★` : ""}
-                  {progress?.stellar ? " · Stellar Awakened" : ""}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+        <InlineNotice tone="info">
+          <details>
+            <summary className="min-h-6 cursor-pointer font-semibold text-text">
+              {unknownOwned.length} owned{" "}
+              {unknownOwned.length === 1 ? "form is" : "forms are"} outside this
+              catalog
+            </summary>
+            {readOnly && (
+              <p className="mt-1">
+                This catalog can display full character details only for the
+                forms it contains. The snapshot still includes the IDs below.
+              </p>
+            )}
+            <ul className="mt-1 list-inside list-disc">
+              {unknownOwned.map((id) => {
+                const progress = progressFor(collection, id);
+                return (
+                  <li key={id}>
+                    {id}
+                    {progress?.rarity ? ` · ${progress.rarity}★` : ""}
+                    {progress?.stellar ? " · Stellar Awakened" : ""}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        </InlineNotice>
       )}
 
-      <section className="stats" aria-label="Collection statistics">
-        <div className="stat completion">
-          <div className="stat-header">
-            <span>Collection completion</span>
-            <strong>{completion}%</strong>
-          </div>
-          <div
-            className="progress-track"
-            role="progressbar"
-            aria-label="Collection completion"
-            aria-valuenow={completion}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <motion.div
-              initial={false}
-              animate={{ scaleX: completion / 100 }}
-              transition={{ duration: reduceMotion ? 0 : 0.25 }}
-            />
-          </div>
-        </div>
-        <div className="stat">
-          <span>
-            <Check size={15} aria-hidden="true" /> Owned forms
-          </span>
-          <strong>
-            {owned.length}
-            <small> / {forms.length}</small>
-          </strong>
-        </div>
-        <div className="stat">
-          <span>
-            <Sparkles size={15} aria-hidden="true" /> Stellar Awakened
-          </span>
-          <strong>{awakened}</strong>
-        </div>
-      </section>
+      <CompletionSummary
+        owned={owned.length}
+        total={forms.length}
+        awakened={awakened}
+        percent={percent}
+      />
 
-      <section className="roster" aria-labelledby="forms-heading">
-        <div className="section-heading">
-          <h2 id="forms-heading">Character forms</h2>
-          <span role="status">
-            {visible.length} {visible.length === 1 ? "result" : "results"}
-          </span>
-        </div>
-        <div className="filters">
-          <div className="search">
-            <Search size={19} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search characters"
-              placeholder="Search by name…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Clear search"
-                onClick={() => setSearch("")}
+      <div
+        role="search"
+        className="sticky top-[calc(3.5rem+var(--ef-safe-top))] z-20 -mx-4 flex items-center gap-2 border-b border-border bg-sunken/95 px-4 py-2 backdrop-blur-sm md:-mx-6 md:px-6 lg:top-0 lg:-mx-8 lg:px-8"
+      >
+        <SearchField
+          label="Search characters"
+          placeholder="Search characters…"
+          value={filters.search}
+          onChange={(search) => patchFilters({ search })}
+          className="min-w-0 flex-1"
+        />
+        {large && (
+          <SegmentedControl
+            label="Ownership filter"
+            value={filters.ownership}
+            options={(Object.keys(ownershipLabels) as Ownership[]).map(
+              (value) => ({ value, label: ownershipLabels[value] }),
+            )}
+            onChange={(ownership) => patchFilters({ ownership })}
+          />
+        )}
+        <button
+          type="button"
+          aria-expanded={extraLarge ? panelOpen : undefined}
+          aria-haspopup={extraLarge ? undefined : "dialog"}
+          onClick={() =>
+            extraLarge ? setPanelOpen((open) => !open) : setFiltersOpen(true)
+          }
+          className="relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border-[1.5px] border-border-control bg-secondary-action px-3 font-sans text-button font-semibold text-text hover:bg-secondary"
+        >
+          <ListFilter size={17} aria-hidden="true" />
+          <span className="max-md:sr-only">Filters</span>
+          {filterCount > 0 && (
+            <span
+              aria-label={`${filterCount} active`}
+              className="grid min-w-5 place-items-center rounded-full bg-primary-bottom px-1 text-badge font-bold text-on-primary"
+            >
+              {filterCount}
+            </span>
+          )}
+        </button>
+        <ViewSwitcher
+          view={view}
+          density={effectiveDensity}
+          large={large}
+          onView={(next) => changeView(() => setView(next))}
+          onDensity={(next) => changeView(() => setDensity(next))}
+        />
+      </div>
+
+      <div
+        className={cn(
+          "grid gap-6",
+          inlinePanel && "xl:grid-cols-[280px_minmax(0,1fr)]",
+        )}
+      >
+        {inlinePanel && (
+          <aside
+            aria-label="Filters"
+            className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] self-start overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-ef-1 xl:block"
+          >
+            <h2 className="mb-4 font-serif text-h2 font-semibold">Filters</h2>
+            {filterPanel(false, false)}
+            {narrowed && (
+              <Button
+                variant="tertiary"
+                className="mt-4"
+                onClick={clearFilters}
               >
-                <X size={16} />
-              </button>
+                Clear all
+              </Button>
+            )}
+          </aside>
+        )}
+        <section aria-labelledby="forms-heading" className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h2 id="forms-heading" className="sr-only">
+              Character forms
+            </h2>
+            <ActiveFilters
+              filters={filters}
+              readOnly={readOnly}
+              onChange={patchFilters}
+              onClear={clearFilters}
+            />
+            <p
+              role="status"
+              className="ml-auto font-sans text-small text-text-2"
+            >
+              {visibleIdentities.length}{" "}
+              {visibleIdentities.length === 1 ? "character" : "characters"} ·{" "}
+              {visible.length} {visible.length === 1 ? "form" : "forms"}
+            </p>
+            {!readOnly && markOwned && narrowed && missingShown.length > 0 && (
+              <Button
+                variant="tertiary"
+                onClick={() => {
+                  const change = markOwned(missingShown.map((form) => form.id));
+                  if (change)
+                    announce(
+                      `Marked ${missingShown.length} shown ${missingShown.length === 1 ? "form" : "forms"} as owned.`,
+                      change,
+                    );
+                }}
+              >
+                Mark {missingShown.length} shown as owned
+              </Button>
             )}
           </div>
-          <div className="select-filters">
-            <Filter
-              label="Element"
-              value={element}
-              onChange={setElement}
-              options={elements
-                .filter((value) =>
-                  forms.some((form) => form.elements.includes(value)),
-                )
-                .map((value) => [
-                  value,
-                  elementLabels[value] ?? titleCase(value),
-                ])}
-            />
-            <Filter
-              label="Weapon"
-              value={weapon}
-              onChange={setWeapon}
-              options={weapons
-                .filter((value) => forms.some((form) => form.weapon === value))
-                .map((value) => [
-                  value,
-                  weaponLabels[value] ?? titleCase(value),
-                ])}
-            />
-            <Filter
-              label="Style"
-              value={style}
-              onChange={setStyle}
-              options={styles
-                .filter((value) => forms.some((form) => form.style === value))
-                .map((value) => [value, styleLabels[value]])}
-            />
-          </div>
-        </div>
-        <div className="filter-status">
-          <div className="segmented" role="group" aria-label="Ownership filter">
-            {(Object.keys(statusLabels) as Ownership[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={ownership === value}
-                onClick={() => setOwnership(value)}
-              >
-                {statusLabels[value]}
-              </button>
-            ))}
-          </div>
-          {activeFilters && (
-            <button
-              className="text-button"
-              type="button"
-              onClick={resetFilters}
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
 
-        {visible.length > 0 ? (
-          <div className="character-grid">
-            {visible.map((form) => (
-              <CharacterCard
-                key={form.id}
-                form={form}
-                progress={progressFor(collection, form.id)}
-                points={pointsFor(collection, form.identityId)}
-                portraitRoot={portraitRoot}
-                revision={catalog.version}
-                onToggle={toggle}
-                onDetails={setDetails}
+          {visible.length === 0 ? (
+            <div className="grid justify-items-center gap-3 rounded-xl border border-border bg-surface px-6 py-12 text-center">
+              <SearchX size={26} aria-hidden="true" className="text-text-3" />
+              <h3 className="font-serif text-h2 font-semibold">
+                {filters.ownership === "owned" && !narrowed && filterCount === 1
+                  ? "No owned forms in this catalog"
+                  : "No matching character forms"}
+              </h3>
+              <p className="max-w-sm font-serif text-body-serif text-text-2">
+                Try a different name or remove a filter.
+              </p>
+              <Button
+                onClick={() => {
+                  setFilters({ ...emptyFilters(readOnly), ownership: "all" });
+                }}
+              >
+                Browse all forms
+              </Button>
+            </div>
+          ) : (
+            <div className="flex gap-3">
+              <motion.div
+                key={viewKey}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={t(reduced).viewSwap}
+                className="@container min-w-0 flex-1"
+              >
+                {view === "codex"
+                  ? sections.map((section) => (
+                      <section
+                        key={section.letter}
+                        aria-label={`Characters starting with ${section.letter}`}
+                        className="mb-5"
+                      >
+                        <LetterHeading
+                          letter={section.letter}
+                          onOpenSheet={
+                            large ? undefined : () => setLettersOpen(true)
+                          }
+                        />
+                        <div
+                          className={cn(
+                            "mt-2 grid gap-3",
+                            effectiveDensity === "compact" &&
+                              "@[680px]:grid-cols-2",
+                          )}
+                        >
+                          {section.items.map((identity) => (
+                            <CharacterRecord
+                              key={identity.id}
+                              identity={identity}
+                              visible={visibleByIdentity.get(identity.id) ?? []}
+                              density={effectiveDensity}
+                              progress={collection.forms}
+                              points={pointsFor(collection, identity.id)}
+                              portraitSrc={portraitFor(
+                                identity.forms.find((form) => form.portrait) ??
+                                  identity.forms[0],
+                              )}
+                              actions={actions}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))
+                  : gridSections.map((section) => (
+                      <section
+                        key={section.letter}
+                        aria-label={`Characters starting with ${section.letter}`}
+                        className="mb-5"
+                      >
+                        <LetterHeading
+                          letter={section.letter}
+                          onOpenSheet={
+                            large ? undefined : () => setLettersOpen(true)
+                          }
+                        />
+                        <ul className="mt-2 grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] lg:[grid-template-columns:repeat(auto-fill,minmax(132px,1fr))]">
+                          {section.items.map((form) => (
+                            <li
+                              key={form.id}
+                              className="[contain-intrinsic-size:auto_160px] [content-visibility:auto]"
+                            >
+                              <PortraitTile
+                                form={form}
+                                progress={progressFor(collection, form.id)}
+                                portraitSrc={portraitFor(form)}
+                                actions={actions}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+              </motion.div>
+              <AlphabetRail
+                available={letters}
+                onJump={(letter) => jumpToLetter(letter, reduced)}
               />
-            ))}
-          </div>
-        ) : (
-          <div className="placeholder empty">
-            <Search size={24} aria-hidden="true" />
-            <h3>
-              {ownership === "owned" && !term && !element && !weapon && !style
-                ? "No owned forms in this catalog"
-                : "No matching character forms"}
-            </h3>
-            <button
-              className="button"
-              onClick={() => {
-                resetFilters();
-                setOwnership("all");
-              }}
-            >
-              Browse all forms
-            </button>
-          </div>
-        )}
-      </section>
+            </div>
+          )}
+        </section>
+      </div>
       <Credits catalog={catalog} />
 
+      <ToastRegion toast={toast} onDismiss={() => setToast(null)} />
+
+      {lettersOpen && (
+        <LetterSheet
+          available={letters}
+          onJump={(letter) => jumpToLetter(letter, reduced)}
+          onClose={() => setLettersOpen(false)}
+        />
+      )}
+      {filtersOpen && !extraLarge && (
+        <Dialog
+          title="Filters"
+          placement={medium ? "right" : "bottom"}
+          serif
+          onClose={() => setFiltersOpen(false)}
+        >
+          {filterPanel(!large, !large)}
+          <div className="mt-6 flex items-center justify-between gap-2">
+            <Button
+              variant="tertiary"
+              onClick={clearFilters}
+              disabled={!narrowed}
+            >
+              Clear all
+            </Button>
+            <Button variant="primary" onClick={() => setFiltersOpen(false)}>
+              Show {visible.length} {visible.length === 1 ? "form" : "forms"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {details && (
         <ProgressDialog
           key={details.id}
@@ -468,62 +757,45 @@ export function CollectionScreen({
           onSave={
             update
               ? (patch, value) => {
-                  update(details.id, details.identityId, patch, value);
+                  const change = update(
+                    details.id,
+                    details.identityId,
+                    patch,
+                    value,
+                  );
                   setDetails(null);
-                  setNotice({ message: "Progression updated." });
+                  announce("Progression updated.", change);
                 }
               : undefined
           }
         />
       )}
       {replacement && replace && (
-        <Dialog
-          title={
-            replacement === "empty"
-              ? "Start a new collection?"
-              : "Replace your collection?"
-          }
-          onClose={() => setReplacement(null)}
-        >
-          <p>
-            {replacement === "empty"
-              ? "This will replace the saved data and any progress in this tab with an empty collection."
-              : recoveryRequired
-                ? "This backup will replace the unreadable saved data and any progress in this tab."
-                : "This backup will replace your current collection and progression."}
-          </p>
-          <div className="actions dialog-actions">
-            <button className="button" onClick={() => setReplacement(null)}>
-              Cancel
-            </button>
-            <button
-              className="button primary"
-              onClick={() => {
-                const result = replace(
-                  replacement === "empty" ? emptyCollection : replacement,
-                );
-                setReplacement(null);
-                setNotice(null);
-                if (result === "saved") {
-                  setNotice({
-                    message: recoveryRequired
-                      ? "Browser storage recovered."
-                      : "Collection imported.",
-                  });
-                } else if (result === "unsaved") {
-                  setNotice({
-                    message: "Collection imported into this tab only.",
-                    error: true,
-                  });
-                }
-              }}
-            >
-              {replacement === "empty"
-                ? "Start empty collection"
-                : "Replace collection"}
-            </button>
-          </div>
-        </Dialog>
+        <ReplaceDialog
+          mode={replacement === "empty" ? "empty" : "import"}
+          recovery={recoveryRequired}
+          current={collection}
+          incoming={replacement === "empty" ? emptyCollection : replacement}
+          catalogIds={formIds}
+          onCancel={() => setReplacement(null)}
+          onConfirm={() => {
+            const result = replace(
+              replacement === "empty" ? emptyCollection : replacement,
+            );
+            setReplacement(null);
+            setError(null);
+            if (result === "saved")
+              announce(
+                recoveryRequired
+                  ? "Browser storage recovered."
+                  : "Collection imported.",
+              );
+            else if (result === "unsaved")
+              setError(
+                "Collection imported into this tab only. Browser storage could not save it.",
+              );
+          }}
+        />
       )}
       {sharing && (
         <ShareDialog
@@ -533,344 +805,6 @@ export function CollectionScreen({
           onExport={download}
         />
       )}
-    </>
-  );
-}
-
-function Filter({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: [string, string][];
-}) {
-  return (
-    <label className="filter-select">
-      <span className="sr-only">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{label}</option>
-        {options.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function ProgressDialog({
-  form,
-  progress,
-  points,
-  onClose,
-  onSave,
-}: {
-  form: Form;
-  progress?: FormProgress;
-  points?: number;
-  onClose: () => void;
-  onSave?: (patch: Partial<FormProgress>, points: number | undefined) => void;
-}) {
-  const name =
-    form.alias && form.style.startsWith("AC") ? form.alias : form.name;
-  const pointLabel = form.lightShadow
-    ? titleCase(form.lightShadow) + " points"
-    : "Light / Shadow points";
-  const editable = onSave && progress?.owned;
-  const canRecordStellar = form.stellar !== false || progress?.stellar === true;
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const rarity = formData.get("rarity");
-    const score = formData.get("points");
-    onSave?.(
-      {
-        rarity: rarity ? Number(rarity) : undefined,
-        stellar: canRecordStellar
-          ? formData.has("stellar") || undefined
-          : progress?.stellar,
-      },
-      score === "" || score === null ? undefined : Number(score),
-    );
-  }
-
-  return (
-    <Dialog title={name} onClose={onClose}>
-      <p className="detail-style">
-        {styleLabels[form.style]}
-        {form.alias && form.alias !== name ? ` · ${form.alias}` : ""}
-      </p>
-      <dl className="details-list">
-        {form.elements.length > 0 && (
-          <>
-            <dt>Elements</dt>
-            <dd>
-              {form.elements
-                .map((element) => elementLabels[element] ?? titleCase(element))
-                .join(", ")}
-            </dd>
-          </>
-        )}
-        {form.weapon && (
-          <>
-            <dt>Weapon</dt>
-            <dd>{weaponLabels[form.weapon] ?? titleCase(form.weapon)}</dd>
-          </>
-        )}
-        {form.armor && (
-          <>
-            <dt>Armor</dt>
-            <dd>{titleCase(form.armor)}</dd>
-          </>
-        )}
-        {form.personalities.length > 0 && (
-          <>
-            <dt>Personalities</dt>
-            <dd>{form.personalities.join(", ")}</dd>
-          </>
-        )}
-        {form.rarities && (
-          <>
-            <dt>Observed rarities</dt>
-            <dd>{form.rarities.map((value) => `${value}★`).join(", ")}</dd>
-          </>
-        )}
-        <dt>Stellar eligibility</dt>
-        <dd>
-          {form.stellar === true
-            ? "Available"
-            : form.stellar === false
-              ? "Unavailable according to this catalog"
-              : "Unverified"}
-        </dd>
-        {form.portrait && (
-          <>
-            <dt>Portrait credit</dt>
-            <dd>
-              {form.portrait.source === "local file" ? (
-                form.portrait.credit
-              ) : (
-                <a href={form.portrait.source}>{form.portrait.credit}</a>
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
-      {editable ? (
-        <form className="progress-form" onSubmit={submit}>
-          <label>
-            Current rarity
-            <input
-              name="rarity"
-              type="number"
-              inputMode="numeric"
-              min="2"
-              max="5"
-              step="1"
-              defaultValue={progress?.rarity}
-              placeholder="Unrecorded"
-            />
-            <span>
-              {form.rarities
-                ? "Enter the star rank shown in your game."
-                : "Catalog rarity is unverified. Enter the star rank shown in your game."}
-            </span>
-          </label>
-          <label>
-            {pointLabel}
-            <input
-              name="points"
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max="255"
-              step="1"
-              defaultValue={points}
-              placeholder="Unrecorded"
-            />
-          </label>
-          {canRecordStellar && (
-            <label className="check-label">
-              <input
-                name="stellar"
-                type="checkbox"
-                defaultChecked={progress?.stellar}
-              />{" "}
-              Stellar Awakened in my game
-            </label>
-          )}
-          <div className="actions dialog-actions">
-            <button type="submit" className="button primary">
-              Save progression
-            </button>
-          </div>
-        </form>
-      ) : (
-        <>
-          {progress?.owned && (
-            <dl className="details-list">
-              <dt>Current rarity</dt>
-              <dd>{progress.rarity ? `${progress.rarity}★` : "Unrecorded"}</dd>
-              <dt>{pointLabel}</dt>
-              <dd>{points ?? "Unrecorded"}</dd>
-              <dt>Recorded awakening</dt>
-              <dd>
-                {progress.stellar ? "Awakened (player-reported)" : "Unrecorded"}
-              </dd>
-            </dl>
-          )}
-          {onSave && !progress?.owned && (
-            <p>Add this form to your collection to record progression.</p>
-          )}
-        </>
-      )}
-    </Dialog>
-  );
-}
-
-function ShareDialog({
-  collection,
-  localCatalog,
-  onClose,
-  onExport,
-}: {
-  collection: Collection;
-  localCatalog: boolean;
-  onClose: () => void;
-  onExport: () => void;
-}) {
-  const [link, setLink] = useState("");
-  const [feedback, setFeedback] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState(false);
-  const host = window.location.hostname;
-  const loopback =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    /^127(?:\.[0-9]{1,3}){3}$/.test(host) ||
-    host === "[::1]";
-
-  async function createLink() {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const url = link || (await encodeShare(collection, window.location.href));
-      setLink(url);
-      try {
-        await navigator.clipboard.writeText(url);
-        setFeedback({ message: "Snapshot link copied." });
-      } catch {
-        setFeedback({ message: "Select the link below to copy it." });
-      }
-    } catch (error) {
-      setFeedback({
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not create a snapshot link.",
-        error: true,
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog title="Share your collection" onClose={onClose}>
-      <p>
-        A snapshot captures your current collection. The viewer shows full
-        character details for the form IDs in its catalog.
-      </p>
-      {loopback && (
-        <p className="notice">
-          This is a local link. It opens on this device only while EdenForge is
-          running here. Export JSON to send your collection to someone else.
-        </p>
-      )}
-      {localCatalog && (
-        <p>
-          Some forms in your local catalog may appear only as IDs in the public
-          app.
-        </p>
-      )}
-      {link && (
-        <label className="share-field">
-          Snapshot link
-          <input
-            type="text"
-            value={link}
-            readOnly
-            onFocus={(event) => event.target.select()}
-          />
-        </label>
-      )}
-      <div className="actions dialog-actions">
-        <button className="button" onClick={onExport}>
-          <Download size={16} aria-hidden="true" /> Export JSON
-        </button>
-        <button
-          className="button primary"
-          onClick={() => void createLink()}
-          disabled={busy}
-        >
-          <Link2 size={16} aria-hidden="true" />
-          {busy ? "Creating…" : link ? "Copy link" : "Create link"}
-        </button>
-      </div>
-      <div role="status">
-        {feedback && (
-          <p className={feedback.error ? "notice error" : "notice"}>
-            {feedback.message}
-          </p>
-        )}
-      </div>
-    </Dialog>
-  );
-}
-
-export function Credits({ catalog }: { catalog?: Catalog }) {
-  return (
-    <details className="credits" id="credits" tabIndex={-1}>
-      <summary>Credits &amp; sources</summary>
-      <p>
-        EdenForge is a free, independent, non-commercial companion for{" "}
-        <a href="https://en.another-eden.jp/">
-          Another Eden: The Cat Beyond Time and Space
-        </a>{" "}
-        by WFS.
-      </p>
-      <p>
-        {catalog?.scope === "local" ? (
-          <>
-            The private catalog is adapted from{" "}
-            <a href={mirrorUrl}>the Chinese community mirror</a> of{" "}
-            <a href="https://anothertier.com/">Another Tier</a>.
-          </>
-        ) : (
-          <>
-            The public catalog uses official WFS encounter and crossover pages
-            for character and rank references.{" "}
-            <a href="https://www.gacha.gg/another-eden/characters">Gacha.gg</a>{" "}
-            and <a href="https://altema.jp/anaden/charalist-2">Altema</a>{" "}
-            provide independent references for character attributes and
-            personality tags.
-          </>
-        )}
-      </p>
-      {catalog?.provenance.length && (
-        <ul>
-          {catalog.provenance.map((url) => (
-            <li key={url}>
-              <a href={url}>{new URL(url).hostname}</a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </details>
+    </div>
   );
 }

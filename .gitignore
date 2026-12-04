@@ -76,3 +76,23 @@ next-env.d.ts
 !/public/portraits/
 /public/portraits/*
 # Add each approved portrait path here and in the other ignore file.
+
+# Authorized EdenForge brand assets (original symbol and outlined wordmark; see docs/design-system.md)
+!/public/brand/
+/public/brand/*
+!/public/brand/app-icon.svg
+!/public/brand/app-icon-maskable.svg
+!/public/brand/favicon.svg
+!/public/brand/symbol-on-light.svg
+!/public/brand/symbol-on-dark.svg
+!/public/brand/symbol-mono.svg
+!/public/brand/lockup-on-light.svg
+!/public/brand/lockup-on-dark.svg
+!/public/brand/lockup-mono.svg
+!/public/brand/favicon-16.png
+!/public/brand/favicon-32.png
+!/public/brand/apple-touch-icon-180.png
+!/public/brand/icon-192.png
+!/public/brand/icon-512.png
+!/public/brand/icon-maskable-512.png
+!/public/brand/manifest.webmanifest
