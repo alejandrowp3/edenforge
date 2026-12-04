@@ -14,6 +14,8 @@ import { CollectionScreen } from "./screen";
 import { Credits, snapshotOf } from "./dialogs";
 import { Button, buttonClass } from "../../components/ui/button";
 import { BuildPreview, TeamPreview } from "../preview/previews";
+import { demoStorage } from "../../spike/demo";
+import { spikeEnabled, useSpike } from "../../spike/store";
 
 export type Screen = "collection" | "shared" | "team" | "build";
 
@@ -32,6 +34,8 @@ export function CollectionEntry({
 }) {
   const fragment = useShareFragment();
   const query = useQuery(catalogQuery(reference));
+  const spikeReady = useSpike((state) => state.ready);
+  const demo = useSpike((state) => state.demo) && spikeEnabled;
   if (query.isError) {
     return (
       <div className={`mx-auto max-w-[1240px] ${pad}`}>
@@ -53,12 +57,14 @@ export function CollectionEntry({
       </div>
     );
   }
-  if (!query.data || fragment === null)
+  if (!query.data || fragment === null || !spikeReady)
     return <Loading message="Loading the character catalog…" />;
   return fragment ? (
     <SharedCollection key={fragment} catalog={query.data} fragment={fragment} />
   ) : (
     <PersonalCollection
+      key={demo ? "demo" : "mine"}
+      demo={demo}
       catalog={query.data}
       screen={screen}
       onScreen={onScreen}
@@ -87,7 +93,7 @@ export function StateBlock({
       <h1 className="font-serif text-[26px] font-semibold text-text lg:text-[34px]">
         {title}
       </h1>
-      <p className="max-w-sm font-serif text-[16px] leading-normal text-text-2">
+      <p className="max-w-sm font-sans text-[15px] leading-normal text-text-2">
         {text}
       </p>
       {children && (
@@ -106,7 +112,7 @@ function Loading({ message }: { message: string }) {
       <h1 className="font-serif text-[26px] font-semibold leading-[1.06] lg:text-[34px]">
         My Collection
       </h1>
-      <p role="status" className="font-sans text-[13px] text-text-3">
+      <p role="status" className="font-sans text-[13.5px] text-text-3">
         {message}
       </p>
       <div
@@ -139,17 +145,23 @@ function Loading({ message }: { message: string }) {
 }
 
 function PersonalCollection({
+  demo,
   catalog,
   screen,
   onScreen,
   onSaveIssue,
 }: {
+  demo: boolean;
   catalog: Catalog;
   screen: Screen;
   onScreen: (screen: Screen) => void;
   onSaveIssue: (issue: boolean) => void;
 }) {
-  const [store] = useState(createCollectionStore);
+  const [store] = useState(() =>
+    demo
+      ? createCollectionStore(() => demoStorage(catalog))
+      : createCollectionStore(),
+  );
   const [includeAwakenings, setIncludeAwakenings] = useState(true);
   const status = useStore(store, (state) => state.status);
   const issue = useStore(store, (state) => state.issue);

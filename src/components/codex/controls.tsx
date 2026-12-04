@@ -38,7 +38,7 @@ export function StyleBadge({
     <span
       title={label}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[10.5px] font-bold leading-none tracking-[0.04em]",
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-bold leading-none tracking-[0.04em]",
         another ? "bg-gold text-on-sa" : "bg-plate text-text",
         style === "ES" && "shadow-[inset_0_0_0_1px_var(--ef-gold-ink)]",
         className,
@@ -156,7 +156,7 @@ export function OwnershipChipButton({
         onToggle();
       }}
       className={cn(
-        "flex items-center gap-[7px] border-0 bg-transparent pl-[9px] pr-[11px] font-sans text-[13px] font-bold tracking-[0.02em] whitespace-nowrap transition-transform duration-instant active:scale-[0.96]",
+        "flex items-center gap-[7px] border-0 bg-transparent pl-[9px] pr-[11px] font-sans text-[13.5px] font-semibold tracking-[0.02em] whitespace-nowrap transition-transform duration-instant active:scale-[0.96]",
         owned ? "text-owned-ink" : "text-missing-ink",
       )}
     >
@@ -232,7 +232,7 @@ export function OwnershipButton({
         onToggle();
       }}
       className={cn(
-        "flex h-11 min-w-0 flex-1 items-center justify-center gap-[7px] rounded-sm border px-2 font-sans text-[13.5px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        "flex h-11 min-w-0 flex-1 items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         owned
           ? "border-owned bg-owned text-on-owned"
           : "border-dashed border-border-control bg-surface text-text",
@@ -265,7 +265,7 @@ export function AwakenButton({
         onToggle();
       }}
       className={cn(
-        "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm border px-2 font-sans text-[13.5px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         awakened
           ? "border-sa bg-sa text-on-sa"
           : cn(
@@ -292,7 +292,7 @@ export function NoSa() {
   return (
     <span
       title="This form has no Stellar Awakening"
-      className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[12.5px] font-medium text-text-3 lg:h-[38px]"
+      className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[13px] font-medium text-text-3 lg:h-[38px]"
     >
       No SA
     </span>
@@ -309,7 +309,7 @@ export function RarityStars({
 }) {
   if (!observed?.length && recorded === undefined) return null;
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-[12px] font-medium text-text-2">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-[12.5px] font-medium text-text-2">
       {observed?.length ? (
         <span title="Ranks seen in the catalog">
           <span className="text-text-3">Catalog </span>

@@ -121,10 +121,10 @@ export function CompletionSummary({
           <span className="font-serif text-[24px] font-semibold leading-none tabular-nums">
             {owned}
           </span>
-          <span className="font-sans text-[13px] text-text-3">
+          <span className="font-sans text-[13.5px] text-text-3">
             / {total} forms
           </span>
-          <span className="ml-auto font-sans text-[12.5px] font-medium tabular-nums text-text-2">
+          <span className="ml-auto font-sans text-[13px] font-medium tabular-nums text-text-2">
             {companionsDone}/{companions} complete · {awakened} awakened
           </span>
         </div>
@@ -138,18 +138,18 @@ export function CompletionSummary({
   return (
     <section
       aria-label="Progress"
-      className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] items-end gap-6 rounded-lg border border-border bg-surface px-5 py-4 shadow-ef-1"
+      className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] items-end gap-6 rounded-lg border border-border bg-surface px-5 py-3 shadow-ef-1"
     >
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="font-sans text-[12.5px] font-medium text-text-3">
+        <span className="font-sans text-[13px] font-medium text-text-3">
           Forms owned
         </span>
         <div className="flex items-baseline gap-1.5">
           <span className="font-serif text-[36px] font-semibold leading-none tabular-nums">
             {owned}
           </span>
-          <span className="font-sans text-[13px] text-text-3">/ {total}</span>
-          <span className="ml-auto font-sans text-[13px] font-semibold tabular-nums text-owned-ink">
+          <span className="font-sans text-[13.5px] text-text-3">/ {total}</span>
+          <span className="ml-auto font-sans text-[13.5px] font-semibold tabular-nums text-owned-ink">
             {percent}%
           </span>
         </div>
@@ -159,20 +159,20 @@ export function CompletionSummary({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 border-l border-border pl-5">
-        <span className="font-sans text-[12.5px] font-medium text-text-3">
+        <span className="font-sans text-[13px] font-medium text-text-3">
           Companions complete
         </span>
         <div className="flex items-baseline gap-1.5">
           <span className="font-serif text-[26px] font-semibold leading-none tabular-nums">
             {companionsDone}
           </span>
-          <span className="font-sans text-[13px] text-text-3">
+          <span className="font-sans text-[13.5px] text-text-3">
             / {companions}
           </span>
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 border-l border-border pl-5">
-        <span className="flex items-center gap-[5px] font-sans text-[12.5px] font-medium text-text-3">
+        <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
           <StarGlyph size={12} filled className="text-sa" />
           Stellar Awakening
         </span>
@@ -181,7 +181,7 @@ export function CompletionSummary({
             {awakened}
           </span>
           <span
-            className="font-sans text-[13px] text-text-3"
+            className="font-sans text-[13.5px] text-text-3"
             title={`${unconfirmed} forms have unconfirmed eligibility and are not counted.`}
           >
             / {verifiedEligible} verified
@@ -195,10 +195,10 @@ export function CompletionSummary({
             title={stage.full}
             className="flex min-w-0 flex-col gap-1.5"
           >
-            <span className="font-sans text-[11px] font-bold tracking-[0.06em] text-text-3">
+            <span className="font-sans text-[11.5px] font-bold tracking-[0.06em] text-text-3">
               {stage.label}
             </span>
-            <span className="whitespace-nowrap font-sans text-[12.5px] font-semibold tabular-nums lg:text-[13px]">
+            <span className="whitespace-nowrap font-sans text-[13px] font-semibold tabular-nums lg:text-[13.5px]">
               {stage.owned}/{stage.total}
             </span>
             <div className="h-[3px] overflow-hidden rounded-[2px] bg-secondary">
@@ -258,7 +258,7 @@ export function LetterHeading({
           aria-hidden="true"
           className="h-px flex-1 bg-linear-to-r from-border-deco to-transparent opacity-60"
         />
-        <span className="whitespace-nowrap font-sans text-[12.5px] font-medium text-text-3">
+        <span className="whitespace-nowrap font-sans text-[13px] font-medium text-text-3">
           {meta}
         </span>
       </button>
@@ -330,7 +330,7 @@ export function AlphabetRail({
               aria-label={`Jump to ${letter}`}
               onClick={() => onJump(letter)}
               className={cn(
-                "grid h-[17px] w-[22px] place-items-center rounded-full p-0 font-sans text-[10.5px] font-bold leading-none sm:h-5 sm:text-[11.5px]",
+                "grid h-[17px] w-[22px] place-items-center rounded-full p-0 font-sans text-[11px] font-bold leading-none sm:h-5 sm:text-[12px]",
                 !enabled
                   ? "text-[color-mix(in_oklab,var(--ef-text-3)_45%,transparent)]"
                   : letter === shown

@@ -133,7 +133,7 @@ export function Dialog({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               {eyebrow && (
-                <p className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+                <p className="mb-2 font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
                   {eyebrow}
                 </p>
               )}

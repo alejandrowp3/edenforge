@@ -242,8 +242,8 @@ export function ImportExportDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog title="Import & export" onClose={onClose}>
-      <p className="font-serif text-[16px] leading-normal text-text-2">
+    <Dialog title="Import & export" serif={false} onClose={onClose}>
+      <p className="font-sans text-[15px] leading-normal text-text-2">
         Backups are versioned JSON files. Keep one before switching devices or
         clearing your browser.
       </p>
@@ -258,7 +258,7 @@ export function ImportExportDialog({
           <span className="font-sans text-[15px] font-semibold">
             Export backup
           </span>
-          <span className="font-sans text-[13px] text-text-3">
+          <span className="font-sans text-[13.5px] text-text-3">
             {owned} forms · {awakened} awakenings
           </span>
         </span>
@@ -274,7 +274,7 @@ export function ImportExportDialog({
           <span className="font-sans text-[15px] font-semibold">
             Import backup
           </span>
-          <span className="font-sans text-[13px] text-text-3">
+          <span className="font-sans text-[13.5px] text-text-3">
             Review before anything is replaced
           </span>
         </span>
@@ -326,7 +326,7 @@ export function ReplaceDialog({
       onClose={onCancel}
     >
       {mode === "empty" ? (
-        <p className="font-serif text-[16px] leading-normal text-text-2">
+        <p className="font-sans text-[15px] leading-normal text-text-2">
           This will replace the saved data and any progress in this tab with an
           empty collection.
         </p>
@@ -334,26 +334,24 @@ export function ReplaceDialog({
         <>
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
             <div className={cell}>
-              <span className="font-sans text-[12.5px] text-text-3">
-                Current
-              </span>
+              <span className="font-sans text-[13px] text-text-3">Current</span>
               <span className="font-serif text-[26px] font-semibold tabular-nums">
                 {recovery ? "—" : countOwned(current)}
               </span>
-              <span className="font-sans text-[12.5px] text-text-2">
+              <span className="font-sans text-[13px] text-text-2">
                 {recovery
                   ? "unreadable"
                   : `forms · ${countAwakened(current)} SA`}
               </span>
             </div>
             <div className={cell}>
-              <span className="truncate font-sans text-[12.5px] text-text-3">
+              <span className="truncate font-sans text-[13px] text-text-3">
                 {fileName}
               </span>
               <span className="font-serif text-[26px] font-semibold tabular-nums">
                 {countOwned(incoming)}
               </span>
-              <span className="font-sans text-[12.5px] text-text-2">
+              <span className="font-sans text-[13px] text-text-2">
                 forms · {countAwakened(incoming)} SA · v1
               </span>
             </div>
@@ -375,7 +373,7 @@ export function ReplaceDialog({
           {mode === "empty" ? "Start empty collection" : "Replace collection"}
         </Button>
       </div>
-      <p className="font-sans text-[12px] text-text-3">
+      <p className="font-sans text-[12.5px] text-text-3">
         Replacing is a confirmed step and cannot be undone. Export a backup
         first if unsure.
       </p>
@@ -443,7 +441,7 @@ export function ShareDialog({
 
   return (
     <Dialog title="Share your codex" onClose={onClose}>
-      <p className="font-serif text-[16px] leading-normal text-text-2">
+      <p className="font-sans text-[15px] leading-normal text-text-2">
         Creates a read-only snapshot of your collection as it is now. Later
         changes won’t appear until you share again.
       </p>
@@ -455,7 +453,7 @@ export function ShareDialog({
           onIncludeAwakenings(!includeAwakenings);
           setLink("");
         }}
-        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[14.5px] font-semibold"
+        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[15px] font-semibold"
       >
         Include Stellar Awakenings
         <span
@@ -482,7 +480,7 @@ export function ShareDialog({
         </InlineNotice>
       )}
       {localCatalog && (
-        <p className="font-sans text-[13px] text-text-2">
+        <p className="font-sans text-[13.5px] text-text-2">
           Some forms in your local catalog may appear only as IDs in the public
           app.
         </p>

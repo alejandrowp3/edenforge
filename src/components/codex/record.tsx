@@ -98,7 +98,7 @@ export const CharacterRecord = memo(
             <h3
               className={cn(
                 "min-w-0 truncate font-serif font-semibold leading-[1.15] text-text",
-                comfy ? "text-[20px] md:text-[22px]" : "text-[17px]",
+                comfy ? "text-[20px] md:text-[22px]" : "text-[18px]",
               )}
               title={identity.name}
             >
@@ -107,7 +107,7 @@ export const CharacterRecord = memo(
             {identity.alter && <Badge>ALTER</Badge>}
             <span
               className={cn(
-                "ml-auto shrink-0 font-sans text-[12.5px] font-semibold tabular-nums",
+                "ml-auto shrink-0 font-sans text-[13px] font-semibold tabular-nums",
                 done ? "text-owned-ink" : "text-text-3",
               )}
             >
@@ -135,11 +135,11 @@ export const CharacterRecord = memo(
             )}
           </div>
           {identity.alter && identity.alias && (
-            <span className="-mt-[3px] truncate font-serif text-[13.5px] italic text-gold-ink">
+            <span className="-mt-[3px] truncate font-serif text-[14px] italic text-gold-ink">
               {identity.alias}
             </span>
           )}
-          <span className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-sans text-[12.5px] font-medium text-text-2">
+          <span className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-sans text-[13px] font-medium text-text-2">
             <ElementIcon element={element} size={14} />
             {elementLabels[element]}
             {lead.weapon && (
@@ -183,7 +183,7 @@ export const CharacterRecord = memo(
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={t(reduced).expand}
-                className="mt-2 grid gap-2 grid-cols-1 sm:[grid-template-columns:repeat(auto-fill,minmax(196px,1fr))]"
+                className="mt-2 grid gap-2 grid-cols-1 sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]"
               >
                 {visible.map((form) => (
                   <FormCard
@@ -197,7 +197,7 @@ export const CharacterRecord = memo(
             )}
           </AnimatePresence>
           {hidden > 0 && (
-            <span className="mt-1 font-sans text-[12px] italic text-text-3">
+            <span className="mt-1 font-sans text-[12.5px] italic text-text-3">
               {hidden} more {hidden === 1 ? "form" : "forms"} hidden by filters
             </span>
           )}

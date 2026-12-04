@@ -12,6 +12,7 @@ import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
 import { NavIcon, PathIcon } from "./icons";
 import { paths } from "./icon-paths";
+import { SpikePanel } from "../spike/panel";
 
 const subscribe = () => () => {};
 const useMounted = () =>
@@ -111,6 +112,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
       >
         Skip to collection
       </JumpLink>
+      <SpikePanel />
       <div className="relative flex h-dvh overflow-hidden bg-canvas text-text">
         <aside
           aria-label="Primary"
@@ -122,7 +124,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               <span className="font-serif text-[21px] font-semibold leading-none tracking-[0.01em]">
                 EdenForge
               </span>
-              <span className="font-serif text-[12.5px] italic text-text-3">
+              <span className="font-serif text-[13px] italic text-text-3">
                 The traveller’s codex
               </span>
             </div>
@@ -134,7 +136,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                 navButton(
                   item,
                   cn(
-                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[14.5px] transition-colors duration-fast ease-standard hover:bg-secondary",
+                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[15px] transition-colors duration-fast ease-standard hover:bg-secondary",
                     current === item.key
                       ? "bg-selected font-semibold text-text"
                       : "font-medium text-text-2",
@@ -157,7 +159,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                   </>,
                 ),
               )}
-            <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-text-3">
+            <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-3">
               Future reference
             </span>
             {items
@@ -166,7 +168,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                 navButton(
                   item,
                   cn(
-                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[14.5px] transition-colors duration-fast hover:bg-secondary",
+                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[15px] transition-colors duration-fast hover:bg-secondary",
                     current === item.key
                       ? "bg-selected font-semibold text-text"
                       : "font-medium text-text-2",
@@ -186,7 +188,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                       }
                     />
                     <span className="flex-1">{item.label}</span>
-                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[10.5px] font-bold tracking-[0.04em] text-text-3">
+                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[11px] font-bold tracking-[0.04em] text-text-3">
                       PREVIEW
                     </span>
                   </>,
@@ -208,7 +210,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                   title={option.label}
                   onClick={() => setTheme(option.value)}
                   className={cn(
-                    "flex h-12 flex-col items-center justify-center gap-[3px] rounded-sm font-sans text-[11.5px]",
+                    "flex h-12 flex-col items-center justify-center gap-[3px] rounded-sm font-sans text-[12px]",
                     activeTheme === option.value
                       ? "bg-surface font-semibold text-text shadow-[var(--ef-shadow-1),inset_0_0_0_1px_var(--ef-border)]"
                       : "font-medium text-text-2",
@@ -221,7 +223,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
             </div>
             <span
               className={cn(
-                "flex items-center gap-2 px-1.5 font-sans text-[12px]",
+                "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
                 saveIssue ? "text-warning" : "text-text-3",
               )}
             >
@@ -282,7 +284,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               navButton(
                 item,
                 cn(
-                  "relative flex h-14 flex-col items-center justify-center gap-1 font-sans text-[11.5px]",
+                  "relative flex h-14 flex-col items-center justify-center gap-1 font-sans text-[12px]",
                   current === item.key
                     ? "font-semibold text-text"
                     : "font-medium text-text-2",

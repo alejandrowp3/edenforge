@@ -63,12 +63,12 @@ export function InlineNotice({
       />
       <div className="flex min-w-[min(100%,15rem)] flex-1 flex-col gap-[3px]">
         {title && (
-          <strong className="text-[14.5px] font-semibold text-text">
+          <strong className="text-[15px] font-semibold text-text">
             {title}
           </strong>
         )}
         {children && (
-          <div className="text-[13.5px] text-text-2 [overflow-wrap:anywhere]">
+          <div className="text-[14px] text-text-2 [overflow-wrap:anywhere]">
             {children}
           </div>
         )}
@@ -201,7 +201,7 @@ export function Badge({
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[10.5px] font-bold leading-none tracking-[0.06em]",
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-bold leading-none tracking-[0.06em]",
         tone === "solid" && "bg-text text-canvas",
         tone === "outline" &&
           "border border-gold-ink px-[5px] py-0.5 tracking-[0.04em] text-gold-ink",

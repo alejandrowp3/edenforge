@@ -12,7 +12,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const base =
-  "relative inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap font-sans text-[14.5px] font-semibold tracking-[0.01em] select-none " +
+  "relative inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap font-sans text-[15px] font-medium tracking-[0.005em] select-none " +
   "transition-[background-color,border-color,transform,color,filter] duration-fast ease-standard active:translate-y-px " +
   "disabled:opacity-45 disabled:active:translate-y-0";
 const variants: Record<Exclude<Variant, "primary">, string> = {
@@ -48,7 +48,7 @@ export function PrimaryFrame() {
 }
 
 export const primaryClass =
-  "relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-serif text-[16px] font-semibold text-on-primary " +
+  "relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-sans text-[15px] font-semibold text-on-primary " +
   "transition-[filter,transform] duration-fast hover:brightness-110 active:translate-y-px disabled:opacity-45";
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(

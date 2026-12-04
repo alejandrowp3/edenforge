@@ -74,6 +74,7 @@ import {
   type FormProgress,
 } from "./model";
 import { usePreferences } from "./preferences";
+import { useSpike } from "../../spike/store";
 import type { Replacement } from "./store";
 
 type Props = {
@@ -102,6 +103,19 @@ type Props = {
 
 const toolbarHeight = 68;
 
+/** SPIKE: record columns per desktop layout option. A keeps the approved single column (two-up when compact). */
+function recordColumns(
+  layout: "a" | "b" | "c",
+  density: "compact" | "comfortable",
+) {
+  if (layout === "c")
+    return density === "compact"
+      ? "[grid-template-columns:repeat(auto-fill,minmax(400px,1fr))]"
+      : "[grid-template-columns:repeat(auto-fill,minmax(540px,1fr))]";
+  if (density === "compact") return "@[680px]:grid-cols-2";
+  return layout === "b" ? "@[860px]:grid-cols-2" : "";
+}
+
 export function CollectionScreen({
   variant,
   catalog,
@@ -125,6 +139,7 @@ export function CollectionScreen({
   const medium = useIsMedium();
   const extraLarge = useMediaQuery("(min-width: 80rem)");
   const { view, density, setView, setDensity, ready } = usePreferences();
+  const layout = useSpike((state) => state.layout);
   const effectiveDensity =
     density === "auto" ? (large ? "comfortable" : "compact") : density;
 
@@ -559,20 +574,30 @@ export function CollectionScreen({
   };
 
   return (
-    <div className="flex min-h-full items-start">
+    <div className="flex min-h-full w-full items-start justify-center">
       {inlineFilters && (
         <aside
           aria-label="Filter and sort"
-          className="sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] w-[280px] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex"
+          className={cn(
+            "sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex",
+            layout === "c" ? "w-[264px]" : "w-[280px]",
+          )}
         >
-          <span className="font-serif text-[20px] font-semibold">
+          <span className="font-sans text-[17px] font-semibold">
             Filter &amp; sort
           </span>
           {filterBody(false)}
         </aside>
       )}
 
-      <div className="mx-auto flex min-w-0 max-w-[1240px] flex-1 flex-col gap-3.5 px-4 pb-12 pt-5 md:px-6 lg:px-8">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-3 px-4 pb-12 pt-4 md:px-6 lg:px-8",
+          { a: "max-w-[880px]", b: "max-w-[1360px]", c: "max-w-[1800px]" }[
+            layout
+          ],
+        )}
+      >
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -610,7 +635,7 @@ export function CollectionScreen({
               aria-hidden="true"
               className="shrink-0 text-info"
             />
-            <span className="min-w-[200px] flex-1 font-sans text-[13.5px] text-text-2">
+            <span className="min-w-[200px] flex-1 font-sans text-[14px] text-text-2">
               <strong className="font-semibold text-text">
                 Read-only snapshot.
               </strong>{" "}
@@ -619,12 +644,12 @@ export function CollectionScreen({
                 : "Nothing here changes your own collection."}
             </span>
             {variant === "preview" ? (
-              <Button className="h-10 px-3 text-[13.5px]" onClick={onOpenMine}>
+              <Button className="h-10 px-3 text-[14px]" onClick={onOpenMine}>
                 Back to my collection
               </Button>
             ) : (
               <a
-                className={buttonClass("secondary", "h-10 px-3 text-[13.5px]")}
+                className={buttonClass("secondary", "h-10 px-3 text-[14px]")}
                 href="#roster"
               >
                 Open my collection
@@ -635,7 +660,12 @@ export function CollectionScreen({
 
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="hidden font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink md:block">
+            <span
+              className={cn(
+                "hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink",
+                layout !== "c" && "md:block",
+              )}
+            >
               {readOnly
                 ? variant === "preview"
                   ? "Preview"
@@ -722,7 +752,7 @@ export function CollectionScreen({
               <h2 className="font-serif text-[20px] font-semibold">
                 A codex waiting for its first page
               </h2>
-              <p className="font-serif text-[15.5px] leading-normal text-text-2">
+              <p className="font-sans text-[15px] leading-normal text-text-2">
                 Tap a form to record it, and the star beside it to record a
                 Stellar Awakening. Everything saves on this device as you go.
               </p>
@@ -771,14 +801,14 @@ export function CollectionScreen({
             onClick={() =>
               extraLarge ? setPanelOpen((open) => !open) : setSheet("filters")
             }
-            className="relative flex h-11 min-w-11 flex-none items-center justify-center gap-2 rounded-md border border-border-control bg-surface px-3 font-sans text-[14.5px] font-semibold text-text transition-colors duration-fast hover:bg-secondary"
+            className="relative flex h-11 min-w-11 flex-none items-center justify-center gap-2 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-semibold text-text transition-colors duration-fast hover:bg-secondary"
           >
             <PathIcon d={paths.sliders} size={18} />
             <span className="max-md:sr-only">Filters</span>
             {activeCount > 0 && (
               <span
                 aria-hidden="true"
-                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] text-[11px] font-bold text-on-owned"
+                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] text-[11.5px] font-bold text-on-owned"
               >
                 {activeCount}
               </span>
@@ -804,7 +834,7 @@ export function CollectionScreen({
             <span
               role="status"
               aria-live="polite"
-              className="font-sans text-[12.5px] font-medium text-text-3"
+              className="font-sans text-[13px] font-medium text-text-3"
             >
               {resultLabel}
             </span>
@@ -826,7 +856,7 @@ export function CollectionScreen({
                         change,
                       );
                   }}
-                  className="h-8 rounded-sm px-2.5 font-sans text-[13px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
+                  className="h-8 rounded-sm px-2.5 font-sans text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
                 >
                   Mark all shown as owned
                 </button>
@@ -886,9 +916,9 @@ export function CollectionScreen({
                     <div
                       className={cn(
                         "grid gap-3",
-                        effectiveDensity === "comfortable"
-                          ? "gap-3.5 md:gap-5"
-                          : "@[680px]:grid-cols-2",
+                        effectiveDensity === "comfortable" &&
+                          "gap-3.5 md:gap-5",
+                        recordColumns(layout, effectiveDensity),
                       )}
                     >
                       {section.items.map((identity) => (
@@ -968,6 +998,7 @@ export function CollectionScreen({
       )}
       {sheet === "filters" && !extraLarge && (
         <Dialog
+          serif={false}
           title="Filter & sort"
           placement={medium ? "right" : "bottom"}
           onClose={() => setSheet(null)}

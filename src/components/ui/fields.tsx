@@ -73,7 +73,7 @@ export function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "flex items-center gap-1.5 rounded-sm border font-sans text-[13px] font-semibold transition-[background-color,border-color] duration-fast",
+        "flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
         "h-11 lg:h-[38px]",
         check ? "px-[13px]" : "pl-[9px] pr-[11px]",
         pressed
@@ -179,7 +179,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             style={variant === "view" ? { height: 36 } : { minHeight: height }}
             className={cn(
-              "flex items-center justify-center gap-[7px] rounded-sm font-sans text-[13.5px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
+              "flex items-center justify-center gap-[7px] rounded-sm font-sans text-[14px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
               variant === "view"
                 ? cn(
                     "min-w-10 whitespace-nowrap border px-2.5 font-semibold",

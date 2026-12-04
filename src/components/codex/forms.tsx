@@ -68,7 +68,7 @@ export function FormChip({
         role="img"
         aria-label={`${label}: ${stateText(owned, awakened)}`}
         className={cn(
-          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13px] font-bold tracking-[0.02em]",
+          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13.5px] font-bold tracking-[0.02em]",
           owned
             ? "border-owned bg-owned-tint text-owned-ink"
             : "border-border text-missing-ink",
@@ -135,7 +135,7 @@ export function FormCard({
     >
       <div className="flex min-w-0 items-center gap-2">
         <StyleBadge style={form.style} label={styleLabels[form.style]} />
-        <span className="min-w-0 flex-1 truncate font-sans text-[12.5px] font-medium text-text-2">
+        <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text-2">
           {styleLabels[form.style]}
         </span>
         <span title={elementLabels[element]} className="flex">
@@ -168,13 +168,13 @@ export function FormCard({
           type="button"
           aria-label={`Details for ${label}`}
           onClick={() => actions.onDetails(form)}
-          className="-mr-1.5 flex h-9 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12px] font-semibold text-gold-ink hover:bg-secondary"
+          className="-mr-1.5 flex h-9 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
         >
           <Info size={13} aria-hidden="true" /> Details
         </button>
       </div>
       {actions.readOnly ? (
-        <div className="flex min-h-7 items-center gap-2 font-sans text-[13px] font-semibold">
+        <div className="flex min-h-7 items-center gap-2 font-sans text-[13.5px] font-semibold">
           <span
             className={cn(
               "flex items-center gap-1.5",
@@ -210,7 +210,7 @@ export function FormCard({
         </div>
       )}
       {availability === "unknown" && !awakened && (
-        <span className="-mt-1 font-sans text-[11.5px] font-medium text-unknown-ink">
+        <span className="-mt-1 font-sans text-[12px] font-medium text-unknown-ink">
           Eligibility unconfirmed
         </span>
       )}
@@ -239,7 +239,7 @@ export function PortraitTile({
   const label = labelFor(form);
   const alter = form.style.startsWith("AC");
   const element = elementOf(form);
-  const tileSize = "text-[13.5px] sm:text-[14.5px]";
+  const tileSize = "text-[14px] sm:text-[15px]";
   const art = (
     <span className="relative block aspect-[4/5] w-full bg-transparent">
       <PortraitArt
@@ -298,7 +298,7 @@ export function PortraitTile({
         </span>
         <span
           className={cn(
-            "min-h-3.5 truncate font-sans text-[11.5px] font-medium leading-[1.2]",
+            "min-h-3.5 truncate font-sans text-[12px] font-medium leading-[1.2]",
             alter ? "font-serif italic text-gold-ink" : "text-text-2",
           )}
         >
