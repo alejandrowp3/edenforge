@@ -8,3 +8,21 @@
 - Make ownership registration fast and accessible on small screens. Respect keyboard input and reduced motion.
 - Use Node.js 24 and pnpm 10. Check peer compatibility and run lint, type checks, focused tests, and a production build before release.
 - Build UI with the EdenForge Design System: semantic tokens and the shared components described in `docs/design-system.md`. Edit `src/styles/edenforge.tokens.json` and run `pnpm tokens:build` instead of hard-coding colors, and reuse existing components before adding new ones.
+
+## Browser validation
+
+- Install the official CLI with `npm install -g @playwright/cli@latest` and run `playwright-cli install` from this repository. Use the global `playwright-cli` skill for your agent when available and `playwright-cli --help` for command syntax.
+- For meaningful frontend changes, inspect the running app before editing. After the relevant code checks, open the updated app with the official Playwright CLI in a named, isolated session. Inspect the rendered DOM and styles, exercise affected controls, and check relevant viewport sizes, console errors, and failed requests. Capture and examine screenshots when the UI changes. Report what you observed and what remains unverified. Scale testing to the change.
+- For an approved Claude Design prototype, render the prototype and the Next.js app with the same viewport, theme, and comparable data. Capture and compare both, then correct meaningful differences within the EdenForge Design System.
+- Use synthetic data on localhost. Use a separate browser context for each guest, account, or read-only shared view when testing storage isolation. Keep screenshots, traces, reports, temporary fixtures, and saved storage in `.playwright-cli/`. Never commit cookies, credentials, or real player data. Close only sessions and servers you started.
+
+```powershell
+pnpm dev --hostname 127.0.0.1 --port 3000
+# In a second terminal, from the repository root
+playwright-cli -s=edenforge open http://127.0.0.1:3000
+playwright-cli -s=edenforge snapshot
+playwright-cli -s=edenforge resize 390 844
+playwright-cli -s=edenforge console error
+playwright-cli -s=edenforge requests
+playwright-cli -s=edenforge close
+```

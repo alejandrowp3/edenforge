@@ -99,3 +99,6 @@ next-env.d.ts
 
 # Local visual-review captures and the decoded Claude Design prototype (never committed)
 /design-review/
+
+# Local browser artifacts and profiles
+.playwright-cli/
