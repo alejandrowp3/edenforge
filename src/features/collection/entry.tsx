@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { useQuery } from "@tanstack/react-query";
-import { Link2Off, RefreshCw } from "lucide-react";
+import { Cloud, Link2Off, RefreshCw } from "lucide-react";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
@@ -16,6 +16,10 @@ import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
 import { Button, buttonClass } from "../../components/ui/button";
 import { BuildPreview, TeamPreview } from "../preview/previews";
+import { useAccountSession } from "../account/account";
+import { useCloudCollection } from "./cloud-query";
+import { CloudMigrationDialog, useGuestMigration } from "./cloud-migration";
+import { InlineNotice } from "../../components/ui/feedback";
 
 export type Screen = "collection" | "shared" | "team" | "build";
 
@@ -26,13 +30,16 @@ export function CollectionEntry({
   screen,
   onScreen,
   onSaveIssue,
+  onCloudStatus,
 }: {
   reference: CatalogReference;
   screen: Screen;
   onScreen: (screen: Screen) => void;
   onSaveIssue: (issue: boolean) => void;
+  onCloudStatus: (account: string, status: string | null) => void;
 }) {
   const fragment = useShareFragment();
+  const { session, expire, guest } = useAccountSession();
   const query = useQuery(catalogQuery(reference));
   if (query.isError) {
     return (
@@ -57,15 +64,207 @@ export function CollectionEntry({
   }
   if (!query.data || fragment === null)
     return <Loading message="Loading the character catalog…" />;
-  return fragment ? (
-    <SharedCollection key={fragment} catalog={query.data} fragment={fragment} />
-  ) : (
+  if (fragment)
+    return (
+      <SharedCollection
+        key={fragment}
+        catalog={query.data}
+        fragment={fragment}
+      />
+    );
+  if (session.state === "loading")
+    return <Loading message="Checking your account…" />;
+  if (
+    session.state === "expired" ||
+    session.state === "unavailable" ||
+    (session.state === "signed-in" && !session.cloud)
+  ) {
+    return (
+      <div className={`mx-auto max-w-[1240px] ${pad}`}>
+        <StateBlock
+          icon={<Cloud size={26} aria-hidden="true" />}
+          title={
+            session.state === "expired"
+              ? "Session expired"
+              : "Cloud collection unavailable"
+          }
+          text="Your collection on this device is still available in Guest Mode."
+        >
+          {session.state !== "signed-in" && (
+            <Button onClick={guest}>Continue as guest</Button>
+          )}
+          <Button onClick={() => window.location.reload()}>
+            Check session
+          </Button>
+        </StateBlock>
+      </div>
+    );
+  }
+  if (session.state === "signed-in")
+    return (
+      <CloudCollection
+        key={session.account.id}
+        account={session.account.id}
+        catalog={query.data}
+        screen={screen}
+        onScreen={onScreen}
+        onCloudStatus={onCloudStatus}
+        expire={expire}
+      />
+    );
+  return (
     <PersonalCollection
       catalog={query.data}
       screen={screen}
       onScreen={onScreen}
       onSaveIssue={onSaveIssue}
     />
+  );
+}
+
+function CloudCollection({
+  account,
+  catalog,
+  screen,
+  onScreen,
+  onCloudStatus,
+  expire,
+}: {
+  account: string;
+  catalog: Catalog;
+  screen: Screen;
+  onScreen: (screen: Screen) => void;
+  onCloudStatus: (account: string, status: string | null) => void;
+  expire: () => void;
+}) {
+  const cloud = useCloudCollection(account, expire);
+  const migration = useGuestMigration(account);
+  const [includeAwakenings, setIncludeAwakenings] = useState(true);
+  const status = !cloud.online
+    ? "Offline — cloud changes unavailable"
+    : cloud.saving
+      ? "Saving changes…"
+      : cloud.issue
+        ? "Changes could not be saved"
+        : cloud.queryError
+          ? "Cloud collection unavailable"
+          : cloud.data
+            ? "Saved to cloud"
+            : "Loading cloud collection";
+
+  useEffect(
+    () => onCloudStatus(account, status),
+    [account, onCloudStatus, status],
+  );
+  useEffect(() => () => onCloudStatus(account, null), [account, onCloudStatus]);
+
+  if (!cloud.data)
+    return cloud.queryError || !cloud.online ? (
+      <div className={`mx-auto max-w-[1240px] ${pad}`}>
+        <StateBlock
+          icon={<Cloud size={26} aria-hidden="true" />}
+          title={status}
+          text="Your cloud collection will be available when the connection returns."
+        >
+          <Button disabled={!cloud.online} onClick={() => void cloud.refresh()}>
+            Retry
+          </Button>
+        </StateBlock>
+      </div>
+    ) : (
+      <Loading message="Loading cloud collection…" />
+    );
+
+  const { collection, confirmed } = cloud.data;
+  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "build") return <BuildPreview catalog={catalog} />;
+  if (screen === "shared")
+    return (
+      <CollectionScreen
+        variant="preview"
+        catalog={catalog}
+        collection={snapshotOf(
+          confirmed.collection,
+          includeAwakenings,
+          identityLookup(catalog.forms),
+        )}
+        onOpenMine={() => onScreen("collection")}
+      />
+    );
+
+  return (
+    <>
+      <div
+        className={`mx-auto flex max-w-[1700px] flex-wrap items-center justify-between gap-1 pt-2 ${pad}`}
+      >
+        <Button
+          variant="tertiary"
+          disabled={!cloud.online || cloud.saving}
+          className="ml-auto"
+          onClick={() => void cloud.refresh()}
+          icon={<RefreshCw size={15} aria-hidden="true" />}
+        >
+          Refresh cloud
+        </Button>
+        {(cloud.issue || cloud.queryError) && (
+          <InlineNotice tone="error" className="basis-full">
+            {cloud.issue ||
+              "Your confirmed cloud collection is still displayed. Refresh to check for changes."}
+          </InlineNotice>
+        )}
+        {migration.unreadable && (
+          <InlineNotice className="basis-full">
+            The local copy couldn’t be opened. It remains available for recovery
+            in Guest Mode.
+          </InlineNotice>
+        )}
+        {migration.candidate && !migration.open && (
+          <Button className="ml-auto" onClick={() => migration.setOpen(true)}>
+            Review local collection
+          </Button>
+        )}
+      </div>
+      <CollectionScreen
+        variant="mine"
+        catalog={catalog}
+        collection={collection}
+        confirmedCollection={confirmed.collection}
+        includeAwakenings={includeAwakenings}
+        onIncludeAwakenings={setIncludeAwakenings}
+        onPreviewShared={() => onScreen("shared")}
+        toggle={(id) => cloud.edit({ kind: "toggle", id })}
+        awaken={(id, awakened) => cloud.edit({ kind: "awaken", id, awakened })}
+        markOwned={(ids) => cloud.edit({ kind: "bulk", ids })}
+        update={(id, identityId, patch, points) =>
+          cloud.edit({ kind: "details", id, identityId, patch, points })
+        }
+        undo={cloud.undo}
+        replace={async (incoming) =>
+          (await cloud.enqueue(
+            { kind: "replace", collection: incoming },
+            confirmed.revision,
+          ))
+            ? "saved"
+            : "blocked"
+        }
+      />
+      {migration.candidate && migration.open && (
+        <CloudMigrationDialog
+          key={migration.candidate.marker}
+          cloud={confirmed}
+          local={migration.candidate.collection}
+          busy={cloud.saving}
+          onClose={() => migration.setOpen(false)}
+          submit={async (operation, revision) => {
+            const marker = migration.candidate?.marker;
+            if (!marker || !(await cloud.enqueue(operation, revision)))
+              return false;
+            migration.complete(marker);
+            return true;
+          }}
+        />
+      )}
+    </>
   );
 }
 

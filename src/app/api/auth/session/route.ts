@@ -4,7 +4,7 @@ export async function GET() {
   try {
     const account = await verifiedAccount();
     return Response.json(
-      { account: account && { name: account.name, email: account.email } },
+      { account, cloud: Boolean(process.env.EDENFORGE_DATABASE_URL) },
       { headers: accountHeaders },
     );
   } catch {

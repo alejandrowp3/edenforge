@@ -4,6 +4,7 @@ import { createAuthClient } from "@neon/auth/next";
 import { LogOut, UserRound, UsersRound } from "lucide-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -22,11 +23,27 @@ const AccountTriggerContext = createContext<{
 } | null>(null);
 const subscribe = () => () => {};
 
-type Account = { name: string; email: string };
+type Account = { id: string; name: string; email: string; expiresAt: string };
 type Session =
-  | { state: "loading" | "guest" | "unavailable" }
-  | { state: "signed-in"; account: Account };
+  | { state: "loading" | "guest" | "unavailable" | "expired" }
+  | { state: "signed-in"; account: Account; cloud: boolean };
 type Action = "google" | "discord" | "sign-out" | "switch";
+const sessionSignal = "edenforge-auth-change";
+const AccountSessionContext = createContext<{
+  session: Session;
+  expire: () => void;
+  guest: () => void;
+}>({ session: { state: "guest" }, expire: () => {}, guest: () => {} });
+
+export const useAccountSession = () => useContext(AccountSessionContext);
+
+function notifyOtherTabs() {
+  try {
+    localStorage.setItem(sessionSignal, crypto.randomUUID());
+  } catch {
+    /* Requests still verify the expected account. */
+  }
+}
 
 export function AccountTrigger({ compact = false }: { compact?: boolean }) {
   const trigger = useContext(AccountTriggerContext);
@@ -70,8 +87,13 @@ export function AccountProvider({
     () => false,
   );
 
-  function loadSession() {
-    if (sessionChanging.current) return;
+  const expire = useCallback(() => {
+    check.current?.abort();
+    setSession({ state: "expired" });
+  }, []);
+
+  const loadSession = useCallback(() => {
+    if (sessionChanging.current || !navigator.onLine) return;
     check.current?.abort();
     const controller = new AbortController();
     check.current = controller;
@@ -81,25 +103,59 @@ export function AccountProvider({
     })
       .then(async (response) => {
         if (!response.ok) throw new Error();
-        const { account }: { account: Account | null } = await response.json();
+        const { account, cloud }: { account: Account | null; cloud: boolean } =
+          await response.json();
         if (!controller.signal.aborted)
-          setSession(
-            account ? { state: "signed-in", account } : { state: "guest" },
+          setSession((previous) =>
+            account
+              ? { state: "signed-in", account, cloud }
+              : {
+                  state:
+                    previous.state === "signed-in" ||
+                    previous.state === "expired"
+                      ? "expired"
+                      : "guest",
+                },
           );
       })
       .catch(() => {
         if (!controller.signal.aborted) setSession({ state: "unavailable" });
       });
-  }
+  }, []);
 
   useEffect(() => {
     void loadSession();
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("auth") === "complete") {
+      notifyOtherTabs();
+      url.searchParams.delete("auth");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== sessionSignal) return;
+      expire();
+      loadSession();
+    };
     window.addEventListener("focus", loadSession);
+    window.addEventListener("online", loadSession);
+    window.addEventListener("storage", onStorage);
     return () => {
       check.current?.abort();
       window.removeEventListener("focus", loadSession);
+      window.removeEventListener("online", loadSession);
+      window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [expire, loadSession]);
+
+  useEffect(() => {
+    if (session.state !== "signed-in") return;
+    const remaining = Date.parse(session.account.expiresAt) - Date.now();
+    const timer = window.setTimeout(
+      expire,
+      Math.max(0, Math.min(remaining, 2147483647)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [expire, session]);
 
   function dismissCallback() {
     if (!callbackFailed) return;
@@ -123,9 +179,11 @@ export function AccountProvider({
         // The SDK performs the OAuth redirect. Keep the pending state until navigation.
         return;
       }
+      setSession({ state: "loading" });
       const result = await auth.signOut();
       if (result.error) throw new Error();
       setSession({ state: "guest" });
+      notifyOtherTabs();
       setSwitching(action === "switch");
       if (action === "sign-out") setOpen(false);
     } catch {
@@ -137,6 +195,7 @@ export function AccountProvider({
     }
     sessionChanging.current = false;
     setBusy(null);
+    if (action === "sign-out" || action === "switch") loadSession();
   }
 
   const signedIn = session.state === "signed-in";
@@ -146,114 +205,119 @@ export function AccountProvider({
       ? "Guest"
       : "Account";
   return (
-    <AccountTriggerContext.Provider
-      value={{
-        label,
-        open: () => {
-          setOpen(true);
-          void loadSession();
-        },
-      }}
+    <AccountSessionContext.Provider
+      value={{ session, expire, guest: () => setSession({ state: "guest" }) }}
     >
-      {children}
-      {(open || (callbackFailed && !callbackDismissed)) && (
-        <Dialog
-          title={switching && !signedIn ? "Switch account" : "Account"}
-          narrow
-          onClose={() => {
-            setOpen(false);
-            dismissCallback();
-          }}
-        >
-          {signedIn ? (
-            <div className="min-w-0 rounded-md border border-border bg-surface px-4 py-3">
-              <p className="break-words font-semibold text-text">
-                {session.account.name || "Signed in"}
+      <AccountTriggerContext.Provider
+        value={{
+          label,
+          open: () => {
+            setOpen(true);
+            void loadSession();
+          },
+        }}
+      >
+        {children}
+        {(open || (callbackFailed && !callbackDismissed)) && (
+          <Dialog
+            title={switching && !signedIn ? "Switch account" : "Account"}
+            narrow
+            onClose={() => {
+              setOpen(false);
+              dismissCallback();
+            }}
+          >
+            {signedIn ? (
+              <div className="min-w-0 rounded-md border border-border bg-surface px-4 py-3">
+                <p className="break-words font-semibold text-text">
+                  {session.account.name || "Signed in"}
+                </p>
+                <p className="break-all text-sm text-text-2">
+                  {session.account.email}
+                </p>
+              </div>
+            ) : session.state === "loading" ? (
+              <p role="status" className="text-text-2">
+                Checking your account…
               </p>
-              <p className="break-all text-sm text-text-2">
-                {session.account.email}
+            ) : (
+              <p className="text-text-2">
+                {switching
+                  ? "Choose a sign-in provider for your other account."
+                  : "You’re using EdenForge as a guest."}
               </p>
-            </div>
-          ) : session.state === "loading" ? (
-            <p role="status" className="text-text-2">
-              Checking your account…
+            )}
+            <p className="text-sm text-text-2">
+              {signedIn && session.cloud
+                ? "Your cloud collection belongs to this account. The guest collection remains in this browser."
+                : "Your guest collection stays in this browser. You choose whether to import it after signing in."}
             </p>
-          ) : (
-            <p className="text-text-2">
-              {switching
-                ? "Choose a sign-in provider for your other account."
-                : "You’re using EdenForge as a guest."}
-            </p>
-          )}
-          <p className="text-sm text-text-2">
-            Your collection is stored in this browser, including when you sign
-            in or switch accounts.
-          </p>
-          {(error || (callbackFailed && !callbackDismissed)) && (
-            <InlineNotice tone="error">
-              {error || "Sign-in couldn’t complete. Try again."}
-            </InlineNotice>
-          )}
-          {session.state === "unavailable" ? (
-            <InlineNotice
-              tone="error"
-              actions={
+            {(error || (callbackFailed && !callbackDismissed)) && (
+              <InlineNotice tone="error">
+                {error || "Sign-in couldn’t complete. Try again."}
+              </InlineNotice>
+            )}
+            {session.state === "unavailable" ? (
+              <InlineNotice
+                tone="error"
+                actions={
+                  <Button
+                    onClick={() => {
+                      setSession({ state: "loading" });
+                      void loadSession();
+                    }}
+                  >
+                    Retry
+                  </Button>
+                }
+              >
+                Account service is unavailable. Your local collection is still
+                available.
+              </InlineNotice>
+            ) : signedIn ? (
+              <div className="flex flex-wrap gap-2">
                 <Button
-                  onClick={() => {
-                    setSession({ state: "loading" });
-                    void loadSession();
-                  }}
-                >
-                  Retry
-                </Button>
-              }
-            >
-              Account service is unavailable. Your local collection is still
-              available.
-            </InlineNotice>
-          ) : signedIn ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                icon={<UsersRound size={17} aria-hidden="true" />}
-                loading={busy === "switch"}
-                disabled={!!busy}
-                onClick={() => void changeSession("switch")}
-              >
-                Switch account
-              </Button>
-              <Button
-                variant="tertiary"
-                icon={<LogOut size={17} aria-hidden="true" />}
-                loading={busy === "sign-out"}
-                disabled={!!busy}
-                onClick={() => void changeSession("sign-out")}
-              >
-                Sign out
-              </Button>
-            </div>
-          ) : session.state === "guest" ? (
-            <div className="grid gap-2">
-              <Button
-                variant="primary"
-                loading={busy === "google"}
-                disabled={!!busy}
-                onClick={() => void changeSession("google")}
-              >
-                Continue with Google
-              </Button>
-              {discord && (
-                <Button
-                  loading={busy === "discord"}
+                  icon={<UsersRound size={17} aria-hidden="true" />}
+                  loading={busy === "switch"}
                   disabled={!!busy}
-                  onClick={() => void changeSession("discord")}
+                  onClick={() => void changeSession("switch")}
                 >
-                  Continue with Discord
+                  Switch account
                 </Button>
-              )}
-            </div>
-          ) : null}
-        </Dialog>
-      )}
-    </AccountTriggerContext.Provider>
+                <Button
+                  variant="tertiary"
+                  icon={<LogOut size={17} aria-hidden="true" />}
+                  loading={busy === "sign-out"}
+                  disabled={!!busy}
+                  onClick={() => void changeSession("sign-out")}
+                >
+                  Sign out
+                </Button>
+              </div>
+            ) : session.state === "guest" || session.state === "expired" ? (
+              <div className="grid gap-2">
+                <Button
+                  variant="primary"
+                  loading={busy === "google"}
+                  disabled={!!busy}
+                  onClick={() => void changeSession("google")}
+                >
+                  Continue with Google
+                </Button>
+                {discord && (
+                  <Button
+                    loading={busy === "discord"}
+                    disabled={!!busy}
+                    onClick={() => void changeSession("discord")}
+                  >
+                    Continue with Discord
+                  </Button>
+                )}
+              </div>
+            ) : null}
+          </Dialog>
+        )}
+      </AccountTriggerContext.Provider>
+    </AccountSessionContext.Provider>
   );
 }

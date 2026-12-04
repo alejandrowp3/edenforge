@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { CollectionEntry, type Screen } from "../features/collection/entry";
 import type { CatalogReference } from "../features/catalog/query";
 import { useShareFragment } from "../features/collection/hash";
-import { AccountTrigger } from "../features/account/account";
+import { AccountTrigger, useAccountSession } from "../features/account/account";
 import { cn } from "../lib/cn";
 import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
@@ -66,6 +66,36 @@ const items: {
 export function AppShell({ reference }: { reference: CatalogReference }) {
   const [screen, setScreen] = useState<Screen>("collection");
   const [saveIssue, setSaveIssue] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<{
+    account: string;
+    label: string | null;
+  } | null>(null);
+  const reportCloudStatus = useCallback(
+    (account: string, label: string | null) =>
+      setCloudStatus({ account, label }),
+    [],
+  );
+  const { session } = useAccountSession();
+  const storageLabel =
+    session.state === "signed-in"
+      ? ((cloudStatus?.account === session.account.id
+          ? cloudStatus.label
+          : null) ??
+        (session.cloud
+          ? "Loading cloud collection"
+          : "Cloud collection unavailable"))
+      : session.state === "expired"
+        ? "Session expired"
+        : session.state === "loading"
+          ? "Checking your account…"
+          : session.state === "unavailable"
+            ? "Account service unavailable"
+            : saveIssue
+              ? "Not saved. Export a backup."
+              : "Saved on this device";
+  const saved =
+    storageLabel === "Saved on this device" ||
+    storageLabel === "Saved to cloud";
   const fragment = useShareFragment();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const mounted = useMounted();
@@ -222,12 +252,13 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               ))}
             </div>
             <span
+              role="status"
               className={cn(
                 "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
                 saveIssue ? "text-warning" : "text-text-3",
               )}
             >
-              {saveIssue ? (
+              {!saved ? (
                 <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
               ) : (
                 <CheckCircle2
@@ -237,9 +268,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                   className="text-owned-ink"
                 />
               )}
-              {saveIssue
-                ? "Not saved. Export a backup."
-                : "Saved on this device"}
+              {storageLabel}
             </span>
           </div>
         </aside>
@@ -263,6 +292,15 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
             </button>
           </header>
 
+          {(session.state === "signed-in" || session.state === "expired") && (
+            <p
+              role="status"
+              className="flex-none border-b border-border bg-sunken px-4 py-1.5 font-sans text-xs text-text-2 lg:hidden"
+            >
+              {storageLabel}
+            </p>
+          )}
+
           <main
             id="roster"
             data-scroller
@@ -274,6 +312,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               screen={current}
               onScreen={go}
               onSaveIssue={setSaveIssue}
+              onCloudStatus={reportCloudStatus}
             />
           </main>
 

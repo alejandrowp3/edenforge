@@ -11,7 +11,7 @@ export async function GET() {
     status: 303,
     headers: {
       ...accountHeaders,
-      Location: `${authConfig.origin}/${user ? "" : "?auth=error"}`,
+      Location: `${authConfig.origin}/?auth=${user ? "complete" : "error"}`,
       "Referrer-Policy": "no-referrer",
     },
   });

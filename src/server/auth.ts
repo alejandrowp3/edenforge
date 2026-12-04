@@ -56,5 +56,10 @@ export async function verifiedAccount() {
     !(Date.parse(String(data.session.expiresAt)) > Date.now())
   )
     return null;
-  return { id: data.user.id, name: data.user.name, email: data.user.email };
+  return {
+    id: data.user.id,
+    name: data.user.name,
+    email: data.user.email,
+    expiresAt: String(data.session.expiresAt),
+  };
 }

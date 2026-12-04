@@ -87,6 +87,7 @@ type Props = {
   variant: "mine" | "preview" | "shared";
   catalog: Catalog;
   collection: Collection;
+  confirmedCollection?: Collection;
   issue?: string | null;
   recoveryRequired?: boolean;
   toggle?: (id: string) => Change | null;
@@ -99,7 +100,7 @@ type Props = {
     points: number | undefined,
   ) => Change | null;
   undo?: (change: Change) => "undone" | "conflict" | "unavailable";
-  replace?: (collection: Collection) => Replacement;
+  replace?: (collection: Collection) => Replacement | Promise<Replacement>;
   includeAwakenings?: boolean;
   onIncludeAwakenings?: (value: boolean) => void;
   onPreviewShared?: () => void;
@@ -122,6 +123,7 @@ export function CollectionScreen({
   variant,
   catalog,
   collection,
+  confirmedCollection,
   issue,
   recoveryRequired = false,
   toggle,
@@ -155,6 +157,12 @@ export function CollectionScreen({
     collection: Collection | "empty";
     file: string;
   } | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const backup = confirmedCollection ?? collection;
+  const shareSnapshot = useMemo(
+    () => snapshotOf(backup, includeAwakenings, identityLookup(catalog.forms)),
+    [backup, includeAwakenings, catalog.forms],
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState("A");
@@ -357,7 +365,12 @@ export function CollectionScreen({
                   toastId.current += 1;
                   setToast(
                     result === "undone"
-                      ? { id: toastId.current, message: "Change undone." }
+                      ? {
+                          id: toastId.current,
+                          message: confirmedCollection
+                            ? "Undo applied."
+                            : "Change undone.",
+                        }
                       : {
                           id: toastId.current,
                           tone: "error",
@@ -370,7 +383,7 @@ export function CollectionScreen({
             : undefined,
       });
     },
-    [undo],
+    [undo, confirmedCollection],
   );
   useEffect(() => {
     if (!toast) return;
@@ -433,7 +446,7 @@ export function CollectionScreen({
 
   function download() {
     const url = URL.createObjectURL(
-      new Blob([exportCollection(collection)], { type: "application/json" }),
+      new Blob([exportCollection(backup)], { type: "application/json" }),
     );
     const link = document.createElement("a");
     link.href = url;
@@ -551,11 +564,6 @@ export function CollectionScreen({
     />
   );
   const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} forms`;
-  const shareSnapshot = snapshotOf(
-    collection,
-    includeAwakenings,
-    identityLookup(forms),
-  );
   const emptyCodex =
     variant === "mine" && stats.owned === 0 && !recoveryRequired;
   const summaryProps = {
@@ -736,7 +744,10 @@ export function CollectionScreen({
               </h2>
               <p className="font-sans text-[15px] leading-normal text-text-2">
                 Tap a form to record it, and the star beside it to record a
-                Stellar Awakening. Everything saves on this device as you go.
+                Stellar Awakening.{" "}
+                {confirmedCollection
+                  ? "Changes appear in this account after saving."
+                  : "Everything saves on this device as you go."}
               </p>
             </div>
             <Button onClick={() => setSheet("io")}>Import a backup</Button>
@@ -985,8 +996,15 @@ export function CollectionScreen({
       )}
       {sheet === "io" && (
         <ImportExportDialog
-          owned={stats.owned}
-          awakened={stats.awakening.awakenedTotal}
+          owned={
+            Object.values(backup.forms).filter((form) => form.owned).length
+          }
+          awakened={
+            Object.values(backup.forms).filter(
+              (form) => form.owned && form.stellar,
+            ).length
+          }
+          confirmedOnly={Boolean(confirmedCollection)}
           onExport={() => {
             download();
             setSheet(null);
@@ -998,6 +1016,7 @@ export function CollectionScreen({
       {sheet === "share" && (
         <ShareDialog
           snapshot={shareSnapshot}
+          confirmedOnly={Boolean(confirmedCollection)}
           localCatalog={catalog.scope === "local"}
           includeAwakenings={includeAwakenings}
           onIncludeAwakenings={(value) => onIncludeAwakenings?.(value)}
@@ -1025,6 +1044,7 @@ export function CollectionScreen({
                     patch,
                     value,
                   );
+                  if (confirmedCollection && !change) return;
                   setDetails(null);
                   announce("Progression updated.", change);
                 }
@@ -1044,13 +1064,25 @@ export function CollectionScreen({
           }
           fileName={replacement.file || "edenforge-collection.json"}
           catalogIds={formIds}
-          onCancel={() => setReplacement(null)}
-          onConfirm={() => {
-            const result = replace(
+          busy={replacing}
+          onCancel={() => {
+            if (!replacing) setReplacement(null);
+          }}
+          onConfirm={async () => {
+            setReplacing(true);
+            const result = await replace(
               replacement.collection === "empty"
                 ? emptyCollection
                 : replacement.collection,
             );
+            setReplacing(false);
+            if (confirmedCollection && result !== "saved") {
+              setReplacement(null);
+              setError(
+                "The cloud backup could not be imported. Review the latest collection before trying again.",
+              );
+              return;
+            }
             setReplacement(null);
             setError(null);
             // A replacement starts a new collection generation in the store, so earlier undo actions no longer apply.

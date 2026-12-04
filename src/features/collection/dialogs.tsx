@@ -237,12 +237,14 @@ const sectionButton =
 export function ImportExportDialog({
   owned,
   awakened,
+  confirmedOnly,
   onExport,
   onImport,
   onClose,
 }: {
   owned: number;
   awakened: number;
+  confirmedOnly?: boolean;
   onExport: () => void;
   onImport: () => void;
   onClose: () => void;
@@ -250,8 +252,9 @@ export function ImportExportDialog({
   return (
     <Dialog title="Import & export" serif={false} onClose={onClose}>
       <p className="font-sans text-[15px] leading-normal text-text-2">
-        Backups are versioned JSON files. Keep one before switching devices or
-        clearing your browser.
+        {confirmedOnly
+          ? "Backups include changes already saved to cloud."
+          : "Backups are versioned JSON files. Keep one before switching devices or clearing your browser."}
       </p>
       <button type="button" onClick={onExport} className={sectionButton}>
         <Download
@@ -305,6 +308,7 @@ export function ReplaceDialog({
   catalogIds,
   onCancel,
   onConfirm,
+  busy = false,
 }: {
   mode: "import" | "empty";
   recovery: boolean;
@@ -314,6 +318,7 @@ export function ReplaceDialog({
   catalogIds: Set<string>;
   onCancel: () => void;
   onConfirm: () => void;
+  busy?: boolean;
 }) {
   const unknown = Object.keys(incoming.forms).filter(
     (id) => !catalogIds.has(id),
@@ -374,8 +379,10 @@ export function ReplaceDialog({
         </>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="primary" onClick={onConfirm}>
+        <Button disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant="primary" loading={busy} onClick={onConfirm}>
           {mode === "empty" ? "Start empty collection" : "Replace collection"}
         </Button>
       </div>
@@ -389,6 +396,7 @@ export function ReplaceDialog({
 
 export function ShareDialog({
   snapshot,
+  confirmedOnly,
   localCatalog,
   includeAwakenings,
   onIncludeAwakenings,
@@ -398,6 +406,7 @@ export function ShareDialog({
 }: {
   /** Exactly what the link will carry; the same object the preview shows. */
   snapshot: Collection;
+  confirmedOnly?: boolean;
   localCatalog: boolean;
   includeAwakenings: boolean;
   onIncludeAwakenings: (value: boolean) => void;
@@ -479,6 +488,11 @@ export function ShareDialog({
         forms you own, the rarity you recorded and the Light/Shadow points of
         those characters.
       </p>
+      {confirmedOnly && (
+        <p className="text-sm text-text-2">
+          The snapshot includes changes already saved to cloud.
+        </p>
+      )}
       <button
         type="button"
         role="switch"
