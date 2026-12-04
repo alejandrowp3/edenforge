@@ -105,18 +105,28 @@
     ]
   },
   "sidekicks": {
-    "digest": "sha256-2f238dcd4b0e7e2dacc2179d8c2c5ddea07d587453e5cdd55799f8efe3c2ba87",
+    "digest": "sha256-b135c7ea4ae1298893b1389e6a9208c46292f032b4980c5e561f30af2a0a51d5",
     "additions": [
       "choco",
       "gunce",
+      "gunce-as",
+      "hyuga",
+      "iridian",
       "jilya",
       "korobo",
       "kumos",
       "kumos-as",
+      "labor-laika",
+      "laika",
       "limil",
+      "minimander",
       "moke",
+      "mordy",
       "pyggie",
-      "tetra"
+      "pyggie-as",
+      "tetra",
+      "tetra-as",
+      "ukelele"
     ],
     "unresolved": "See the remaining roster leads and assignment tests in the catalog readiness appendix."
   }

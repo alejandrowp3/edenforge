@@ -16,7 +16,33 @@
       "name": "Gunce",
       "availability": "released",
       "recruitability": "unknown",
-      "sources": ["https://en.another-eden.jp/3.3/"]
+      "sources": ["https://en.another-eden.jp/3.3/"],
+      "identityId": "gunce"
+    },
+    {
+      "id": "gunce-as",
+      "name": "Gunce",
+      "identityId": "gunce",
+      "style": "Another Style",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://steamcommunity.com/ogg/1252600/announcements/detail/534348484694769751"
+      ]
+    },
+    {
+      "id": "hyuga",
+      "name": "Hyuga",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://www.youtube.com/watch?v=YS4HIth2se4"]
+    },
+    {
+      "id": "iridian",
+      "name": "Iridian",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://www.youtube.com/watch?v=XPeu5scmDyM"]
     },
     {
       "id": "jilya",
@@ -57,6 +83,23 @@
       "style": "Another Style"
     },
     {
+      "id": "labor-laika",
+      "name": "Labor Laika",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://www.sotwe.com/AnotherEdenRPG?lang=tr",
+        "https://steamcommunity.com/app/1252600/announcements/?l=english"
+      ]
+    },
+    {
+      "id": "laika",
+      "name": "Laika",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://www.youtube.com/watch?v=OXlUaau8v3A"]
+    },
+    {
       "id": "limil",
       "name": "Limil",
       "availability": "released",
@@ -65,6 +108,16 @@
         "https://store.steampowered.com/news/posts/?enddate=1691118982&feed=steam_community_announcements"
       ],
       "ownerObservation": "batch-1"
+    },
+    {
+      "id": "minimander",
+      "name": "Minimander",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://www.youtube.com/watch?v=ksok77KFQPA",
+        "https://www.gacha.gg/another-eden/story/quest-621900373"
+      ]
     },
     {
       "id": "moke",
@@ -76,12 +129,32 @@
       ]
     },
     {
+      "id": "mordy",
+      "name": "Mordy",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://www.youtube.com/watch?v=ksok77KFQPA"]
+    },
+    {
       "id": "pyggie",
       "name": "Pyggie",
       "availability": "released",
       "recruitability": "unknown",
       "sources": [
         "https://store.steampowered.com/news/posts/?enddate=1717644569&feed=steam_community_announcements"
+      ],
+      "identityId": "pyggie"
+    },
+    {
+      "id": "pyggie-as",
+      "name": "Pyggie",
+      "identityId": "pyggie",
+      "style": "Another Style",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://www.sotwe.com/AnotherEdenRPG?lang=tr",
+        "https://steamcommunity.com/app/1252600/announcements/?l=english"
       ]
     },
     {
@@ -90,7 +163,29 @@
       "availability": "released",
       "recruitability": "unknown",
       "sources": ["https://en.another-eden.jp/3.0/"],
-      "ownerObservation": "batch-1"
+      "ownerObservation": "batch-1",
+      "identityId": "tetra"
+    },
+    {
+      "id": "tetra-as",
+      "name": "Tetra",
+      "identityId": "tetra",
+      "style": "Another Style",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1718850872&feed=steam_community_announcements"
+      ]
+    },
+    {
+      "id": "ukelele",
+      "name": "Lord Ukelele",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://www.youtube.com/watch?v=P0doqjSvrco",
+        "https://www.reddit.com/r/AnotherEdenGlobal/comments/1rm6lpg/blaze_feathers_in_4t/"
+      ]
     }
   ]
 }
