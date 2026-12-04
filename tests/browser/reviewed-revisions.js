@@ -1,5 +1,5 @@
 async (page) => {
-  const origin = "http://localhost:3227"
+  const origin = new URL(page.url()).origin; if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Error("Open a localhost origin first.")
   const endpoint = origin + "/api/collection"
   const peer = await page
     .context()

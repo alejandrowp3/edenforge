@@ -21,7 +21,31 @@ Users can open a GitHub issue asking for a private account-deletion contact. The
 
 ## Development regressions
 
-Build and start the candidate with development Auth, `NEON_AUTH_APP_ORIGIN` set to the local origin and the runtime database URL on the `edenforge_test` database. A build made without Auth variables disables Cloud Mode, so the browser scripts cannot sign in. Use an unused port and a fresh named Playwright CLI session. Then run `playwright-cli -s=<name> state-load .playwright-cli/remediation-A.json` (or `-B`, `-account-A`), `goto` the origin and `playwright-cli -s=<name> run-code --filename=tests/browser/<script>.js`. Each script hardcodes its port; edit the `origin` constant to match. Scripts: `reviewed-revisions` (A), `pending-cloud` (B), `progression-and-privacy` (A), `account-transition` (account-A and account-B). Synthetic storage states stay in `.playwright-cli/`, outside Git.
+Requires `.env.auth-development.local` and `.env.neon-development.local` (development Auth and the `edenforge_test` database; both git-ignored). From the repository root:
+
+1. `node tests/browser/serve.mjs 3241 --build` builds with development Auth and starts the candidate on a localhost port. Auth variables are read at build time, so a build without them disables Cloud Mode. Stop only the process you started.
+2. `node --env-file=.env.neon-development.local tests/browser/prepare-sessions.mjs` creates four random synthetic accounts and owner-only storage states in `.playwright-cli/`.
+3. `node tests/browser/run.mjs <script> http://localhost:3241`, where `<script>` is `reviewed-revisions`, `pending-cloud`, `progression-and-privacy` or `account-transition`. The runner opens one named session, loads the matching state, runs the script and closes only that session. A failing script prints its error and exits 1.
+
+Scripts read the origin from the page and refuse non-local hosts. Synthetic accounts remain in the development Auth branch; remove them with the managed user deletion procedure below.
+
+## Neon Auth identity deletion check
+
+`tests/sharing-api.integration.ts` performs the managed Auth deletion only when `EDENFORGE_TEST_NEON_PROJECT_ID` and `EDENFORGE_TEST_NEON_PROFILE` are set. The operator first signs in with `npx neonctl@9.13.0 auth --profile <name>`, then runs the test with both variables. Without them the test skips that step and says so.
+
+## Edge rule for the public resolver
+
+The Vercel CLI supports a route-scoped rate-limit action. Prepare the rule disabled, review it, then enable it. Do not create it on the live project without the owner's approval:
+
+```
+vercel firewall rules add "Resolve share links" --no-enable   --condition '{"type":"path","op":"eq","value":"/api/shares/resolve"}'   --condition '{"type":"method","op":"eq","value":"POST"}'   --action rate_limit --rate-limit-window 60 --rate-limit-requests 30   --rate-limit-keys ip --rate-limit-algo fixed_window --rate-limit-action deny --yes
+```
+
+On the actual project (checked 2026-12-04 with the CLI) there are no custom rules and the plan is Hobby. Rule capacity and the HTTP 429 behavior are unverified until the rule is created on a disposable deployment. The edge rule runs before the function, so the in-process limiter only sees traffic that passes it; keep both. Distributed traffic from many IPs still reaches Neon.
+
+## Monitoring without paid drains
+
+Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filtered for these fixed events: `edenforge.collection.read_unavailable`, `edenforge.collection.write_unconfirmed` and `edenforge.shares.resolve_unavailable`. Revision conflicts are visible as 409 responses and uncertain commits as write_unconfirmed. Resolver 429s appear in the firewall and request logs. Neon compute, storage and egress are read in the Neon console. Alerting is not automated on the free plan: check these daily during the first week, and ask before adding a paid drain or alert integration.
 
 ## Open release gates
 

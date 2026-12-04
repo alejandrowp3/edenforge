@@ -1,5 +1,5 @@
 async (page) => {
-  const origin = "http://localhost:3228";
+  const origin = new URL(page.url()).origin; if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Error("Open a localhost origin first.")
   const browser = page.context().browser();
   const signedIn = await browser.newContext({storageState:".playwright-cli/remediation-A.json", viewport:{width:1440,height:900}});
   const guest = await browser.newContext({viewport:{width:1440,height:900}});
