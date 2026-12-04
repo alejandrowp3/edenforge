@@ -48,6 +48,8 @@ Altema's roster masthead reads January 11, 2024, but visible rows mention later 
 
 ### Main/Sub and publication gate
 
+The [owner's Batch 1 client evidence](team-builder-brief.md#owner-client-evidence--batch-1) confirms the English selector names for `kumos`, `jilya`, `tetra`, `korobo` and `limil`, alongside separate Main and Sub assignments. The exact build is unknown. This adds client evidence for those display names and the assignment fields. Acquisition, variant names, combat behavior, assignment restrictions and roster completeness require separate evidence.
+
 Altema documents a maximum of two assignable Sidekicks, Main/Sub switching without advancing the turn, and conditional Auras that can apply from Sub. Global battle reports explicitly show different Sidekicks in both positions. Kumos style switching is official evidence of shared identity, but neither source proves simultaneous assignment or a general rule for all alternate forms. Sub-only, duplicate exact form, same-identity forms, restrictions on repeated switching, and forced/story parties require current-client tests. Check inherited gear assumptions separately. Choco's reported equipment restriction is a reason to avoid universal equipment claims. Character acquisition is never a proxy for Sidekick ownership. [Mechanics guide](https://altema.jp/anaden/body) · [Global Main/Sub example](https://www.reddit.com/r/AnotherEdenGlobal/comments/1vjqune/ghosts_of_hope_chapter_3_severed_vs_blunt_thunder/) · [Choco report](https://www.reddit.com/r/AnotherEdenGlobal/comments/1uawe0g/choco_sidekick/)
 
 ## Minimal data and maintenance
