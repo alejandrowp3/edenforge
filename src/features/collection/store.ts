@@ -53,6 +53,7 @@ function serialize(value: { state: Data; version?: number }) {
 
 export function createCollectionStore(getStorage = () => window.localStorage) {
   let protectedStorage = false;
+  let epoch = 0;
   let lastValue: string | null | undefined;
   const onSaveError = (failed: boolean): void => {
     const issue = failed ? writeIssue : null;
@@ -95,7 +96,7 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
     const { collection } = store.getState();
     const forms = { ...collection.forms };
     const points = { ...collection.points };
-    const change: Change = { forms: {}, points: {} };
+    const change: Change = { epoch, forms: {}, points: {} };
     for (const [id, next] of Object.entries(patch.forms ?? {})) {
       change.forms[id] = { before: progressFor(collection, id), after: next };
       if (next === undefined) delete forms[id];
@@ -162,7 +163,8 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
         },
         undo: (change) => {
           const { collection, status } = get();
-          if (status === "loading") return "unavailable";
+          if (status === "loading" || change.epoch !== epoch)
+            return "unavailable";
           const restored = restoreChange(collection, change);
           if (!restored) return "conflict";
           set({ collection: restored });
@@ -195,9 +197,11 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
               return "blocked";
             }
             protectedStorage = false;
+            epoch += 1;
             set({ ...data, status: "ready", issue: null });
             return "saved";
           }
+          epoch += 1;
           set(data);
           return get().issue ? "unsaved" : "saved";
         },

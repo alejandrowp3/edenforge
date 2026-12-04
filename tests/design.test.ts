@@ -128,3 +128,13 @@ test("every catalog identity groups its forms, with Alter identities kept separa
   );
   assert.ok(identities.some((identity) => identity.alter));
 });
+
+test("replacing the collection invalidates earlier undo actions", async () => {
+  const store = await readyStore();
+  const change = store.getState().toggle("old-form")!;
+  store.getState().replace({ forms: { fresh: { owned: true } }, points: {} });
+  assert.equal(store.getState().undo(change), "unavailable");
+  assert.deepEqual(Object.keys(store.getState().collection.forms), ["fresh"]);
+  const next = store.getState().toggle("fresh")!;
+  assert.equal(store.getState().undo(next), "undone");
+});

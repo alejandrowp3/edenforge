@@ -1,0 +1,314 @@
+"use client";
+
+import { useState } from "react";
+import { useTheme } from "next-themes";
+import { useSyncExternalStore } from "react";
+import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { CollectionEntry, type Screen } from "../features/collection/entry";
+import type { CatalogReference } from "../features/catalog/query";
+import { useShareFragment } from "../features/collection/hash";
+import { cn } from "../lib/cn";
+import { JumpLink } from "./jump-link";
+import { Symbol } from "./brand/brand";
+import { NavIcon, PathIcon } from "./icons";
+import { paths } from "./icon-paths";
+
+const subscribe = () => () => {};
+const useMounted = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+
+const items: {
+  key: Screen;
+  label: string;
+  short: string;
+  icon: keyof typeof paths;
+  preview: boolean;
+}[] = [
+  {
+    key: "collection",
+    label: "My Collection",
+    short: "Collection",
+    icon: "book",
+    preview: false,
+  },
+  {
+    key: "shared",
+    label: "Shared view",
+    short: "Shared",
+    icon: "eye",
+    preview: false,
+  },
+  {
+    key: "team",
+    label: "Team Builder",
+    short: "Team",
+    icon: "users",
+    preview: true,
+  },
+  {
+    key: "build",
+    label: "Character Build",
+    short: "Build",
+    icon: "shield",
+    preview: true,
+  },
+];
+
+/**
+ * The approved Traveller's Codex shell: a 232px sidebar from 1024px, a 56px app bar plus bottom navigation
+ * below it, and a single scrolling main area. Team Builder and Character Build are labelled visual previews.
+ */
+export function AppShell({ reference }: { reference: CatalogReference }) {
+  const [screen, setScreen] = useState<Screen>("collection");
+  const [saveIssue, setSaveIssue] = useState(false);
+  const fragment = useShareFragment();
+  const { theme, setTheme, resolvedTheme } = useTheme();
+  const mounted = useMounted();
+  const current: Screen = fragment ? "shared" : screen;
+  const go = (next: Screen) => {
+    if (fragment) {
+      window.history.pushState(null, "", "#roster");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+    setScreen(next);
+    document
+      .querySelector<HTMLElement>("[data-scroller]")
+      ?.scrollTo({ top: 0 });
+  };
+  const dark = mounted && resolvedTheme === "dark";
+  const themeOptions = [
+    { value: "light", label: "Light", path: paths.sun },
+    { value: "dark", label: "Dark", path: paths.moon },
+    { value: "system", label: "System", path: paths.monitor },
+  ];
+  const activeTheme = (mounted ? theme : "system") ?? "system";
+
+  const navButton = (
+    item: (typeof items)[number],
+    className: string,
+    children: React.ReactNode,
+  ) => (
+    <button
+      key={item.key}
+      type="button"
+      aria-current={current === item.key ? "page" : undefined}
+      onClick={() => go(item.key)}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+
+  return (
+    <>
+      <JumpLink
+        target="roster"
+        className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-sans font-semibold text-text shadow-ef-2 focus:translate-y-0"
+      >
+        Skip to collection
+      </JumpLink>
+      <div className="relative flex h-dvh overflow-hidden bg-canvas text-text">
+        <aside
+          aria-label="Primary"
+          className="hidden w-[232px] flex-none flex-col gap-7 overflow-y-auto border-r border-border bg-sunken px-3.5 pb-[18px] pt-[22px] lg:flex"
+        >
+          <div className="flex items-center gap-2.5 px-2">
+            <Symbol size={30} gold />
+            <div className="flex flex-col gap-0.5">
+              <span className="font-serif text-[21px] font-semibold leading-none tracking-[0.01em]">
+                EdenForge
+              </span>
+              <span className="font-serif text-[12.5px] italic text-text-3">
+                The traveller’s codex
+              </span>
+            </div>
+          </div>
+          <nav aria-label="Main" className="flex flex-col gap-0.5">
+            {items
+              .filter((i) => !i.preview)
+              .map((item) =>
+                navButton(
+                  item,
+                  cn(
+                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[14.5px] transition-colors duration-fast ease-standard hover:bg-secondary",
+                    current === item.key
+                      ? "bg-selected font-semibold text-text"
+                      : "font-medium text-text-2",
+                  ),
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px] bg-border-deco transition-opacity duration-fast",
+                        current === item.key ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <NavIcon
+                      name={item.icon}
+                      className={
+                        current === item.key ? "text-gold-ink" : "text-text-3"
+                      }
+                    />
+                    <span>{item.label}</span>
+                  </>,
+                ),
+              )}
+            <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-text-3">
+              Future reference
+            </span>
+            {items
+              .filter((i) => i.preview)
+              .map((item) =>
+                navButton(
+                  item,
+                  cn(
+                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[14.5px] transition-colors duration-fast hover:bg-secondary",
+                    current === item.key
+                      ? "bg-selected font-semibold text-text"
+                      : "font-medium text-text-2",
+                  ),
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px] bg-border-deco",
+                        current === item.key ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <NavIcon
+                      name={item.icon}
+                      className={
+                        current === item.key ? "text-gold-ink" : "text-text-3"
+                      }
+                    />
+                    <span className="flex-1">{item.label}</span>
+                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[10.5px] font-bold tracking-[0.04em] text-text-3">
+                      PREVIEW
+                    </span>
+                  </>,
+                ),
+              )}
+          </nav>
+          <div className="mt-auto flex flex-col gap-3">
+            <div
+              role="radiogroup"
+              aria-label="Theme"
+              className="grid grid-cols-3 gap-0.5 rounded-md bg-secondary p-[3px]"
+            >
+              {themeOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={activeTheme === option.value}
+                  title={option.label}
+                  onClick={() => setTheme(option.value)}
+                  className={cn(
+                    "flex h-12 flex-col items-center justify-center gap-[3px] rounded-sm font-sans text-[11.5px]",
+                    activeTheme === option.value
+                      ? "bg-surface font-semibold text-text shadow-[var(--ef-shadow-1),inset_0_0_0_1px_var(--ef-border)]"
+                      : "font-medium text-text-2",
+                  )}
+                >
+                  <PathIcon d={option.path} size={15} stroke={1.9} />
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <span
+              className={cn(
+                "flex items-center gap-2 px-1.5 font-sans text-[12px]",
+                saveIssue ? "text-warning" : "text-text-3",
+              )}
+            >
+              {saveIssue ? (
+                <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <CheckCircle2
+                  size={14}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="text-owned-ink"
+                />
+              )}
+              {saveIssue
+                ? "Not saved. Export a backup."
+                : "Saved on this device"}
+            </span>
+          </div>
+        </aside>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="flex h-[calc(56px+var(--ef-safe-top))] flex-none items-center gap-2.5 border-b border-border bg-sunken pb-0 pl-4 pr-1 pt-[var(--ef-safe-top)] lg:hidden">
+            <Symbol size={26} gold />
+            <span className="flex-1 font-serif text-[20px] font-semibold tracking-[0.01em]">
+              EdenForge
+            </span>
+            <button
+              type="button"
+              aria-label={
+                dark ? "Switch to light theme" : "Switch to dark theme"
+              }
+              onClick={() => setTheme(dark ? "light" : "dark")}
+              className="grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary"
+            >
+              <PathIcon d={dark ? paths.sun : paths.moon} size={19} />
+            </button>
+          </header>
+
+          <main
+            id="roster"
+            data-scroller
+            tabIndex={-1}
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[radial-gradient(900px_520px_at_85%_-15%,#FBF3E2,transparent_60%)] outline-none dark:bg-[radial-gradient(1100px_600px_at_85%_-12%,rgba(70,108,160,0.26),transparent_62%)]"
+          >
+            <CollectionEntry
+              reference={reference}
+              screen={current}
+              onScreen={go}
+              onSaveIssue={setSaveIssue}
+            />
+          </main>
+
+          <nav
+            aria-label="Primary"
+            className="grid flex-none grid-cols-4 border-t border-border bg-sunken px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden"
+          >
+            {items.map((item) =>
+              navButton(
+                item,
+                cn(
+                  "relative flex h-14 flex-col items-center justify-center gap-1 font-sans text-[11.5px]",
+                  current === item.key
+                    ? "font-semibold text-text"
+                    : "font-medium text-text-2",
+                ),
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -top-1 left-[28%] right-[28%] h-0.5 rounded-[2px] bg-border-deco transition-opacity duration-fast",
+                      current === item.key ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  <NavIcon
+                    name={item.icon}
+                    size={20}
+                    className={
+                      current === item.key ? "text-gold-ink" : "text-text-3"
+                    }
+                  />
+                  {item.short}
+                </>,
+              ),
+            )}
+          </nav>
+        </div>
+      </div>
+    </>
+  );
+}

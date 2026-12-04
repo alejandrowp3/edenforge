@@ -17,13 +17,22 @@ Source Serif 4 and Source Sans 3 (SIL OFL 1.1) are self-hosted through `next/fon
 
 Base <640, `md` 640, `lg` 1024, `xl` 1280. Below `lg`: app bar, icon-only view switcher, density inside the Filters sheet, letter sheet. `lg`+: sidebar, 3-way view switcher, alphabet rail. `xl`: inline 280px filter panel; 640–1279 drawer; <640 bottom sheet. Touch targets are 44px (filter chips are 38px visually with an extended hit area). Respect `env(safe-area-inset-*)`.
 
+## Shell and screens
+
+`src/components/app-shell.tsx` is the approved shell: 232px sidebar from 1024px (brand + tagline, My Collection, Shared view, a "Future reference" group, theme selector, save indicator), a 56px app bar plus bottom navigation below it, and one scrolling `main[data-scroller]`. Team Builder and Character Build (`src/features/preview/`) are read-only previews with invented sample content and never touch the collection. "Shared view" shows your own read-only snapshot; real share links open the same read-only screen.
+
 ## Components
 
-- `src/components/ui/`: `Button` (one `primary` per view), `IconButton`, `SearchField`, `FilterChip`, `SegmentedControl`, `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
-- `src/components/dialog.tsx`: native `<dialog>` with `placement` center | bottom | right (dialog, bottom sheet, drawer).
-- `src/components/codex/`: `FramedPortrait` (crest fallback), `OwnershipToggle`, `AwakeningToggle`, `StyleBadge`, `RarityStars`, `FormChip`, `FormCard`, `PortraitTile`, `CharacterRecord`, `CompletionSummary`, `ViewSwitcher`, `AlphabetRail`, `LetterSheet`. They are presentational; data and actions come from `src/features/collection/`.
+- `src/components/ui/`: `Button` (one `primary` per view; use `buttonClass` for links), `IconButton`, `SearchField`, `FilterChip`, `SegmentedControl` (`track` or `view`), `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
+- `src/components/dialog.tsx`: native `<dialog>`; `auto` is a centred dialog from 640px and a bottom sheet below; `right` is the filter drawer.
+- `src/components/codex/`: `PortraitArt` (crest fallback), `StyleBadge`, ownership and awakening controls, `RarityStars`, `FormChip`, `FormCard`, `PortraitTile`, `CharacterRecord`, `CompletionSummary`, `ViewSwitcher`, `LetterHeading`, `AlphabetRail`, `LetterSheet`. They are presentational; data and actions come from `src/features/collection/`.
+- `src/components/icon-paths.ts`: the approved icon paths (elements, weapons, navigation, star).
 - `src/components/brand/`: `Symbol`, `Lockup` (outlined wordmark). Static files are in `public/brand/` (narrow `.gitignore`/`.vercelignore` exceptions).
-- Ownership and awakening are separate buttons with `aria-pressed` and full names; never nest buttons. Read-only snapshots use non-interactive `role="img"` chips.
+- Ownership and awakening are separate buttons with `aria-pressed` and full names; never nest buttons. Read-only snapshots use non-interactive `role="img"` chips and tiles.
+
+## Visual review
+
+`design-review/` is git-ignored. Keep the decoded Claude Design prototype there (`proto/`, served with `node design-review/serve.mjs`) and open `compare.html?w=390&theme=dark&view=grid&app=http://127.0.0.1:3000/` to compare it with the app side by side. The prototype contains private catalog research data; never copy it into `public/`.
 
 ## Product rules the UI keeps
 

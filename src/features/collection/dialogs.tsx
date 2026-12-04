@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Download, Link2 } from "lucide-react";
+import { Download, Link2, Upload } from "lucide-react";
+import { cn } from "../../lib/cn";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -9,7 +10,7 @@ import {
   ElementLabel,
   WeaponIcon,
   titleCase,
-  weaponLabels,
+  weaponName,
 } from "../../components/icons";
 import {
   mirrorUrl,
@@ -21,7 +22,7 @@ import { type Collection, type FormProgress } from "./model";
 import { encodeShare } from "./share";
 
 const inputClass =
-  "min-h-11 w-full rounded-md border-[1.5px] border-border-control bg-surface px-3 font-sans text-body text-text placeholder:text-text-3";
+  "min-h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-body text-text placeholder:text-text-3";
 
 function Facts({ children }: { children: ReactNode }) {
   return (
@@ -90,8 +91,7 @@ export function ProgressDialog({
           <>
             <dt>Weapon</dt>
             <dd className="inline-flex items-center gap-1.5">
-              <WeaponIcon weapon={form.weapon} />{" "}
-              {weaponLabels[form.weapon] ?? titleCase(form.weapon)}
+              <WeaponIcon weapon={form.weapon} /> {weaponName(form.weapon)}
             </dd>
           </>
         )}
@@ -224,11 +224,78 @@ export function ProgressDialog({
   );
 }
 
+const sectionButton =
+  "flex min-h-16 w-full items-center gap-3.5 rounded-md border border-border-control bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary";
+
+/** Consolidated Import / Export entry point. */
+export function ImportExportDialog({
+  owned,
+  awakened,
+  onExport,
+  onImport,
+  onClose,
+}: {
+  owned: number;
+  awakened: number;
+  onExport: () => void;
+  onImport: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog title="Import & export" onClose={onClose}>
+      <p className="font-serif text-[16px] leading-normal text-text-2">
+        Backups are versioned JSON files. Keep one before switching devices or
+        clearing your browser.
+      </p>
+      <button type="button" onClick={onExport} className={sectionButton}>
+        <Download
+          size={22}
+          strokeWidth={1.8}
+          aria-hidden="true"
+          className="shrink-0 text-gold-ink"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-sans text-[15px] font-semibold">
+            Export backup
+          </span>
+          <span className="font-sans text-[13px] text-text-3">
+            {owned} forms · {awakened} awakenings
+          </span>
+        </span>
+      </button>
+      <button type="button" onClick={onImport} className={sectionButton}>
+        <Upload
+          size={22}
+          strokeWidth={1.8}
+          aria-hidden="true"
+          className="shrink-0 text-gold-ink"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-sans text-[15px] font-semibold">
+            Import backup
+          </span>
+          <span className="font-sans text-[13px] text-text-3">
+            Review before anything is replaced
+          </span>
+        </span>
+      </button>
+    </Dialog>
+  );
+}
+
+const countOwned = (collection: Collection) =>
+  Object.values(collection.forms).filter((entry) => entry.owned).length;
+const countAwakened = (collection: Collection) =>
+  Object.values(collection.forms).filter(
+    (entry) => entry.owned && entry.stellar,
+  ).length;
+
 export function ReplaceDialog({
   mode,
   recovery,
   current,
   incoming,
+  fileName,
   catalogIds,
   onCancel,
   onConfirm,
@@ -237,54 +304,81 @@ export function ReplaceDialog({
   recovery: boolean;
   current: Collection;
   incoming: Collection;
+  fileName: string;
   catalogIds: Set<string>;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const count = (collection: Collection) =>
-    Object.values(collection.forms).filter((entry) => entry.owned).length;
   const unknown = Object.keys(incoming.forms).filter(
     (id) => !catalogIds.has(id),
   ).length;
+  const cell = "flex flex-col gap-1 bg-surface px-3.5 py-3";
   return (
     <Dialog
+      eyebrow={mode === "empty" ? "Start over" : "Import backup"}
       title={
         mode === "empty"
           ? "Start a new collection?"
-          : "Replace your collection?"
+          : recovery
+            ? "Replace the unreadable data with this backup?"
+            : "Replace your collection with this backup?"
       }
       onClose={onCancel}
     >
-      <p className="font-serif text-body-serif text-text-2">
-        {mode === "empty"
-          ? "This will replace the saved data and any progress in this tab with an empty collection."
-          : recovery
-            ? "This backup will replace the unreadable saved data and any progress in this tab."
-            : "This backup will replace your current collection and progression."}
-      </p>
-      {mode === "import" && (
-        <Facts>
-          <dt>Owned now</dt>
-          <dd>{recovery ? "Unreadable" : count(current)}</dd>
-          <dt>Owned in file</dt>
-          <dd>{count(incoming)}</dd>
+      {mode === "empty" ? (
+        <p className="font-serif text-[16px] leading-normal text-text-2">
+          This will replace the saved data and any progress in this tab with an
+          empty collection.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
+            <div className={cell}>
+              <span className="font-sans text-[12.5px] text-text-3">
+                Current
+              </span>
+              <span className="font-serif text-[26px] font-semibold tabular-nums">
+                {recovery ? "—" : countOwned(current)}
+              </span>
+              <span className="font-sans text-[12.5px] text-text-2">
+                {recovery
+                  ? "unreadable"
+                  : `forms · ${countAwakened(current)} SA`}
+              </span>
+            </div>
+            <div className={cell}>
+              <span className="truncate font-sans text-[12.5px] text-text-3">
+                {fileName}
+              </span>
+              <span className="font-serif text-[26px] font-semibold tabular-nums">
+                {countOwned(incoming)}
+              </span>
+              <span className="font-sans text-[12.5px] text-text-2">
+                forms · {countAwakened(incoming)} SA · v1
+              </span>
+            </div>
+          </div>
           {unknown > 0 && (
-            <>
-              <dt>Not in catalog</dt>
-              <dd>
-                {unknown} {unknown === 1 ? "ID is" : "IDs are"} kept in your
-                collection but cannot be shown yet.
-              </dd>
-            </>
+            <InlineNotice tone="warning">
+              {unknown}{" "}
+              {unknown === 1
+                ? "ID in this file isn’t"
+                : "IDs in this file aren’t"}{" "}
+              in the current catalog and will be kept aside, not discarded.
+            </InlineNotice>
           )}
-        </Facts>
+        </>
       )}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" onClick={onConfirm}>
           {mode === "empty" ? "Start empty collection" : "Replace collection"}
         </Button>
       </div>
+      <p className="font-sans text-[12px] text-text-3">
+        Replacing is a confirmed step and cannot be undone. Export a backup
+        first if unsure.
+      </p>
     </Dialog>
   );
 }
@@ -292,13 +386,19 @@ export function ReplaceDialog({
 export function ShareDialog({
   collection,
   localCatalog,
+  includeAwakenings,
+  onIncludeAwakenings,
   onClose,
   onExport,
+  onPreview,
 }: {
   collection: Collection;
   localCatalog: boolean;
+  includeAwakenings: boolean;
+  onIncludeAwakenings: (value: boolean) => void;
   onClose: () => void;
   onExport: () => void;
+  onPreview: () => void;
 }) {
   const [link, setLink] = useState("");
   const [feedback, setFeedback] = useState<{
@@ -317,11 +417,14 @@ export function ShareDialog({
     setBusy(true);
     setFeedback(null);
     try {
-      const url = link || (await encodeShare(collection, window.location.href));
+      const url = await encodeShare(
+        snapshotOf(collection, includeAwakenings),
+        window.location.href,
+      );
       setLink(url);
       try {
         await navigator.clipboard.writeText(url);
-        setFeedback({ message: "Snapshot link copied." });
+        setFeedback({ message: "Link copied." });
       } catch {
         setFeedback({ message: "Select the link below to copy it." });
       }
@@ -339,52 +442,86 @@ export function ShareDialog({
   }
 
   return (
-    <Dialog title="Share your collection" onClose={onClose}>
-      <p className="font-serif text-body-serif text-text-2">
-        A snapshot captures your current collection. The viewer shows full
-        character details for the form IDs in its catalog.
+    <Dialog title="Share your codex" onClose={onClose}>
+      <p className="font-serif text-[16px] leading-normal text-text-2">
+        Creates a read-only snapshot of your collection as it is now. Later
+        changes won’t appear until you share again.
       </p>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={includeAwakenings}
+        onClick={() => {
+          onIncludeAwakenings(!includeAwakenings);
+          setLink("");
+        }}
+        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[14.5px] font-semibold"
+      >
+        Include Stellar Awakenings
+        <span
+          aria-hidden="true"
+          className={cn(
+            "relative h-5 w-[38px] shrink-0 rounded-[10px] transition-colors duration-fast",
+            includeAwakenings ? "bg-owned" : "bg-secondary",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute left-0.5 top-0.5 size-4 rounded-full transition-transform duration-fast ease-out",
+              includeAwakenings
+                ? "translate-x-[18px] bg-on-owned"
+                : "bg-text-3",
+            )}
+          />
+        </span>
+      </button>
       {loopback && (
-        <InlineNotice tone="warning" className="mt-3">
+        <InlineNotice tone="warning">
           This is a local link. It opens on this device only while EdenForge is
           running here. Export JSON to send your collection to someone else.
         </InlineNotice>
       )}
       {localCatalog && (
-        <p className="mt-3 text-small text-text-2">
+        <p className="font-sans text-[13px] text-text-2">
           Some forms in your local catalog may appear only as IDs in the public
           app.
         </p>
       )}
-      {link && (
-        <label className="mt-4 grid gap-1 font-sans text-label font-semibold">
-          Snapshot link
-          <input
-            type="text"
-            value={link}
-            readOnly
-            onFocus={(event) => event.target.select()}
-            className={inputClass}
-          />
-        </label>
-      )}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button
-          onClick={onExport}
-          icon={<Download size={16} aria-hidden="true" />}
-        >
-          Export JSON
-        </Button>
+      <div className="flex items-stretch gap-2">
+        <input
+          readOnly
+          aria-label="Snapshot link"
+          value={link}
+          placeholder="Your link appears here"
+          onFocus={(event) => event.target.select()}
+          className="h-11 min-w-0 flex-1 truncate rounded-md border border-border-control bg-secondary px-3 font-sans text-[14px] text-text-2 placeholder:text-text-3"
+        />
         <Button
           variant="primary"
           onClick={() => void createLink()}
           loading={busy}
           icon={<Link2 size={16} aria-hidden="true" />}
         >
-          {busy ? "Creating…" : link ? "Copy link" : "Create link"}
+          {link ? "Copy link" : "Create link"}
         </Button>
       </div>
-      <div role="status" className="mt-3 empty:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onPreview}
+          className="h-10 px-1 font-sans text-[14px] font-semibold text-gold-ink underline underline-offset-[3px]"
+        >
+          Preview what others will see
+        </button>
+        <Button
+          variant="tertiary"
+          onClick={onExport}
+          icon={<Download size={16} aria-hidden="true" />}
+        >
+          Export JSON
+        </Button>
+      </div>
+      <div role="status" className="empty:hidden">
         {feedback && (
           <InlineNotice tone={feedback.error ? "error" : "success"}>
             {feedback.message}
@@ -393,6 +530,25 @@ export function ShareDialog({
       </div>
     </Dialog>
   );
+}
+
+/** The read-only snapshot a share link carries: owned forms only, optionally without awakenings. */
+export function snapshotOf(
+  collection: Collection,
+  includeAwakenings: boolean,
+): Collection {
+  const forms = Object.fromEntries(
+    Object.entries(collection.forms)
+      .filter(([, state]) => state.owned)
+      .map(([id, state]) => [
+        id,
+        includeAwakenings ? state : { ...state, stellar: undefined },
+      ]),
+  );
+  return {
+    forms: JSON.parse(JSON.stringify(forms)),
+    points: collection.points,
+  };
 }
 
 export function Credits({ catalog }: { catalog?: Catalog }) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { useQuery } from "@tanstack/react-query";
 import { Link2Off, RefreshCw } from "lucide-react";
@@ -9,36 +9,32 @@ import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
 import { decodeShare } from "./share";
 import { storageKey, type Collection } from "./model";
+import { useShareFragment } from "./hash";
 import { CollectionScreen } from "./screen";
-import { Credits } from "./dialogs";
+import { Credits, snapshotOf } from "./dialogs";
 import { Button, buttonClass } from "../../components/ui/button";
+import { BuildPreview, TeamPreview } from "../preview/previews";
 
-function subscribeHash(callback: () => void) {
-  window.addEventListener("hashchange", callback);
-  window.addEventListener("popstate", callback);
-  return () => {
-    window.removeEventListener("hashchange", callback);
-    window.removeEventListener("popstate", callback);
-  };
-}
-const getSnapshot = () =>
-  window.location.hash.startsWith("#collection") ? window.location.hash : "";
-const getServerSnapshot = () => null;
+export type Screen = "collection" | "shared" | "team" | "build";
+
+const pad = "px-4 md:px-6 lg:px-8";
 
 export function CollectionEntry({
   reference,
+  screen,
+  onScreen,
+  onSaveIssue,
 }: {
   reference: CatalogReference;
+  screen: Screen;
+  onScreen: (screen: Screen) => void;
+  onSaveIssue: (issue: boolean) => void;
 }) {
-  const fragment = useSyncExternalStore(
-    subscribeHash,
-    getSnapshot,
-    getServerSnapshot,
-  );
+  const fragment = useShareFragment();
   const query = useQuery(catalogQuery(reference));
   if (query.isError) {
     return (
-      <>
+      <div className={`mx-auto max-w-[1240px] ${pad}`}>
         <StateBlock
           icon={<RefreshCw aria-hidden="true" size={26} />}
           title="Character catalog unavailable"
@@ -54,7 +50,7 @@ export function CollectionEntry({
           <Button onClick={() => window.location.reload()}>Reload page</Button>
         </StateBlock>
         <Credits />
-      </>
+      </div>
     );
   }
   if (!query.data || fragment === null)
@@ -62,7 +58,12 @@ export function CollectionEntry({
   return fragment ? (
     <SharedCollection key={fragment} catalog={query.data} fragment={fragment} />
   ) : (
-    <PersonalCollection catalog={query.data} />
+    <PersonalCollection
+      catalog={query.data}
+      screen={screen}
+      onScreen={onScreen}
+      onSaveIssue={onSaveIssue}
+    />
   );
 }
 
@@ -72,19 +73,23 @@ export function StateBlock({
   text,
   children,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   title: string;
   text: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div
       role="alert"
-      className="mt-6 grid justify-items-center gap-3 rounded-xl border border-border bg-surface px-6 py-14 text-center text-text-3"
+      className="mt-6 grid justify-items-center gap-3 rounded-lg border border-border bg-surface px-6 py-14 text-center text-text-3"
     >
       {icon}
-      <h1 className="font-serif text-h1 font-semibold text-text">{title}</h1>
-      <p className="max-w-sm font-serif text-body-serif text-text-2">{text}</p>
+      <h1 className="font-serif text-[26px] font-semibold text-text lg:text-[34px]">
+        {title}
+      </h1>
+      <p className="max-w-sm font-serif text-[16px] leading-normal text-text-2">
+        {text}
+      </p>
       {children && (
         <div className="flex flex-wrap justify-center gap-2">{children}</div>
       )}
@@ -92,33 +97,60 @@ export function StateBlock({
   );
 }
 
-/** Record-shaped skeleton. The only looping motion in the app, and it stops for reduced motion. */
+/** Record-shaped skeletons. The only looping motion in the app; it stops for reduced motion. */
 function Loading({ message }: { message: string }) {
   return (
-    <div role="status" aria-label={message} className="grid gap-3 pt-2">
-      <p className="font-serif text-h1 font-semibold text-text">
+    <div
+      className={`mx-auto flex max-w-[1240px] flex-col gap-3.5 pb-12 pt-5 ${pad}`}
+    >
+      <h1 className="font-serif text-[26px] font-semibold leading-[1.06] lg:text-[34px]">
         My Collection
+      </h1>
+      <p role="status" className="font-sans text-[13px] text-text-3">
+        {message}
       </p>
-      <p className="font-sans text-small text-text-2">{message}</p>
-      {Array.from({ length: 4 }, (_, index) => (
-        <div
-          key={index}
-          aria-hidden="true"
-          className="flex gap-3 rounded-xl border border-border bg-surface p-3"
-        >
-          <div className="aspect-[4/5] w-13 animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
-          <div className="grid flex-1 content-center gap-2">
-            <div className="h-4 w-1/2 animate-pulse rounded-xs bg-skeleton motion-reduce:animate-none" />
-            <div className="h-3 w-1/3 animate-pulse rounded-xs bg-skeleton motion-reduce:animate-none" />
+      <div
+        aria-busy="true"
+        aria-label="Loading collection"
+        className="grid gap-3 md:grid-cols-2"
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-lg border border-border bg-surface p-2.5 md:grid-cols-[60px_minmax(0,1fr)]"
+          >
+            <span className="aspect-[4/5] animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
+            <span className="flex flex-col gap-2 pt-1">
+              <span
+                className="h-3.5 animate-pulse rounded-[4px] bg-skeleton motion-reduce:animate-none"
+                style={{ width: `${50 + ((index * 37) % 40)}%` }}
+              />
+              <span className="h-2.5 w-2/5 animate-pulse rounded-[4px] bg-skeleton motion-reduce:animate-none" />
+              <span className="mt-1 flex gap-1.5">
+                <span className="h-8 w-16 rounded-md bg-skeleton" />
+                <span className="h-8 w-16 rounded-md bg-skeleton" />
+              </span>
+            </span>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
-function PersonalCollection({ catalog }: { catalog: Catalog }) {
+function PersonalCollection({
+  catalog,
+  screen,
+  onScreen,
+  onSaveIssue,
+}: {
+  catalog: Catalog;
+  screen: Screen;
+  onScreen: (screen: Screen) => void;
+  onSaveIssue: (issue: boolean) => void;
+}) {
   const [store] = useState(createCollectionStore);
+  const [includeAwakenings, setIncludeAwakenings] = useState(true);
   const status = useStore(store, (state) => state.status);
   const issue = useStore(store, (state) => state.issue);
   const collection = useStore(store, (state) => state.collection);
@@ -128,6 +160,10 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
   const undo = useStore(store, (state) => state.undo);
   const update = useStore(store, (state) => state.update);
   const replace = useStore(store, (state) => state.replace);
+  const preview = useMemo(
+    () => snapshotOf(collection, includeAwakenings),
+    [collection, includeAwakenings],
+  );
   useEffect(() => {
     void store.persist.rehydrate();
     function onStorage(event: StorageEvent) {
@@ -142,11 +178,27 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [store]);
+  useEffect(
+    () => onSaveIssue(Boolean(issue) || status === "protected"),
+    [issue, status, onSaveIssue],
+  );
 
   if (status === "loading")
     return <Loading message="Restoring your collection…" />;
+  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "build") return <BuildPreview catalog={catalog} />;
+  if (screen === "shared")
+    return (
+      <CollectionScreen
+        variant="preview"
+        catalog={catalog}
+        collection={preview}
+        onOpenMine={() => onScreen("collection")}
+      />
+    );
   return (
     <CollectionScreen
+      variant="mine"
       catalog={catalog}
       collection={collection}
       issue={issue}
@@ -157,6 +209,9 @@ function PersonalCollection({ catalog }: { catalog: Catalog }) {
       undo={undo}
       update={update}
       replace={replace}
+      includeAwakenings={includeAwakenings}
+      onIncludeAwakenings={setIncludeAwakenings}
+      onPreviewShared={() => onScreen("shared")}
     />
   );
 }
@@ -187,15 +242,23 @@ function SharedCollection({
     return <Loading message="Opening the shared collection…" />;
   if (typeof snapshot === "string")
     return (
-      <StateBlock
-        icon={<Link2Off aria-hidden="true" size={26} />}
-        title="Collection link unavailable"
-        text={snapshot}
-      >
-        <a className={buttonClass("secondary")} href="#roster">
-          Open my collection
-        </a>
-      </StateBlock>
+      <div className={`mx-auto max-w-[1240px] ${pad}`}>
+        <StateBlock
+          icon={<Link2Off aria-hidden="true" size={26} />}
+          title="Collection link unavailable"
+          text={snapshot}
+        >
+          <a className={buttonClass("secondary")} href="#roster">
+            Open my collection
+          </a>
+        </StateBlock>
+      </div>
     );
-  return <CollectionScreen catalog={catalog} collection={snapshot} />;
+  return (
+    <CollectionScreen
+      variant="shared"
+      catalog={catalog}
+      collection={snapshot}
+    />
+  );
 }

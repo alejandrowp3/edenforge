@@ -96,3 +96,6 @@ next-env.d.ts
 !/public/brand/icon-512.png
 !/public/brand/icon-maskable-512.png
 !/public/brand/manifest.webmanifest
+
+# Local visual-review captures and the decoded Claude Design prototype (never committed)
+/design-review/

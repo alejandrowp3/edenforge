@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { cn } from "../../lib/cn";
-import { t } from "../../lib/motion";
-import { Badge } from "../ui/feedback";
+import { ease, t } from "../../lib/motion";
 import { SealGlyph, StarGlyph } from "../icons";
 
 export type Awakening = "available" | "unknown" | "unavailable";
-/** Catalog tri-state: true = verified available, false = verified unavailable, undefined = unknown. */
+/** Catalog tri-state: true = verified available, false = verified unavailable, undefined = not verified. */
 export const awakeningOf = (stellar: boolean | undefined): Awakening =>
   stellar === true
     ? "available"
@@ -16,39 +15,136 @@ export const awakeningOf = (stellar: boolean | undefined): Awakening =>
       ? "unavailable"
       : "unknown";
 
-export function StyleBadge({ style, label }: { style: string; label: string }) {
+export const styleShort: Record<string, string> = {
+  NS: "NS",
+  AS: "AS",
+  ES: "ES",
+  AC: "Alter",
+  "AC AS": "Alter AS",
+};
+
+/** Style code label. Another Style is gold, Extra Style has a gold-ink outline, others sit on the plate. */
+export function StyleBadge({
+  style,
+  label,
+  className,
+}: {
+  style: string;
+  label: string;
+  className?: string;
+}) {
+  const another = style === "AS" || style === "AC AS";
   return (
-    <Badge tone="neutral" title={label}>
-      <span aria-hidden="true">{style}</span>
+    <span
+      title={label}
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[10.5px] font-bold leading-none tracking-[0.04em]",
+        another ? "bg-gold text-on-sa" : "bg-plate text-text",
+        style === "ES" && "shadow-[inset_0_0_0_1px_var(--ef-gold-ink)]",
+        className,
+      )}
+    >
+      <span aria-hidden="true">{styleShort[style] ?? style}</span>
       <span className="sr-only">{label}</span>
-    </Badge>
+    </span>
   );
 }
 
-/** Increments on each press so the confirmation motion only plays for user actions, never on first render. */
-function usePress() {
+/** Replays a short confirmation only after a user press, never on first render. */
+export function usePress() {
   const [presses, setPresses] = useState(0);
   return [presses, () => setPresses((n) => n + 1)] as const;
 }
 
-export function OwnershipToggle({
+export function SealPop({
+  presses,
   owned,
-  label,
-  onToggle,
-  variant = "block",
-  badge,
+  size,
+  tone,
+}: {
+  presses: number;
+  owned: boolean;
+  size: number;
+  tone?: "owned" | "current";
+}) {
+  const reduced = useReducedMotion() ?? false;
+  return (
+    <motion.span
+      key={presses}
+      initial={false}
+      animate={
+        presses && owned && !reduced ? { scale: [0.7, 1.1, 1] } : { scale: 1 }
+      }
+      transition={{ duration: 0.26, ease: ease.emphasized }}
+      className="inline-flex"
+    >
+      <SealGlyph owned={owned} size={size} tone={tone} />
+    </motion.span>
+  );
+}
+
+export function StarPop({
+  presses,
+  awakened,
+  size,
+  dashed,
   className,
 }: {
-  owned: boolean;
-  /** Full accessible name, e.g. "Ownership for Aisha · Normal Style". */
-  label: string;
-  onToggle: () => void;
-  variant?: "block" | "chip";
-  /** Visible style code shown inside the chip variant. */
-  badge?: string;
+  presses: number;
+  awakened: boolean;
+  size: number;
+  dashed: boolean;
   className?: string;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const play = presses > 0 && awakened;
+  return (
+    <>
+      {play && !reduced && (
+        <motion.span
+          key={"ring" + presses}
+          aria-hidden="true"
+          initial={{ opacity: 0.7, scale: 0.5 }}
+          animate={{ opacity: 0, scale: 1.6 }}
+          transition={{ duration: 0.46, ease: ease.out }}
+          className="pointer-events-none absolute left-1/2 top-1/2 -ml-[13px] -mt-[13px] size-[26px] rounded-full border-[1.5px] border-sa"
+        />
+      )}
+      <motion.span
+        key={presses}
+        initial={false}
+        animate={
+          play
+            ? reduced
+              ? { opacity: [0.5, 1] }
+              : { scale: [0.6, 1.18, 1] }
+            : { scale: 1 }
+        }
+        transition={
+          reduced ? t(true).saPop : { duration: 0.32, ease: ease.emphasized }
+        }
+        className="relative inline-flex"
+      >
+        <StarGlyph
+          size={size}
+          filled={awakened}
+          dashed={dashed}
+          className={className}
+        />
+      </motion.span>
+    </>
+  );
+}
+
+type Common = { label: string; onToggle: () => void; className?: string };
+
+/** Compact split chip: ownership button (seal + style label) beside the star segment. */
+export function OwnershipChipButton({
+  owned,
+  label,
+  onToggle,
+  badge,
+}: Common & { owned: boolean; badge: ReactNode }) {
   const [presses, press] = usePress();
   return (
     <button
@@ -60,72 +156,30 @@ export function OwnershipToggle({
         onToggle();
       }}
       className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-1.5 border-[1.5px] font-sans text-label font-semibold transition-colors duration-fast active:scale-[0.97]",
-        owned
-          ? "border-owned bg-owned-tint text-owned-ink"
-          : "border-dashed border-missing-border text-missing-ink hover:bg-secondary",
-        variant === "block"
-          ? "w-full rounded-md px-3"
-          : "rounded-l-md border-r-0 px-2.5",
-        className,
+        "flex items-center gap-[7px] border-0 bg-transparent pl-[9px] pr-[11px] font-sans text-[13px] font-bold tracking-[0.02em] whitespace-nowrap transition-transform duration-instant active:scale-[0.96]",
+        owned ? "text-owned-ink" : "text-missing-ink",
       )}
     >
-      <motion.span
-        key={presses}
-        initial={presses ? { scale: reduced ? 1 : 0.6, opacity: 0.4 } : false}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={t(reduced).saPop}
-        className="inline-flex"
-      >
-        <SealGlyph owned={owned} size={variant === "chip" ? 18 : 20} />
-      </motion.span>
-      {variant === "chip" ? (
-        <span
-          aria-hidden="true"
-          className="text-badge font-bold tracking-[0.04em]"
-        >
-          {badge}
-        </span>
-      ) : (
-        <span aria-hidden="true">{owned ? "Owned" : "Add"}</span>
-      )}
+      <SealPop presses={presses} owned={owned} size={18} />
+      {badge}
     </button>
   );
 }
 
-export function AwakeningToggle({
+export function StarSegment({
   awakened,
   availability,
   label,
   onToggle,
-  variant = "block",
-  className,
-}: {
-  awakened: boolean;
-  availability: Awakening;
-  /** Full accessible name, e.g. "Stellar Awakening for Aisha · Normal Style". */
-  label: string;
-  onToggle: () => void;
-  variant?: "block" | "chip" | "corner";
-  className?: string;
-}) {
-  const reduced = useReducedMotion() ?? false;
+}: Common & { awakened: boolean; availability: Awakening }) {
   const [presses, press] = usePress();
-  // Verified-unavailable forms offer no control, unless a recorded awakening must stay clearable.
-  if (availability === "unavailable" && !awakened) {
-    if (variant !== "block") return null;
-    return (
-      <span className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-dashed border-border px-3 font-sans text-label text-unknown-ink">
-        No SA
-      </span>
-    );
-  }
-  const unknown = availability === "unknown";
+  const unknown = availability === "unknown" && !awakened;
   return (
     <button
       type="button"
       aria-label={
-        label + (unknown && !awakened ? " (eligibility not verified)" : "")
+        label +
+        (availability === "unknown" ? " (eligibility not confirmed)" : "")
       }
       aria-pressed={awakened}
       onClick={() => {
@@ -133,52 +187,115 @@ export function AwakeningToggle({
         onToggle();
       }}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 font-sans text-label font-semibold transition-colors duration-fast active:scale-[0.97]",
-        awakened ? "bg-sa-tint text-sa-ink" : "text-text-2 hover:bg-secondary",
-        variant === "block" &&
-          cn(
-            "min-h-11 w-full rounded-md border-[1.5px] px-3",
-            awakened ? "border-sa" : "border-border-control",
-          ),
-        variant === "chip" &&
-          cn(
-            "min-h-11 min-w-11 rounded-r-md border-[1.5px] px-2",
-            awakened ? "border-sa" : "border-dashed border-border-control",
-          ),
-        variant === "corner" &&
-          cn(
-            "size-11 rounded-tl-lg rounded-br-md border-l border-t",
-            awakened ? "border-sa bg-sa" : "border-border-control bg-plate",
-          ),
-        variant === "corner" && awakened && "text-on-sa",
-        className,
+        "relative grid w-10 place-items-center border-0 border-l border-border transition-transform duration-instant active:scale-[0.94] lg:w-[34px]",
+        awakened ? "bg-sa-tint" : "bg-transparent",
       )}
     >
-      <motion.span
-        key={presses}
-        initial={presses ? { scale: reduced ? 1 : 0.5, opacity: 0.4 } : false}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={t(reduced).saPop}
-        className="relative inline-flex"
+      <span
+        className={
+          awakened ? "text-sa" : unknown ? "text-unknown-ink" : "text-sa-ink"
+        }
       >
-        <StarGlyph
-          size={variant === "corner" ? 22 : 18}
-          filled={awakened}
-          dashed={unknown && !awakened}
+        <StarPop
+          presses={presses}
+          awakened={awakened}
+          size={17}
+          dashed={unknown}
         />
-        {unknown && !awakened && (
-          <span
-            aria-hidden="true"
-            className="absolute -right-1.5 -top-1.5 font-sans text-[10px] font-bold leading-none text-unknown-ink"
-          >
-            ?
-          </span>
-        )}
-      </motion.span>
-      {variant === "block" && (
-        <span aria-hidden="true">{awakened ? "Awakened" : "Awaken"}</span>
+      </span>
+      {unknown && (
+        <span
+          aria-hidden="true"
+          className="absolute right-1 top-[3px] font-sans text-[10px] font-bold text-unknown-ink"
+        >
+          ?
+        </span>
       )}
     </button>
+  );
+}
+
+/** Comfortable form card: full-width Owned / Not owned button. */
+export function OwnershipButton({
+  owned,
+  label,
+  onToggle,
+}: Common & { owned: boolean }) {
+  const [presses, press] = usePress();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={owned}
+      onClick={() => {
+        press();
+        onToggle();
+      }}
+      className={cn(
+        "flex h-11 min-w-0 flex-1 items-center justify-center gap-[7px] rounded-sm border px-2 font-sans text-[13.5px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        owned
+          ? "border-owned bg-owned text-on-owned"
+          : "border-dashed border-border-control bg-surface text-text",
+      )}
+    >
+      <SealPop presses={presses} owned={owned} size={16} tone="current" />
+      {owned ? "Owned" : "Not owned"}
+    </button>
+  );
+}
+
+export function AwakenButton({
+  awakened,
+  availability,
+  label,
+  onToggle,
+}: Common & { awakened: boolean; availability: Awakening }) {
+  const [presses, press] = usePress();
+  const unknown = availability === "unknown" && !awakened;
+  return (
+    <button
+      type="button"
+      aria-label={
+        label +
+        (availability === "unknown" ? " (eligibility not confirmed)" : "")
+      }
+      aria-pressed={awakened}
+      onClick={() => {
+        press();
+        onToggle();
+      }}
+      className={cn(
+        "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm border px-2 font-sans text-[13.5px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        awakened
+          ? "border-sa bg-sa text-on-sa"
+          : cn(
+              "bg-surface",
+              unknown
+                ? "border-dashed border-border-control text-unknown-ink"
+                : "border-border-control text-sa-ink",
+            ),
+      )}
+    >
+      <StarPop presses={presses} awakened={awakened} size={15} dashed={false} />
+      {awakened ? "Awakened" : "Awaken"}
+      {unknown && (
+        <span aria-hidden="true" className="font-bold">
+          ?
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Verified-unavailable well. Distinct from unknown eligibility, which stays operable. */
+export function NoSa() {
+  return (
+    <span
+      title="This form has no Stellar Awakening"
+      className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[12.5px] font-medium text-text-3 lg:h-[38px]"
+    >
+      No SA
+    </span>
   );
 }
 
@@ -191,15 +308,14 @@ export function RarityStars({
   recorded?: number;
 }) {
   if (!observed?.length && recorded === undefined) return null;
-  const range = observed?.length ? observed.join(" · ") + "★" : null;
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-meta text-text-2">
-      {range && (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-[12px] font-medium text-text-2">
+      {observed?.length ? (
         <span title="Ranks seen in the catalog">
           <span className="text-text-3">Catalog </span>
-          {range}
+          {observed.join(" · ")}★
         </span>
-      )}
+      ) : null}
       {recorded !== undefined && (
         <span className="font-semibold text-sa-ink" title="Rank you recorded">
           <span className="font-medium text-text-3">Yours </span>

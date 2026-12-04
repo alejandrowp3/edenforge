@@ -85,6 +85,8 @@ export const storedStateSchema = z.strictObject({ collection: progressSchema });
 
 /** The previous and new value of every entry an action touched. Used for undo. */
 export type Change = {
+  /** Collection generation the change belongs to. A replacement (import, recovery) starts a new one. */
+  epoch: number;
   forms: Record<string, { before?: FormProgress; after?: FormProgress }>;
   points: Record<string, { before?: number; after?: number }>;
 };

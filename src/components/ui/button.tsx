@@ -12,24 +12,44 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const base =
-  "relative inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-button font-sans font-semibold select-none " +
-  "transition-[background-color,border-color,transform,color] duration-fast ease-out active:scale-[0.98] " +
-  "disabled:opacity-45 disabled:active:scale-100 lg:min-h-10";
+  "relative inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap font-sans text-[14.5px] font-semibold tracking-[0.01em] select-none " +
+  "transition-[background-color,border-color,transform,color,filter] duration-fast ease-standard active:translate-y-px " +
+  "disabled:opacity-45 disabled:active:translate-y-0";
 const variants: Record<Exclude<Variant, "primary">, string> = {
   secondary:
-    "rounded-md border-[1.5px] border-border-control bg-secondary-action px-4 text-text hover:bg-secondary",
+    "rounded-md border border-border-control bg-surface px-4 text-text hover:bg-secondary",
   tertiary: "rounded-md px-3 text-gold-ink hover:bg-secondary",
   destructive:
-    "rounded-md border-[1.5px] border-error bg-error px-4 text-on-error hover:brightness-95",
+    "rounded-md border border-error bg-error px-4 text-on-error hover:brightness-95",
 };
 
-/** Class names for links that should look like buttons. Primary uses <Button> for its bevelled frame. */
+/** Class names for links that should look like buttons. */
 export function buttonClass(
   variant: Exclude<Variant, "primary">,
   className?: string,
 ) {
   return cn(base, variants[variant], className);
 }
+
+/** The bevelled primary button frame: gold hairline layer under a navy gradient layer, both clipped. */
+export function PrimaryFrame() {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="clip-bevel absolute inset-0 -z-10 bg-border-deco"
+      />
+      <span
+        aria-hidden="true"
+        className="clip-bevel absolute inset-px -z-10 bg-linear-to-b from-primary-top to-primary-bottom"
+      />
+    </>
+  );
+}
+
+export const primaryClass =
+  "relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-serif text-[16px] font-semibold text-on-primary " +
+  "transition-[filter,transform] duration-fast hover:brightness-110 active:translate-y-px disabled:opacity-45";
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
   {
@@ -59,31 +79,17 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
     </>
   );
   if (variant === "primary") {
-    // Two nested clipped layers give the gold hairline a bevelled outline. The focus ring stays on the button.
     return (
       <button
         ref={ref}
         type={type}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(
-          base,
-          "group font-serif text-button-primary tracking-[0.01em] hover:brightness-110",
-          className,
-        )}
+        className={cn(primaryClass, className)}
         {...rest}
       >
-        <span
-          aria-hidden="true"
-          className="clip-bevel absolute inset-0 bg-border-deco"
-        />
-        <span
-          aria-hidden="true"
-          className="clip-bevel absolute inset-px bg-linear-to-b from-primary-top to-primary-bottom group-hover:from-primary-hover-top"
-        />
-        <span className="relative inline-flex items-center gap-2 px-5 text-on-primary">
-          {content}
-        </span>
+        <PrimaryFrame />
+        {content}
       </button>
     );
   }
@@ -118,7 +124,7 @@ export const IconButton = forwardRef<
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-text-2 transition-colors duration-fast hover:bg-secondary hover:text-text active:scale-95 disabled:opacity-45",
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-text-2 transition-colors duration-fast hover:bg-secondary active:scale-95 disabled:opacity-45",
         className,
       )}
       {...rest}

@@ -1,26 +1,34 @@
 "use client";
 
-import { Eclipse, Info, Sun } from "lucide-react";
+import { Info } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
 import type { FormProgress } from "../../features/collection/model";
 import {
+  ElementIcon,
+  PathIcon,
   SealGlyph,
   StarGlyph,
-  ElementLabel,
   WeaponIcon,
-  titleCase,
-  weaponLabels,
+  elementKey,
+  elementLabels,
+  weaponName,
 } from "../icons";
-import { IconButton } from "../ui/button";
+import { paths } from "../icon-paths";
 import {
-  AwakeningToggle,
-  OwnershipToggle,
+  AwakenButton,
+  NoSa,
+  OwnershipButton,
+  OwnershipChipButton,
   RarityStars,
+  StarSegment,
+  StarPop,
   StyleBadge,
   awakeningOf,
+  usePress,
+  styleShort,
 } from "./controls";
-import { FramedPortrait } from "./portrait";
+import { PortraitArt } from "./portrait";
 
 export type FormActions = {
   readOnly: boolean;
@@ -32,15 +40,13 @@ export type FormActions = {
 export const elementOf = (form: Form) =>
   form.elements.find((value) => value !== "none") ?? form.elements[0];
 
-function labelFor(form: Form) {
+export function labelFor(form: Form) {
   const alias =
     form.alias && form.style.startsWith("AC") ? ` (${form.alias})` : "";
   return `${form.name}${alias} · ${styleLabels[form.style]}`;
 }
-
-function stateText(owned: boolean, awakened: boolean) {
-  return owned ? (awakened ? "owned, Stellar Awakened" : "owned") : "not owned";
-}
+const stateText = (owned: boolean, awakened: boolean) =>
+  owned ? (awakened ? "owned, Stellar Awakened" : "owned") : "not owned";
 
 /** Compact record control: one split chip with independent ownership and awakening buttons. */
 export function FormChip({
@@ -54,6 +60,7 @@ export function FormChip({
 }) {
   const owned = progress?.owned ?? false;
   const awakened = owned && progress?.stellar === true;
+  const availability = awakeningOf(form.stellar);
   const label = labelFor(form);
   if (actions.readOnly) {
     return (
@@ -61,39 +68,43 @@ export function FormChip({
         role="img"
         aria-label={`${label}: ${stateText(owned, awakened)}`}
         className={cn(
-          "inline-flex min-h-9 items-center gap-1.5 rounded-md border-[1.5px] px-2.5 font-sans text-badge font-bold tracking-[0.04em]",
+          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13px] font-bold tracking-[0.02em]",
           owned
             ? "border-owned bg-owned-tint text-owned-ink"
-            : "border-dashed border-missing-border text-missing-ink",
+            : "border-border text-missing-ink",
         )}
       >
-        <SealGlyph owned={owned} size={16} />
-        {form.style}
-        {awakened && <StarGlyph size={14} filled className="text-sa-ink" />}
+        <SealGlyph owned={owned} size={14} />
+        {styleShort[form.style]}
+        {awakened && <StarGlyph size={13} filled className="text-sa" />}
       </span>
     );
   }
   return (
-    <div role="group" aria-label={label} className="inline-flex">
-      <OwnershipToggle
-        variant="chip"
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        "inline-flex h-11 items-stretch overflow-hidden rounded-md border transition-[background-color,border-color] duration-fast ease-out lg:h-[38px]",
+        owned
+          ? "border-owned bg-owned-tint"
+          : "border-dashed border-missing-border",
+      )}
+    >
+      <OwnershipChipButton
         owned={owned}
-        badge={form.style}
+        badge={styleShort[form.style]}
         label={`Ownership for ${label}`}
         onToggle={() => actions.onToggle(form.id)}
-        className={
-          awakeningOf(form.stellar) === "unavailable" && !awakened
-            ? "rounded-md border-r-[1.5px]"
-            : undefined
-        }
       />
-      <AwakeningToggle
-        variant="chip"
-        awakened={awakened}
-        availability={awakeningOf(form.stellar)}
-        label={`Stellar Awakening for ${label}`}
-        onToggle={() => actions.onAwaken(form.id, !awakened)}
-      />
+      {(availability !== "unavailable" || awakened) && (
+        <StarSegment
+          awakened={awakened}
+          availability={availability}
+          label={`Stellar Awakening for ${label}`}
+          onToggle={() => actions.onAwaken(form.id, !awakened)}
+        />
+      )}
     </div>
   );
 }
@@ -110,99 +121,106 @@ export function FormCard({
 }) {
   const owned = progress?.owned ?? false;
   const awakened = owned && progress?.stellar === true;
+  const availability = awakeningOf(form.stellar);
   const label = labelFor(form);
-  const element = elementOf(form);
+  const element = elementKey(elementOf(form));
   return (
     <div
       role="group"
       aria-label={label}
       className={cn(
-        "flex flex-col gap-2.5 rounded-lg border bg-surface p-3 shadow-ef-1",
-        owned ? "border-owned" : "border-border",
+        "flex min-w-0 flex-col gap-2.5 rounded-md border p-2.5 transition-[background-color,border-color] duration-fast",
+        owned ? "border-owned bg-owned-tint" : "border-border bg-surface",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <StyleBadge style={form.style} label={styleLabels[form.style]} />
-            <span className="truncate font-sans text-small font-semibold text-text">
-              {styleLabels[form.style]}
-            </span>
-          </div>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-meta text-text-2">
-            <ElementLabel element={element ?? "unknown"} size={13} />
-            {form.weapon && (
-              <span className="inline-flex items-center gap-1">
-                <WeaponIcon weapon={form.weapon} size={13} />
-                {weaponLabels[form.weapon] ?? titleCase(form.weapon)}
-              </span>
-            )}
-            {form.lightShadow && (
-              <span className="inline-flex items-center gap-1">
-                {form.lightShadow === "light" ? (
-                  <Sun size={13} aria-hidden="true" />
-                ) : (
-                  <Eclipse size={13} aria-hidden="true" />
-                )}
-                {titleCase(form.lightShadow)}
-              </span>
-            )}
-          </p>
-        </div>
-        <IconButton
-          label={`Details for ${label}`}
-          onClick={() => actions.onDetails(form)}
-          className="-mr-2 -mt-2 size-11"
-        >
-          <Info size={17} />
-        </IconButton>
+      <div className="flex min-w-0 items-center gap-2">
+        <StyleBadge style={form.style} label={styleLabels[form.style]} />
+        <span className="min-w-0 flex-1 truncate font-sans text-[12.5px] font-medium text-text-2">
+          {styleLabels[form.style]}
+        </span>
+        <span title={elementLabels[element]} className="flex">
+          <ElementIcon element={element} size={15} />
+        </span>
+        {form.weapon && (
+          <span title={weaponName(form.weapon)} className="flex text-text-2">
+            <WeaponIcon weapon={form.weapon} size={15} />
+          </span>
+        )}
+        {form.lightShadow && (
+          <span
+            title={form.lightShadow === "light" ? "Light" : "Shadow"}
+            className="flex text-text-3"
+          >
+            <PathIcon
+              d={form.lightShadow === "light" ? paths.sun : paths.moon}
+              size={14}
+              stroke={1.9}
+            />
+          </span>
+        )}
       </div>
-      <RarityStars
-        observed={form.rarities}
-        recorded={owned ? progress?.rarity : undefined}
-      />
+      <div className="-mb-1 flex min-h-7 items-center justify-between gap-2">
+        <RarityStars
+          observed={form.rarities}
+          recorded={owned ? progress?.rarity : undefined}
+        />
+        <button
+          type="button"
+          aria-label={`Details for ${label}`}
+          onClick={() => actions.onDetails(form)}
+          className="-mr-1.5 flex h-9 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12px] font-semibold text-gold-ink hover:bg-secondary"
+        >
+          <Info size={13} aria-hidden="true" /> Details
+        </button>
+      </div>
       {actions.readOnly ? (
-        <p className="flex items-center gap-2 font-sans text-label font-semibold">
-          <SealGlyph owned={owned} size={18} />
-          <span className={owned ? "text-owned-ink" : "text-missing-ink"}>
+        <div className="flex min-h-7 items-center gap-2 font-sans text-[13px] font-semibold">
+          <span
+            className={cn(
+              "flex items-center gap-1.5",
+              owned ? "text-owned-ink" : "text-missing-ink",
+            )}
+          >
+            <SealGlyph owned={owned} size={14} />
             {owned ? "Owned" : "Not owned"}
           </span>
           {awakened && (
-            <span className="inline-flex items-center gap-1 text-sa-ink">
-              <StarGlyph size={14} filled /> Awakened
+            <span className="flex items-center gap-[5px] text-sa-ink">
+              <StarGlyph size={13} filled className="text-sa" /> Awakened
             </span>
           )}
-        </p>
+        </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <OwnershipToggle
+        <div className="flex gap-1.5">
+          <OwnershipButton
             owned={owned}
             label={`Ownership for ${label}`}
             onToggle={() => actions.onToggle(form.id)}
           />
-          {awakeningOf(form.stellar) === "unavailable" && !awakened ? (
-            <AwakeningToggle
-              awakened={false}
-              availability="unavailable"
-              label=""
-              onToggle={() => {}}
-            />
+          {availability === "unavailable" && !awakened ? (
+            <NoSa />
           ) : (
-            <AwakeningToggle
+            <AwakenButton
               awakened={awakened}
-              availability={awakeningOf(form.stellar)}
+              availability={availability}
               label={`Stellar Awakening for ${label}`}
               onToggle={() => actions.onAwaken(form.id, !awakened)}
             />
           )}
         </div>
       )}
+      {availability === "unknown" && !awakened && (
+        <span className="-mt-1 font-sans text-[11.5px] font-medium text-unknown-ink">
+          Eligibility unconfirmed
+        </span>
+      )}
     </div>
   );
 }
 
 /**
- * Portrait Grid tile. The whole tile toggles ownership; the star is a sibling button, never nested inside it.
+ * Portrait Grid tile. The whole tile toggles ownership; the star and the details button are sibling buttons,
+ * never nested inside it. Read-only snapshots keep a non-interactive tile and the details button.
  */
 export function PortraitTile({
   form,
@@ -217,86 +235,180 @@ export function PortraitTile({
 }) {
   const owned = progress?.owned ?? false;
   const awakened = owned && progress?.stellar === true;
+  const availability = awakeningOf(form.stellar);
   const label = labelFor(form);
   const alter = form.style.startsWith("AC");
   const element = elementOf(form);
-  const body = (
-    <>
-      <FramedPortrait
+  const tileSize = "text-[13.5px] sm:text-[14.5px]";
+  const art = (
+    <span className="relative block aspect-[4/5] w-full bg-transparent">
+      <PortraitArt
         name={form.name}
         element={element}
         src={portraitSrc}
-        grayscale={!owned}
-        className="w-full rounded-none border-0 p-0 shadow-none"
+        initialSize={38}
+        glyphSize={18}
+        glyphPosition="middle"
+        dim={!owned}
+        frameOpacity={owned ? 0.9 : 0.35}
+        objectY={15}
+        className="absolute inset-0 aspect-auto h-full rounded-none"
       />
-      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-plate px-2 pb-1.5 pt-1 pr-12 text-left">
-        <span className="truncate font-serif text-name-sm font-semibold text-text">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute left-[7px] top-[7px] grid size-[22px] place-items-center rounded-full border-[1.5px]",
+          owned
+            ? "border-owned bg-owned"
+            : "border-dashed border-missing-border",
+        )}
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="var(--ef-on-owned)"
+          strokeWidth="3.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ opacity: owned ? 1 : 0 }}
+        >
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </span>
+      <StyleBadge
+        style={form.style}
+        label={styleLabels[form.style]}
+        className="absolute right-[7px] top-[7px]"
+      />
+      <span
+        className={cn(
+          "absolute inset-x-0 bottom-0 flex flex-col gap-px border-t border-border bg-plate py-[7px] pl-[9px]",
+          actions.readOnly ? "pr-2.5" : "pr-11",
+        )}
+      >
+        <span
+          className={cn(
+            "truncate font-serif font-semibold leading-[1.15] text-text",
+            tileSize,
+          )}
+        >
           {form.name}
         </span>
-        <span className="flex items-center gap-1">
-          <StyleBadge style={form.style} label={styleLabels[form.style]} />
-          {alter && form.alias && (
-            <span className="truncate font-serif text-caption italic text-text-2">
-              {form.alias}
-            </span>
+        <span
+          className={cn(
+            "min-h-3.5 truncate font-sans text-[11.5px] font-medium leading-[1.2]",
+            alter ? "font-serif italic text-gold-ink" : "text-text-2",
           )}
+        >
+          {alter ? (form.alias ?? "Alter") : ""}
         </span>
       </span>
-      <span className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-plate">
-        <SealGlyph owned={owned} size={18} />
-      </span>
-    </>
+    </span>
   );
   const frame = cn(
-    "relative block w-full overflow-hidden rounded-lg border-[1.5px] bg-surface",
-    owned ? "border-owned" : "border-dashed border-missing-border",
+    "relative block w-full overflow-hidden rounded-md border bg-surface p-0 text-left shadow-ef-1",
+    owned ? "border-border-deco" : "border-border",
   );
-  if (actions.readOnly) {
-    return (
-      <div
-        role="img"
-        aria-label={`${label}: ${stateText(owned, awakened)}`}
-        className={frame}
-      >
-        {body}
-        {awakened && (
-          <span className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-full bg-sa text-on-sa">
-            <StarGlyph size={18} filled />
-          </span>
-        )}
-      </div>
-    );
-  }
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
+      {actions.readOnly ? (
+        <div
+          role="img"
+          aria-label={`${label}: ${stateText(owned, awakened)}`}
+          className={frame}
+        >
+          {art}
+          {awakened && (
+            <span className="absolute bottom-[7px] right-[9px] text-sa">
+              <StarGlyph size={16} filled />
+            </span>
+          )}
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            aria-pressed={owned}
+            aria-label={`Ownership for ${label}`}
+            onClick={() => actions.onToggle(form.id)}
+            className={cn(
+              frame,
+              "cursor-pointer transition-[border-color,transform] duration-fast active:scale-[0.97]",
+            )}
+          >
+            {art}
+          </button>
+          {(availability !== "unavailable" || awakened) && (
+            <TileStar
+              awakened={awakened}
+              unknown={availability === "unknown" && !awakened}
+              label={`Stellar Awakening for ${label}`}
+              unconfirmed={availability === "unknown"}
+              onToggle={() => actions.onAwaken(form.id, !awakened)}
+            />
+          )}
+        </>
+      )}
       <button
         type="button"
-        aria-pressed={owned}
-        aria-label={`Ownership for ${label}`}
-        onClick={() => actions.onToggle(form.id)}
+        aria-label={`Details for ${label}`}
+        title="Details and progression"
+        onClick={() => actions.onDetails(form)}
+        className="absolute left-0 top-[30px] grid size-11 place-items-center"
+      >
+        <span className="grid size-6 place-items-center rounded-full bg-plate text-text-2">
+          <Info size={14} aria-hidden="true" />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function TileStar({
+  awakened,
+  unknown,
+  unconfirmed,
+  label,
+  onToggle,
+}: {
+  awakened: boolean;
+  unknown: boolean;
+  unconfirmed: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  const [presses, press] = usePress();
+  return (
+    <button
+      type="button"
+      aria-label={label + (unconfirmed ? " (eligibility not confirmed)" : "")}
+      aria-pressed={awakened}
+      onClick={() => {
+        press();
+        onToggle();
+      }}
+      className="absolute bottom-px right-px grid size-11 place-items-center"
+    >
+      <span
+        aria-hidden="true"
         className={cn(
-          frame,
-          "text-left transition-transform duration-instant ease-out active:scale-[0.98]",
+          "relative grid size-[30px] place-items-center rounded-full",
+          awakened
+            ? "bg-sa-tint text-sa"
+            : unknown
+              ? "text-unknown-ink"
+              : "text-sa-ink",
         )}
       >
-        {body}
-      </button>
-      <div className="absolute bottom-0 right-0">
-        <AwakeningToggle
-          variant="corner"
+        <StarPop
+          presses={presses}
           awakened={awakened}
-          availability={awakeningOf(form.stellar)}
-          label={`Stellar Awakening for ${label}`}
-          onToggle={() => actions.onAwaken(form.id, !awakened)}
+          size={19}
+          dashed={unknown}
         />
-      </div>
-      <IconButton
-        label={`Details for ${label}`}
-        onClick={() => actions.onDetails(form)}
-        className="absolute right-0 top-0 size-11 text-text-2 [&>svg]:rounded-full [&>svg]:bg-plate [&>svg]:p-1 [&>svg]:size-7"
-      >
-        <Info size={16} />
-      </IconButton>
-    </div>
+      </span>
+    </button>
   );
 }

@@ -11,34 +11,45 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "../lib/cn";
+import { useIsMedium } from "../lib/hooks";
 import { t } from "../lib/motion";
-import { IconButton } from "./ui/button";
 
-export type DialogPlacement = "center" | "bottom" | "right";
+export type DialogPlacement = "auto" | "bottom" | "right";
 
 /**
  * Modal built on the native <dialog>: focus trap, Esc, inert background and focus return come from the platform.
+ * `auto` is a centred dialog from 640px and a bottom sheet below it; `right` is the filter drawer.
  * Mounting opens it. Closing plays the exit motion first, then calls onClose.
  */
 export function Dialog({
   title,
+  eyebrow,
   children,
   onClose,
-  placement = "center",
+  placement = "auto",
+  narrow = false,
   serif = true,
 }: {
   title: string;
+  eyebrow?: string;
   children: ReactNode;
   onClose: () => void;
   placement?: DialogPlacement;
-  /** Important dialogs use serif titles and body copy. */
+  narrow?: boolean;
   serif?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const reduced = useReducedMotion() ?? false;
+  const medium = useIsMedium();
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  const kind =
+    placement === "right"
+      ? "right"
+      : placement === "bottom" || !medium
+        ? "bottom"
+        : "center";
 
   useEffect(() => {
     const dialog = ref.current;
@@ -46,9 +57,8 @@ export function Dialog({
     dialog?.showModal();
     return () => {
       dialog?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) {
+      if (trigger instanceof HTMLElement && trigger.isConnected)
         trigger.focus({ preventScroll: true });
-      }
     };
   }, []);
 
@@ -59,15 +69,15 @@ export function Dialog({
   }, []);
 
   const offscreen =
-    placement === "bottom"
-      ? { y: "100%" }
-      : placement === "right"
-        ? { x: "100%" }
-        : { y: 12, scale: 0.98 };
+    kind === "bottom"
+      ? { y: "105%" }
+      : kind === "right"
+        ? { x: "105%" }
+        : { y: 8, scale: 0.98 };
   const shown = { x: 0, y: 0, scale: 1, opacity: 1 };
   const transition = leaving
     ? t(reduced).dialogOut
-    : placement === "center"
+    : kind === "center"
       ? t(reduced).dialogIn
       : t(reduced).sheet;
 
@@ -82,18 +92,14 @@ export function Dialog({
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
-      className={cn(
-        "m-0 max-h-none max-w-none overflow-visible bg-transparent p-0 text-text backdrop:bg-overlay",
-        "fixed inset-0 size-full",
-      )}
+      className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible bg-transparent p-0 text-text backdrop:bg-overlay"
     >
       <div
         className={cn(
           "pointer-events-none flex size-full",
-          placement === "center" &&
-            "items-end justify-center md:items-center md:p-6",
-          placement === "bottom" && "items-end justify-center",
-          placement === "right" && "justify-end",
+          kind === "center" && "items-center justify-center p-6",
+          kind === "bottom" && "items-end justify-center",
+          kind === "right" && "justify-end",
         )}
       >
         <motion.div
@@ -106,35 +112,53 @@ export function Dialog({
             if (leaving) onClose();
           }}
           className={cn(
-            "pointer-events-auto flex max-h-[calc(100dvh-0.5rem)] w-full flex-col overflow-hidden border-border-deco bg-raised shadow-ef-3",
-            placement === "center" &&
-              "max-w-[520px] rounded-t-xl border border-b-0 md:rounded-xl md:border-b",
-            placement === "bottom" &&
-              "max-w-[640px] rounded-t-xl border border-b-0",
-            placement === "right" && "h-dvh max-h-none max-w-[360px] border-l",
+            "pointer-events-auto flex flex-col overflow-y-auto bg-raised shadow-ef-3",
+            kind === "center" &&
+              cn(
+                "max-h-[calc(100%-3rem)] w-full gap-[18px] rounded-lg border border-border p-7",
+                narrow ? "max-w-[380px]" : "max-w-[520px]",
+              ),
+            kind === "bottom" &&
+              "max-h-[90%] w-full max-w-[640px] gap-[18px] rounded-t-xl px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-2",
+            kind === "right" &&
+              "h-full w-[360px] max-w-full gap-5 border-l border-border p-6",
           )}
         >
-          <div className="flex items-start justify-between gap-2 px-5 pb-1 pt-4">
-            <h2
-              id={id}
-              className={cn(
-                "text-h2 font-semibold text-text [text-wrap:balance]",
-                serif ? "font-serif" : "font-sans",
+          {kind === "bottom" && (
+            <span
+              aria-hidden="true"
+              className="-mb-1 h-1 w-10 shrink-0 self-center rounded-[2px] bg-border-control"
+            />
+          )}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {eyebrow && (
+                <p className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+                  {eyebrow}
+                </p>
               )}
-            >
-              {title}
-            </h2>
-            <IconButton
-              label="Close dialog"
+              <h2
+                id={id}
+                className={cn(
+                  "font-semibold text-text [text-wrap:balance]",
+                  serif ? "font-serif" : "font-sans",
+                  eyebrow ? "text-[24px] leading-[1.2]" : "text-[22px]",
+                )}
+              >
+                {title}
+              </h2>
+            </div>
+            <button
+              type="button"
+              aria-label="Close dialog"
+              title="Close"
               onClick={requestClose}
-              className="-mr-2 -mt-1.5"
+              className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-md text-text-2 hover:bg-secondary"
             >
-              <X size={19} />
-            </IconButton>
+              <X size={20} strokeWidth={1.9} aria-hidden="true" />
+            </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-1 font-sans text-body">
-            {children}
-          </div>
+          {children}
         </motion.div>
       </div>
     </dialog>

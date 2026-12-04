@@ -5,19 +5,28 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, XCircle, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
-import { Button, IconButton } from "./button";
 
 const tones = {
-  info: { icon: Info, box: "bg-info-tint text-info border-info/30" },
+  info: {
+    icon: Info,
+    box: "bg-info-tint border-[color-mix(in_oklab,var(--ef-info)_35%,transparent)]",
+    ink: "text-info",
+  },
   success: {
     icon: CheckCircle2,
-    box: "bg-success-tint text-success border-success/30",
+    box: "bg-success-tint border-[color-mix(in_oklab,var(--ef-success)_35%,transparent)]",
+    ink: "text-success",
   },
   warning: {
     icon: AlertTriangle,
-    box: "bg-warning-tint text-warning border-warning/30",
+    box: "bg-warning-tint border-[color-mix(in_oklab,var(--ef-warning)_45%,transparent)]",
+    ink: "text-warning",
   },
-  error: { icon: XCircle, box: "bg-error-tint text-error border-error/30" },
+  error: {
+    icon: XCircle,
+    box: "bg-error-tint border-[color-mix(in_oklab,var(--ef-error)_45%,transparent)]",
+    ink: "text-error",
+  },
 } as const;
 
 /** Persistent inline message. Errors use role="alert"; others are polite status text. */
@@ -36,32 +45,44 @@ export function InlineNotice({
   onDismiss?: () => void;
   className?: string;
 }) {
-  const { icon: Icon, box } = tones[tone];
+  const { icon: Icon, box, ink } = tones[tone];
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "flex gap-3 rounded-lg border p-3 font-sans text-small",
+        "flex flex-wrap items-start gap-3 rounded-md border px-4 py-3.5 font-sans",
         box,
         className,
       )}
     >
-      <Icon aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1 text-text">
-        {title && <p className="font-semibold">{title}</p>}
-        {children && (
-          <div className="text-text-2 [overflow-wrap:anywhere]">{children}</div>
+      <Icon
+        aria-hidden="true"
+        size={20}
+        strokeWidth={1.9}
+        className={cn("mt-px shrink-0", ink)}
+      />
+      <div className="flex min-w-[min(100%,15rem)] flex-1 flex-col gap-[3px]">
+        {title && (
+          <strong className="text-[14.5px] font-semibold text-text">
+            {title}
+          </strong>
         )}
-        {actions && <div className="mt-2 flex flex-wrap gap-2">{actions}</div>}
+        {children && (
+          <div className="text-[13.5px] text-text-2 [overflow-wrap:anywhere]">
+            {children}
+          </div>
+        )}
       </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       {onDismiss && (
-        <IconButton
-          label="Dismiss"
+        <button
+          type="button"
+          aria-label="Dismiss"
           onClick={onDismiss}
-          className="-m-2 size-10 shrink-0"
+          className="-m-1 grid size-10 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
         >
-          <X size={16} />
-        </IconButton>
+          <X size={16} aria-hidden="true" />
+        </button>
       )}
     </div>
   );
@@ -74,7 +95,7 @@ export type ToastMessage = {
   action?: { label: string; run: () => void };
 };
 
-/** One toast at a time, above the safe area. The region is always mounted so announcements are reliable. */
+/** One toast at a time. Inverted surface, sits above the bottom navigation on touch layouts. */
 export function ToastRegion({
   toast,
   onDismiss,
@@ -87,7 +108,7 @@ export function ToastRegion({
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-[calc(1rem+var(--ef-safe-bottom))]"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+var(--ef-safe-bottom))] z-[70] flex justify-center px-4 lg:bottom-6"
     >
       <AnimatePresence>
         {toast && (
@@ -98,29 +119,33 @@ export function ToastRegion({
             exit={{ opacity: 0, y: reduced ? 0 : 8 }}
             transition={t(reduced).toast}
             className={cn(
-              "pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-lg border bg-raised py-1.5 pl-4 pr-1.5 font-sans text-small text-text shadow-ef-3",
-              toast.tone === "error" ? "border-error" : "border-border-deco",
+              "pointer-events-auto flex max-w-full items-center gap-3 rounded-md py-2 pl-4 pr-2 font-sans text-[14px] font-medium shadow-ef-3",
+              toast.tone === "error"
+                ? "bg-error text-on-error"
+                : "bg-text text-canvas",
             )}
           >
-            <span className="min-w-0 flex-1 py-1.5 [overflow-wrap:anywhere]">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               {toast.message}
             </span>
-            {toast.action && (
-              <Button
-                variant="tertiary"
-                className="min-h-11 shrink-0 font-bold"
+            {toast.action ? (
+              <button
+                type="button"
                 onClick={() => toast.action?.run()}
+                className="flex h-9 shrink-0 items-center rounded-sm px-2.5 font-bold text-gold hover:bg-white/10"
               >
                 {toast.action.label}
-              </Button>
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={onDismiss}
+                className="grid size-9 shrink-0 place-items-center rounded-sm opacity-80 hover:bg-white/10"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
             )}
-            <IconButton
-              label="Dismiss notification"
-              onClick={onDismiss}
-              className="size-10"
-            >
-              <X size={16} />
-            </IconButton>
           </motion.div>
         )}
       </AnimatePresence>
@@ -132,10 +157,12 @@ export function ProgressBar({
   value,
   label,
   className,
+  height = 4,
 }: {
   value: number;
   label: string;
   className?: string;
+  height?: number;
 }) {
   const reduced = useReducedMotion() ?? false;
   return (
@@ -144,14 +171,12 @@ export function ProgressBar({
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value}
-      className={cn(
-        "h-1.5 overflow-hidden rounded-full bg-secondary",
-        className,
-      )}
+      aria-valuenow={Math.round(value)}
+      style={{ height }}
+      className={cn("overflow-hidden rounded-[2px] bg-secondary", className)}
     >
       <motion.div
-        className="h-full origin-left rounded-full bg-owned"
+        className="h-full origin-left bg-owned"
         initial={false}
         animate={{ scaleX: value / 100 }}
         transition={t(reduced).progress}
@@ -160,29 +185,27 @@ export function ProgressBar({
   );
 }
 
+/** ALTER, NEW and similar small labels. `solid` is the inverted dark label used for Alter identities. */
 export function Badge({
-  tone = "neutral",
+  tone = "solid",
   children,
   title,
   className,
 }: {
-  tone?: "neutral" | "gold" | "owned" | "sa";
+  tone?: "solid" | "outline" | "gold";
   children: ReactNode;
   title?: string;
   className?: string;
 }) {
-  const toneClass = {
-    neutral: "border-border-control text-text-2 bg-surface",
-    gold: "border-border-deco text-gold-ink bg-surface",
-    owned: "border-owned text-owned-ink bg-owned-tint",
-    sa: "border-transparent text-sa-ink bg-sa-tint",
-  }[tone];
   return (
     <span
       title={title}
       className={cn(
-        "inline-flex items-center rounded-xs border px-1.5 py-[3px] font-sans text-badge font-bold uppercase leading-none",
-        toneClass,
+        "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[10.5px] font-bold leading-none tracking-[0.06em]",
+        tone === "solid" && "bg-text text-canvas",
+        tone === "outline" &&
+          "border border-gold-ink px-[5px] py-0.5 tracking-[0.04em] text-gold-ink",
+        tone === "gold" && "border border-border-deco text-gold-ink",
         className,
       )}
     >

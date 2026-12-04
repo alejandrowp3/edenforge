@@ -1,52 +1,65 @@
-import {
-  Axe,
-  Circle,
-  CircleHelp,
-  Crosshair,
-  Droplet,
-  Flame,
-  Gem,
-  Hammer,
-  Moon,
-  Mountain,
-  Sparkles,
-  Swords,
-  Wind,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
 import { clsx } from "clsx";
+import {
+  checkPath,
+  elementPaths,
+  paths,
+  starPath,
+  weaponPaths,
+} from "./icon-paths";
 
-export const elementLabels: Record<string, string> = {
-  none: "Non-elemental",
-  unknown: "Unknown element",
-};
-export const weaponLabels: Record<string, string> = { ax: "Axe" };
+export const elementLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(elementPaths).map(([key, [label]]) => [key, label]),
+);
+export const weaponLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(weaponPaths).map(([key, [label]]) => [key, label]),
+);
 export const titleCase = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-const elementIcons: Record<string, LucideIcon> = {
-  fire: Flame,
-  water: Droplet,
-  earth: Mountain,
-  wind: Wind,
-  thunder: Zap,
-  shade: Moon,
-  crystal: Gem,
-  none: Circle,
-  unknown: CircleHelp,
-};
-const weaponIcons: Record<string, LucideIcon> = {
-  sword: Swords,
-  katana: Swords,
-  lance: Swords,
-  ax: Axe,
-  bow: Crosshair,
-  fists: Swords,
-  hammer: Hammer,
-  staff: Sparkles,
-};
-// Literal class names so Tailwind can see them.
+export function PathIcon({
+  d,
+  size = 18,
+  stroke = 1.8,
+  className,
+  fill = "none",
+}: {
+  d: string;
+  size?: number;
+  stroke?: number;
+  className?: string;
+  fill?: string;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={fill}
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={clsx("shrink-0", className)}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+export function NavIcon({
+  name,
+  size = 18,
+  className,
+}: {
+  name: keyof typeof paths;
+  size?: number;
+  className?: string;
+}) {
+  return <PathIcon d={paths[name]} size={size} className={className} />;
+}
+
+// Literal class names so Tailwind generates them.
 const elementInk: Record<string, string> = {
   fire: "text-el-fire",
   water: "text-el-water",
@@ -58,9 +71,11 @@ const elementInk: Record<string, string> = {
   none: "text-el-none",
   unknown: "text-el-unknown",
 };
+export const elementKey = (element?: string) =>
+  element && elementPaths[element] ? element : "unknown";
 
 export function ElementIcon({
-  element = "unknown",
+  element,
   size = 14,
   className,
 }: {
@@ -68,17 +83,18 @@ export function ElementIcon({
   size?: number;
   className?: string;
 }) {
-  const Icon = elementIcons[element] ?? CircleHelp;
+  const key = elementKey(element);
   return (
-    <Icon
-      aria-hidden="true"
+    <PathIcon
+      d={elementPaths[key][1]}
       size={size}
-      strokeWidth={1.9}
-      className={clsx(elementInk[element] ?? elementInk.unknown, className)}
+      stroke={2}
+      className={clsx(elementInk[key], className)}
     />
   );
 }
 
+/** Element glyph and name, tinted with the element's accessible ink. */
 export function ElementLabel({
   element,
   size = 14,
@@ -86,13 +102,11 @@ export function ElementLabel({
   element?: string;
   size?: number;
 }) {
-  const key = element ?? "unknown";
+  const key = elementKey(element);
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1.5">
       <ElementIcon element={key} size={size} />
-      <span className={elementInk[key] ?? elementInk.unknown}>
-        {elementLabels[key] ?? titleCase(key)}
-      </span>
+      <span>{elementPaths[key][0]}</span>
     </span>
   );
 }
@@ -102,22 +116,18 @@ export function WeaponIcon({
   size = 14,
   className,
 }: {
-  weapon: string;
+  weapon?: string;
   size?: number;
   className?: string;
 }) {
-  const Icon = weaponIcons[weapon] ?? Swords;
-  return (
-    <Icon
-      aria-hidden="true"
-      size={size}
-      strokeWidth={1.9}
-      className={className}
-    />
-  );
+  const entry = weapon ? weaponPaths[weapon] : undefined;
+  return <PathIcon d={entry?.[1] ?? ""} size={size} className={className} />;
 }
 
-/** Four-point Stellar Awakening star. Filled when recorded, dashed outline when not. */
+export const weaponName = (weapon?: string) =>
+  weapon ? (weaponPaths[weapon]?.[0] ?? titleCase(weapon)) : "—";
+
+/** Four-point Stellar Awakening star. Filled when recorded, dashed outline when eligibility is unknown. */
 export function StarGlyph({
   size = 16,
   filled = false,
@@ -135,61 +145,59 @@ export function StarGlyph({
       width={size}
       height={size}
       aria-hidden="true"
-      className={className}
+      className={clsx("shrink-0", className)}
     >
       <path
-        d="M12 2c.8 6 4 9.2 10 10-6 .8-9.2 4-10 10-.8-6-4-9.2-10-10 6-.8 9.2-4 10-10z"
+        d={starPath}
         fill={filled ? "currentColor" : "none"}
         stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth="1.7"
         strokeLinejoin="round"
-        strokeDasharray={dashed ? "2.4 2.2" : undefined}
+        strokeDasharray={dashed ? "2.5 2" : undefined}
       />
     </svg>
   );
 }
 
-/** Ownership seal: filled teal disc with a check, or a dashed empty ring. */
+/** Ownership seal: filled teal disc with a check when owned, dashed empty ring otherwise. Never colour alone. */
 export function SealGlyph({
   size = 18,
   owned,
   className,
+  tone = "owned",
 }: {
   size?: number;
   owned: boolean;
   className?: string;
+  tone?: "owned" | "current";
 }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
+    <span
       aria-hidden="true"
-      className={className}
-    >
-      {owned ? (
-        <>
-          <circle cx="12" cy="12" r="11" fill="var(--ef-owned)" />
-          <path
-            d="M7 12.4l3.3 3.3L17 8.8"
-            fill="none"
-            stroke="var(--ef-on-owned)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </>
-      ) : (
-        <circle
-          cx="12"
-          cy="12"
-          r="10"
-          fill="none"
-          stroke="var(--ef-missing-border)"
-          strokeWidth="1.6"
-          strokeDasharray="3 2.6"
-        />
+      style={{ width: size, height: size }}
+      className={clsx(
+        "grid shrink-0 place-items-center rounded-full border-[1.5px]",
+        owned
+          ? tone === "owned"
+            ? "border-owned bg-owned"
+            : "border-current"
+          : "border-dashed border-missing-border",
+        className,
       )}
-    </svg>
+    >
+      <svg
+        width={size * 0.6}
+        height={size * 0.6}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={tone === "owned" ? "var(--ef-on-owned)" : "currentColor"}
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ opacity: owned ? 1 : 0 }}
+      >
+        <path d={checkPath} />
+      </svg>
+    </span>
   );
 }
