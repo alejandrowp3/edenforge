@@ -25,7 +25,7 @@ const subscribe = () => () => {};
 
 type Account = { id: string; name: string; email: string; expiresAt: string };
 type Session =
-  | { state: "loading" | "guest" | "unavailable" | "expired" }
+  | { state: "loading" | "guest" | "offline" | "unavailable" | "expired" }
   | { state: "signed-in"; account: Account; cloud: boolean };
 type Action = "google" | "discord" | "sign-out" | "switch";
 const sessionSignal = "edenforge-auth-change";
@@ -33,7 +33,15 @@ const AccountSessionContext = createContext<{
   session: Session;
   expire: () => void;
   guest: () => void;
-}>({ session: { state: "guest" }, expire: () => {}, guest: () => {} });
+  trackSave: (account: string, save: Promise<boolean>) => void;
+  confirmReconciled: (account: string) => void;
+}>({
+  session: { state: "guest" },
+  expire: () => {},
+  guest: () => {},
+  trackSave: () => {},
+  confirmReconciled: () => {},
+});
 
 export const useAccountSession = () => useContext(AccountSessionContext);
 
@@ -81,6 +89,8 @@ export function AccountProvider({
   const [switching, setSwitching] = useState(false);
   const check = useRef<AbortController | null>(null);
   const sessionChanging = useRef(false);
+  const saves = useRef(new Map<Promise<boolean>, string>());
+  const unconfirmed = useRef(new Set<string>());
   const callbackFailed = useSyncExternalStore(
     subscribe,
     () => new URLSearchParams(window.location.search).get("auth") === "error",
@@ -92,14 +102,33 @@ export function AccountProvider({
     setSession({ state: "expired" });
   }, []);
 
+  const trackSave = useCallback((account: string, save: Promise<boolean>) => {
+    saves.current.set(save, account);
+    void save.then((saved) => {
+      if (!saved) unconfirmed.current.add(account);
+      saves.current.delete(save);
+    });
+  }, []);
+  const confirmReconciled = useCallback((account: string) => {
+    unconfirmed.current.delete(account);
+  }, []);
+
   const loadSession = useCallback(() => {
-    if (sessionChanging.current || !navigator.onLine) return;
+    if (sessionChanging.current) return;
     check.current?.abort();
+    if (!navigator.onLine) {
+      setSession((previous) =>
+        previous.state === "loading" || previous.state === "unavailable"
+          ? { state: "offline" }
+          : previous,
+      );
+      return;
+    }
     const controller = new AbortController();
     check.current = controller;
     void fetch("/api/auth/session", {
       cache: "no-store",
-      signal: controller.signal,
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
     })
       .then(async (response) => {
         if (!response.ok) throw new Error();
@@ -119,12 +148,17 @@ export function AccountProvider({
           );
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSession({ state: "unavailable" });
+        if (!controller.signal.aborted)
+          setSession((previous) =>
+            previous.state === "signed-in" || previous.state === "expired"
+              ? previous
+              : { state: navigator.onLine ? "unavailable" : "offline" },
+          );
       });
   }, []);
 
   useEffect(() => {
-    void loadSession();
+    const initialCheck = window.setTimeout(loadSession, 0);
     const url = new URL(window.location.href);
     if (url.searchParams.get("auth") === "complete") {
       notifyOtherTabs();
@@ -138,14 +172,33 @@ export function AccountProvider({
     };
     window.addEventListener("focus", loadSession);
     window.addEventListener("online", loadSession);
+    window.addEventListener("offline", loadSession);
     window.addEventListener("storage", onStorage);
     return () => {
       check.current?.abort();
+      window.clearTimeout(initialCheck);
       window.removeEventListener("focus", loadSession);
       window.removeEventListener("online", loadSession);
+      window.removeEventListener("offline", loadSession);
       window.removeEventListener("storage", onStorage);
     };
   }, [expire, loadSession]);
+
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (session.state !== "signed-in") return;
+      const account = session.account.id;
+      if (
+        ![...saves.current.values()].includes(account) &&
+        !unconfirmed.current.has(account)
+      )
+        return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [session]);
 
   useEffect(() => {
     if (session.state !== "signed-in") return;
@@ -179,6 +232,27 @@ export function AccountProvider({
         // The SDK performs the OAuth redirect. Keep the pending state until navigation.
         return;
       }
+      if (session.state === "signed-in") {
+        const account = session.account.id;
+        for (;;) {
+          const pending = [...saves.current].filter(
+            ([, owner]) => owner === account,
+          );
+          if (!pending.length) break;
+          await Promise.all(pending.map(([save]) => save));
+        }
+        if (unconfirmed.current.has(account)) {
+          const confirmed = window.confirm(
+            "Some cloud saves could not be confirmed and may have reached the server. Stay to refresh your collection, or continue leaving this account?",
+          );
+          if (!confirmed) {
+            sessionChanging.current = false;
+            setBusy(null);
+            return;
+          }
+          unconfirmed.current.delete(account);
+        }
+      }
       setSession({ state: "loading" });
       const result = await auth.signOut();
       if (result.error) throw new Error();
@@ -206,7 +280,13 @@ export function AccountProvider({
       : "Account";
   return (
     <AccountSessionContext.Provider
-      value={{ session, expire, guest: () => setSession({ state: "guest" }) }}
+      value={{
+        session,
+        expire,
+        trackSave,
+        confirmReconciled,
+        guest: () => setSession({ state: "guest" }),
+      }}
     >
       <AccountTriggerContext.Provider
         value={{
@@ -257,7 +337,7 @@ export function AccountProvider({
                 {error || "Sign-in couldn’t complete. Try again."}
               </InlineNotice>
             )}
-            {session.state === "unavailable" ? (
+            {session.state === "unavailable" || session.state === "offline" ? (
               <InlineNotice
                 tone="error"
                 actions={
@@ -271,8 +351,10 @@ export function AccountProvider({
                   </Button>
                 }
               >
-                Account service is unavailable. Your local collection is still
-                available.
+                {session.state === "offline"
+                  ? "You’re offline. "
+                  : "Account service is unavailable. "}
+                Your local collection is still available.
               </InlineNotice>
             ) : signedIn ? (
               <div className="flex flex-wrap gap-2">

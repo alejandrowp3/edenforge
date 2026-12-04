@@ -23,5 +23,6 @@ export const catalogQuery = ({ url, version }: CatalogReference) =>
     gcTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
-    retry: 1,
+    networkMode: "offlineFirst",
+    retry: (count) => count === 0 && navigator.onLine,
   });

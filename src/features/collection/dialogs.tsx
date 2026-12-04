@@ -486,7 +486,8 @@ export function ShareDialog({
         Creates a read-only snapshot of your collection as it is now. Later
         changes won’t appear until you share again. The snapshot includes the
         forms you own, the rarity you recorded and the Light/Shadow points of
-        those characters.
+        those characters. Anyone with this guest snapshot link can open it.
+        Guest links cannot be revoked.
       </p>
       {confirmedOnly && (
         <p className="text-sm text-text-2">

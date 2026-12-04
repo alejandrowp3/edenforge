@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { z } from "zod";
+import { useAccountSession } from "../account/account";
 import {
   accountHeader,
   applyOperation,
@@ -40,7 +41,7 @@ async function fetchCollection(
   change?: z.infer<typeof mutationSchema>,
 ) {
   const response = await fetch("/api/collection", {
-    signal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
     cache: "no-store",
     headers: {
       [accountHeader]: account,
@@ -71,6 +72,7 @@ function sessionError(error: unknown) {
 }
 
 export function useCloudCollection(account: string, expire: () => void) {
+  const { trackSave, confirmReconciled } = useAccountSession();
   const client = useQueryClient();
   const key = cloudKey(account);
   const mutationKey = ["private-collection-write", account] as const;
@@ -218,6 +220,7 @@ export function useCloudCollection(account: string, expire: () => void) {
       finish = resolve;
     });
     queue.current.push({ operation, finish });
+    trackSave(account, completion);
     if (operation.kind === "replace") epoch.current++;
     setIssue(null);
     setSaving(true);
@@ -243,14 +246,14 @@ export function useCloudCollection(account: string, expire: () => void) {
     return enqueue(exactPatch(change, "after")) ? change : null;
   }
 
-  function undo(change: Change) {
+  async function undo(change: Change) {
     const current = client.getQueryData<Cache>(key)?.collection;
     if (!current || change.epoch !== epoch.current)
       return "unavailable" as const;
     if (!restoreChange(current, change)) return "conflict" as const;
-    return enqueue(exactPatch(change, "before"))
-      ? ("undone" as const)
-      : ("unavailable" as const);
+    return (await enqueue(exactPatch(change, "before")))
+      ? "undone"
+      : "unavailable";
   }
 
   return {
@@ -262,10 +265,14 @@ export function useCloudCollection(account: string, expire: () => void) {
     edit,
     undo,
     enqueue,
-    refresh: () => {
+    refresh: async () => {
       if (queue.current.length) return;
-      setIssue(null);
-      return query.refetch();
+      const result = await query.refetch();
+      if (result.isSuccess && !queue.current.length) {
+        setIssue(null);
+        confirmReconciled(account);
+      }
+      return result;
     },
   };
 }

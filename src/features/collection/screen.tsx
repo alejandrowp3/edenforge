@@ -11,7 +11,7 @@ import {
   type ChangeEvent,
 } from "react";
 import { useReducedMotion } from "motion/react";
-import { Lock, Search, Share2 } from "lucide-react";
+import { Lock, RefreshCw, Search, Share2 } from "lucide-react";
 import {
   Button,
   PrimaryFrame,
@@ -81,7 +81,12 @@ import { usePreferences } from "./preferences";
 import { awakeningStats } from "./stats";
 import { snapshotOf } from "./share";
 import type { Replacement } from "./store";
+import {
+  HostedShareDialog,
+  type HostedShareProps,
+} from "./hosted-share-dialog";
 
+type UndoResult = "undone" | "conflict" | "unavailable";
 type Props = {
   /** mine: editable. preview: read-only view of your own snapshot. shared: someone else's snapshot from a link. */
   variant: "mine" | "preview" | "shared";
@@ -99,12 +104,16 @@ type Props = {
     patch: Partial<FormProgress>,
     points: number | undefined,
   ) => Change | null;
-  undo?: (change: Change) => "undone" | "conflict" | "unavailable";
+  undo?: (change: Change) => UndoResult | Promise<UndoResult>;
   replace?: (collection: Collection) => Replacement | Promise<Replacement>;
   includeAwakenings?: boolean;
   onIncludeAwakenings?: (value: boolean) => void;
   onPreviewShared?: () => void;
   onOpenMine?: () => void;
+  hostedShare?: HostedShareProps;
+  sharedReturnHref?: string;
+  onRefreshCloud?: () => void;
+  refreshDisabled?: boolean;
 };
 
 const toolbarHeight = 68;
@@ -136,6 +145,10 @@ export function CollectionScreen({
   onIncludeAwakenings,
   onPreviewShared,
   onOpenMine,
+  hostedShare,
+  sharedReturnHref = "#roster",
+  onRefreshCloud,
+  refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
   const reduced = useReducedMotion() ?? false;
@@ -360,22 +373,22 @@ export function CollectionScreen({
           change && undo
             ? {
                 label: "Undo",
-                run: () => {
-                  const result = undo(change);
-                  toastId.current += 1;
+                run: async () => {
+                  const undoId = ++toastId.current;
+                  if (confirmedCollection)
+                    setToast({ id: undoId, message: "Saving Undo to cloud…" });
+                  const result = await undo(change);
+                  if (toastId.current !== undoId) return;
                   setToast(
                     result === "undone"
-                      ? {
-                          id: toastId.current,
-                          message: confirmedCollection
-                            ? "Undo applied."
-                            : "Change undone.",
-                        }
+                      ? { id: ++toastId.current, message: "Change undone." }
                       : {
-                          id: toastId.current,
+                          id: ++toastId.current,
                           tone: "error",
                           message:
-                            "Could not undo: this record changed since. Nothing was overwritten.",
+                            result === "conflict"
+                              ? "Could not undo because this record changed."
+                              : "Undo could not be confirmed. Refresh the cloud collection before trying again.",
                         },
                   );
                 },
@@ -643,7 +656,7 @@ export function CollectionScreen({
             ) : (
               <a
                 className={buttonClass("secondary", "h-10 px-3 text-[14px]")}
-                href="#roster"
+                href={sharedReturnHref}
               >
                 Open my collection
               </a>
@@ -692,6 +705,16 @@ export function CollectionScreen({
                   <Share2 size={17} strokeWidth={1.8} aria-hidden="true" />
                   Share
                 </button>
+                {onRefreshCloud && (
+                  <Button
+                    aria-label="Refresh cloud"
+                    title="Refresh cloud"
+                    disabled={refreshDisabled}
+                    className="w-11 px-0"
+                    onClick={onRefreshCloud}
+                    icon={<RefreshCw size={16} aria-hidden="true" />}
+                  />
+                )}
               </div>
             )}
             <input
@@ -1013,21 +1036,28 @@ export function CollectionScreen({
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet === "share" && (
-        <ShareDialog
-          snapshot={shareSnapshot}
-          confirmedOnly={Boolean(confirmedCollection)}
-          localCatalog={catalog.scope === "local"}
-          includeAwakenings={includeAwakenings}
-          onIncludeAwakenings={(value) => onIncludeAwakenings?.(value)}
-          onClose={() => setSheet(null)}
-          onExport={download}
-          onPreview={() => {
-            setSheet(null);
-            onPreviewShared?.();
-          }}
-        />
-      )}
+      {sheet === "share" &&
+        (hostedShare ? (
+          <HostedShareDialog
+            {...hostedShare}
+            catalog={catalog}
+            onClose={() => setSheet(null)}
+          />
+        ) : (
+          <ShareDialog
+            snapshot={shareSnapshot}
+            confirmedOnly={Boolean(confirmedCollection)}
+            localCatalog={catalog.scope === "local"}
+            includeAwakenings={includeAwakenings}
+            onIncludeAwakenings={(value) => onIncludeAwakenings?.(value)}
+            onClose={() => setSheet(null)}
+            onExport={download}
+            onPreview={() => {
+              setSheet(null);
+              onPreviewShared?.();
+            }}
+          />
+        ))}
       {details && (
         <ProgressDialog
           key={details.id}

@@ -8,7 +8,8 @@ import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
 import { decodeShare } from "./share";
-import { storageKey, type Collection } from "./model";
+import { collectionSchema, storageKey, type Collection } from "./model";
+import { hostedPrefix, shareToken, unavailableShare } from "./hosted-share";
 import { useShareFragment } from "./hash";
 import { CollectionScreen } from "./screen";
 import { Credits } from "./dialogs";
@@ -31,16 +32,30 @@ export function CollectionEntry({
   onScreen,
   onSaveIssue,
   onCloudStatus,
+  hostedOnly = false,
 }: {
   reference: CatalogReference;
   screen: Screen;
   onScreen: (screen: Screen) => void;
   onSaveIssue: (issue: boolean) => void;
   onCloudStatus: (account: string, status: string | null) => void;
+  hostedOnly?: boolean;
 }) {
   const fragment = useShareFragment();
   const { session, expire, guest } = useAccountSession();
   const query = useQuery(catalogQuery(reference));
+  if (!hostedOnly && fragment === "" && session.state === "offline")
+    return (
+      <div className={`mx-auto max-w-[1240px] ${pad}`}>
+        <StateBlock
+          icon={<Cloud size={26} aria-hidden="true" />}
+          title="You’re offline"
+          text="You can use Guest Mode if the character catalog is available in this browser."
+        >
+          <Button onClick={guest}>Continue as guest</Button>
+        </StateBlock>
+      </div>
+    );
   if (query.isError) {
     return (
       <div className={`mx-auto max-w-[1240px] ${pad}`}>
@@ -64,12 +79,13 @@ export function CollectionEntry({
   }
   if (!query.data || fragment === null)
     return <Loading message="Loading the character catalog…" />;
-  if (fragment)
+  if (fragment || hostedOnly)
     return (
       <SharedCollection
         key={fragment}
         catalog={query.data}
         fragment={fragment}
+        hostedOnly={hostedOnly}
       />
     );
   if (session.state === "loading")
@@ -194,41 +210,45 @@ function CloudCollection({
 
   return (
     <>
-      <div
-        className={`mx-auto flex max-w-[1700px] flex-wrap items-center justify-between gap-1 pt-2 ${pad}`}
-      >
-        <Button
-          variant="tertiary"
-          disabled={!cloud.online || cloud.saving}
-          className="ml-auto"
-          onClick={() => void cloud.refresh()}
-          icon={<RefreshCw size={15} aria-hidden="true" />}
+      {(cloud.issue ||
+        cloud.queryError ||
+        migration.unreadable ||
+        (migration.candidate && !migration.open)) && (
+        <div
+          className={`mx-auto flex max-w-[1700px] flex-wrap items-center justify-between gap-1 pt-2 ${pad}`}
         >
-          Refresh cloud
-        </Button>
-        {(cloud.issue || cloud.queryError) && (
-          <InlineNotice tone="error" className="basis-full">
-            {cloud.issue ||
-              "Your confirmed cloud collection is still displayed. Refresh to check for changes."}
-          </InlineNotice>
-        )}
-        {migration.unreadable && (
-          <InlineNotice className="basis-full">
-            The local copy couldn’t be opened. It remains available for recovery
-            in Guest Mode.
-          </InlineNotice>
-        )}
-        {migration.candidate && !migration.open && (
-          <Button className="ml-auto" onClick={() => migration.setOpen(true)}>
-            Review local collection
-          </Button>
-        )}
-      </div>
+          {(cloud.issue || cloud.queryError) && (
+            <InlineNotice tone="error" className="basis-full">
+              {cloud.issue ||
+                "Your confirmed cloud collection is still displayed. Refresh to check for changes."}
+            </InlineNotice>
+          )}
+          {migration.unreadable && (
+            <InlineNotice className="basis-full">
+              The local copy couldn’t be opened. It remains available for
+              recovery in Guest Mode.
+            </InlineNotice>
+          )}
+          {migration.candidate && !migration.open && (
+            <Button className="ml-auto" onClick={() => migration.setOpen(true)}>
+              Review local collection
+            </Button>
+          )}
+        </div>
+      )}
       <CollectionScreen
         variant="mine"
         catalog={catalog}
         collection={collection}
         confirmedCollection={confirmed.collection}
+        hostedShare={{
+          account,
+          revision: confirmed.revision,
+          ready:
+            cloud.online && !cloud.saving && !cloud.issue && !cloud.queryError,
+        }}
+        onRefreshCloud={() => void cloud.refresh()}
+        refreshDisabled={!cloud.online || cloud.saving}
         includeAwakenings={includeAwakenings}
         onIncludeAwakenings={setIncludeAwakenings}
         onPreviewShared={() => onScreen("shared")}
@@ -421,25 +441,57 @@ function PersonalCollection({
 function SharedCollection({
   catalog,
   fragment,
+  hostedOnly,
 }: {
   catalog: Catalog;
   fragment: string;
+  hostedOnly: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<Collection | string | null>(null);
   useEffect(() => {
-    let active = true;
-    decodeShare(fragment).then(
+    const controller = new AbortController();
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && hostedOnly) window.location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    const load = async () => {
+      if (!hostedOnly) return decodeShare(fragment);
+      const token = fragment.slice(hostedPrefix.length);
+      if (!fragment.startsWith(hostedPrefix) || !shareToken.test(token))
+        throw new Error(unavailableShare);
+      const response = await fetch("/api/shares/resolve", {
+        method: "POST",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? unavailableShare);
+      }
+      return collectionSchema.parse(await response.json()).collection;
+    };
+    load().then(
       (collection) => {
-        if (active) setSnapshot(collection);
+        if (!controller.signal.aborted) setSnapshot(collection);
       },
       (error: Error) => {
-        if (active) setSnapshot(error.message);
+        if (!controller.signal.aborted)
+          setSnapshot(
+            error instanceof TypeError
+              ? "Check your connection and reload to try again."
+              : error.message,
+          );
       },
     );
     return () => {
-      active = false;
+      controller.abort();
+      window.removeEventListener("pageshow", restore);
     };
-  }, [fragment]);
+  }, [fragment, hostedOnly]);
   if (snapshot === null)
     return <Loading message="Opening the shared collection…" />;
   if (typeof snapshot === "string")
@@ -450,7 +502,10 @@ function SharedCollection({
           title="Collection link unavailable"
           text={snapshot}
         >
-          <a className={buttonClass("secondary")} href="#roster">
+          <a
+            className={buttonClass("secondary")}
+            href={hostedOnly ? "/" : "#roster"}
+          >
             Open my collection
           </a>
         </StateBlock>
@@ -461,6 +516,7 @@ function SharedCollection({
       variant="shared"
       catalog={catalog}
       collection={snapshot}
+      sharedReturnHref={hostedOnly ? "/" : "#roster"}
     />
   );
 }

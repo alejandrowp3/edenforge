@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useTheme } from "next-themes";
+import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { CollectionEntry, type Screen } from "../features/collection/entry";
@@ -63,7 +64,14 @@ const items: {
  * The approved Traveller's Codex shell: a 232px sidebar from 1024px, a 56px app bar plus bottom navigation
  * below it, and a single scrolling main area. Team Builder and Character Build are labelled visual previews.
  */
-export function AppShell({ reference }: { reference: CatalogReference }) {
+export function AppShell({
+  reference,
+  hostedOnly = false,
+}: {
+  reference: CatalogReference;
+  hostedOnly?: boolean;
+}) {
+  const router = useRouter();
   const [screen, setScreen] = useState<Screen>("collection");
   const [saveIssue, setSaveIssue] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{
@@ -88,19 +96,25 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
         ? "Session expired"
         : session.state === "loading"
           ? "Checking your account…"
-          : session.state === "unavailable"
-            ? "Account service unavailable"
-            : saveIssue
-              ? "Not saved. Export a backup."
-              : "Saved on this device";
+          : session.state === "offline"
+            ? "Offline"
+            : session.state === "unavailable"
+              ? "Account service unavailable"
+              : saveIssue
+                ? "Not saved. Export a backup."
+                : "Saved on this device";
   const saved =
     storageLabel === "Saved on this device" ||
     storageLabel === "Saved to cloud";
   const fragment = useShareFragment();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const mounted = useMounted();
-  const current: Screen = fragment ? "shared" : screen;
+  const current: Screen = fragment || hostedOnly ? "shared" : screen;
   const go = (next: Screen) => {
+    if (hostedOnly) {
+      if (next !== "shared") router.push("/");
+      return;
+    }
     if (fragment) {
       window.history.pushState(null, "", "#roster");
       window.dispatchEvent(new PopStateEvent("popstate"));
@@ -268,7 +282,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
                   className="text-owned-ink"
                 />
               )}
-              {storageLabel}
+              {hostedOnly ? "Read-only snapshot" : storageLabel}
             </span>
           </div>
         </aside>
@@ -313,6 +327,7 @@ export function AppShell({ reference }: { reference: CatalogReference }) {
               onScreen={go}
               onSaveIssue={setSaveIssue}
               onCloudStatus={reportCloudStatus}
+              hostedOnly={hostedOnly}
             />
           </main>
 
