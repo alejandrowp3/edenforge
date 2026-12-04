@@ -35,13 +35,16 @@ Scripts read the origin from the page and refuse non-local hosts. Synthetic acco
 
 ## Edge rule for the public resolver
 
-The Vercel CLI supports a route-scoped rate-limit action. Prepare the rule disabled, review it, then enable it. Do not create it on the live project without the owner's approval:
+Rule, verified 2026-12-04 on a disposable Hobby project (`edenforge-ratelimit-test`, since removed) with the Vercel CLI. Prepare it disabled on the live project, review it, then enable it; do not create it without the owner's approval:
 
 ```
-vercel firewall rules add "Resolve share links" --no-enable   --condition '{"type":"path","op":"eq","value":"/api/shares/resolve"}'   --condition '{"type":"method","op":"eq","value":"POST"}'   --action rate_limit --rate-limit-window 60 --rate-limit-requests 30   --rate-limit-keys ip --rate-limit-algo fixed_window --rate-limit-action deny --yes
+vercel firewall rules add "Resolve share links" --no-enable   --condition '{"type":"path","op":"eq","value":"/api/shares/resolve"}'   --condition '{"type":"method","op":"eq","value":"POST"}'   --action rate_limit --rate-limit-window 60 --rate-limit-requests 30   --rate-limit-keys ip --rate-limit-algo fixed_window --yes
+vercel firewall publish --yes
 ```
 
-On the actual project (checked 2026-12-04 with the CLI) there are no custom rules and the plan is Hobby. Rule capacity and the HTTP 429 behavior are unverified until the rule is created on a disposable deployment. The edge rule runs before the function, so the in-process limiter only sees traffic that passes it; keep both. Distributed traffic from many IPs still reaches Neon.
+Use the default `rate_limit` action. A `deny` follow-up action returns 403, not 429.
+
+Observed on the disposable deployment: with no rule, 34 serial POSTs all reached the function (503, no database there) and the in-process limiter never answered 429. After publishing, requests 1–30 of a window reached the function and request 31 onward returned HTTP 429 with `x-vercel-mitigated: deny` and the body `{"error":{"code":"429","message":"Too Many Requests",...}}`. That body and header come from the edge; the application's own 429 has a different body and `Retry-After: 60`. The edge response carried no `Retry-After`. `GET` on the same path returned 405 and `POST /api/shares` was unaffected, so the rule is scoped to the route and method. The count held exactly across requests, so it is shared across instances. Hobby accepted the rule; remaining plan capacity beyond one rule is not tested. The in-process limiter stays as a backstop. Distributed traffic from many IPs still reaches Neon, so keep watching lookup volume. The live project's firewall is unchanged and still has no custom rules.
 
 ## Monitoring without paid drains
 
@@ -52,8 +55,20 @@ Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filt
 These are not verified by the repository tests and need operator evidence before Cloud Mode is enabled:
 
 - Real Google OAuth on the production origin: callback, trusted origin, HTTPS cookies, refresh, switch, logout.
-- Edge rate-limit rule for `POST /api/shares/resolve` on the actual Vercel project, with a 429 observed on a disposable deployment. Only the per-instance limiter is implemented and tested.
+- Create and publish the resolver rule above on the live project after owner approval, then confirm one 429 at the edge.
 - A production migration rehearsal and an encrypted backup restore, separate from the development restore branch.
 - Log drain or alerting for the fixed `edenforge.*` warning events.
 
 CF-12 remains deferred. The review measured 644–671 ms for reads, 1,040–1,133 ms for writes and 261–281 ms for connection setup, with a 91 ms median warm pooled query and a 0.058 ms indexed digest lookup. The deletion fence adds an account-state check. Measure connection reuse or stateless resolution separately after release.
+
+## Google OAuth verification (development branch)
+
+Source: Neon's "set up OAuth" guide. Values for the development Auth branch:
+
+- Authorized redirect URI: `https://ep-round-water-bbcg0p0g.neonauth.c-15.us-east-1.aws.neon.tech/edenforge_test/auth/callback/google`. This is `{NEON_AUTH_BASE_URL}/callback/google` and is not the app's own URL.
+- Authorized JavaScript origins: the HTTPS preview origin, and `https://ep-round-water-bbcg0p0g.neonauth.c-15.us-east-1.aws.neon.tech` if Google requires it.
+- Neon trusted domain: the exact HTTPS preview origin. Wildcards cannot safely match `*.vercel.app`, so use one fixed preview alias.
+- Credentials: the owner enters the client ID and secret directly in the Neon Console (Branch → Settings → Auth → OAuth providers) or with `neon neon-auth oauth-provider add --provider-id google ...` in their own terminal. Never paste them into chat, Git or Vercel.
+- Keep the consent screen's Testing status limited to named test users until the production-origin smoke test passes. Keep `NEON_AUTH_DISCORD_ENABLED=false`.
+
+After that, verify on the preview: state validation (a tampered `state` fails), callback lands on `/auth/complete` and then `/`, the session cookie is `Secure` and `HttpOnly`, reload restores the session, switching accounts replaces it, sign-out revokes it server-side, and a failed callback ends on `/?auth=error`.
