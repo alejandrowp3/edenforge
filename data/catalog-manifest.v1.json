@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "reviewedThrough": "3.18.0",
+  "reviewDate": "2026-12-04",
+  "baseline": "5e2e53e3f97ac05933905349206b07b5bf67fcbf",
+  "characters": {
+    "digest": "sha256-57db1acc12aa7a9c",
+    "additions": [
+      {
+        "id": "asellus",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+          "https://anaden-style.com/another-eden/update/"
+        ]
+      },
+      {
+        "id": "darunis",
+        "sources": [
+          "https://dbgames.info/anothereden/heroes/Darunis",
+          "https://altema.jp/anaden/chara/61"
+        ]
+      },
+      {
+        "id": "darunis-as",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english",
+          "https://altema.jp/anaden/chara/1240",
+          "https://www.gamer.ne.jp/news/202610080042/"
+        ]
+      },
+      {
+        "id": "erina",
+        "sources": ["https://dbgames.info/anothereden/heroes/Erina"]
+      },
+      {
+        "id": "gustave",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+          "https://anaden-style.com/another-eden/update/"
+        ]
+      },
+      {
+        "id": "hozuki-ac-as",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english",
+          "https://anothertier.com/c/hozuki-ac-as"
+        ]
+      },
+      {
+        "id": "mazrika-as",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english",
+          "https://anothereden.game-info.wiki/d/%EF%BF%BD%DE%A5%C4%A5%EA%A5%AB%28%EF%BF%BD%EF%BF%BD%EF%BF%BD%CA%A5%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%29"
+        ]
+      },
+      {
+        "id": "polka",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+          "https://anaden-style.com/another-eden/update/"
+        ]
+      },
+      {
+        "id": "rasz",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+          "https://anaden-style.com/another-eden/update/",
+          "https://anothereden.game-info.wiki/"
+        ]
+      },
+      {
+        "id": "suzune",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english",
+          "https://anothertier.com/c/suzune",
+          "https://altema.jp/anaden/update-1475"
+        ]
+      }
+    ],
+    "corrections": [
+      {
+        "id": "lovely",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De"
+        ]
+      }
+    ],
+    "unresolved": [
+      {
+        "id": "laclair",
+        "reason": "Class-specific global Stellar eligibility unverified.",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english"
+        ],
+        "field": "stellar"
+      },
+      {
+        "id": "zeviro",
+        "reason": "Class-specific global Stellar eligibility unverified.",
+        "sources": [
+          "https://steamcommunity.com/app/1252600/announcements/?l=english"
+        ],
+        "field": "stellar"
+      }
+    ]
+  },
+  "sidekicks": {
+    "digest": "sha256-2f238dcd4b0e7e2dacc2179d8c2c5ddea07d587453e5cdd55799f8efe3c2ba87",
+    "additions": [
+      "choco",
+      "gunce",
+      "jilya",
+      "korobo",
+      "kumos",
+      "kumos-as",
+      "limil",
+      "moke",
+      "pyggie",
+      "tetra"
+    ],
+    "unresolved": "See the remaining roster leads and assignment tests in the catalog readiness appendix."
+  }
+}

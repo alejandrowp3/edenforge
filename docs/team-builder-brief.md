@@ -25,15 +25,23 @@ Include element and weapon distributions as catalog facts. Count each identity o
 
 The product owner reported these observations from ten screenshots of the English-language global client. The exact game build is unknown. The evidence below describes the screens shown and the cases observed.
 
-- **Formation and presets.** Four ordered frontline slots, two reserve slots, separate Main and Sub Sidekick assignments, and separate party Light and Shadow totals. The named party presets show ten pagination indicators. The total preset capacity is unverified. Iphi appears in two different presets.
+- **Formation and presets.** Four ordered frontline slots, two reserve slots, separate Main and Sub Sidekick assignments, and separate party Light and Shadow totals. Kumos occupied Main and Jilya occupied Sub. The named presets show ten pagination indicators. The total preset capacity is unverified. Party 5 and Party 7 both contain Iphi.
 - **Progression across forms.** Toova NS (Geomancer) and ES (Ereshkigal) both display 62 Shadow. Their weapon classes, equipment, stats and abilities differ.
 - **Equipment and skill slots.** The fourth skill slot requires 80 Light/Shadow, the second badge slot requires 120, and the fourth regular Grasta slot requires 200. Special Grasta has a separate dedicated slot. Tsukiha has two Power of Pain (Katana) Grasta equipped with different Ore modifications.
 - **Sidekick selector.** Kumos, Jilya, Tetra, Korobo and Limil are visible English names. The selector displays level, Might, assignment status and access to detailed stats.
 - **Abilities.** The examples show multiple capabilities, state-dependent effects and ally-dependent conditions.
 
-Still open are same-identity style exclusivity, original/Alter coexistence, Sidekick style exclusivity, equipment persistence across presets, combat switching and Sub Aura behavior, the exact client build, and complete global roster coverage.
+Batch 1 left same-identity style exclusivity, original/Alter coexistence, Sidekick style exclusivity, equipment persistence across presets, combat switching and Sub Aura behavior untested. The exact client build and complete global roster coverage also remain open.
 
 For future features, preserve the distinction between character identity and playable form, and keep actual collection progression separate from planned builds. Leave room for team-specific builds and model each equipped Grasta instance with its own Ore modifiers. Treat Sidekicks as a separate domain. Ability modeling should allow multiple conditional capabilities without single-role classifications or unsupported synergy scores. Equipment, skills, Grasta and combat simulation remain outside v0.4.0. Design and implementation remain on hold.
+
+### Owner client evidence — Batch 2
+
+- **Owner-tested formation rule.** The owner confirmed that different NS, AS and ES forms of the same character cannot coexist within one party. The owner also verified that reserve slots may be empty. Validate against verified identity boundaries. When another style of an assigned identity is selected, offer an explicit replacement in the occupied slot.
+- **Direct party screenshot evidence.** Two Suzette entries appear in one party, with different appearances, weapon classes and levels. This supports original/Alter coexistence. Confirm the exact classes before treating the screenshot as proof of that combination or extending it to other identities.
+- **Direct Tetra Details screenshot evidence.** The displayed Tetra is five-star at level 80/80. The screen shows Might, Potential and Equip; separate ATK, M.AT, SUP, OBS, RES and SPD; dedicated equipment; Auto Skills; and Charge Skills that consume charge. The skill details show conditional effects and stat-dependent scaling. A Style control is visible and disabled in this state. The screenshot alone leaves unlock conditions and Sidekick form exclusivity open.
+
+Keep Sidekicks separate from playable character forms. Sidekick equipment and combat simulation remain outside the initial scope. The exact Suzette class pairing, Sidekick assignment restrictions, equipment persistence across presets, combat switching and Sub Aura behavior still need verification.
 
 ### Sidekick launch gate
 
@@ -42,6 +50,8 @@ The launch structure should accommodate **4+2 characters plus Main/Sub Sidekicks
 Altema documents three to five stars, rank-dependent ability access and published level caps of 50/60/80. Dedicated Sidekick weapons are a separate equipment category. Those facts do not establish individual rank, upgrade path, equipped item, ownership or unlocked Aura on a player's account. Use only stable ID, global name, verified form relationship and source/version in the first picker. Exclude ownership inference, predicted effects and equipment editing. If roster or identity verification fails, defer the functional picker and preserve Main/Sub in the conceptual plan. [Mechanics and ranks](https://altema.jp/anaden/body) · [Sidekick equipment](https://altema.jp/anaden/buddysoubi)
 
 ### Catalog freshness
+
+The development catalog now contains **332 playable forms across 217 identities**. It adds all ten forms from the readiness audit and confirms Lovely Chef (NS) Stellar eligibility. The global 3.18.0 release establishes Gustave, Asellus, Polka and Rasz as playable. The dated Japanese release breakdown supplies their weapons and elements. Individual optional fields still lack evidence and remain unknown, including Stellar eligibility for Laclair NS and Zeviro NS. The separate candidate file records **10 Sidekick forms**. Coverage, current recruitability and assignment rules remain partial. [Manifest](../data/catalog-manifest.v1.json) · [Sidekick candidates](../data/sidekicks.candidates.v1.json)
 
 The audited public JSON, `sha256-6daff8d7be1b1fda`, contains 322 forms and 211 identities, including 25 Alter identities. Styles total 167 NS, 102 AS, 18 ES, 25 AC and 10 AC AS. All 322 have form/identity keys, element, weapon, armor, alignment and observed rarity data. There are 42 multi-element forms, 247 with personality tags, 148 with Stellar eligibility true, zero explicitly false and 174 unknown. The last catalog Git change is `9ceb1b2` on December 3. Source URLs are catalog-level, including WFS notices, Gacha.gg and Altema. The Git date and content hash do not establish a global game version or per-field verification date.
 
@@ -78,6 +88,8 @@ For a small future capability sample, use multi-label **offense**, **amplificati
 5. Confirm global 3.18.0 entries for Gustave, Asellus, Polka and Rasz, plus Lovely Chef Awakening. Capture source-backed listing and form/identity information before approving catalog changes. Product approval is still needed for the stable scope and conditional picker. Keep design and implementation on hold.
 
 ## Interaction direction for later design review
+
+The handoff covers the named team library, ordered 4+2 character formation, and independent Main/Sub positions. Keep the Sidekick picker gated on owner acceptance of roster coverage and verification of assignment rules. Include ownership-aware character selection, team purpose and strategy notes, manual slot intent, known Light/Shadow subtotals with missing-data indicators, and factual element and weapon summaries. Support Guest and Cloud persistence in the eventual implementation and leave room for future team-specific builds. Hosted sharing follows in v0.4.1. The current increment ships catalog preparation only.
 
 Ship named teams, rename, duplicate, delete with confirmation, place/replace/remove, move between rows and reorder. Let users plan with any supported form and filter to Owned. Show **Owned**, **Not recorded as owned** for an available collection with no owned mark, and **Ownership unknown** when the collection or form cannot be resolved. Where the player explicitly records unowned, label **Not owned**. Label actual values **Recorded**. A future planned-progression value needs a separate label and field. Selecting a form never writes to the collection.
 

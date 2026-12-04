@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "sha256-6daff8d7be1b1fda",
+  "version": "sha256-57db1acc12aa7a9c",
   "scope": "demo",
   "provenance": [
     "https://en.another-eden.jp/",
@@ -24,7 +24,9 @@
     "https://apps.apple.com/us/app/another-eden/id1439565347",
     "https://altema.jp/anaden/chara/1228",
     "https://altema.jp/anaden/chara/1183",
-    "https://altema.jp/anaden/ff9playreport"
+    "https://altema.jp/anaden/ff9playreport",
+    "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+    "https://steamcommunity.com/app/1252600/announcements/?l=english"
   ],
   "forms": [
     {
@@ -2077,6 +2079,7 @@
       "armor": "necklace",
       "lightShadow": "light",
       "personalities": ["Fists", "Dwarf", "Fire"],
+      "stellar": true,
       "rarities": [4, 5]
     },
     {
@@ -4596,6 +4599,126 @@
       "personalities": [],
       "stellar": true,
       "rarities": [5]
+    },
+    {
+      "id": "darunis",
+      "identityId": "darunis",
+      "name": "Darunis",
+      "sourceId": "darunis",
+      "style": "NS",
+      "elements": ["wind"],
+      "weapon": "bow",
+      "armor": "ring",
+      "lightShadow": "light",
+      "personalities": [],
+      "rarities": [3, 4]
+    },
+    {
+      "id": "darunis-as",
+      "identityId": "darunis",
+      "name": "Darunis",
+      "sourceId": "darunis-as",
+      "style": "AS",
+      "elements": ["wind"],
+      "weapon": "bow",
+      "armor": "ring",
+      "lightShadow": "light",
+      "personalities": [],
+      "stellar": true,
+      "rarities": [5]
+    },
+    {
+      "id": "erina",
+      "identityId": "erina",
+      "name": "Erina",
+      "sourceId": "erina",
+      "style": "NS",
+      "elements": ["none"],
+      "weapon": "staff",
+      "personalities": [],
+      "rarities": [3, 4]
+    },
+    {
+      "id": "hozuki-ac-as",
+      "identityId": "hozuki-ac",
+      "name": "Hozuki",
+      "alias": "Vermillion Whip",
+      "sourceId": "hozuki-ac-as",
+      "style": "AC AS",
+      "elements": ["fire"],
+      "weapon": "lance",
+      "armor": "bangle",
+      "lightShadow": "shadow",
+      "personalities": [],
+      "stellar": true,
+      "rarities": [5]
+    },
+    {
+      "id": "mazrika-as",
+      "identityId": "mazrika",
+      "name": "Mazrika",
+      "sourceId": "mazrika-as",
+      "style": "AS",
+      "elements": ["water"],
+      "weapon": "ax",
+      "personalities": [],
+      "rarities": [5]
+    },
+    {
+      "id": "suzune",
+      "identityId": "suzune",
+      "name": "Suzuné",
+      "sourceId": "suzune",
+      "style": "NS",
+      "elements": ["shade"],
+      "weapon": "staff",
+      "armor": "ring",
+      "lightShadow": "shadow",
+      "personalities": [],
+      "stellar": true,
+      "rarities": [5]
+    },
+    {
+      "id": "asellus",
+      "identityId": "asellus",
+      "name": "Asellus",
+      "sourceId": "asellus",
+      "style": "NS",
+      "elements": ["shade"],
+      "weapon": "sword",
+      "personalities": []
+    },
+    {
+      "id": "gustave",
+      "identityId": "gustave",
+      "name": "Gustave",
+      "sourceId": "gustave",
+      "style": "NS",
+      "elements": ["none"],
+      "weapon": "sword",
+      "personalities": []
+    },
+    {
+      "id": "polka",
+      "identityId": "polka",
+      "name": "Polka",
+      "sourceId": "polka",
+      "style": "NS",
+      "elements": ["fire"],
+      "weapon": "sword",
+      "personalities": []
+    },
+    {
+      "id": "rasz",
+      "identityId": "rasz",
+      "name": "Rasz",
+      "sourceId": "rasz",
+      "style": "NS",
+      "elements": ["fire"],
+      "weapon": "staff",
+      "lightShadow": "shadow",
+      "personalities": [],
+      "stellar": true
     }
   ]
 }

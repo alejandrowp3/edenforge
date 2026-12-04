@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { normalizeMirror, versionCatalog } from "../scripts/catalog-lib.ts";
 import { catalogSchema } from "../src/features/catalog/schema.ts";
+import { identityLookup } from "../src/features/collection/identities.ts";
 import {
   emptyCollection,
   exportCollection,
@@ -55,6 +56,38 @@ function memoryStorage() {
     },
   } satisfies Storage;
 }
+
+test("catalog additions group new forms without changing saved collection keys", async () => {
+  const catalog = catalogSchema.parse(
+    JSON.parse(await readFile("public/data/characters.v1.json", "utf8")),
+  );
+  const identityFor = identityLookup(catalog.forms);
+  assert.equal(identityFor("hozuki-ac-as"), "hozuki-ac");
+  assert.equal(identityFor("hozuki-as"), "hozuki");
+  assert.equal(identityFor("darunis-as"), "darunis");
+  assert.equal(identityFor("darunis"), "darunis");
+  assert.equal(identityFor("erina-as"), "erina");
+  assert.equal(identityFor("erina"), "erina");
+  const byId = new Map(catalog.forms.map((form) => [form.id, form]));
+  assert.equal(byId.get("lovely")?.stellar, true);
+  for (const id of ["lovely-as", "laclair", "zeviro"]) {
+    assert.ok(byId.has(id));
+    assert.equal(byId.get(id)?.stellar, undefined);
+  }
+
+  const storage = memoryStorage();
+  const store = createCollectionStore(() => storage);
+  await store.persist.rehydrate();
+  store.getState().toggle("lovely");
+  store.getState().toggle("hozuki-as");
+  const existing = store.getState().collection;
+  const reopened = createCollectionStore(() => storage);
+  await reopened.persist.rehydrate();
+  assert.deepEqual(reopened.getState().collection, existing);
+  assert.deepEqual(readCollection(exportCollection(existing)), existing);
+  const link = await encodeShare(existing, "https://example.com/");
+  assert.deepEqual(await decodeShare(new URL(link).hash), existing);
+});
 
 test("public demo validates; the mirror adapter keeps forms and Alter identities separate", async () => {
   const demo = catalogSchema.parse(

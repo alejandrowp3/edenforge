@@ -1,6 +1,6 @@
 # Team Builder catalog readiness
 
-Evidence checked December 4, 2026 against global _Another Eden: The Cat Beyond Time and Space_ 3.18.0, released December 3. This is a candidate review. The public catalog and [independent research](team-builder-domain-research.md) are unchanged.
+Evidence checked December 4, 2026 against global _Another Eden: The Cat Beyond Time and Space_ 3.18.0, released December 3. The tables below preserve the pre-update audit. The development increment and its unresolved entries are tracked in the [catalog manifest](../data/catalog-manifest.v1.json). The [independent research](team-builder-domain-research.md) is preserved.
 
 ## Character coverage and delta
 
@@ -48,7 +48,7 @@ Altema's roster masthead reads January 11, 2024, but visible rows mention later 
 
 ### Main/Sub and publication gate
 
-The [owner's Batch 1 client evidence](team-builder-brief.md#owner-client-evidence--batch-1) confirms the English selector names for `kumos`, `jilya`, `tetra`, `korobo` and `limil`, alongside separate Main and Sub assignments. The exact build is unknown. This adds client evidence for those display names and the assignment fields. Acquisition, variant names, combat behavior, assignment restrictions and roster completeness require separate evidence.
+The [owner's Batch 1 client evidence](team-builder-brief.md#owner-client-evidence--batch-1) confirms the English selector names for `kumos`, `jilya`, `tetra`, `korobo` and `limil`. Kumos and Jilya were assigned to Main and Sub respectively. The [Batch 2 Tetra Details screenshot](team-builder-brief.md#owner-client-evidence--batch-2) shows a disabled Style control in one state. The exact build is unknown. Acquisition, variant availability, combat behavior, assignment restrictions and roster completeness require separate evidence.
 
 Altema documents a maximum of two assignable Sidekicks, Main/Sub switching without advancing the turn, and conditional Auras that can apply from Sub. Global battle reports explicitly show different Sidekicks in both positions. Kumos style switching is official evidence of shared identity, but neither source proves simultaneous assignment or a general rule for all alternate forms. Sub-only, duplicate exact form, same-identity forms, restrictions on repeated switching, and forced/story parties require current-client tests. Check inherited gear assumptions separately. Choco's reported equipment restriction is a reason to avoid universal equipment claims. Character acquisition is never a proxy for Sidekick ownership. [Mechanics guide](https://altema.jp/anaden/body) · [Global Main/Sub example](https://www.reddit.com/r/AnotherEdenGlobal/comments/1vjqune/ghosts_of_hope_chapter_3_severed_vs_blunt_thunder/) · [Choco report](https://www.reddit.com/r/AnotherEdenGlobal/comments/1uawe0g/choco_sidekick/)
 
@@ -59,6 +59,8 @@ Altema documents a maximum of two assignable Sidekicks, Main/Sub switching witho
 - **Sidekick forms.** Start with namespace-local form ID, verified English name, form label, optional confirmed identity ID, release and acquisition status, optional associated character form ID, and evidence records with source URL, date and confidence. Distinguish released, currently recruitable, historical and unknown. Keep the draft roster outside production picker data. Store planned Main/Sub assignments as nullable form IDs later. Exclude ownership sync, skill mechanics and equipment.
 - **Release trigger and review.** On an official global announcement, compare all relevant notices since the manifest checkpoint, match names and aliases against shipped IDs, and stage a small reviewed delta. Recheck conflicting notices against the exact global class or Sidekick details. Keep claims and assets within documented reuse permission. No scheduled extraction or external runtime dependencies.
 - **Before publishing.** Validate candidate JSON deterministically with the existing Zod catalog schema, compute the hash using the existing catalog tool, and compare removed IDs, ID-to-identity changes, duplicates, aliases and unknown-to-false conversions against the previous release. Add targeted fixtures for the corrected records, including Hozuki AS versus Hozuki AC AS, Lovely NS versus Lovely AS and Kumos versus Kumos AS. A human reviews the evidence, diff, tests and unresolved exclusions before any public export. Keep prior versions available for rollback and historical ID resolution.
+
+Run `pnpm catalog:verify` from a Git checkout with the manifest baseline available. Compare the proposed catalog to that baseline, then record its new digest and the reviewed delta before committing. The separate Sidekick file is candidate data outside the public directory. An omitted Stellar field means unknown, whereas `false` represents known unavailability. An empty personality list means no verified labels are recorded.
 
 ## Remaining owner verification
 

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "sidekicks": [
+    {
+      "id": "choco",
+      "name": "Choco",
+      "availability": "historical",
+      "recruitability": "ended",
+      "sources": [
+        "https://www.youtube.com/watch?v=RUOtUwvGKSA",
+        "https://en.another-eden.jp/ffix/"
+      ]
+    },
+    {
+      "id": "gunce",
+      "name": "Gunce",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://en.another-eden.jp/3.3/"]
+    },
+    {
+      "id": "jilya",
+      "name": "Jilya",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://en.another-eden.jp/3.11.0/"],
+      "ownerObservation": "batch-1"
+    },
+    {
+      "id": "korobo",
+      "name": "Korobo",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://www.youtube.com/watch?v=ksok77KFQPA"],
+      "ownerObservation": "batch-1"
+    },
+    {
+      "id": "kumos",
+      "name": "Kumos",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1686281984&feed=steam_community_announcements"
+      ],
+      "ownerObservation": "batch-1",
+      "identityId": "kumos"
+    },
+    {
+      "id": "kumos-as",
+      "name": "Kumos",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1715222869&feed=steam_community_announcements"
+      ],
+      "identityId": "kumos",
+      "style": "Another Style"
+    },
+    {
+      "id": "limil",
+      "name": "Limil",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1691118982&feed=steam_community_announcements"
+      ],
+      "ownerObservation": "batch-1"
+    },
+    {
+      "id": "moke",
+      "name": "Moke",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1705375152&feed=steam_community_announcements"
+      ]
+    },
+    {
+      "id": "pyggie",
+      "name": "Pyggie",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": [
+        "https://store.steampowered.com/news/posts/?enddate=1717644569&feed=steam_community_announcements"
+      ]
+    },
+    {
+      "id": "tetra",
+      "name": "Tetra",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://en.another-eden.jp/3.0/"],
+      "ownerObservation": "batch-1"
+    }
+  ]
+}
