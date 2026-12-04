@@ -53,7 +53,7 @@ Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filt
 ## Open release gates
 
 - Create and publish the resolver rule above on the live project after owner approval, then confirm one 429 at the edge.
-- Real Google OAuth: the owner creates the client and enters its secret in Neon; then the checks below run on a fixed HTTPS preview, followed by the production-origin smoke test.
+- Google OAuth passed on the development preview (below). The production client and the production-origin smoke test remain.
 - Production migration and seed on the real production branch, using the procedure above, followed by `pnpm db:verify`.
 - A retained encrypted backup with a documented retention period and key custody, taken before the first real user.
 - Manual daily monitoring during the first week, or approval for automated alerting.
@@ -98,3 +98,17 @@ Source: Neon's "set up OAuth" guide. Values for the development Auth branch:
 - Keep the consent screen's Testing status limited to named test users until the production-origin smoke test passes. Keep `NEON_AUTH_DISCORD_ENABLED=false`.
 
 After that, verify on the preview: state validation (a tampered `state` fails), callback lands on `/auth/complete` and then `/`, the session cookie is `Secure` and `HttpOnly`, reload restores the session, switching accounts replaces it, sign-out revokes it server-side, and a failed callback ends on `/?auth=error`.
+
+### Evidence: Google OAuth on the development preview (2026-12-04)
+
+Preview `https://edenforge-dev.vercel.app` (development Auth branch, `edenforge_test` database, Discord disabled), real Google account, visible Playwright session:
+
+- Callback: Google returned through the Neon callback to `/`; the session was established and `/api/auth/session` returned the account. The Google redirect URI was the Neon `/callback/google` URL.
+- Cookies: `__Secure-neon-auth.session_token` and `__Secure-neon-auth.local.session_data` on the app host were Secure, HttpOnly, SameSite=Lax.
+- Persistence: a reload kept the session; a temporary form saved to the cloud (revision 0 to 2) and survived a reload. The guest copy in the browser was untouched while signed in, and the migration dialog was dismissed with "Keep cloud collection".
+- Account switching: replacing the session cookie with a synthetic second account made the server resolve to that account at once, even with the old session-data cookie present; the already-open tab showed "Session expired" instead of acting as the new account. The second account stayed at revision 0 and the first kept revision 2.
+- Sign-out and revocation: sign-out returned 200 and cleared the cookies. Replaying the old token afterwards gave no account on the app, 401 on `/api/collection` and `null` from Neon Auth itself. The guest copy remained.
+- Re-login: signing in again restored the same account and data.
+- Failed callbacks: a tampered state at the Neon callback gave `error=state_mismatch` (Neon's own 404 page) and no session; `/auth/complete` with a bogus verifier or an external `callbackURL` landed on `/?auth=error` with the friendly notice and stayed on the app origin.
+- Console and network: no console errors; the only 4xx responses were the two deliberate state-mismatch calls.
+- Not exercised: a real consent denial at Google, and a second real Google account. The temporary progression was removed afterwards, leaving the account's cloud collection empty at revision 3. It had no data before the test.
