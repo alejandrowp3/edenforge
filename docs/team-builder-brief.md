@@ -1,5 +1,7 @@
 # EdenForge Team Builder
 
+**Catalog readiness.** The [3.18.0 catalog audit and Sidekick candidate roster](team-builder-catalog-readiness.md) extend the earlier research below. Stable scope remains pending owner ratification and current-client verification. Hosted team links are scoped to v0.4.1. Main/Sub remain conditional on verified roster and restrictions. Target Zone stays a strategy note. The catalog, application and visual design are outside this discovery update.
+
 **Reconciled on 2026-12-04.** The [independent report](team-builder-domain-research.md) is preserved as supplied. The findings and scope below take precedence over the initial discovery notes that follow. Neither reviewer operated the current global client.
 
 ## Reconciled release scope
