@@ -13,6 +13,7 @@ export function openDatabase(
   variable: DatabaseVariable,
   max = 1,
   onQuery?: () => void,
+  onConnect?: () => void,
 ) {
   const parsed = z
     .url({ protocol: /^postgres(?:ql)?$/ })
@@ -40,6 +41,7 @@ export function openDatabase(
   });
   // Idle connections may be closed by Neon. Query failures still reject to the caller.
   pool.on("error", () => {});
+  if (onConnect) pool.once("connect", onConnect);
   return {
     db: drizzle(pool, { logger: onQuery ? { logQuery: onQuery } : false }),
     close: () => pool.end(),

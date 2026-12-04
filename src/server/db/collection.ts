@@ -24,6 +24,7 @@ export async function withCollectionSession<T>(
   operation: (tx: CollectionTransaction, userId: string) => Promise<T>,
   connection?: Database,
   onQuery?: () => void,
+  onConnect?: () => void,
 ) {
   const userId = (await readSession())?.user.id;
   if (typeof userId !== "string" || !userId.trim() || userId.length > 255) {
@@ -39,7 +40,12 @@ export async function withCollectionSession<T>(
     });
   if (connection) return run(connection);
 
-  const requestConnection = openDatabase("EDENFORGE_DATABASE_URL", 1, onQuery);
+  const requestConnection = openDatabase(
+    "EDENFORGE_DATABASE_URL",
+    1,
+    onQuery,
+    onConnect,
+  );
   try {
     return await run(requestConnection.db);
   } finally {

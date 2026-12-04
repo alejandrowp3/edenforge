@@ -21,15 +21,21 @@ import {
 function reply(
   body: unknown,
   status = 200,
-  timing?: { elapsed: number; statements: number },
+  timing?: {
+    auth: number;
+    elapsed: number;
+    connect: number;
+    statements: number;
+  },
 ) {
-  const headers = new Headers(accountHeaders);
+  const start = performance.now();
+  const response = Response.json(body, { status, headers: accountHeaders });
   if (timing)
-    headers.set(
+    response.headers.set(
       "Server-Timing",
-      `collection-db;dur=${timing.elapsed.toFixed(1)}, collection-sql;desc="${timing.statements}"`,
+      `session;dur=${timing.auth.toFixed(1)}, collection-db;dur=${timing.elapsed.toFixed(1)}, collection-connect;dur=${timing.connect.toFixed(1)}, collection-sql;desc="${timing.statements}", json;dur=${(performance.now() - start).toFixed(1)}`,
     );
-  return Response.json(body, { status, headers });
+  return response;
 }
 
 async function authorize(request: Request) {
@@ -43,9 +49,11 @@ async function authorize(request: Request) {
 async function run<T>(
   account: { id: string },
   operation: (tx: CollectionTransaction, id: string) => Promise<T>,
+  auth: number,
 ) {
   const start = performance.now();
   let statements = 0;
+  let connect = 0;
   const result = await withCollectionSession(
     async () => ({ user: account }),
     operation,
@@ -53,15 +61,26 @@ async function run<T>(
     () => {
       statements++;
     },
+    () => {
+      connect = performance.now() - start;
+    },
   );
-  return { result, timing: { elapsed: performance.now() - start, statements } };
+  return {
+    result,
+    timing: { auth, elapsed: performance.now() - start, connect, statements },
+  };
 }
 
 export async function GET(request: Request) {
   try {
+    const start = performance.now();
     const account = await authorize(request);
     if (account instanceof Response) return account;
-    const { result, timing } = await run(account, readCloudCollection);
+    const { result, timing } = await run(
+      account,
+      readCloudCollection,
+      performance.now() - start,
+    );
     return reply(result, 200, timing);
   } catch {
     return reply({ error: "Cloud collection unavailable." }, 503);
@@ -77,8 +96,10 @@ export async function POST(request: Request) {
     ) {
       return reply({ error: "Forbidden." }, 403);
     }
+    const start = performance.now();
     const account = await authorize(request);
     if (account instanceof Response) return account;
+    const auth = performance.now() - start;
     if (
       request.headers.get("content-type")?.split(";")[0] !== "application/json"
     ) {
@@ -110,8 +131,10 @@ export async function POST(request: Request) {
     const parsed = mutationSchema.safeParse(payload);
     if (!parsed.success)
       return reply({ error: "Invalid collection change." }, 400);
-    const { result, timing } = await run(account, (tx, id) =>
-      mutateCloudCollection(tx, id, parsed.data),
+    const { result, timing } = await run(
+      account,
+      (tx, id) => mutateCloudCollection(tx, id, parsed.data),
+      auth,
     );
     return reply(result.snapshot, result.conflict ? 409 : 200, timing);
   } catch (error) {

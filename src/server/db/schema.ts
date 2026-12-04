@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   integer,
+  index,
   jsonb,
   pgSchema,
   primaryKey,
@@ -12,9 +13,40 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Form } from "../../features/catalog/schema.ts";
+import type { Collection } from "../../features/collection/model.ts";
+import type { SharePrivacy } from "../../features/collection/hosted-share.ts";
 
 export const edenforge = pgSchema("edenforge");
 const stableIdPattern = sql.raw("'^[a-z0-9][a-z0-9-]{0,79}$'");
+
+export const collectionShares = edenforge.table(
+  "collection_shares",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    tokenDigest: text("token_digest").notNull().unique(),
+    snapshot: jsonb().$type<{ version: 1; collection: Collection }>().notNull(),
+    privacy: jsonb().$type<SharePrivacy>().notNull(),
+    revision: integer().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("collection_share_owner_created").on(t.userId, t.createdAt),
+    check("collection_share_digest", sql`${t.tokenDigest} ~ '^[a-f0-9]{64}$'`),
+    check("collection_share_revision", sql`${t.revision} >= 0`),
+    check("collection_share_owner", sql`length(${t.userId}) BETWEEN 1 AND 255`),
+    check("collection_share_expiration", sql`${t.expiresAt} > ${t.createdAt}`),
+    check("collection_share_revocation", sql`${t.revokedAt} >= ${t.createdAt}`),
+    check(
+      "collection_share_size",
+      sql`octet_length(${t.snapshot}::text) <= 524288`,
+    ),
+  ],
+);
 
 export const characterIdentities = edenforge.table(
   "character_identities",

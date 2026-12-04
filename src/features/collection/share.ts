@@ -126,19 +126,24 @@ export function snapshotOf(
   collection: Collection,
   includeAwakenings: boolean,
   identityOf: (formId: string) => string | undefined,
+  options = { rarity: true, points: true },
 ): Collection {
   const forms: Collection["forms"] = {};
   const identities = new Set<string>();
   for (const [id, state] of Object.entries(collection.forms)) {
     if (!state.owned) continue;
-    const { stellar, ...rest } = state;
-    forms[id] =
-      includeAwakenings && stellar !== undefined ? { ...rest, stellar } : rest;
+    forms[id] = { owned: true };
+    if (includeAwakenings && state.stellar !== undefined)
+      forms[id].stellar = state.stellar;
+    if (options.rarity && state.rarity !== undefined)
+      forms[id].rarity = state.rarity;
     const identity = identityOf(id);
     if (identity) identities.add(identity);
   }
   const points = Object.fromEntries(
-    Object.entries(collection.points).filter(([id]) => identities.has(id)),
+    Object.entries(collection.points).filter(
+      ([id]) => options.points && identities.has(id),
+    ),
   );
   return { forms, points };
 }
