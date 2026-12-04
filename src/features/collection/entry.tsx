@@ -8,8 +8,14 @@ import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
 import { decodeShare } from "./share";
-import { collectionSchema, storageKey, type Collection } from "./model";
-import { hostedPrefix, shareToken, unavailableShare } from "./hosted-share";
+import { storageKey, type Collection } from "./model";
+import {
+  hostedPrefix,
+  hostedSnapshotSchema,
+  shareToken,
+  unavailableShare,
+  type SharePrivacy,
+} from "./hosted-share";
 import { useShareFragment } from "./hash";
 import { CollectionScreen } from "./screen";
 import { Credits } from "./dialogs";
@@ -79,7 +85,10 @@ export function CollectionEntry({
   }
   if (!query.data || fragment === null)
     return <Loading message="Loading the character catalog…" />;
-  if (fragment || hostedOnly)
+  if (
+    hostedOnly ||
+    (fragment && !(session.state === "signed-in" && session.cloud))
+  )
     return (
       <SharedCollection
         key={fragment}
@@ -126,6 +135,7 @@ export function CollectionEntry({
         onScreen={onScreen}
         onCloudStatus={onCloudStatus}
         expire={expire}
+        fragment={fragment}
       />
     );
   return (
@@ -145,6 +155,7 @@ function CloudCollection({
   onScreen,
   onCloudStatus,
   expire,
+  fragment,
 }: {
   account: string;
   catalog: Catalog;
@@ -152,6 +163,7 @@ function CloudCollection({
   onScreen: (screen: Screen) => void;
   onCloudStatus: (account: string, status: string | null) => void;
   expire: () => void;
+  fragment: string;
 }) {
   const cloud = useCloudCollection(account, expire);
   const migration = useGuestMigration(account);
@@ -160,19 +172,31 @@ function CloudCollection({
     ? "Offline — cloud changes unavailable"
     : cloud.saving
       ? "Saving changes…"
-      : cloud.issue
-        ? "Changes could not be saved"
-        : cloud.queryError
-          ? "Cloud collection unavailable"
-          : cloud.data
-            ? "Saved to cloud"
-            : "Loading cloud collection";
+      : cloud.uncertain
+        ? "Cloud save outcome unknown"
+        : cloud.issue
+          ? "Changes could not be saved"
+          : cloud.queryError
+            ? "Cloud collection unavailable"
+            : cloud.data
+              ? "Saved to cloud"
+              : "Loading cloud collection";
 
   useEffect(
     () => onCloudStatus(account, status),
     [account, onCloudStatus, status],
   );
   useEffect(() => () => onCloudStatus(account, null), [account, onCloudStatus]);
+
+  if (fragment)
+    return (
+      <SharedCollection
+        key={fragment}
+        catalog={catalog}
+        fragment={fragment}
+        hostedOnly={false}
+      />
+    );
 
   if (!cloud.data)
     return cloud.queryError || !cloud.online ? (
@@ -241,6 +265,10 @@ function CloudCollection({
         catalog={catalog}
         collection={collection}
         confirmedCollection={confirmed.collection}
+        confirmedRevision={confirmed.revision}
+        replacementBlocked={
+          cloud.saving || cloud.uncertain || cloud.queryError || !cloud.online
+        }
         hostedShare={{
           account,
           revision: confirmed.revision,
@@ -259,10 +287,10 @@ function CloudCollection({
           cloud.edit({ kind: "details", id, identityId, patch, points })
         }
         undo={cloud.undo}
-        replace={async (incoming) =>
+        replace={async (incoming, revision) =>
           (await cloud.enqueue(
             { kind: "replace", collection: incoming },
-            confirmed.revision,
+            revision,
           ))
             ? "saved"
             : "blocked"
@@ -274,6 +302,7 @@ function CloudCollection({
           cloud={confirmed}
           local={migration.candidate.collection}
           busy={cloud.saving}
+          blocked={cloud.uncertain || cloud.queryError || !cloud.online}
           onClose={() => migration.setOpen(false)}
           submit={async (operation, revision) => {
             const marker = migration.candidate?.marker;
@@ -447,7 +476,9 @@ function SharedCollection({
   fragment: string;
   hostedOnly: boolean;
 }) {
-  const [snapshot, setSnapshot] = useState<Collection | string | null>(null);
+  const [snapshot, setSnapshot] = useState<
+    { collection: Collection; privacy?: SharePrivacy } | string | null
+  >(null);
   useEffect(() => {
     const controller = new AbortController();
     const restore = (event: PageTransitionEvent) => {
@@ -455,7 +486,7 @@ function SharedCollection({
     };
     window.addEventListener("pageshow", restore);
     const load = async () => {
-      if (!hostedOnly) return decodeShare(fragment);
+      if (!hostedOnly) return { collection: await decodeShare(fragment) };
       const token = fragment.slice(hostedPrefix.length);
       if (!fragment.startsWith(hostedPrefix) || !shareToken.test(token))
         throw new Error(unavailableShare);
@@ -472,7 +503,7 @@ function SharedCollection({
         const body = await response.json();
         throw new Error(body.error ?? unavailableShare);
       }
-      return collectionSchema.parse(await response.json()).collection;
+      return hostedSnapshotSchema.parse(await response.json());
     };
     load().then(
       (collection) => {
@@ -515,7 +546,8 @@ function SharedCollection({
     <CollectionScreen
       variant="shared"
       catalog={catalog}
-      collection={snapshot}
+      collection={snapshot.collection}
+      sharedPrivacy={snapshot.privacy}
       sharedReturnHref={hostedOnly ? "/" : "#roster"}
     />
   );

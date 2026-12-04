@@ -9,11 +9,12 @@ import { styleLabels, type Catalog } from "../catalog/schema";
 import { accountHeader } from "./cloud-model";
 import {
   expirationSchema,
+  sharePreviewSchema,
   type ShareAction,
   type ShareLink,
   type SharePrivacy,
 } from "./hosted-share";
-import { collectionSchema, type Collection } from "./model";
+import type { Collection } from "./model";
 import type { z } from "zod";
 
 export type HostedShareProps = {
@@ -43,10 +44,12 @@ export function HostedShareDialog({
     revision: number;
     privacy: SharePrivacy;
     collection: Collection;
+    digest: string;
   }>();
   const [manage, setManage] = useState(false);
   const [revoke, setRevoke] = useState<string>();
   const [url, setUrl] = useState("");
+  const [reference, setReference] = useState("");
   const [notice, setNotice] = useState("");
   const [copyError, setCopyError] = useState("");
   const reviewed = review?.revision === revision && review.privacy === privacy;
@@ -83,13 +86,16 @@ export function HostedShareDialog({
       // Keep the raw link and preview out of TanStack's mutation cache.
       const body = await request(action);
       if (action.action === "preview") {
+        const preview = sharePreviewSchema.parse(body);
         setReview({
           revision: action.revision,
           privacy: action.privacy,
-          collection: collectionSchema.parse(body).collection,
+          collection: preview.collection,
+          digest: preview.review,
         });
       } else if (action.action === "create") {
         setUrl(body.url);
+        setReference(body.id);
         setNotice("Link created. Copy it before closing.");
         setReview(undefined);
       } else {
@@ -151,6 +157,9 @@ export function HostedShareDialog({
                 className="grid gap-2 rounded-md border border-border p-3 text-sm"
               >
                 <span className="font-semibold">{link.status}</span>
+                <span className="break-all text-text-2">
+                  Reference {link.id}
+                </span>
                 <span className="text-text-2">
                   Created {dateTime(link.createdAt)} ·{" "}
                   {link.expiresAt
@@ -267,6 +276,7 @@ export function HostedShareDialog({
               loading={busy && mutation.variables?.action === "create"}
               onClick={() => {
                 setUrl("");
+                if (!reviewed) return;
                 setNotice("");
                 setCopyError("");
                 mutation.mutate({
@@ -274,6 +284,7 @@ export function HostedShareDialog({
                   revision,
                   privacy,
                   expiration,
+                  review: review.digest,
                 });
               }}
             >
@@ -282,6 +293,9 @@ export function HostedShareDialog({
           </div>
           {url && (
             <div className="grid gap-2">
+              <p className="break-all text-sm text-text-2">
+                Reference {reference}
+              </p>
               <input
                 aria-label="Hosted share link"
                 className="min-h-10 w-full rounded-md border border-border-control bg-surface px-2 text-sm"

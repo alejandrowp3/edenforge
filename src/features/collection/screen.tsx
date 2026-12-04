@@ -80,11 +80,13 @@ import {
 import { usePreferences } from "./preferences";
 import { awakeningStats } from "./stats";
 import { snapshotOf } from "./share";
+import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
 import {
   HostedShareDialog,
   type HostedShareProps,
 } from "./hosted-share-dialog";
+import type { SharePrivacy } from "./hosted-share";
 
 type UndoResult = "undone" | "conflict" | "unavailable";
 type Props = {
@@ -105,13 +107,19 @@ type Props = {
     points: number | undefined,
   ) => Change | null;
   undo?: (change: Change) => UndoResult | Promise<UndoResult>;
-  replace?: (collection: Collection) => Replacement | Promise<Replacement>;
+  replace?: (
+    collection: Collection,
+    revision?: number,
+  ) => Replacement | Promise<Replacement>;
+  confirmedRevision?: number;
+  replacementBlocked?: boolean;
   includeAwakenings?: boolean;
   onIncludeAwakenings?: (value: boolean) => void;
   onPreviewShared?: () => void;
   onOpenMine?: () => void;
   hostedShare?: HostedShareProps;
   sharedReturnHref?: string;
+  sharedPrivacy?: SharePrivacy;
   onRefreshCloud?: () => void;
   refreshDisabled?: boolean;
 };
@@ -141,16 +149,20 @@ export function CollectionScreen({
   update,
   undo,
   replace,
+  confirmedRevision,
+  replacementBlocked = false,
   includeAwakenings = true,
   onIncludeAwakenings,
   onPreviewShared,
   onOpenMine,
   hostedShare,
   sharedReturnHref = "#roster",
+  sharedPrivacy,
   onRefreshCloud,
   refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
+  const showAwakening = variant !== "shared" || sharedPrivacy?.stellar === true;
   const reduced = useReducedMotion() ?? false;
   const large = useIsLarge();
   const medium = useIsMedium();
@@ -169,6 +181,7 @@ export function CollectionScreen({
   const [replacement, setReplacement] = useState<{
     collection: Collection | "empty";
     file: string;
+    reviewed?: { revision: number; collection: Collection };
   } | null>(null);
   const [replacing, setReplacing] = useState(false);
   const backup = confirmedCollection ?? collection;
@@ -274,10 +287,11 @@ export function CollectionScreen({
         const progress = collection.forms[form.id];
         return matchesForm(form, filters, term, {
           owned: progress?.owned === true,
-          awakened: progress?.owned === true && progress.stellar === true,
+          awakened: progress?.owned ? progress.stellar : undefined,
+          shared: readOnly,
         });
       }),
-    [forms, filters, term, collection.forms],
+    [forms, filters, term, collection.forms, readOnly],
   );
   const visibleByIdentity = useMemo(() => {
     const map = new Map<string, Form[]>();
@@ -482,6 +496,10 @@ export function CollectionScreen({
       setReplacement({
         collection: readCollection(await file.text()),
         file: file.name,
+        reviewed:
+          confirmedRevision === undefined
+            ? undefined
+            : { revision: confirmedRevision, collection: backup },
       });
       setSheet(null);
     } catch (failure) {
@@ -566,6 +584,7 @@ export function CollectionScreen({
       onChange={patchFilters}
       counts={counts}
       showOwnership={!large}
+      showAwakening={showAwakening}
       density={!large && view === "codex" ? effectiveDensity : undefined}
       onDensity={(next) => changeView(() => setDensity(next))}
       overlay={overlay}
@@ -576,7 +595,7 @@ export function CollectionScreen({
       presentWeapons={presentWeapons}
     />
   );
-  const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} forms`;
+  const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} ${visible.length === 1 ? "form" : "forms"}`;
   const emptyCodex =
     variant === "mine" && stats.owned === 0 && !recoveryRequired;
   const summaryProps = {
@@ -585,6 +604,8 @@ export function CollectionScreen({
     companionsDone: stats.done,
     companions: identities.length,
     awakening: stats.awakening,
+    showAwakening,
+    awakeningUnknown: variant === "shared" && sharedPrivacy === undefined,
     stages: stats.stages,
     percent,
   };
@@ -866,7 +887,7 @@ export function CollectionScreen({
                     );
                     if (change)
                       announce(
-                        `${missingShown.length} forms recorded.`,
+                        `${count(missingShown.length, "form")} recorded.`,
                         change,
                       );
                   }}
@@ -1064,6 +1085,8 @@ export function CollectionScreen({
           form={details}
           progress={progressFor(collection, details.id)}
           points={pointsFor(collection, details.identityId)}
+          shared={variant === "shared"}
+          sharedPrivacy={sharedPrivacy}
           onClose={() => setDetails(null)}
           onSave={
             update
@@ -1086,7 +1109,7 @@ export function CollectionScreen({
         <ReplaceDialog
           mode={replacement.collection === "empty" ? "empty" : "import"}
           recovery={recoveryRequired}
-          current={collection}
+          current={replacement.reviewed?.collection ?? collection}
           incoming={
             replacement.collection === "empty"
               ? emptyCollection
@@ -1095,15 +1118,37 @@ export function CollectionScreen({
           fileName={replacement.file || "edenforge-collection.json"}
           catalogIds={formIds}
           busy={replacing}
+          blocked={replacementBlocked}
+          onReviewLatest={
+            replacement.reviewed &&
+            replacement.reviewed.revision !== confirmedRevision
+              ? () => {
+                  if (confirmedRevision !== undefined)
+                    setReplacement({
+                      ...replacement,
+                      reviewed: {
+                        revision: confirmedRevision,
+                        collection: backup,
+                      },
+                    });
+                }
+              : undefined
+          }
           onCancel={() => {
             if (!replacing) setReplacement(null);
           }}
           onConfirm={async () => {
+            if (
+              replacementBlocked ||
+              replacement.reviewed?.revision !== confirmedRevision
+            )
+              return;
             setReplacing(true);
             const result = await replace(
               replacement.collection === "empty"
                 ? emptyCollection
                 : replacement.collection,
+              replacement.reviewed?.revision,
             );
             setReplacing(false);
             if (confirmedCollection && result !== "saved") {

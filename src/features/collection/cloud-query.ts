@@ -24,6 +24,7 @@ import {
 
 type Cache = { confirmed: CloudSnapshot; collection: Collection };
 type Pending = { operation: CloudOperation; finish: (saved: boolean) => void };
+type ChangeRequest = z.infer<typeof mutationSchema>;
 const cloudKey = (account: string) => ["private-collection", account] as const;
 
 class CloudError extends Error {
@@ -80,6 +81,8 @@ export function useCloudCollection(account: string, expire: () => void) {
   const epoch = useRef(0);
   const active = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
+  const unresolved = useRef<ChangeRequest | null>(null);
+  const [uncertain, setUncertain] = useState(false);
   const [saving, setSaving] = useState(false);
   const [issue, setIssue] = useState<string | null>(null);
   const online = useSyncExternalStore(
@@ -95,8 +98,10 @@ export function useCloudCollection(account: string, expire: () => void) {
       return { confirmed, collection: confirmed.collection };
     },
     retry: false,
-    refetchOnWindowFocus: () => (!queue.current.length ? "always" : false),
-    refetchOnReconnect: () => (!queue.current.length ? "always" : false),
+    refetchOnWindowFocus: () =>
+      !queue.current.length && !unresolved.current ? "always" : false,
+    refetchOnReconnect: () =>
+      !queue.current.length && !unresolved.current ? "always" : false,
   });
   const { mutateAsync } = useMutation({
     mutationKey,
@@ -112,7 +117,8 @@ export function useCloudCollection(account: string, expire: () => void) {
     // Only an uncertain transport failure gets the same request ID and expected revision once more.
     retry: (count, error) =>
       count === 0 &&
-      error instanceof TypeError &&
+      (error instanceof TypeError ||
+        (error instanceof Error && error.name === "TimeoutError")) &&
       navigator.onLine &&
       active.current,
     retryDelay: 250,
@@ -152,6 +158,7 @@ export function useCloudCollection(account: string, expire: () => void) {
     const controller = new AbortController();
     inFlight.current = controller;
     let latest = confirmed;
+    let submitted: ChangeRequest | undefined;
     try {
       while (
         active.current &&
@@ -159,12 +166,13 @@ export function useCloudCollection(account: string, expire: () => void) {
         queue.current.length
       ) {
         const item = queue.current[0];
+        submitted = {
+          revision: latest.revision,
+          mutationId: crypto.randomUUID(),
+          operation: item.operation,
+        };
         latest = await mutateAsync({
-          change: {
-            revision: latest.revision,
-            mutationId: crypto.randomUUID(),
-            operation: item.operation,
-          },
+          change: submitted,
           signal: controller.signal,
         });
         if (!active.current || controller.signal.aborted) return;
@@ -175,20 +183,31 @@ export function useCloudCollection(account: string, expire: () => void) {
     } catch (error) {
       if (!active.current || controller.signal.aborted) return;
       epoch.current++;
-      for (const item of queue.current.splice(0)) item.finish(false);
+      const discarded = queue.current.splice(0);
+      for (const item of discarded) item.finish(false);
       if (sessionError(error)) {
         client.removeQueries({ queryKey: key, exact: true });
         expire();
         return;
       }
       const conflict = error instanceof CloudError && error.status === 409;
+      const unknown =
+        !conflict && (!(error instanceof CloudError) || error.status >= 500);
+      if (unknown && submitted) {
+        unresolved.current = submitted;
+        setUncertain(true);
+      }
       project(conflict && error.snapshot ? error.snapshot : latest);
+      const queued =
+        discarded.length > 1 ? " Later queued edits were not sent." : "";
       setIssue(
-        conflict
-          ? "The collection changed on another device. Review the latest collection and try your edit again."
-          : error instanceof CloudError && error.status === 413
-            ? "This change would exceed the collection size limit."
-            : "Changes could not be saved. Refresh the cloud collection before trying again.",
+        (unknown
+          ? "The last save may have reached the server. Refresh cloud to reconcile it before editing."
+          : conflict
+            ? "The collection changed on another device. Review the latest collection and try your edit again."
+            : error instanceof CloudError && error.status === 413
+              ? "This change would exceed the collection size limit."
+              : "The server rejected the change.") + queued,
       );
     } finally {
       if (inFlight.current === controller) inFlight.current = null;
@@ -198,7 +217,8 @@ export function useCloudCollection(account: string, expire: () => void) {
 
   function enqueue(operation: CloudOperation, expectedRevision?: number) {
     const previous = client.getQueryData<Cache>(key);
-    if (!previous || !navigator.onLine || !active.current) return null;
+    if (!previous || !navigator.onLine || !active.current || unresolved.current)
+      return null;
     const existingQueue = queue.current.length;
     if (
       expectedRevision !== undefined &&
@@ -260,13 +280,54 @@ export function useCloudCollection(account: string, expire: () => void) {
     data: sessionError(query.error) ? undefined : query.data,
     queryError: query.isError,
     issue,
+    uncertain,
     online,
     saving,
     edit,
     undo,
     enqueue,
     refresh: async () => {
-      if (queue.current.length) return;
+      if (queue.current.length || inFlight.current) return;
+      const change = unresolved.current;
+      if (change) {
+        const controller = new AbortController();
+        inFlight.current = controller;
+        setSaving(true);
+        try {
+          let reconciled: CloudSnapshot;
+          try {
+            reconciled = await mutateAsync({
+              change,
+              signal: controller.signal,
+            });
+          } catch (error) {
+            if (!(
+              error instanceof CloudError &&
+              error.status === 409 &&
+              error.snapshot
+            ))
+              throw error;
+            reconciled = error.snapshot;
+          }
+          if (!active.current || controller.signal.aborted) return;
+          project(reconciled);
+          unresolved.current = null;
+          setUncertain(false);
+          setIssue(null);
+          confirmReconciled(account);
+        } catch (error) {
+          if (
+            active.current &&
+            !controller.signal.aborted &&
+            sessionError(error)
+          )
+            expire();
+        } finally {
+          if (inFlight.current === controller) inFlight.current = null;
+          if (active.current && !controller.signal.aborted) setSaving(false);
+        }
+        return;
+      }
       const result = await query.refetch();
       if (result.isSuccess && !queue.current.length) {
         setIssue(null);

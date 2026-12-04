@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
+import { count, noun } from "../../lib/plural";
 import { cn } from "../../lib/cn";
 import { Dialog } from "../dialog";
 import { paths } from "../icon-paths";
@@ -102,6 +103,8 @@ export function CompletionSummary({
   companionsDone,
   companions,
   awakening,
+  showAwakening = true,
+  awakeningUnknown = false,
   stages,
   percent,
   compact,
@@ -111,6 +114,8 @@ export function CompletionSummary({
   companionsDone: number;
   companions: number;
   awakening: ReturnType<typeof awakeningStats>;
+  showAwakening?: boolean;
+  awakeningUnknown?: boolean;
   stages: StageStat[];
   percent: number;
   compact: boolean;
@@ -123,16 +128,16 @@ export function CompletionSummary({
             {owned}
           </span>
           <span className="font-sans text-[13.5px] text-text-3">
-            / {total} forms
+            / {noun(total, "form")}
           </span>
           <span className="ml-auto font-sans text-[13px] font-medium tabular-nums text-text-2">
-            {companionsDone}/{companions} complete · {awakening.awakenedTotal}{" "}
-            awakened
+            {companionsDone}/{companions} complete
+            {showAwakening ? ` · ${awakening.awakenedTotal} awakened` : ""}
           </span>
         </div>
         <ProgressBar
           value={percent}
-          label={`${owned} of ${total} forms owned`}
+          label={`${owned} of ${count(total, "form")} owned`}
         />
       </section>
     );
@@ -161,7 +166,7 @@ export function CompletionSummary({
           </div>
           <ProgressBar
             value={percent}
-            label={`${owned} of ${total} forms owned`}
+            label={`${owned} of ${count(total, "form")} owned`}
           />
         </div>
         <div className={cn("flex min-w-0 flex-col gap-1.5", divider)}>
@@ -177,38 +182,48 @@ export function CompletionSummary({
             </span>
           </div>
         </div>
-        <div
-          className={cn("flex min-w-0 flex-col gap-1.5", divider)}
-          title={`${awakening.unconfirmedForms} forms have unconfirmed eligibility. They are not counted as available or unavailable.`}
-        >
-          <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
-            <StarGlyph size={12} filled className="text-sa" />
-            Stellar Awakening
-          </span>
-          <div className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="font-serif text-[28px] leading-none tabular-nums">
-              {awakening.awakenedVerified}
+        {showAwakening ? (
+          <div
+            className={cn("flex min-w-0 flex-col gap-1.5", divider)}
+            title={`${count(awakening.unconfirmedForms, "form")} ${noun(awakening.unconfirmedForms, "has", "have")} unconfirmed eligibility. They are not counted as available or unavailable.`}
+          >
+            <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
+              <StarGlyph size={12} filled className="text-sa" />
+              Stellar Awakening
             </span>
-            <span className="font-sans text-[13.5px] text-text-3">
-              / {awakening.verifiedEligible} verified
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              <span className="font-serif text-[28px] leading-none tabular-nums">
+                {awakening.awakenedVerified}
+              </span>
+              <span className="font-sans text-[13.5px] text-text-3">
+                / {awakening.verifiedEligible} verified
+              </span>
+            </div>
+            {awakening.awakenedUnconfirmed > 0 && (
+              <span className="font-sans text-[12.5px] text-text-3">
+                +{awakening.awakenedUnconfirmed} on unconfirmed forms
+              </span>
+            )}
+            {awakening.awakenedUnavailable > 0 && (
+              <span className="font-sans text-[12.5px] text-text-3">
+                +{awakening.awakenedUnavailable} on forms marked unavailable
+              </span>
+            )}
+            <span className="sr-only">
+              {awakening.awakenedVerified} of{" "}
+              {count(awakening.verifiedEligible, "form")} with verified
+              eligibility awakened. {count(awakening.unconfirmedForms, "form")}{" "}
+              {noun(awakening.unconfirmedForms, "has", "have")} unconfirmed
+              eligibility.
             </span>
           </div>
-          {awakening.awakenedUnconfirmed > 0 && (
-            <span className="font-sans text-[12.5px] text-text-3">
-              +{awakening.awakenedUnconfirmed} on unconfirmed forms
-            </span>
-          )}
-          {awakening.awakenedUnavailable > 0 && (
-            <span className="font-sans text-[12.5px] text-text-3">
-              +{awakening.awakenedUnavailable} on forms marked unavailable
-            </span>
-          )}
-          <span className="sr-only">
-            {awakening.awakenedVerified} of {awakening.verifiedEligible} forms
-            with verified eligibility awakened. {awakening.unconfirmedForms}{" "}
-            forms have unconfirmed eligibility.
-          </span>
-        </div>
+        ) : (
+          <div className={cn("text-sm text-text-3", divider)}>
+            {awakeningUnknown
+              ? "Awakening totals unavailable for this link"
+              : "Stellar Awakening not shared"}
+          </div>
+        )}
         <div
           className={cn("grid min-w-0 grid-cols-4 gap-x-3 gap-y-1", divider)}
         >

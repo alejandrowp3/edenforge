@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { collectionSchema } from "./model.ts";
 
 export const hostedPrefix = "#s=";
 export const shareToken = /^[A-Za-z0-9_-]{32}$/;
@@ -8,6 +9,13 @@ const privacySchema = z.strictObject({
   points: z.boolean(),
 });
 export type SharePrivacy = z.infer<typeof privacySchema>;
+export const hostedSnapshotSchema = collectionSchema.extend({
+  privacy: privacySchema,
+});
+const reviewDigest = z.string().regex(/^[a-f0-9]{64}$/);
+export const sharePreviewSchema = collectionSchema.extend({
+  review: reviewDigest,
+});
 export const expirationSchema = z.enum(["7", "30", "never"]);
 const selection = {
   revision: z.number().int().min(0).max(2147483647),
@@ -19,6 +27,7 @@ export const shareAction = z.discriminatedUnion("action", [
     action: z.literal("create"),
     ...selection,
     expiration: expirationSchema,
+    review: reviewDigest,
   }),
   z.strictObject({ action: z.literal("revoke"), id: z.uuid() }),
 ]);

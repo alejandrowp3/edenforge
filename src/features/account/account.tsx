@@ -15,6 +15,7 @@ import {
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { accountHeader } from "../collection/cloud-model";
 
 const auth = createAuthClient();
 const AccountTriggerContext = createContext<{
@@ -89,6 +90,7 @@ export function AccountProvider({
   const [switching, setSwitching] = useState(false);
   const check = useRef<AbortController | null>(null);
   const sessionChanging = useRef(false);
+  const generation = useRef(0);
   const saves = useRef(new Map<Promise<boolean>, string>());
   const unconfirmed = useRef(new Set<string>());
   const callbackFailed = useSyncExternalStore(
@@ -98,6 +100,9 @@ export function AccountProvider({
   );
 
   const expire = useCallback(() => {
+    generation.current++;
+    sessionChanging.current = false;
+    setBusy(null);
     check.current?.abort();
     setSession({ state: "expired" });
   }, []);
@@ -221,6 +226,7 @@ export function AccountProvider({
   async function changeSession(action: Action) {
     if (sessionChanging.current) return;
     sessionChanging.current = true;
+    const current = ++generation.current;
     check.current?.abort();
     setBusy(action);
     setError("");
@@ -232,44 +238,58 @@ export function AccountProvider({
         // The SDK performs the OAuth redirect. Keep the pending state until navigation.
         return;
       }
-      if (session.state === "signed-in") {
-        const account = session.account.id;
-        for (;;) {
-          const pending = [...saves.current].filter(
-            ([, owner]) => owner === account,
-          );
-          if (!pending.length) break;
-          await Promise.all(pending.map(([save]) => save));
+      if (session.state !== "signed-in") return;
+      const account = session.account.id;
+      for (;;) {
+        const pending = [...saves.current].filter(
+          ([, owner]) => owner === account,
+        );
+        if (!pending.length) break;
+        await Promise.all(pending.map(([save]) => save));
+        if (generation.current !== current) return;
+      }
+      if (unconfirmed.current.has(account)) {
+        const confirmed = window.confirm(
+          "Some cloud saves could not be confirmed and may have reached the server. Stay to refresh your collection, or continue leaving this account?",
+        );
+        if (!confirmed) {
+          return;
         }
-        if (unconfirmed.current.has(account)) {
-          const confirmed = window.confirm(
-            "Some cloud saves could not be confirmed and may have reached the server. Stay to refresh your collection, or continue leaving this account?",
-          );
-          if (!confirmed) {
-            sessionChanging.current = false;
-            setBusy(null);
-            return;
-          }
-          unconfirmed.current.delete(account);
-        }
+        unconfirmed.current.delete(account);
       }
       setSession({ state: "loading" });
-      const result = await auth.signOut();
-      if (result.error) throw new Error();
+      const result = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        headers: { [accountHeader]: account },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (generation.current !== current) return;
+      if (!result.ok) throw new Error();
       setSession({ state: "guest" });
       notifyOtherTabs();
       setSwitching(action === "switch");
       if (action === "sign-out") setOpen(false);
     } catch {
+      if (generation.current !== current) return;
       setError(
         action === "google" || action === "discord"
           ? "Sign-in couldn’t start. Try again in a moment."
           : "Sign-out couldn’t complete. Try again in a moment.",
       );
+    } finally {
+      if (
+        generation.current === current &&
+        (action === "sign-out" || action === "switch")
+      ) {
+        sessionChanging.current = false;
+        setBusy(null);
+        loadSession();
+      }
     }
-    sessionChanging.current = false;
-    setBusy(null);
-    if (action === "sign-out" || action === "switch") loadSession();
+    if (action === "google" || action === "discord") {
+      sessionChanging.current = false;
+      setBusy(null);
+    }
   }
 
   const signedIn = session.state === "signed-in";

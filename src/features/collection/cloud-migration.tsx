@@ -106,18 +106,21 @@ function summary(collection: Collection) {
 }
 
 export function CloudMigrationDialog({
-  cloud,
+  cloud: latest,
   local,
   onClose,
   submit,
   busy,
+  blocked,
 }: {
   cloud: CloudSnapshot;
   local: Collection;
   onClose: () => void;
   submit: (operation: CloudOperation, revision: number) => Promise<boolean>;
   busy: boolean;
+  blocked: boolean;
 }) {
+  const [cloud, setReviewed] = useState(latest);
   const [choice, setChoice] = useState<"merge" | "replace" | null>(null);
   const [prefer, setPrefer] = useState<"cloud" | "local" | null>(null);
   const [failed, setFailed] = useState(false);
@@ -126,8 +129,10 @@ export function CloudMigrationDialog({
     !Object.keys(cloud.collection.points).length;
   const preview = mergeCollections(cloud.collection, local, prefer ?? "cloud");
   const conflicts = preview.formConflicts + preview.pointConflicts;
+  const stale = cloud.revision !== latest.revision;
 
   async function confirm(operation: CloudOperation) {
+    if (stale || blocked || busy) return;
     setFailed(false);
     if (!(await submit(operation, cloud.revision))) setFailed(true);
   }
@@ -191,11 +196,32 @@ export function CloudMigrationDialog({
           collection and try again.
         </InlineNotice>
       )}
-      {choice ? (
+      {stale ? (
+        <InlineNotice
+          actions={
+            <Button
+              disabled={busy || blocked}
+              onClick={() => {
+                setReviewed(latest);
+                setChoice(null);
+                setPrefer(null);
+                setFailed(false);
+              }}
+            >
+              Review latest collection
+            </Button>
+          }
+        >
+          The cloud collection changed. Review it again and choose which values
+          to keep.
+        </InlineNotice>
+      ) : choice ? (
         <div className="flex flex-wrap gap-2">
           <Button
             loading={busy}
-            disabled={choice === "merge" && conflicts > 0 && !prefer}
+            disabled={
+              blocked || (choice === "merge" && conflicts > 0 && !prefer)
+            }
             variant={
               choice === "replace" && !cloudEmpty ? "destructive" : "primary"
             }
