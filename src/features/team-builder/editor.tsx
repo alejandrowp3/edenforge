@@ -43,7 +43,7 @@ import {
 } from "./picks";
 import { formTitle, ownershipFor, purposes as presetPurposes } from "./present";
 import { RosterDock, RosterModal } from "./roster";
-import { explainResult, useTeamStoreApi, type TeamResult } from "./runtime";
+import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
 import { summarizeTeam, type CollectionAvailability } from "./composition";
@@ -95,6 +95,8 @@ export function TeamEditor({
   library,
   source,
   writable,
+  editTeam,
+  cloud = false,
   onRename,
   onDuplicate,
   onDelete,
@@ -104,11 +106,12 @@ export function TeamEditor({
   library: GuestTeamLibrary;
   source: CollectionAvailability;
   writable: boolean;
+  editTeam: (version: TeamVersion, edit: GuestTeamEdit) => Promise<TeamResult>;
+  cloud?: boolean;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   onDelete: (entry: GuestTeamEntry) => void;
 }) {
-  const store = useTeamStoreApi();
   const medium = useIsMedium();
   const wide = useMediaQuery("(min-width: 80rem)");
   const { team } = entry;
@@ -175,12 +178,14 @@ export function TeamEditor({
     if (!writable) {
       const result: TeamResult = {
         status: "unavailable",
-        message: "Guest teams are read-only in this browser.",
+        message: cloud
+          ? "Cloud teams are read-only right now."
+          : "Guest teams are read-only in this browser.",
       };
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
-    const result = await store.getState().edit(snap.version, edit);
+    const result = await editTeam(snap.version, edit);
     if (result.status !== "saved") {
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
@@ -195,9 +200,15 @@ export function TeamEditor({
           : null;
       setNotice({
         tone: "success",
-        message: options.message ?? "Saved on this device.",
+        message:
+          options.message ??
+          (cloud ? "Saved to Cloud." : "Saved on this device."),
         undo:
-          inverse && committed
+          inverse &&
+          committed &&
+          (!cloud ||
+            inverse.kind !== "assign" ||
+            forms.has(inverse.args[1].formId))
             ? { version: committed.version, edit: inverse }
             : undefined,
       });
@@ -208,9 +219,7 @@ export function TeamEditor({
   async function undo() {
     const pendingUndo = notice?.undo;
     if (!pendingUndo) return;
-    const result = await store
-      .getState()
-      .edit(pendingUndo.version, pendingUndo.edit);
+    const result = await editTeam(pendingUndo.version, pendingUndo.edit);
     setNotice(
       result.status === "saved"
         ? { tone: "success", message: "Undone." }
@@ -224,6 +233,7 @@ export function TeamEditor({
     );
   }
   const undoValid =
+    writable &&
     notice?.undo &&
     notice.undo.version.libraryId === library.id &&
     notice.undo.version.teamId === entry.team.id &&

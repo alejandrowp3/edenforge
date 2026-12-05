@@ -31,6 +31,7 @@ import {
   validateLedger,
 } from "../src/server/db/recovery.ts";
 import { teamCommandSchema } from "../src/features/team-builder/cloud-contract.ts";
+import { createTeam } from "../src/features/team-builder/operations.ts";
 
 test(
   "rehearse fenced Cloud recovery and explicit pre-feature restore in disposable development databases",
@@ -236,6 +237,30 @@ test(
         kind: "create",
         name: "Purge after backup",
       });
+      for (let ownerIndex = 0; ownerIndex < 5; ownerIndex++) {
+        await send("synthetic-volume-" + ownerIndex, {
+          kind: "copy-guest",
+          libraryId: "large-recovery",
+          teams: Array.from({ length: 50 }, (_, index) => {
+            const team = createTeam(
+              "volume-" + index,
+              "Recovery volume " + index,
+            );
+            team.strategyNotes = ("Synthetic long plan " + index + " ")
+              .repeat(180)
+              .slice(0, 3900);
+            team.slots = team.slots.map((slot, position) => ({
+              ...slot,
+              assignment: {
+                id: "hist-" + position,
+                formId: "historical-" + position,
+                notes: "Synthetic assignment notes. ".repeat(26),
+              },
+            })) as typeof team.slots;
+            return { revision: 1, team };
+          }),
+        });
+      }
       const prior = sealLedger(
         { v: 1, createdAt: new Date().toISOString(), deleted: [], active: [] },
         key,
@@ -358,10 +383,14 @@ test(
       const restoreMs = Math.round(performance.now() - before);
       const [restored] = (
         await target.admin.db.execute(
-          sql`select state,generation,(select array_agg(team_id) from edenforge.teams) as ids,(select count(*)::int from edenforge.team_deletions) as deletes,(select count(*)::int from edenforge.account_deletions) as purges from edenforge.cloud_team_control`,
+          sql`select state,generation,(select array_agg(team_id) from edenforge.teams where user_id=${keeper}) as ids,
+            (select count(*)::int from edenforge.teams where user_id like 'synthetic-volume-%') as volume,
+            (select count(*)::int from edenforge.team_deletions) as deletes,
+            (select count(*)::int from edenforge.account_deletions) as purges from edenforge.cloud_team_control`,
         )
       ).rows;
       assert.deepEqual(restored.ids, [keep.teams![0].teamId]);
+      assert.equal(restored.volume, 250);
       assert.equal(restored.deletes, 1);
       assert.equal(restored.purges, 1);
       assert.equal(restored.state, "disabled");
@@ -445,6 +474,7 @@ test(
           backupBytes: Buffer.byteLength(backup),
           backupMs,
           restoreMs,
+          restoredVolumeTeams: restored.volume,
           missingFenceBlocked: true,
           postBackupTeamAndAccountDeletionsFenced: true,
           cliArtifactFailuresFenced: true,

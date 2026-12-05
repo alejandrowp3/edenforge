@@ -23,19 +23,25 @@ function Pending({ children }: { children: string }) {
 // The editor, roster and rules are fetched when /teams opens, not with the Collection.
 const TeamWorkspace = lazy(() => import("../team-builder/workspace"));
 
-export function TeamRoute() {
+export function TeamRoute({ cloudTeams = false }: { cloudTeams?: boolean }) {
   const reference = useContext(TeamCatalogReference);
   if (!reference)
     throw new Error("Missing catalog reference for Team Builder.");
-  return <TeamRouteContent reference={reference} />;
+  return <TeamRouteContent reference={reference} cloudTeams={cloudTeams} />;
 }
 
-function TeamRouteContent({ reference }: { reference: CatalogReference }) {
+function TeamRouteContent({
+  reference,
+  cloudTeams,
+}: {
+  reference: CatalogReference;
+  cloudTeams: boolean;
+}) {
   const query = useQuery(catalogQuery(reference));
   if (query.data)
     return (
       <Suspense fallback={<Pending>Opening Team Builder…</Pending>}>
-        <TeamWorkspace catalog={query.data} />
+        <TeamWorkspace catalog={query.data} cloudTeams={cloudTeams} />
       </Suspense>
     );
 

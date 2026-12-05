@@ -64,6 +64,13 @@
       "when": 1796470000003,
       "version": "7",
       "idx": 8
+    },
+    {
+      "tag": "0009_team_deletion_receipts",
+      "breakpoints": true,
+      "when": 1796470000004,
+      "version": "7",
+      "idx": 9
     }
   ]
 }

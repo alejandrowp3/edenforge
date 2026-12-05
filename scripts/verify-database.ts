@@ -23,7 +23,7 @@ try {
       (select count(*) from edenforge.character_identities)::int identities,
       to_regclass('edenforge.cloud_team_control') is not null as cloud_teams`,
   );
-  assert.equal(state.migrations, state.cloud_teams ? 9 : 5);
+  assert.equal(state.migrations, state.cloud_teams ? 10 : 5);
   assert.ok(Number(state.forms) >= 322);
   assert.ok(Number(state.identities) >= 211);
   tables.push(state.cloud_teams ? "account_deletions" : "deleted_accounts");
