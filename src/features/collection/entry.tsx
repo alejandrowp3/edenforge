@@ -30,13 +30,20 @@ import { Credits } from "./dialogs";
 import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
 import { Button, buttonClass } from "../../components/ui/button";
-import { BuildPreview, TeamPreview } from "../preview/previews";
+import { BuildPreview } from "../preview/previews";
 import { useAccountSession } from "../account/account";
 import { useCloudCollection } from "./cloud-query";
 import { CloudMigrationDialog, useGuestMigration } from "./cloud-migration";
 import { InlineNotice } from "../../components/ui/feedback";
 
 export type Screen = "collection" | "shared" | "team" | "build";
+
+export type CloudSaveState = "pending" | "failed" | "uncertain" | null;
+type ReportCloudStatus = (
+  account: string,
+  status: string | null,
+  saveState: CloudSaveState,
+) => void;
 
 const pad = "px-4 md:px-6 lg:px-8";
 
@@ -52,7 +59,7 @@ export function CollectionEntry({
   screen: Screen;
   onScreen: (screen: Screen) => void;
   onSaveIssue: (issue: boolean) => void;
-  onCloudStatus: (account: string, status: string | null) => void;
+  onCloudStatus: ReportCloudStatus;
   hostedOnly?: boolean;
 }) {
   const fragment = useShareFragment();
@@ -189,7 +196,7 @@ function CloudCollection({
   catalog: Catalog;
   screen: Screen;
   onScreen: (screen: Screen) => void;
-  onCloudStatus: (account: string, status: string | null) => void;
+  onCloudStatus: ReportCloudStatus;
   expire: () => void;
   fragment: string;
 }) {
@@ -210,11 +217,22 @@ function CloudCollection({
               ? "Saved to cloud"
               : "Loading cloud collection";
 
+  const saveState: CloudSaveState = cloud.saving
+    ? "pending"
+    : cloud.uncertain
+      ? "uncertain"
+      : cloud.issue
+        ? "failed"
+        : null;
+
   useEffect(
-    () => onCloudStatus(account, status),
-    [account, onCloudStatus, status],
+    () => onCloudStatus(account, status, saveState),
+    [account, onCloudStatus, status, saveState],
   );
-  useEffect(() => () => onCloudStatus(account, null), [account, onCloudStatus]);
+  useEffect(
+    () => () => onCloudStatus(account, null, null),
+    [account, onCloudStatus],
+  );
 
   if (fragment)
     return (
@@ -247,7 +265,7 @@ function CloudCollection({
     );
 
   const { collection, confirmed } = cloud.data;
-  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "team") return null;
   if (screen === "build") return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (
@@ -423,6 +441,7 @@ function PersonalCollection({
     () => onSaveIssue(Boolean(issue) || status === "protected"),
     [issue, status, onSaveIssue],
   );
+  useEffect(() => () => onSaveIssue(false), [onSaveIssue]);
 
   if (status === "loading")
     return (
@@ -431,7 +450,7 @@ function PersonalCollection({
         variant={screen === "shared" ? "preview" : "mine"}
       />
     );
-  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "team") return null;
   if (screen === "build") return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (
