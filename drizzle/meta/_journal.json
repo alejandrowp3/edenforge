@@ -57,6 +57,13 @@
       "version": "7",
       "breakpoints": true,
       "tag": "0007_cloud_team_constraints"
+    },
+    {
+      "tag": "0008_recovery_fail_closed",
+      "breakpoints": true,
+      "when": 1796470000003,
+      "version": "7",
+      "idx": 8
     }
   ]
 }

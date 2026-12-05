@@ -1,11 +1,12 @@
 // Encrypted logical backup, restore and recovery ledger for player data.
 //   backup <file>            consistent snapshot -> AES-256-GCM file
 //   ledger <file>            signed deletion/active-link ledger (no player data)
-//   restore <backup> <ledger>  ledger is REQUIRED; everything is applied in one transaction
+//   restore <backup> <ledger> <target-host> <target-db> <target-id>
 // EDENFORGE_BACKUP_KEY is 32 random bytes, base64. Keep it and the files outside Git and Vercel.
 // Managed Auth identities and the catalog are not included: run db:migrate and db:seed first.
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { z } from "zod";
 import { openDatabase } from "../src/server/db/connection.ts";
 import {
   backupDatabase,
@@ -26,11 +27,12 @@ import {
   restoreCloudDatabase,
 } from "../src/server/db/team-recovery.ts";
 
-const [action, file, ledgerFile, legacy] = process.argv.slice(2);
+const [action, file, ledgerFile, targetHost, targetDb, targetId] =
+  process.argv.slice(2);
 assert.ok(
   (action === "restore" ? ledgerFile : file) &&
     ["backup", "ledger", "restore", "fence-ledger"].includes(action),
-  "Usage: recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | restore <backup> <ledger> [--pre-feature]",
+  "Usage: recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
 );
 const key = readKey();
 const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
@@ -70,11 +72,25 @@ try {
       console.log(
         "Source fenced. Store the signed ledger independently of the source database.",
       );
-    } else if (action === "restore" && legacy === undefined) {
+    } else if (action === "restore") {
+      const endpoint = new URL(
+        process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "",
+      );
+      const sourceId = z.uuid().parse(targetId).toLowerCase();
+      if (
+        targetHost !== endpoint.hostname ||
+        targetDb !== decodeURIComponent(endpoint.pathname.slice(1))
+      )
+        throw new Error(
+          "Supply the authorized direct host, database and control UUID for restore",
+        );
       await restoreCloudDatabase(
         db,
-        await readFile(file, "utf8"),
-        await readFile(ledgerFile, "utf8"),
+        { database: targetDb, sourceId },
+        async () => ({
+          encrypted: await readFile(file, "utf8"),
+          signed: await readFile(ledgerFile, "utf8"),
+        }),
         key,
       );
       console.log(
@@ -103,7 +119,7 @@ try {
     });
   } else {
     assert.equal(
-      legacy,
+      targetHost,
       "--pre-feature",
       "Explicitly select pre-feature recovery against a pre-feature target.",
     );

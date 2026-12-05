@@ -110,8 +110,11 @@ export async function backupCloudDatabase(
           sql`select source_id as source,generation,state,clock_timestamp() as now from edenforge.cloud_team_control`,
         )
       ).rows;
-      if (meta.state === "restore-blocked")
-        throw new Error("Cannot back up an unresolved restore");
+      if (
+        !meta ||
+        !["disabled", "ready", "fenced"].includes(String(meta.state))
+      )
+        throw new Error("Cannot back up an unresolved recovery source");
       const dump = {} as z.infer<typeof dumpSchema>["dump"];
       for (const table of tables) {
         const [row] = (
@@ -149,7 +152,7 @@ export async function fenceAndExportCloudLedger(
         sql`select state,source_id,generation from edenforge.cloud_team_control`,
       )
     ).rows;
-    if (!meta || meta.state === "restore-blocked")
+    if (!meta || !["disabled", "ready", "fenced"].includes(String(meta.state)))
       throw new Error("This is not a complete recovery source");
     if (meta.state !== "fenced")
       await tx.execute(
@@ -191,22 +194,51 @@ async function requireEmpty(tx: CollectionTransaction) {
   }
 }
 
+export type RestoreTarget = { database: string; sourceId: string };
+
+async function targetControl(
+  tx: CollectionTransaction,
+  expected: RestoreTarget,
+) {
+  const rows = (
+    await tx.execute(sql`select state, source_id, generation,
+    current_database() as database,
+    pg_get_userbyid((select relowner from pg_class
+      where oid='edenforge.cloud_team_control'::regclass))=current_user as owner
+    from edenforge.cloud_team_control where singleton`)
+  ).rows;
+  const [target] = rows;
+  if (
+    rows.length !== 1 ||
+    target.database !== expected.database ||
+    target.source_id !== expected.sourceId ||
+    target.owner !== true
+  )
+    throw new Error(
+      "Recovery target identity or migration owner does not match",
+    );
+  return target;
+}
+
 export async function restoreCloudDatabase(
   db: Db,
-  encrypted: string,
-  signed: string,
+  expected: RestoreTarget,
+  loadArtifacts: () => Promise<{ encrypted: string; signed: string }>,
   key: Buffer,
 ) {
-  // Commit the blocked state before parsing any external artifact. A failed restore stays closed.
-  await db.transaction(async (tx) => {
+  // Commit the closed boundary before invoking any external read.
+  const preparedGeneration = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    await requireEmpty(tx);
-    const changed = await tx.execute(
-      sql`update edenforge.cloud_team_control set state='restore-blocked' where state in ('disabled','restore-blocked') returning singleton`,
-    );
-    if (!changed.rows.length)
+    const target = await targetControl(tx, expected);
+    if (target.state !== "disabled" && target.state !== "restore-blocked")
       throw new Error("Use an empty, disabled restore target");
+    await requireEmpty(tx);
+    await tx.execute(
+      sql`update edenforge.cloud_team_control set state='restore-blocked' where singleton`,
+    );
+    return target.generation;
   });
+  const { encrypted, signed } = await loadArtifacts();
   const backup = dumpSchema.parse(decryptBackup(encrypted, key));
   const envelope = z
     .strictObject({ body: z.string(), signature: digest })
@@ -246,13 +278,10 @@ export async function restoreCloudDatabase(
   const teamRows = backup.dump.teams.map((row) => teamRow.parse(row));
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    const [target] = (
-      await tx.execute(
-        sql`select state,source_id from edenforge.cloud_team_control`,
-      )
-    ).rows;
+    const target = await targetControl(tx, expected);
     if (
-      target?.state !== "restore-blocked" ||
+      target.state !== "restore-blocked" ||
+      target.generation !== preparedGeneration ||
       target.source_id === backup.source
     )
       throw new Error("Invalid recovery target");
@@ -312,8 +341,14 @@ export async function restoreCloudDatabase(
 export async function hasCloudRecovery(db: Db) {
   const [row] = (
     await db.execute(
-      sql`select to_regclass('edenforge.cloud_team_control') is not null as cloud`,
+      sql`select to_regclass('edenforge.cloud_team_control') is not null as cloud,
+        (to_regclass('edenforge.account_deletions') is not null or
+         to_regclass('edenforge.teams') is not null) as cloud_layout`,
     )
   ).rows;
+  if (!row.cloud && row.cloud_layout)
+    throw new Error(
+      "Cloud recovery control is missing on a Cloud-capable schema",
+    );
   return row.cloud === true;
 }
