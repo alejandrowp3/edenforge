@@ -51,7 +51,7 @@ export function sealBackup(value: unknown, key: Buffer) {
   });
 }
 
-export function openBackup(text: string, key: Buffer) {
+export function decryptBackup(text: string, key: Buffer): unknown {
   const file = JSON.parse(text);
   const decipher = createDecipheriv(
     "aes-256-gcm",
@@ -59,12 +59,16 @@ export function openBackup(text: string, key: Buffer) {
     Buffer.from(file.iv, "base64"),
   );
   decipher.setAuthTag(Buffer.from(file.tag, "base64"));
-  const body = JSON.parse(
+  return JSON.parse(
     Buffer.concat([
       decipher.update(Buffer.from(file.data, "base64")),
       decipher.final(),
     ]).toString(),
   );
+}
+
+export function openBackup(text: string, key: Buffer) {
+  const body = decryptBackup(text, key);
   const parsed = z
     .object({
       createdAt: z.iso.datetime(),

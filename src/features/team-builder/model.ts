@@ -14,7 +14,7 @@ export const assignmentSchema = z.strictObject({
   formId: stableId,
   notes: z.string().trim().min(1).max(1000).optional(),
 });
-const slotSchema = z.strictObject({
+export const slotSchema = z.strictObject({
   intent: z.string().trim().min(1).max(120).optional(),
   assignment: assignmentSchema.nullable(),
 });

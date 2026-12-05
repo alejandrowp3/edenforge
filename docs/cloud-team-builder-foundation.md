@@ -1,0 +1,31 @@
+# Cloud Team Builder Foundation validation and recovery
+
+This increment exposes the development-gated `/api/teams` contract described in the reviewed design. There is no Cloud workspace. A verified session plus the expected-account header scopes each request. POST also validates the same origin. The route sends private, no-store responses, including failures. Runtime SQL uses RLS and FORCE RLS on teams, receipts, receipt inventories and deletion markers. The database control row starts disabled and the application route also requires `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1`. Leave both gates closed in Production.
+
+## Contract
+
+GET returns the generation and up to 50 revisioned teams. POST accepts the current generation, UUIDv7 command ID and a strict create, edit, duplicate, delete or copy-guest operation. Stable IDs and revisions come back in the acknowledgment. Edits and deletes require an expected revision. Stale revisions, stale generation and expired commands return 409; another account's ID behaves like a missing team. Copy requests contain selected Guest teams and their revisions, and never touch browser storage. A 409 copy-confirmation result describes matched or previously deleted copies and supplies a confirmation digest. Resubmit the reviewed operation explicitly. The server checks findings again. A copy always gets new team and assignment IDs.
+
+The command timestamp is embedded in the ID; an expired ID stays inadmissible after its receipt is pruned. The database clock checks admission after waiting for the command lock and again while holding the receipt inventory lock. Identical replays receive the prior acknowledgment. Changed payloads using a committed ID are rejected. A receipt and its count commit with the mutation. Any difference between count and actual receipts aborts the operation. Take the feature offline and investigate if ledgers or inventories are damaged; do not reset the count to match missing receipts. Rotation of generation invalidates old writes and Undo. There is no automatic replacement of an uncertain command ID.
+
+## Recovery procedure
+
+1. Keep routine encrypted v2 backups outside Git. Use the current recovery tools on Cloud-capable schemas, including after an application rollback. Version 1 restores require the explicit `--pre-feature` path on a pre-feature target.
+2. Confirm the authoritative source is the direct endpoint and database that accepted the last production writes. The v2 backup and fenced ledger bind to that endpoint, source UUID and generation. A stale clone or ordinary timestamped export is insufficient. Retire the source using `scripts/recovery.ts fence-ledger <new-file> <direct-host>` with the correct owner connection, encryption key and an independent destination for the encrypted and signed file. The database fence drains in-flight transactions and prevents new private writes, including team and account deletions and share revocations. It cannot reopen through the normal control interface. If writing the artifact fails, keep the source fenced and export again to a new file. Do not fence before authorizing a real cutover.
+3. Restore only to an empty migrated target. The target is marked blocked before validating artifacts. Restore unions team and account deletion markers, filters affected rows before insert, revokes links absent from the ledger, verifies no deleted data survives, rotates generation, and leaves Cloud Teams disabled. A failed validation leaves the target blocked. Reviewed tooling can reattempt on that still-empty target with the correct evidence.
+4. If the authoritative source is lost and an independently stored complete fence is unavailable, keep the target offline for private reads and writes. Escalate to the operator to establish an authoritative recovered source before continuing. Daily backups and older signed ledgers establish authenticity, with no guarantee that they contain later deletions. Keep deletion markers at least as long as any backup that could contain a deleted team. Keep them indefinitely until retention has an enforceable lower watermark.
+
+The additive migrations preserve data on application rollback. The compatibility view keeps the previous runtime's account check working, while obsolete backup or purge tools cannot read or write that view as the migration owner. The two existing hosted Collection resolvers honor the fence. Keep the current recovery and purge scripts with the database; do not roll their schema back with the application.
+
+## Measured development samples
+
+The maximum-shaped synthetic team occupied **69,922 uncompressed JSON bytes**. Fifty such rows produced a **3,497,313-byte** GET response. A hypothetical copy of all 50 maximum-shaped teams would be about 3.50 MB and cannot originate from the 512,000-byte Guest envelope. The API accepts up to 532,480 bytes per request and the SQL team payload ceiling is 81,920 bytes. Typical sample copy of five teams was 9,160 bytes. Start with 256 receipts per account and return a bounded capacity error before committing when all slots are live. Recheck that operational limit with Workspace usage.
+
+Temporary development relations measured heap, TOAST and indexes net of empty relation overhead. Typical fixture used five teams, 40 small receipts and one deletion marker. Capacity fixture used 50 maximum-shaped teams, 256 small receipts and 50 markers. Large batch receipts, accumulated deletion markers and database bloat can increase these estimates.
+
+| Fixture  | Teams / account | Receipts / account | Markers / account | 100 accounts | 1,000 accounts | 10,000 accounts |
+| -------- | --------------: | -----------------: | ----------------: | -----------: | -------------: | --------------: |
+| Typical  |         6,656 B |           17,920 B |           1,536 B |      2.61 MB |        26.1 MB |          261 MB |
+| Capacity |       430,080 B |           97,280 B |          20,992 B |      54.8 MB |         548 MB |         5.48 GB |
+
+The small recovery rehearsal produced an encrypted backup of about 3.5 KB, with about 1.1 s backup and 4.1 s restore on development. This is an integration timing sample. Larger volumes and restore throughput remain to be measured before rollout.
