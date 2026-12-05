@@ -24,6 +24,7 @@
     "test:sharing-api": "node --conditions=react-server --test tests/sharing-api.integration.ts",
     "format": "prettier --write .",
     "catalog:update": "node scripts/catalog.ts",
+    "catalog:verify": "node scripts/verify-catalog.ts",
     "portrait:import": "node scripts/portrait.ts",
     "tokens:build": "node scripts/tokens.ts",
     "db:backup": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts backup",

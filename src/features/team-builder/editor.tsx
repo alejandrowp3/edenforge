@@ -1,0 +1,1129 @@
+"use client";
+
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Copy, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Dialog } from "../../components/dialog";
+import { Button } from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
+import { useIsMedium, useMediaQuery } from "../../lib/hooks";
+import { cn } from "../../lib/cn";
+import type { Catalog, Form } from "../catalog/schema";
+import { formationIssues } from "./formation";
+import { SeatConsole, SidekickConsole } from "./console";
+import { ChoiceDialog, CommitField, type Choice } from "./fields";
+import {
+  teamVersion,
+  type GuestTeamEdit,
+  type GuestTeamEntry,
+  type GuestTeamLibrary,
+  type TeamVersion,
+} from "./library";
+import {
+  frontlinePositions,
+  reservePositions,
+  type Position,
+  type SidekickPosition,
+  type SidekickReference,
+  type Team,
+} from "./model";
+import {
+  classifyPick,
+  editForPick,
+  inverseEdit,
+  positionLabels,
+  sidekickLabels,
+  type PickOutcome,
+} from "./picks";
+import { formTitle, ownershipFor, purposes as presetPurposes } from "./present";
+import { RosterDock, RosterModal } from "./roster";
+import { explainResult, useTeamStoreApi, type TeamResult } from "./runtime";
+import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
+import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
+import { summarizeTeam, type CollectionAvailability } from "./composition";
+import { TeamSummary } from "./summary";
+
+type Snapshot = { version: TeamVersion; team: Team };
+type Selection =
+  | { kind: "seat"; position: Position }
+  | { kind: "sidekick"; position: SidekickPosition };
+type Notice = {
+  tone: "success" | "error";
+  message: string;
+  undo?: { version: TeamVersion; edit: GuestTeamEdit };
+};
+type Pending = {
+  title: string;
+  eyebrow?: string;
+  body: ReactNode;
+  choices: Choice[];
+};
+
+const seatKey = (position: Position) => `seat-${position}`;
+
+function focusLater(id: string) {
+  const focus = () =>
+    document.getElementById(id)?.focus({ preventScroll: true });
+  window.requestAnimationFrame(() => {
+    focus();
+    // A closing native dialog can hand focus back to the page after this frame.
+    window.setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body)
+        focus();
+    }, 120);
+  });
+}
+
+function isTyping(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  );
+}
+
+/** The selected team: formation, consoles, roster, rules and summary, bound to the guest store through revision-checked edits. */
+export function TeamEditor({
+  catalog,
+  entry,
+  library,
+  source,
+  writable,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  catalog: Catalog;
+  entry: GuestTeamEntry;
+  library: GuestTeamLibrary;
+  source: CollectionAvailability;
+  writable: boolean;
+  onRename: (entry: GuestTeamEntry) => void;
+  onDuplicate: (entry: GuestTeamEntry) => void;
+  onDelete: (entry: GuestTeamEntry) => void;
+}) {
+  const store = useTeamStoreApi();
+  const medium = useIsMedium();
+  const wide = useMediaQuery("(min-width: 80rem)");
+  const { team } = entry;
+  const forms = useMemo(
+    () => new Map(catalog.forms.map((form) => [form.id, form])),
+    [catalog],
+  );
+  const identityForms = useMemo(() => {
+    const byIdentity = new Map<string, Form[]>();
+    for (const form of catalog.forms) {
+      const list = byIdentity.get(form.identityId);
+      if (list) list.push(form);
+      else byIdentity.set(form.identityId, [form]);
+    }
+    return byIdentity;
+  }, [catalog]);
+  const summary = useMemo(
+    () => summarizeTeam(team, forms, source),
+    [team, forms, source],
+  );
+  const issues = useMemo(
+    () => formationIssues(team, forms, sidekickIds),
+    [team, forms],
+  );
+
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [customPurpose, setCustomPurpose] = useState(false);
+  const consoleRef = useRef<HTMLElement>(null);
+
+  const version = teamVersion(library, entry);
+  const snapshot = (): Snapshot => ({ version, team });
+  const nameOf = (position: Position) => {
+    const assignment = team.slots[position].assignment;
+    if (!assignment) return null;
+    const form = forms.get(assignment.formId);
+    return form ? formTitle(form) : "Unavailable form";
+  };
+  const seatFocusOnly = useRef(false);
+  useEffect(() => {
+    if (seatFocusOnly.current) {
+      // After a move the destination seat keeps focus; the console only follows the character.
+      seatFocusOnly.current = false;
+    } else if (selection && medium && !picking)
+      consoleRef.current?.focus({ preventScroll: true });
+    if (selection && medium)
+      consoleRef.current?.scrollIntoView({ block: "nearest" });
+    // The console takes focus when it opens or moves to another seat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection?.kind, selection?.position, medium]);
+
+  async function run(
+    edit: GuestTeamEdit,
+    options: {
+      snap?: Snapshot;
+      message?: string;
+      quiet?: boolean;
+      undoable?: boolean;
+    } = {},
+  ): Promise<TeamResult> {
+    const snap = options.snap ?? snapshot();
+    if (!writable) {
+      const result: TeamResult = {
+        status: "unavailable",
+        message: "Guest teams are read-only in this browser.",
+      };
+      setNotice({ tone: "error", message: explainResult(result) });
+      return result;
+    }
+    const result = await store.getState().edit(snap.version, edit);
+    if (result.status !== "saved") {
+      if (!options.quiet)
+        setNotice({ tone: "error", message: explainResult(result) });
+      return result;
+    }
+    if (!options.quiet) {
+      // Undo is bound to what this exact write committed, never to whatever the team is now.
+      const { committed } = result;
+      const inverse =
+        options.undoable && committed
+          ? inverseEdit(edit, committed.before, committed.after, forms)
+          : null;
+      setNotice({
+        tone: "success",
+        message: options.message ?? "Saved on this device.",
+        undo:
+          inverse && committed
+            ? { version: committed.version, edit: inverse }
+            : undefined,
+      });
+    }
+    return result;
+  }
+
+  async function undo() {
+    const pendingUndo = notice?.undo;
+    if (!pendingUndo) return;
+    const result = await store
+      .getState()
+      .edit(pendingUndo.version, pendingUndo.edit);
+    setNotice(
+      result.status === "saved"
+        ? { tone: "success", message: "Undone." }
+        : {
+            tone: "error",
+            message:
+              result.status === "stale"
+                ? "Undo is no longer available because this team changed since."
+                : explainResult(result),
+          },
+    );
+  }
+  const undoValid =
+    notice?.undo &&
+    notice.undo.version.libraryId === library.id &&
+    notice.undo.version.teamId === entry.team.id &&
+    notice.undo.version.revision === entry.revision;
+
+  function selectSeat(position: Position) {
+    setPicking(false);
+    setSelection((current) =>
+      current?.kind === "seat" && current.position === position
+        ? null
+        : { kind: "seat", position },
+    );
+  }
+  function closeConsole(refocus = true) {
+    const current = selection;
+    setPicking(false);
+    setSelection(null);
+    if (refocus && current)
+      focusLater(
+        current.kind === "seat"
+          ? seatKey(current.position)
+          : `sidekick-${current.position}`,
+      );
+  }
+  function closeRoster() {
+    setPicking(false);
+    if (selection?.kind === "seat") focusLater(seatKey(selection.position));
+  }
+
+  function finishPlacement(position: Position) {
+    setPicking(false);
+    if (!medium) setSelection(null);
+    focusLater(seatKey(position));
+  }
+
+  function confirm(next: Pending) {
+    setPending(next);
+  }
+
+  async function applyPick(
+    snap: Snapshot,
+    position: Position,
+    form: Form,
+    outcome: PickOutcome,
+    message: string,
+  ) {
+    const edit = editForPick(snap.team, position, form.id, outcome, forms);
+    if (!edit) return;
+    const result = await run(edit, { snap, message, undoable: true });
+    if (result.status === "saved") finishPlacement(position);
+  }
+
+  function pick(position: Position, form: Form) {
+    const snap = snapshot();
+    const label = positionLabels[position];
+    const title = formTitle(form);
+    const outcome = classifyPick(snap.team, position, form.id, forms);
+    switch (outcome.kind) {
+      case "unknown-form":
+        setNotice({
+          tone: "error",
+          message: "That form is not in this catalog version.",
+        });
+        return;
+      case "same-form":
+        setNotice({
+          tone: "success",
+          message: `${title} is already in ${label}.`,
+        });
+        finishPlacement(position);
+        return;
+      case "place":
+        void applyPick(
+          snap,
+          position,
+          form,
+          outcome,
+          `Placed ${title} in ${label}.`,
+        );
+        return;
+      case "style-replace":
+        void applyPick(
+          snap,
+          position,
+          form,
+          outcome,
+          `Switched ${label} to ${title}. The character note was kept.`,
+        );
+        return;
+      case "replace": {
+        const old = forms.get(outcome.occupant.formId);
+        confirm({
+          title: `Replace the character in ${label}?`,
+          eyebrow: "Occupied position",
+          body: (
+            <p>
+              {old ? formTitle(old) : "The current character"} is in {label}.
+              Replacing it with {title} also removes its character note
+              {outcome.occupant.notes ? "" : " (it has none)"}. The position’s
+              intent stays.
+            </p>
+          ),
+          choices: [
+            {
+              label: `Replace with ${title}`,
+              variant: "primary",
+              onChoose: async () => {
+                setPending(null);
+                await applyPick(
+                  snap,
+                  position,
+                  form,
+                  outcome,
+                  `Replaced the character in ${label} with ${title}.`,
+                );
+              },
+            },
+          ],
+        });
+        return;
+      }
+      case "move-existing": {
+        const from = positionLabels[outcome.from];
+        confirm({
+          title: `${title} is already in ${from}`,
+          eyebrow: "No duplicates",
+          body: (
+            <p>
+              A form can appear once in a team. Move it to {label} instead
+              {outcome.method === "swap"
+                ? `; ${nameOf(position) ?? "the occupant"} takes ${from}.`
+                : "."}
+            </p>
+          ),
+          choices: [
+            {
+              label: `Move to ${label}`,
+              variant: "primary",
+              onChoose: async () => {
+                setPending(null);
+                await applyPick(
+                  snap,
+                  position,
+                  form,
+                  outcome,
+                  `Moved ${title} to ${label}.`,
+                );
+              },
+            },
+          ],
+        });
+        return;
+      }
+      case "identity-conflict": {
+        const at = positionLabels[outcome.at];
+        const existing = forms.get(outcome.existing.formId);
+        confirm({
+          title: `${form.name} is already in ${at}`,
+          eyebrow: "One style per party",
+          body: (
+            <p>
+              {existing
+                ? formTitle(existing)
+                : "Another style of this character"}{" "}
+              already occupies {at}. A character can use only one style in a
+              party, so {title} cannot be added to {label}. You can replace the
+              style in {at}; its character note is kept.
+            </p>
+          ),
+          choices: [
+            {
+              label: `Replace in ${at}`,
+              variant: "primary",
+              onChoose: async () => {
+                setPending(null);
+                const edit: GuestTeamEdit = {
+                  kind: "style",
+                  args: [outcome.at, outcome.existing, form.id, forms],
+                };
+                const result = await run(edit, {
+                  snap,
+                  undoable: true,
+                  message: `Switched ${at} to ${title}. The character note was kept.`,
+                });
+                if (result.status === "saved") finishPlacement(outcome.at);
+              },
+            },
+          ],
+        });
+        return;
+      }
+      case "alter-style": {
+        const at = positionLabels[outcome.at];
+        confirm({
+          title: `Two styles of ${form.name}`,
+          eyebrow: "Unverified combination",
+          body: (
+            <p>
+              Another style of this Alter is in {at}. The game’s rule for
+              combining Alter styles is not verified, so EdenForge warns instead
+              of blocking. Replace the style in {at}, or keep both
+              {outcome.targetOccupant
+                ? `; ${nameOf(position) ?? "the occupant"} in ${label} would be replaced`
+                : ""}
+              .
+            </p>
+          ),
+          choices: [
+            {
+              label: `Replace in ${at}`,
+              variant: "primary",
+              onChoose: async () => {
+                setPending(null);
+                const edit: GuestTeamEdit = {
+                  kind: "style",
+                  args: [outcome.at, outcome.existing, form.id, forms],
+                };
+                const result = await run(edit, {
+                  snap,
+                  undoable: true,
+                  message: `Switched ${at} to ${title}.`,
+                });
+                if (result.status === "saved") finishPlacement(outcome.at);
+              },
+            },
+            {
+              label: "Keep both (unverified)",
+              onChoose: async () => {
+                setPending(null);
+                const edit: GuestTeamEdit = {
+                  kind: "assign",
+                  args: [
+                    position,
+                    { formId: form.id },
+                    outcome.targetOccupant,
+                    forms,
+                  ],
+                };
+                const result = await run(edit, {
+                  snap,
+                  undoable: true,
+                  message: `Placed ${title} in ${label}. Both styles are kept; the combination is unverified.`,
+                });
+                if (result.status === "saved") finishPlacement(position);
+              },
+            },
+          ],
+        });
+        return;
+      }
+    }
+  }
+
+  async function move(
+    from: Position,
+    to: Position,
+    method: "move" | "swap" | "reorder",
+  ) {
+    const snap = snapshot();
+    const who = nameOf(from) ?? "Character";
+    const other = nameOf(to);
+    const message =
+      method === "swap"
+        ? `Swapped ${who} with ${other}: ${who} is now in ${positionLabels[to]}.`
+        : method === "reorder"
+          ? `Moved ${who} ${to < from ? "earlier" : "later"}, to ${positionLabels[to]}.`
+          : `Moved ${who} to ${positionLabels[to]}.`;
+    const result = await run(
+      { kind: "move", args: [from, to, method, snap.team.slots] },
+      { snap, message, undoable: true },
+    );
+    if (result.status === "saved") {
+      // The console follows the character on larger screens; the mobile sheet closes so the result is visible.
+      seatFocusOnly.current = medium;
+      setSelection(medium ? { kind: "seat", position: to } : null);
+      focusLater(seatKey(to));
+    }
+  }
+
+  async function remove(position: Position) {
+    const snap = snapshot();
+    const assignment = snap.team.slots[position].assignment;
+    if (!assignment) return;
+    const who = nameOf(position);
+    const result = await run(
+      { kind: "remove", args: [position, assignment] },
+      {
+        snap,
+        message: `Removed ${who} from ${positionLabels[position]}.`,
+        undoable: true,
+      },
+    );
+    if (result.status === "saved") {
+      if (!medium) setSelection(null);
+      focusLater(seatKey(position));
+    }
+  }
+
+  async function setSidekick(
+    position: SidekickPosition,
+    reference: SidekickReference,
+  ) {
+    const snap = snapshot();
+    const outcome = classifySidekickPick(snap.team, position, reference);
+    const name = sidekickName(reference);
+    const label = sidekickLabels[position];
+    const other: SidekickPosition = position === "main" ? "sub" : "main";
+    const set = (message: string, edit?: GuestTeamEdit) =>
+      run(
+        edit ?? {
+          kind: "sidekick",
+          args: [position, reference, snap.team.sidekicks[position]],
+        },
+        { snap, message },
+      );
+    if (outcome.kind === "same") {
+      setNotice({
+        tone: "success",
+        message: `${name} is already the ${label}.`,
+      });
+      return;
+    }
+    if (outcome.kind === "set") {
+      await set(`${label} set to ${name}.`);
+      return;
+    }
+    if (outcome.kind === "move") {
+      const swap = outcome.destination !== null;
+      const displaced = sidekickName(outcome.destination);
+      confirm({
+        title: `${name} is already the ${sidekickLabels[other]}`,
+        eyebrow: "One position each",
+        body: (
+          <p>
+            The same Sidekick cannot fill both positions.
+            {swap
+              ? ` Swap them: ${name} becomes the ${label} and ${displaced} becomes the ${sidekickLabels[other]}.`
+              : ` Move it to the ${label}.`}
+          </p>
+        ),
+        choices: [
+          {
+            label: swap ? "Swap Sidekicks" : `Move to ${label}`,
+            variant: "primary",
+            onChoose: async () => {
+              setPending(null);
+              await run(
+                {
+                  kind: "moveSidekick",
+                  args: [
+                    outcome.from,
+                    reference,
+                    outcome.destination,
+                    swap ? "swap" : "move",
+                  ],
+                },
+                {
+                  snap,
+                  message: swap
+                    ? `Swapped ${name} and ${displaced}.`
+                    : `Moved ${name} to the ${label}.`,
+                },
+              );
+            },
+          },
+        ],
+      });
+      return;
+    }
+    confirm({
+      title: `Two styles of one Sidekick`,
+      eyebrow: "Unverified combination",
+      body: (
+        <p>
+          Another style of this Sidekick is the {sidekickLabels[outcome.other]}.
+          Whether a party may use both is not verified, so EdenForge warns
+          instead of blocking.
+        </p>
+      ),
+      choices: [
+        {
+          label: "Keep both (unverified)",
+          variant: "primary",
+          onChoose: async () => {
+            setPending(null);
+            await set(
+              `${label} set to ${name}. The combination is unverified.`,
+            );
+          },
+        },
+      ],
+    });
+  }
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest("dialog"))
+      return;
+    if (
+      event.altKey &&
+      (event.key === "ArrowLeft" || event.key === "ArrowRight")
+    ) {
+      if (isTyping(event.target)) return;
+      const active = document.activeElement?.id.match(/^seat-(\d)$/);
+      const position =
+        selection?.kind === "seat"
+          ? selection.position
+          : active
+            ? (Number(active[1]) as Position)
+            : null;
+      const delta = event.key === "ArrowLeft" ? -1 : 1;
+      if (position === null || !team.slots[position].assignment) return;
+      const to = position + delta;
+      if (to < 0 || to > 5) return;
+      event.preventDefault();
+      void move(position, to as Position, "reorder");
+      return;
+    }
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      isTyping(event.target)
+    )
+      return;
+    if (/^[1-6]$/.test(event.key)) {
+      event.preventDefault();
+      setPicking(false);
+      setSelection({
+        kind: "seat",
+        position: (Number(event.key) - 1) as Position,
+      });
+    } else if (event.key === "/" && picking) {
+      event.preventDefault();
+      document.getElementById("roster-search")?.focus();
+    } else if (event.key === "Escape") {
+      if (picking) closeRoster();
+      else if (selection) closeConsole();
+    }
+  });
+  useEffect(() => {
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const begin = () => snapshot();
+  const consoleBody =
+    selection?.kind === "seat" ? (
+      <SeatConsole
+        key={`${selection.position}-${team.slots[selection.position].assignment?.id ?? "empty"}`}
+        bare={!medium}
+        position={selection.position}
+        team={team}
+        form={
+          team.slots[selection.position].assignment
+            ? forms.get(team.slots[selection.position].assignment!.formId)
+            : undefined
+        }
+        siblings={
+          identityForms.get(
+            forms.get(team.slots[selection.position].assignment?.formId ?? "")
+              ?.identityId ?? "",
+          ) ?? []
+        }
+        ownership={
+          summary.assignments.find((a) => a.position === selection.position)
+            ?.ownership ?? "unknown"
+        }
+        ownershipOf={(form) => ownershipFor(source, form)}
+        nameAt={nameOf}
+        writable={writable}
+        begin={begin}
+        onClose={() => closeConsole()}
+        onChoose={() => setPicking(true)}
+        onStyle={(form) => pick(selection.position, form)}
+        onMove={(to, method) => void move(selection.position, to, method)}
+        onReorder={(to) => void move(selection.position, to, "reorder")}
+        onRemove={() => void remove(selection.position)}
+        onIntent={(value, snap) =>
+          run(
+            {
+              kind: "intent",
+              args: [
+                (selection as { position: Position }).position,
+                value || undefined,
+              ],
+            },
+            { snap: snap as Snapshot, quiet: true },
+          )
+        }
+        onNote={(value, snap) => {
+          const position = (selection as { position: Position }).position;
+          const expected = (snap as Snapshot).team.slots[position].assignment;
+          if (!expected)
+            return Promise.resolve<TeamResult>({
+              status: "stale",
+              message: undefined,
+            });
+          return run(
+            { kind: "notes", args: [position, expected, value || undefined] },
+            { snap: snap as Snapshot, quiet: true },
+          );
+        }}
+      />
+    ) : selection?.kind === "sidekick" ? (
+      <SidekickConsole
+        bare={!medium}
+        position={selection.position}
+        reference={team.sidekicks[selection.position]}
+        writable={writable}
+        onClose={() => closeConsole()}
+        onSet={(reference) => void setSidekick(selection.position, reference)}
+        onRemove={() => {
+          const snap = snapshot();
+          const position = (selection as { position: SidekickPosition })
+            .position;
+          void run(
+            {
+              kind: "sidekick",
+              args: [position, null, snap.team.sidekicks[position]],
+            },
+            { snap, message: `${sidekickLabels[position]} removed.` },
+          );
+        }}
+      />
+    ) : null;
+
+  const consoleTitle =
+    selection?.kind === "seat"
+      ? (nameOf(selection.position) ?? "Empty position")
+      : selection?.kind === "sidekick"
+        ? sidekickLabels[selection.position]
+        : "";
+  const consoleEyebrow =
+    selection?.kind === "seat"
+      ? positionLabels[selection.position]
+      : selection?.kind === "sidekick"
+        ? "Sidekick"
+        : "";
+
+  const status =
+    summary.filledFrontline === 4 && summary.filledReserves === 2
+      ? "Complete"
+      : summary.filledFrontline === 4
+        ? "Frontline set"
+        : summary.filledFrontline + summary.filledReserves === 0
+          ? "Empty"
+          : "Draft";
+  const rosterProps =
+    selection?.kind === "seat" && picking
+      ? {
+          catalog,
+          team,
+          position: selection.position,
+          source,
+          onPick: (form: Form) => pick(selection.position, form),
+          onClose: closeRoster,
+        }
+      : null;
+
+  const warnings = issues;
+  const seatProps = (position: Position) => ({
+    position,
+    team,
+    catalog,
+    form: team.slots[position].assignment
+      ? forms.get(team.slots[position].assignment!.formId)
+      : undefined,
+    ownership:
+      summary.assignments.find((a) => a.position === position)?.ownership ??
+      ("unknown" as const),
+    selected: selection?.kind === "seat" && selection.position === position,
+    onSelect: selectSeat,
+  });
+  const purposeIsCustom =
+    team.purpose !== undefined &&
+    !(presetPurposes as readonly string[]).includes(team.purpose);
+
+  return (
+    <section
+      aria-labelledby="team-title"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+            {team.purpose ? `${team.purpose} · ` : ""}
+            {status}
+          </p>
+          <h2
+            id="team-title"
+            className="font-serif text-h1 [overflow-wrap:anywhere] md:text-display"
+          >
+            {team.name}
+          </h2>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={!writable}
+            onClick={() => onRename(entry)}
+            icon={<Pencil size={16} aria-hidden="true" />}
+            aria-label={`Rename ${team.name}`}
+          >
+            Rename
+          </Button>
+          <Button
+            disabled={!writable}
+            onClick={() => onDuplicate(entry)}
+            icon={<Copy size={16} aria-hidden="true" />}
+            aria-label={`Duplicate ${team.name}`}
+          >
+            Duplicate
+          </Button>
+          <Button
+            variant="tertiary"
+            disabled={!writable}
+            onClick={() => onDelete(entry)}
+            icon={<Trash2 size={16} aria-hidden="true" />}
+            aria-label={`Delete ${team.name}`}
+          >
+            Delete
+          </Button>
+        </div>
+      </header>
+
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn(!notice && "sr-only")}
+      >
+        {notice && (
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 font-sans text-[14px]",
+              notice.tone === "error"
+                ? "border-error bg-error-tint text-text"
+                : "border-border bg-sunken text-text",
+            )}
+          >
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {notice.message}
+            </span>
+            {notice.tone === "success" && undoValid && (
+              <Button
+                variant="tertiary"
+                onClick={() => void undo()}
+                icon={<Undo2 size={16} aria-hidden="true" />}
+              >
+                Undo
+              </Button>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss message"
+              onClick={() => setNotice(null)}
+              className="grid size-11 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          "grid min-w-0 gap-4",
+          wide &&
+            rosterProps &&
+            "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          <section
+            aria-labelledby="formation-title"
+            className="rounded-lg border border-border bg-sunken p-3 md:p-4"
+          >
+            <div className="mb-2.5 flex items-center gap-3">
+              <h3
+                id="formation-title"
+                className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2"
+              >
+                Frontline · order of action
+              </h3>
+              <span
+                aria-hidden="true"
+                className="h-px flex-1 bg-linear-to-r from-border-deco to-transparent opacity-60"
+              />
+              <span className="hidden font-sans text-[12px] text-text-3 md:inline">
+                Keys 1–6 choose a position
+              </span>
+            </div>
+            <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 min-[360px]:grid-cols-4 md:gap-3">
+              {frontlinePositions.map((position) => (
+                <FrontSeat key={position} {...seatProps(position)} />
+              ))}
+            </ol>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <h3 className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2">
+                  Bench · reserves · optional
+                </h3>
+                <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+                  {reservePositions.map((position) => (
+                    <ReserveSeat key={position} {...seatProps(position)} />
+                  ))}
+                </ol>
+              </div>
+              <div>
+                <h3 className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2">
+                  Companions · Sidekicks
+                </h3>
+                <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+                  {(["main", "sub"] as const).map((position) => (
+                    <SidekickSeat
+                      key={position}
+                      position={position}
+                      reference={team.sidekicks[position]}
+                      selected={
+                        selection?.kind === "sidekick" &&
+                        selection.position === position
+                      }
+                      onSelect={(next) => {
+                        setPicking(false);
+                        setSelection((current) =>
+                          current?.kind === "sidekick" &&
+                          current.position === next
+                            ? null
+                            : { kind: "sidekick", position: next },
+                        );
+                      }}
+                    />
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          {warnings.length > 0 && (
+            <InlineNotice tone="warning" title="Worth a look">
+              <ul className="m-0 list-disc pl-4">
+                {warnings.map((issue, index) => (
+                  <li key={index}>{describeIssue(issue)}</li>
+                ))}
+              </ul>
+            </InlineNotice>
+          )}
+
+          {selection && medium && consoleBody && (
+            <section
+              ref={consoleRef}
+              tabIndex={-1}
+              aria-label={`${consoleEyebrow} editor`}
+              className="rounded-lg border border-border bg-raised p-4 outline-none md:p-5"
+            >
+              {consoleBody}
+            </section>
+          )}
+        </div>
+
+        {rosterProps && wide && <RosterDock {...rosterProps} />}
+      </div>
+
+      {selection && !medium && consoleBody && !picking && (
+        <Dialog
+          title={consoleTitle}
+          eyebrow={consoleEyebrow}
+          placement="bottom"
+          onClose={() => closeConsole()}
+        >
+          {consoleBody}
+        </Dialog>
+      )}
+      {rosterProps && !wide && (
+        <RosterModal variant={medium ? "drawer" : "full"} {...rosterProps} />
+      )}
+      {pending && (
+        <ChoiceDialog
+          title={pending.title}
+          eyebrow={pending.eyebrow}
+          choices={pending.choices}
+          onClose={() => setPending(null)}
+        >
+          {pending.body}
+        </ChoiceDialog>
+      )}
+
+      <TeamSummary team={team} catalog={catalog} source={source} />
+
+      <section aria-labelledby="purpose-title" className="flex flex-col gap-3">
+        <h3 id="purpose-title" className="font-serif text-[20px]">
+          Purpose and strategy
+        </h3>
+        <div className="grid gap-4 md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="team-purpose"
+                className="font-sans text-[13.5px] font-semibold"
+              >
+                Purpose
+              </label>
+              <select
+                id="team-purpose"
+                disabled={!writable}
+                value={
+                  purposeIsCustom || customPurpose
+                    ? "__custom"
+                    : (team.purpose ?? "")
+                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "__custom") {
+                    setCustomPurpose(true);
+                    return;
+                  }
+                  setCustomPurpose(false);
+                  void run(
+                    {
+                      kind: "details",
+                      args: [{ purpose: value || undefined }],
+                    },
+                    {
+                      message: value
+                        ? `Purpose set to ${value}.`
+                        : "Purpose cleared.",
+                    },
+                  );
+                }}
+                className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                <option value="">No purpose</option>
+                {presetPurposes.map((purpose) => (
+                  <option key={purpose} value={purpose}>
+                    {purpose}
+                  </option>
+                ))}
+                <option value="__custom">Custom…</option>
+              </select>
+            </div>
+            {(purposeIsCustom || customPurpose) && (
+              <CommitField
+                label="Custom purpose"
+                value={team.purpose}
+                maxLength={120}
+                disabled={!writable}
+                begin={begin}
+                onCommit={(value, snap) =>
+                  run(
+                    {
+                      kind: "details",
+                      args: [{ purpose: value || undefined }],
+                    },
+                    { snap, quiet: true },
+                  )
+                }
+              />
+            )}
+          </div>
+          <CommitField
+            label="Strategy notes"
+            hint="Free text for the plan, the question you want answered, or reminders. Ctrl+Enter saves."
+            value={team.strategyNotes}
+            maxLength={4000}
+            multiline
+            disabled={!writable}
+            placeholder="What is this team for, and what would you like feedback on?"
+            begin={begin}
+            onCommit={(value, snap) =>
+              run(
+                {
+                  kind: "details",
+                  args: [{ strategyNotes: value || undefined }],
+                },
+                { snap, quiet: true },
+              )
+            }
+          />
+        </div>
+      </section>
+    </section>
+  );
+}
+
+function describeIssue(
+  issue: ReturnType<typeof formationIssues>[number],
+): string {
+  switch (issue.code) {
+    case "alter-identity":
+      return `Two forms of one Alter share this party (${positionLabels[issue.positions[0]]} and ${positionLabels[issue.positions[1]]}). The in-game rule is unverified, so this is a warning, not a restriction.`;
+    case "ordinary-identity":
+      return `Two styles of one character are in ${positionLabels[issue.positions[0]]} and ${positionLabels[issue.positions[1]]}. A character can use only one style; replace one.`;
+    case "user-defined-sidekick":
+      return `The ${sidekickLabels[issue.position]} is a user-defined reference kept only in this team.`;
+    case "sidekick-assignment-unverified":
+      return "Sub Sidekick assignment rules are not verified.";
+    case "character-form":
+      return `${positionLabels[issue.position]} refers to ${issue.formId}, which is not in this catalog version. Replace or remove it.`;
+    case "sidekick-form":
+      return `The ${sidekickLabels[issue.position]} refers to ${issue.formId}, which is not in the candidate list.`;
+    default:
+      return "Review this team.";
+  }
+}

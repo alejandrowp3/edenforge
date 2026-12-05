@@ -26,7 +26,7 @@ The collection uses the **Adaptive Wide-Screen Codex** composition: the filter p
 
 ## Shell and screens
 
-`src/components/app-shell.tsx` is the approved shell: 232px sidebar from 1024px (brand + tagline, My Collection, Shared view, a "Future reference" group, theme selector, save indicator), a 56px app bar plus bottom navigation below it, and one scrolling `main[data-scroller]`. Team Builder and Character Build (`src/features/preview/`) are read-only previews with invented sample content and never touch the collection. "Shared view" shows your own read-only snapshot; real share links open the same read-only screen.
+`src/components/app-shell.tsx` is the approved shell: 232px sidebar from 1024px (brand + tagline, My Collection, Shared view, a "Future reference" group, theme selector, save indicator), a 56px app bar plus bottom navigation below it, and one scrolling `main[data-scroller]`. Character Build (`src/features/preview/`) is a read-only preview with invented sample content. Team Builder (`/teams`, `src/features/team-builder/`) is the functional Guest increment: the Expedition Table formation editor, seat console (inline from 640px, bottom sheet below), roster (dock from 1280px, drawer from 640px, full screen below), Sidekick medallions, library and composition summary. It loads lazily from the route, reads ownership from the Guest collection without writing it, and keeps teams in the guest team store only. "Shared view" shows your own read-only snapshot; real share links open the same read-only screen.
 
 ## Components
 

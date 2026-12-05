@@ -1,19 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Info, Plus } from "lucide-react";
 import { crestBackground } from "../../components/codex/portrait";
 import {
-  ElementIcon,
   ElementLabel,
   PathIcon,
   WeaponIcon,
   elementKey,
-  elementLabels,
   weaponName,
 } from "../../components/icons";
 import { weaponPaths } from "../../components/icon-paths";
-import { Button } from "../../components/ui/button";
 import { StyleBadge } from "../../components/codex/controls";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import { elementOf } from "../../components/codex/forms";
@@ -95,184 +91,6 @@ function Crest({
         </>
       )}
     </span>
-  );
-}
-
-export function TeamPreview({ catalog }: { catalog: Catalog }) {
-  const forms = sampleForms(catalog);
-  const front = [forms[0], forms[1], forms[2], undefined];
-  const reserve = [forms[3], undefined];
-  const coverage = [
-    "fire",
-    "water",
-    "earth",
-    "wind",
-    "thunder",
-    "shade",
-    "crystal",
-  ].map((key) => ({
-    key,
-    n: [...front, ...reserve].filter(
-      (form) => form && elementKey(elementOf(form)) === key,
-    ).length,
-  }));
-  return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-5 px-4 pb-12 pt-5 md:px-6 lg:px-8">
-      <Banner>
-        Team Builder is not available yet. This is a visual preview. The team,
-        notes and sidekick are invented samples; character names come from the
-        catalog. Nothing here changes your collection.
-      </Banner>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
-          <span className={eyebrow}>Team Builder · sample</span>
-          <h1 className="font-serif text-[26px] font-normal leading-[1.06] lg:text-[34px]">
-            Shade Breakers
-          </h1>
-        </div>
-        <Button disabled title="Preview only" className="disabled:opacity-100">
-          Duplicate team
-        </Button>
-      </header>
-      <section className="flex flex-col gap-2.5">
-        <SectionTitle>Frontline</SectionTitle>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {front.map((form, i) =>
-            form ? (
-              <div
-                key={i}
-                className="flex flex-col overflow-hidden rounded-lg border border-border-deco bg-surface shadow-ef-2"
-              >
-                <Crest form={form} text={48} label={`Front ${i + 1}`} />
-                <span className="flex flex-col gap-1 px-3 pb-3 pt-2.5">
-                  <span className="truncate font-serif text-[18px] font-normal leading-[1.15]">
-                    {form.name}
-                  </span>
-                  <span className="flex items-center gap-1.5 font-sans text-[13px] text-text-2">
-                    <ElementIcon element={elementOf(form)} />{" "}
-                    {elementLabels[elementKey(elementOf(form))]} ·{" "}
-                    {weaponName(form.weapon)}
-                  </span>
-                </span>
-              </div>
-            ) : (
-              <div
-                key={i}
-                className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-border-control font-sans text-[14px] font-semibold text-text-2"
-              >
-                <span className="grid size-10 place-items-center rounded-full border border-border-deco text-gold-ink">
-                  <Plus size={18} aria-hidden="true" />
-                </span>
-                Add companion
-                <span className="text-[12.5px] font-medium text-text-3">
-                  Front {i + 1}
-                </span>
-              </div>
-            ),
-          )}
-        </div>
-      </section>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="flex flex-col gap-2.5">
-          <SectionTitle>Reserve &amp; sidekick</SectionTitle>
-          <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
-            {reserve.map((form, i) => (
-              <div
-                key={i}
-                className={`flex min-h-[76px] items-center gap-3 rounded-lg border bg-surface py-2 pl-2 pr-3 ${form ? "border-solid border-border-control" : "border-dashed border-border-control"}`}
-              >
-                {form ? (
-                  <Crest form={form} width={48} text={20} />
-                ) : (
-                  <span className="grid h-[60px] w-12 place-items-center rounded-sm border border-dashed border-border-control text-gold-ink">
-                    <Plus size={16} aria-hidden="true" />
-                  </span>
-                )}
-                <span className="flex flex-col gap-0.5">
-                  <span className={slotLabel}>Reserve {i + 1}</span>
-                  <span
-                    className={
-                      form
-                        ? "font-serif text-[16px] font-normal"
-                        : "font-sans text-[14px] font-semibold text-text-2"
-                    }
-                  >
-                    {form ? form.name : "Empty slot"}
-                  </span>
-                </span>
-              </div>
-            ))}
-            <div className="flex min-h-[76px] items-center gap-3 rounded-lg border border-border-deco bg-surface py-2 pl-2 pr-3">
-              <span
-                className="grid size-12 place-items-center rounded-full font-serif text-[18px] font-normal text-el-wind shadow-[inset_0_0_0_1px_var(--ef-border-deco)]"
-                style={{
-                  background:
-                    "color-mix(in oklab, var(--ef-el-wind-fill) 22%, var(--ef-surface))",
-                }}
-              >
-                M
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <span className={slotLabel}>Sidekick</span>
-                <span className="font-serif text-[16px] font-normal">
-                  Mossling
-                </span>
-                <span className="font-sans text-[12px] text-text-3">
-                  Sample sidekick
-                </span>
-              </span>
-            </div>
-          </div>
-          <label className="mt-2 flex flex-col gap-2">
-            <span className="font-serif text-[18px] font-normal">
-              Strategy notes
-            </span>
-            <textarea
-              readOnly
-              rows={3}
-              defaultValue="Open with the first slot’s buffs, then swap Reserve 1 in for the burst turn. (Sample note)"
-              className="resize-y rounded-md border border-border-control bg-surface p-3 font-sans text-[15px] leading-normal"
-            />
-          </label>
-        </section>
-        <aside className={panel}>
-          <span className="font-serif text-[18px] font-normal">
-            Team summary
-          </span>
-          <div className="flex flex-col gap-2">
-            <span className="font-sans text-[13.5px] font-semibold text-text-2">
-              Element coverage
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {coverage.map((entry) => (
-                <span
-                  key={entry.key}
-                  title={elementLabels[entry.key]}
-                  className="flex h-[30px] items-center gap-[5px] rounded-sm border px-2 font-sans text-[13px] font-semibold tabular-nums"
-                  style={{
-                    opacity: entry.n ? 1 : 0.4,
-                    borderColor: entry.n
-                      ? elementInk(entry.key)
-                      : "var(--ef-border)",
-                  }}
-                >
-                  <ElementIcon element={entry.key} /> {entry.n}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-start gap-2.5 rounded-md bg-info-tint px-3 py-2.5 font-sans text-[13.5px] text-text-2">
-            <Info
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-info"
-            />
-            One frontline slot is open. This summary is a sample.
-          </div>
-        </aside>
-      </div>
-    </div>
   );
 }
 
