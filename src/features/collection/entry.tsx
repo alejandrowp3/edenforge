@@ -30,7 +30,7 @@ import { Credits } from "./dialogs";
 import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
 import { Button, buttonClass } from "../../components/ui/button";
-import { BuildPreview, TeamPreview } from "../preview/previews";
+import { BuildPreview } from "../preview/previews";
 import { useAccountSession } from "../account/account";
 import { useCloudCollection } from "./cloud-query";
 import { CloudMigrationDialog, useGuestMigration } from "./cloud-migration";
@@ -247,7 +247,7 @@ function CloudCollection({
     );
 
   const { collection, confirmed } = cloud.data;
-  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "team") return null;
   if (screen === "build") return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (
@@ -431,7 +431,7 @@ function PersonalCollection({
         variant={screen === "shared" ? "preview" : "mine"}
       />
     );
-  if (screen === "team") return <TeamPreview catalog={catalog} />;
+  if (screen === "team") return null;
   if (screen === "build") return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (

@@ -2,13 +2,15 @@
 
 import { useCallback, useState } from "react";
 import { useTheme } from "next-themes";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { CollectionEntry, type Screen } from "../features/collection/entry";
 import type { CatalogReference } from "../features/catalog/query";
 import { useShareFragment } from "../features/collection/hash";
 import { AccountTrigger, useAccountSession } from "../features/account/account";
+import { TeamCatalogReference } from "../features/preview/team-route";
 import { cn } from "../lib/cn";
 import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
@@ -67,11 +69,16 @@ const items: {
 export function AppShell({
   reference,
   hostedOnly = false,
+  children,
 }: {
   reference: CatalogReference;
   hostedOnly?: boolean;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
+  const onTeamsRoute = usePathname() === "/teams";
+  const [visitedCollection, setVisitedCollection] = useState(!onTeamsRoute);
+  if (!onTeamsRoute && !visitedCollection) setVisitedCollection(true);
   const [screen, setScreen] = useState<Screen>("collection");
   const [saveIssue, setSaveIssue] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{
@@ -109,7 +116,8 @@ export function AppShell({
   const fragment = useShareFragment();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const mounted = useMounted();
-  const current: Screen = fragment || hostedOnly ? "shared" : screen;
+  const current: Screen =
+    fragment || hostedOnly ? "shared" : onTeamsRoute ? "team" : screen;
   const go = (next: Screen) => {
     if (hostedOnly) {
       if (next !== "shared") router.push("/");
@@ -120,6 +128,7 @@ export function AppShell({
       window.dispatchEvent(new PopStateEvent("popstate"));
     }
     setScreen(next);
+    if (onTeamsRoute) router.push("/");
     document
       .querySelector<HTMLElement>("[data-scroller]")
       ?.scrollTo({ top: 0 });
@@ -136,17 +145,38 @@ export function AppShell({
     item: (typeof items)[number],
     className: string,
     children: React.ReactNode,
-  ) => (
-    <button
-      key={item.key}
-      type="button"
-      aria-current={current === item.key ? "page" : undefined}
-      onClick={() => go(item.key)}
-      className={className}
-    >
-      {children}
-    </button>
-  );
+  ) =>
+    item.key === "team" || item.key === "collection" ? (
+      <Link
+        key={item.key}
+        href={item.key === "team" ? "/teams" : "/"}
+        aria-current={current === item.key ? "page" : undefined}
+        onNavigate={(event) => {
+          if (item.key === "collection" && !onTeamsRoute && !hostedOnly) {
+            event.preventDefault();
+            go("collection");
+          } else {
+            setScreen("collection");
+            document
+              .querySelector<HTMLElement>("[data-scroller]")
+              ?.scrollTo({ top: 0 });
+          }
+        }}
+        className={className}
+      >
+        {children}
+      </Link>
+    ) : (
+      <button
+        key={item.key}
+        type="button"
+        aria-current={current === item.key ? "page" : undefined}
+        onClick={() => go(item.key)}
+        className={className}
+      >
+        {children}
+      </button>
+    );
 
   return (
     <>
@@ -265,25 +295,28 @@ export function AppShell({
                 </button>
               ))}
             </div>
-            <span
-              role="status"
-              className={cn(
-                "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
-                saveIssue ? "text-warning" : "text-text-3",
-              )}
-            >
-              {!saved ? (
-                <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
-              ) : (
-                <CheckCircle2
-                  size={14}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="text-owned-ink"
-                />
-              )}
-              {hostedOnly ? "Read-only snapshot" : storageLabel}
-            </span>
+            {!onTeamsRoute && (
+              <span
+                role="status"
+                className={cn(
+                  "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
+                  saveIssue ? "text-warning" : "text-text-3",
+                onTeamsRoute && "hidden",
+                )}
+              >
+                {!saved ? (
+                  <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <CheckCircle2
+                    size={14}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="text-owned-ink"
+                  />
+                )}
+                {hostedOnly ? "Read-only snapshot" : storageLabel}
+              </span>
+            )}
           </div>
         </aside>
 
@@ -306,14 +339,15 @@ export function AppShell({
             </button>
           </header>
 
-          {(session.state === "signed-in" || session.state === "expired") && (
-            <p
-              role="status"
-              className="flex-none border-b border-border bg-sunken px-4 py-1.5 font-sans text-xs text-text-2 lg:hidden"
-            >
-              {storageLabel}
-            </p>
-          )}
+          {!onTeamsRoute &&
+            (session.state === "signed-in" || session.state === "expired") && (
+              <p
+                role="status"
+                className="flex-none border-b border-border bg-sunken px-4 py-1.5 font-sans text-xs text-text-2 lg:hidden"
+              >
+                {storageLabel}
+              </p>
+            )}
 
           <main
             id="roster"
@@ -321,14 +355,23 @@ export function AppShell({
             tabIndex={-1}
             className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[radial-gradient(900px_520px_at_85%_-15%,#FBF3E2,transparent_60%)] outline-none dark:bg-[radial-gradient(1100px_600px_at_85%_-12%,rgba(70,108,160,0.26),transparent_62%)]"
           >
-            <CollectionEntry
-              reference={reference}
-              screen={current}
-              onScreen={go}
-              onSaveIssue={setSaveIssue}
-              onCloudStatus={reportCloudStatus}
-              hostedOnly={hostedOnly}
-            />
+            {(!onTeamsRoute || visitedCollection || fragment) && (
+              <div hidden={onTeamsRoute && !fragment}>
+                <CollectionEntry
+                  reference={reference}
+                  screen={current}
+                  onScreen={go}
+                  onSaveIssue={setSaveIssue}
+                  onCloudStatus={reportCloudStatus}
+                  hostedOnly={hostedOnly}
+                />
+              </div>
+            )}
+            {onTeamsRoute && !fragment && (
+              <TeamCatalogReference.Provider value={reference}>
+                {children}
+              </TeamCatalogReference.Provider>
+            )}
           </main>
 
           <nav
