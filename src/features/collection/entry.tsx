@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useStore } from "zustand";
 import { useQuery } from "@tanstack/react-query";
 import { Cloud, Link2Off, RefreshCw } from "lucide-react";
@@ -18,6 +24,8 @@ import {
 } from "./hosted-share";
 import { useShareFragment } from "./hash";
 import { CollectionScreen } from "./screen";
+import { CollectionLoading } from "./loading";
+import { usePreferences } from "./preferences";
 import { Credits } from "./dialogs";
 import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
@@ -50,6 +58,16 @@ export function CollectionEntry({
   const fragment = useShareFragment();
   const { session, expire, guest } = useAccountSession();
   const query = useQuery(catalogQuery(reference));
+  const loadingVariant =
+    hostedOnly || fragment
+      ? "shared"
+      : screen === "shared"
+        ? "preview"
+        : "mine";
+  useLayoutEffect(() => {
+    if (!usePreferences.getState().ready)
+      void usePreferences.persist.rehydrate();
+  }, []);
   if (!hostedOnly && fragment === "" && session.state === "offline")
     return (
       <div className={`mx-auto max-w-[1240px] ${pad}`}>
@@ -84,7 +102,12 @@ export function CollectionEntry({
     );
   }
   if (!query.data || fragment === null)
-    return <Loading message="Loading the character catalog…" />;
+    return (
+      <CollectionLoading
+        message="Loading the character catalog…"
+        variant={loadingVariant}
+      />
+    );
   if (
     hostedOnly ||
     (fragment && !(session.state === "signed-in" && session.cloud))
@@ -98,7 +121,12 @@ export function CollectionEntry({
       />
     );
   if (session.state === "loading")
-    return <Loading message="Checking your account…" />;
+    return (
+      <CollectionLoading
+        message="Checking your account…"
+        variant={loadingVariant}
+      />
+    );
   if (
     session.state === "expired" ||
     session.state === "unavailable" ||
@@ -212,7 +240,10 @@ function CloudCollection({
         </StateBlock>
       </div>
     ) : (
-      <Loading message="Loading cloud collection…" />
+      <CollectionLoading
+        message="Loading cloud collection…"
+        variant={screen === "shared" ? "preview" : "mine"}
+      />
     );
 
   const { collection, confirmed } = cloud.data;
@@ -347,47 +378,6 @@ export function StateBlock({
   );
 }
 
-/** Record-shaped skeletons. The only looping motion in the app; it stops for reduced motion. */
-function Loading({ message }: { message: string }) {
-  return (
-    <div
-      className={`mx-auto flex max-w-[1240px] flex-col gap-3.5 pb-12 pt-5 ${pad}`}
-    >
-      <h1 className="font-serif text-[26px] font-normal leading-[1.06] lg:text-[34px]">
-        My Collection
-      </h1>
-      <p role="status" className="font-sans text-[13.5px] text-text-3">
-        {message}
-      </p>
-      <div
-        aria-busy="true"
-        aria-label="Loading collection"
-        className="grid gap-3 md:grid-cols-2"
-      >
-        {Array.from({ length: 8 }, (_, index) => (
-          <div
-            key={index}
-            className="grid grid-cols-[52px_minmax(0,1fr)] gap-3 rounded-lg border border-border bg-surface p-2.5 md:grid-cols-[60px_minmax(0,1fr)]"
-          >
-            <span className="aspect-[4/5] animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
-            <span className="flex flex-col gap-2 pt-1">
-              <span
-                className="h-3.5 animate-pulse rounded-[4px] bg-skeleton motion-reduce:animate-none"
-                style={{ width: `${50 + ((index * 37) % 40)}%` }}
-              />
-              <span className="h-2.5 w-2/5 animate-pulse rounded-[4px] bg-skeleton motion-reduce:animate-none" />
-              <span className="mt-1 flex gap-1.5">
-                <span className="h-8 w-16 rounded-md bg-skeleton" />
-                <span className="h-8 w-16 rounded-md bg-skeleton" />
-              </span>
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function PersonalCollection({
   catalog,
   screen,
@@ -435,7 +425,12 @@ function PersonalCollection({
   );
 
   if (status === "loading")
-    return <Loading message="Restoring your collection…" />;
+    return (
+      <CollectionLoading
+        message="Restoring your collection…"
+        variant={screen === "shared" ? "preview" : "mine"}
+      />
+    );
   if (screen === "team") return <TeamPreview catalog={catalog} />;
   if (screen === "build") return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
@@ -524,7 +519,12 @@ function SharedCollection({
     };
   }, [fragment, hostedOnly]);
   if (snapshot === null)
-    return <Loading message="Opening the shared collection…" />;
+    return (
+      <CollectionLoading
+        message="Opening the shared collection…"
+        variant="shared"
+      />
+    );
   if (typeof snapshot === "string")
     return (
       <div className={`mx-auto max-w-[1240px] ${pad}`}>
