@@ -55,7 +55,7 @@ const items: {
     label: "Team Builder",
     short: "Team",
     icon: "users",
-    preview: true,
+    preview: false,
   },
   {
     key: "build",

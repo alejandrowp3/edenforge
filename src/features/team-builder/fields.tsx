@@ -1,0 +1,263 @@
+"use client";
+
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { Dialog } from "../../components/dialog";
+import { Button } from "../../components/ui/button";
+import { cn } from "../../lib/cn";
+import { explainResult, type TeamResult } from "./runtime";
+
+const control =
+  "w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text placeholder:text-text-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+/**
+ * A text field that saves when focus leaves it. The team version is captured when editing begins, so a change made in
+ * another tab in the meantime is reported as stale and the typed text is kept instead of overwriting it.
+ */
+export function CommitField<Token>({
+  label,
+  hint,
+  value,
+  maxLength,
+  multiline = false,
+  disabled = false,
+  placeholder,
+  begin,
+  onCommit,
+}: {
+  label: ReactNode;
+  hint?: string;
+  value: string | undefined;
+  maxLength: number;
+  multiline?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  begin: () => Token;
+  onCommit: (value: string, token: Token) => Promise<TeamResult>;
+}) {
+  const id = useId();
+  const current = value ?? "";
+  const [draft, setDraft] = useState(current);
+  const [base, setBase] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  const token = useRef<{ value: Token } | null>(null);
+  const cancelled = useRef(false);
+  if (current !== base) {
+    setBase(current);
+    if (draft === base) setDraft(current);
+  }
+
+  async function commit() {
+    const started = token.current ?? { value: begin() };
+    token.current = null;
+    if (cancelled.current) {
+      cancelled.current = false;
+      setDraft(current);
+      return;
+    }
+    const next = draft.trim();
+    if (next === current) {
+      setDraft(current);
+      return;
+    }
+    const result = await onCommit(next, started.value);
+    setError(result.status === "saved" ? null : explainResult(result));
+  }
+
+  const handlers = {
+    id,
+    value: draft,
+    maxLength,
+    disabled,
+    placeholder,
+    "aria-describedby": `${id}-help`,
+    "aria-invalid": error ? true : undefined,
+    onFocus: () => {
+      token.current = { value: begin() };
+    },
+    onChange: (event: { target: { value: string } }) => {
+      setDraft(event.target.value);
+    },
+    onBlur: () => void commit(),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key === "Escape" && draft !== current) {
+        event.stopPropagation();
+        cancelled.current = true;
+        (event.target as HTMLElement).blur();
+      } else if (
+        event.key === "Enter" &&
+        (!multiline || event.ctrlKey || event.metaKey)
+      ) {
+        event.preventDefault();
+        (event.target as HTMLElement).blur();
+      }
+    },
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label
+        htmlFor={id}
+        className="font-sans text-[13.5px] font-semibold text-text"
+      >
+        {label}
+      </label>
+      {multiline ? (
+        <textarea rows={4} className={cn(control, "py-2.5")} {...handlers} />
+      ) : (
+        <input type="text" className={cn(control, "h-11")} {...handlers} />
+      )}
+      <p id={`${id}-help`} className="font-sans text-[12.5px] text-text-3">
+        {hint}
+      </p>
+      {error && (
+        <p role="alert" className="font-sans text-[13px] text-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Create or rename. Stays open with the typed name when the save is refused. */
+export function NameDialog({
+  title,
+  eyebrow,
+  submitLabel,
+  initial,
+  onSubmit,
+  onClose,
+}: {
+  title: string;
+  eyebrow: string;
+  submitLabel: string;
+  initial: string;
+  onSubmit: (name: string) => Promise<TeamResult>;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [name, setName] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next) {
+      setError("Enter a name for the team.");
+      return;
+    }
+    setBusy(true);
+    const result = await onSubmit(next);
+    setBusy(false);
+    if (result.status === "saved") onClose();
+    else setError(explainResult(result));
+  }
+
+  return (
+    <Dialog
+      title={title}
+      eyebrow={eyebrow}
+      onClose={onClose}
+      closeDisabled={busy}
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={id}
+            className="font-sans text-[13.5px] font-semibold text-text"
+          >
+            Team name
+          </label>
+          <input
+            id={id}
+            autoFocus
+            value={name}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className={cn(control, "h-11")}
+          />
+          {error && (
+            <p
+              id={`${id}-error`}
+              role="alert"
+              className="text-[13px] text-error"
+            >
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" loading={busy}>
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export type Choice = {
+  label: string;
+  variant?: "primary" | "secondary" | "destructive";
+  onChoose: () => void | Promise<void>;
+};
+
+/** A decision the player must make. The first choice is the default action; Cancel is always offered. */
+export function ChoiceDialog({
+  title,
+  eyebrow,
+  children,
+  choices,
+  onClose,
+}: {
+  title: string;
+  eyebrow?: string;
+  children: ReactNode;
+  choices: Choice[];
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      title={title}
+      eyebrow={eyebrow}
+      onClose={onClose}
+      closeDisabled={busy}
+    >
+      <div className="font-sans text-[15px] text-text-2 [overflow-wrap:anywhere]">
+        {children}
+      </div>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        {choices.map((choice) => (
+          <Button
+            key={choice.label}
+            variant={choice.variant ?? "secondary"}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              await choice.onChoose();
+              setBusy(false);
+            }}
+          >
+            {choice.label}
+          </Button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}

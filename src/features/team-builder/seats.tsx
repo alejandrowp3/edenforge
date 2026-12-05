@@ -1,0 +1,273 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { PortraitArt } from "../../components/codex/portrait";
+import { StyleBadge } from "../../components/codex/controls";
+import { cn } from "../../lib/cn";
+import { styleLabels, type Catalog, type Form } from "../catalog/schema";
+import type { TeamOwnership } from "./composition";
+import { positionLabels, positionNumerals, sidekickLabels } from "./picks";
+import { elementOf, formTitle, ownershipText, portraitSource } from "./present";
+import type {
+  Position,
+  SidekickPosition,
+  SidekickReference,
+  Team,
+} from "./model";
+import { sidekickName, sidekickStatus } from "./sidekicks";
+
+export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 font-sans text-[12.5px] font-medium",
+        ownership === "owned" ? "text-owned-ink" : "text-missing-ink",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-2 shrink-0 rounded-full border",
+          ownership === "owned" && "border-owned bg-owned",
+          ownership === "unowned" && "border-missing-border",
+          ownership === "not-recorded" && "border-dashed border-missing-border",
+          ownership === "unknown" && "border-dotted border-missing-border",
+        )}
+      />
+      {ownershipText[ownership].short}
+    </span>
+  );
+}
+
+type SeatProps = {
+  position: Position;
+  team: Team;
+  form: Form | undefined;
+  catalog: Catalog;
+  ownership: TeamOwnership;
+  selected: boolean;
+  onSelect: (position: Position) => void;
+};
+
+function seatName(props: SeatProps) {
+  const assignment = props.team.slots[props.position].assignment;
+  if (!assignment) return null;
+  return props.form ? formTitle(props.form) : "Unavailable form";
+}
+
+/** Visible name. The Alter alias is a separate line, so it is not repeated here. */
+function visibleName(props: SeatProps) {
+  return props.team.slots[props.position].assignment
+    ? (props.form?.name ?? "Unavailable form")
+    : null;
+}
+
+function seatDescription(props: SeatProps) {
+  const { position, team, form, ownership } = props;
+  const { assignment, intent } = team.slots[position];
+  const label = positionLabels[position];
+  const base = assignment
+    ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.`
+    : `${label}: empty.`;
+  return `${base}${intent ? ` Intent: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
+}
+
+/** Frontline seat: a crest tile with the numeral, style, name, ownership and the position's intent. */
+export function FrontSeat(props: SeatProps) {
+  const { position, team, form, catalog, ownership, selected, onSelect } =
+    props;
+  const slot = team.slots[position];
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        id={`seat-${position}`}
+        aria-pressed={selected}
+        aria-label={seatDescription(props)}
+        aria-keyshortcuts={String(position + 1)}
+        onClick={() => onSelect(position)}
+        className={cn(
+          "group flex size-full min-w-0 flex-col overflow-hidden rounded-md border bg-raised text-left transition-[border-color,box-shadow] duration-fast",
+          selected
+            ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
+            : "border-border hover:border-border-control",
+        )}
+      >
+        <span className="relative block">
+          {form ? (
+            <PortraitArt
+              name={form.name}
+              element={elementOf(form)}
+              src={portraitSource(form, catalog)}
+              initialSize={44}
+              glyphSize={16}
+              className="aspect-[4/5] rounded-none md:aspect-[5/4]"
+              objectY={15}
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "grid aspect-[4/5] w-full place-items-center border-b border-dashed border-border-control bg-sunken text-text-3 md:aspect-[5/4]",
+              )}
+            >
+              <Plus size={28} strokeWidth={1.5} />
+            </span>
+          )}
+          <span
+            aria-hidden="true"
+            className="absolute left-1.5 top-1.5 rounded-[3px] bg-plate px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none text-text"
+          >
+            {positionNumerals[position]}
+          </span>
+          {form && (
+            <span className="absolute right-1.5 top-1.5 hidden md:block">
+              <StyleBadge style={form.style} label={styleLabels[form.style]} />
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 pb-2 pt-1.5">
+          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-name-md">
+            {visibleName(props) ?? "Empty"}
+          </span>
+          {form?.alias && (
+            <span className="font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
+              {form.alias}
+            </span>
+          )}
+          {form && (
+            <span className="md:hidden">
+              <StyleBadge style={form.style} label={styleLabels[form.style]} />
+            </span>
+          )}
+          {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.intent && (
+            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
+              {slot.intent}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** Optional reserve seat: a compact horizontal card. */
+export function ReserveSeat(props: SeatProps) {
+  const { position, team, form, catalog, ownership, selected, onSelect } =
+    props;
+  const slot = team.slots[position];
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        id={`seat-${position}`}
+        aria-pressed={selected}
+        aria-label={seatDescription(props)}
+        aria-keyshortcuts={String(position + 1)}
+        onClick={() => onSelect(position)}
+        className={cn(
+          "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
+          selected
+            ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
+            : "border-border hover:border-border-control",
+          !slot.assignment && "border-dashed",
+        )}
+      >
+        <span className="block w-11 shrink-0">
+          {form ? (
+            <PortraitArt
+              name={form.name}
+              element={elementOf(form)}
+              src={portraitSource(form, catalog)}
+              initialSize={20}
+              glyphSize={10}
+              glyphPosition="middle"
+              objectY={15}
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid aspect-[4/5] w-full place-items-center rounded-md border border-dashed border-border-control text-text-3"
+            >
+              <Plus size={18} strokeWidth={1.6} />
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
+            {positionNumerals[position]} ·{" "}
+            {form ? styleLabels[form.style] : "Empty"}
+          </span>
+          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+            {visibleName(props) ?? "Add a traveller"}
+          </span>
+          {form?.alias && (
+            <span className="font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
+              {form.alias}
+            </span>
+          )}
+          {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.intent && (
+            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
+              {slot.intent}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** Main and Sub Sidekick medallion. Candidate, historical and user-defined references stay distinct. */
+export function SidekickSeat({
+  position,
+  reference,
+  selected,
+  onSelect,
+}: {
+  position: SidekickPosition;
+  reference: SidekickReference | null;
+  selected: boolean;
+  onSelect: (position: SidekickPosition) => void;
+}) {
+  const name = sidekickName(reference);
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        id={`sidekick-${position}`}
+        aria-pressed={selected}
+        aria-label={`${sidekickLabels[position]}: ${name ?? "not set"}. ${sidekickStatus(reference)}.`}
+        onClick={() => onSelect(position)}
+        className={cn(
+          "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
+          selected
+            ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
+            : "border-border-deco/60 hover:border-border-deco",
+          !reference && "border-dashed",
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-11 shrink-0 place-items-center rounded-full border border-border-deco bg-sunken font-serif text-[18px] text-gold-ink"
+        >
+          {name ? name.charAt(0).toLocaleUpperCase("en") : <Plus size={16} />}
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
+            {position === "main" ? "Main" : "Sub"}
+          </span>
+          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+            {name ?? "Choose a Sidekick"}
+          </span>
+          {reference && (
+            <span className="font-sans text-[12px] leading-tight text-text-2">
+              {sidekickStatus(reference)}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
