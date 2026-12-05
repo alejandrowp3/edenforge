@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useStore } from "zustand";
 import { useAccountSession } from "../account/account";
+import { useConfirmedCloudOwnership } from "../collection/cloud-query";
 import { readGuestCollection } from "../collection/store";
 import { storageKey } from "../collection/model";
 import type { CollectionAvailability } from "./composition";
@@ -75,18 +76,13 @@ function collectionRaw(): string | null | undefined {
   }
 }
 
-/**
- * Ownership comes from the Guest collection on this device, read without hydrating or writing it.
- * Signed-in sessions, loading, corrupt or inaccessible data are "unavailable": never an invented empty collection.
- */
-export function useCollectionSource(): CollectionAvailability {
-  const { session } = useAccountSession();
+/** Read the Guest collection without hydrating or writing it. */
+function useGuestCollection(guest: boolean): CollectionAvailability {
   const raw = useSyncExternalStore(
     subscribeCollection,
     collectionRaw,
     () => undefined,
   );
-  const guest = session.state === "guest";
   return useMemo<CollectionAvailability>(() => {
     if (!guest || raw === undefined) return { status: "unavailable" };
     try {
@@ -98,4 +94,20 @@ export function useCollectionSource(): CollectionAvailability {
       return { status: "unavailable" };
     }
   }, [guest, raw]);
+}
+
+export function useCollectionSource() {
+  const { session } = useAccountSession();
+  const guest = useGuestCollection(session.state === "guest");
+  const account =
+    session.state === "signed-in" && session.cloud ? session.account.id : null;
+  const cloud = useConfirmedCloudOwnership(account);
+  const source = useMemo<CollectionAvailability>(
+    () =>
+      account !== null && cloud.collection && !cloud.failed
+        ? { status: "available", collection: cloud.collection }
+        : guest,
+    [account, cloud.collection, cloud.failed, guest],
+  );
+  return { source, session, cloud };
 }

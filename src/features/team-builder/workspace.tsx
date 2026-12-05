@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Library, Plus } from "lucide-react";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Catalog } from "../catalog/schema";
@@ -48,6 +49,77 @@ function WorkspaceSkeleton() {
   );
 }
 
+function OwnershipStatus({
+  source,
+  session,
+  cloud,
+}: ReturnType<typeof useCollectionSource>) {
+  if (session.state === "guest")
+    return (
+      <p className="text-sm text-text-2">
+        {source.status === "available"
+          ? "Ownership source: Guest collection on this device."
+          : "Guest collection unavailable. Ownership is unknown."}
+      </p>
+    );
+  if (session.state === "expired")
+    return (
+      <InlineNotice tone="warning" title="Your session expired">
+        Sign in again to use your Cloud ownership.
+      </InlineNotice>
+    );
+  if (session.state !== "signed-in")
+    return (
+      <p role="status" className="text-sm text-text-2">
+        {session.state === "loading"
+          ? "Checking your account…"
+          : "Account unavailable. Ownership is unknown."}
+      </p>
+    );
+  if (!session.cloud)
+    return (
+      <p className="text-sm text-text-2">
+        Cloud collection unavailable. Ownership is unknown.
+      </p>
+    );
+  if (source.status === "available")
+    return (
+      <p role="status" className="text-sm text-text-2">
+        Ownership source: Last confirmed Cloud collection.
+      </p>
+    );
+  const waiting = cloud.fetchStatus !== "idle";
+  return (
+    <InlineNotice
+      tone={cloud.failed ? "warning" : "info"}
+      title={
+        cloud.fetchStatus === "paused"
+          ? "Waiting for a network connection"
+          : waiting
+            ? "Loading Cloud ownership…"
+            : cloud.failed
+              ? "Cloud ownership unavailable"
+              : "Cloud ownership is ready to load"
+      }
+      actions={
+        cloud.failed && cloud.collection ? (
+          <Link href="/" className={buttonClass("secondary")}>
+            Open Collection
+          </Link>
+        ) : (
+          <Button onClick={cloud.load} disabled={waiting}>
+            {cloud.failed ? "Retry ownership" : "Load ownership"}
+          </Button>
+        )
+      }
+    >
+      {cloud.failed
+        ? "The Cloud collection could not be verified. Ownership is unknown."
+        : "Read ownership and recorded progression from your Cloud collection. Teams stay on this device."}
+    </InlineNotice>
+  );
+}
+
 function Workspace({ catalog }: { catalog: Catalog }) {
   const store = useTeamStoreApi();
   const status = useTeamStore((state) => state.status);
@@ -55,7 +127,8 @@ function Workspace({ catalog }: { catalog: Catalog }) {
   const issue = useTeamStore((state) => state.issue);
   const recovery = useTeamStore((state) => state.recovery);
   const canLock = useCanWrite();
-  const source = useCollectionSource();
+  const ownership = useCollectionSource();
+  const { source } = ownership;
   const [view, setView] = useState<"team" | "library">("team");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
@@ -118,7 +191,7 @@ function Workspace({ catalog }: { catalog: Catalog }) {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
-            Team Builder · guest
+            Team Builder · on this device
           </p>
           <h1 className="font-serif text-h1 md:text-display">Teams</h1>
           <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
@@ -150,6 +223,7 @@ function Workspace({ catalog }: { catalog: Catalog }) {
       </div>
 
       <div className="mb-4 flex flex-col gap-3">
+        <OwnershipStatus {...ownership} />
         {storageProblem && (
           <StorageProblem status={status} issue={issue} recovery={recovery} />
         )}

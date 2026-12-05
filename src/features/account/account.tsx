@@ -1,12 +1,14 @@
 "use client";
 
 import { createAuthClient } from "@neon/auth/next";
+import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, UserRound, UsersRound } from "lucide-react";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,7 +17,7 @@ import {
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
-import { accountHeader } from "../collection/cloud-model";
+import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 
 const auth = createAuthClient();
 const AccountTriggerContext = createContext<{
@@ -83,6 +85,19 @@ export function AccountProvider({
   children: ReactNode;
 }) {
   const [session, setSession] = useState<Session>({ state: "loading" });
+  const client = useQueryClient();
+  const cloudAccount =
+    session.state === "signed-in" && session.cloud ? session.account.id : null;
+  useLayoutEffect(() => {
+    if (cloudAccount === null) return;
+    return () => {
+      // Teams can load ownership without ever mounting the Collection controller.
+      client.removeQueries({
+        queryKey: cloudCollectionKey(cloudAccount),
+        exact: true,
+      });
+    };
+  }, [client, cloudAccount]);
   const [open, setOpen] = useState(false);
   const [callbackDismissed, setCallbackDismissed] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
