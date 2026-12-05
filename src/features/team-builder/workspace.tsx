@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Library, Plus } from "lucide-react";
 import { Button, buttonClass } from "../../components/ui/button";
@@ -467,6 +467,7 @@ function CloudStatus({
   cloud: ReturnType<typeof useCloudWorkspace>;
 }) {
   const { work, online } = cloud;
+  const anchorId = useId();
   const notice =
     work?.phase === "unknown" ||
     work?.phase === "saving" ||
@@ -477,27 +478,66 @@ function CloudStatus({
         : !online
           ? "Offline. Cloud teams are read-only."
           : work?.message;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {notice && (
-        <p role="status" className="text-sm text-text-2">
-          {notice}
-        </p>
-      )}
-      {online && work?.phase !== "saving" && (
-        <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+  const tone =
+    work?.phase === "saving" || (!online && work?.phase !== "unknown")
+      ? "info"
+      : work?.phase === "unknown" ||
+          work?.phase === "unverified" ||
+          work?.phase === "stale" ||
+          work?.phase === "rejected" ||
+          cloud.status === "unavailable"
+        ? "warning"
+        : undefined;
+  // Activated buttons unmount; keep keyboard focus on this region instead of dropping it to the page.
+  const keepFocus = (run: () => unknown) => () =>
+    void Promise.resolve(run()).finally(() =>
+      document.getElementById(anchorId)?.focus(),
+    );
+  const actions = (
+    <>
+      {online && (
+        <Button
+          variant="tertiary"
+          disabled={work?.phase === "saving"}
+          onClick={() => void cloud.refresh()}
+        >
           Refresh Cloud teams
         </Button>
       )}
       {work?.phase === "unknown" && cloud.canRetry && online && (
-        <Button onClick={() => void cloud.retry()}>Retry exact save</Button>
+        <Button onClick={keepFocus(() => cloud.retry())}>
+          Retry exact save
+        </Button>
       )}
       {work?.phase === "unknown" && work.refreshed && (
-        <Button onClick={cloud.acceptRefreshed}>Use refreshed teams</Button>
+        <Button onClick={keepFocus(() => cloud.acceptRefreshed())}>
+          Use refreshed teams
+        </Button>
+      )}
+    </>
+  );
+  return (
+    <div id={anchorId} tabIndex={-1} className="outline-none">
+      {tone && notice ? (
+        <InlineNotice tone={tone} actions={actions}>
+          {notice}
+        </InlineNotice>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {notice && (
+            <p role="status" className="text-sm text-text-2">
+              {notice}
+            </p>
+          )}
+          {actions}
+        </div>
       )}
     </div>
   );
 }
+
+const pressed = (on: boolean) =>
+  on ? "border-selected-border bg-selected font-semibold" : undefined;
 
 function SignedInWorkspace({
   catalog,
@@ -517,10 +557,18 @@ function SignedInWorkspace({
       role="group"
       aria-label="Team storage"
     >
-      <Button aria-pressed={!device} onClick={() => setDevice(false)}>
+      <Button
+        aria-pressed={!device}
+        className={pressed(!device)}
+        onClick={() => setDevice(false)}
+      >
         Cloud teams
       </Button>
-      <Button aria-pressed={device} onClick={() => setDevice(true)}>
+      <Button
+        aria-pressed={device}
+        className={pressed(device)}
+        onClick={() => setDevice(true)}
+      >
         Teams on this device
       </Button>
       {!device && (

@@ -131,12 +131,12 @@ export function CopyDeviceTeams({
         <p>No device teams are available to copy.</p>
       )}
       {!!preview?.library.teams.length && (
-        <fieldset className="my-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
+        <fieldset className="my-3 flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto">
           <legend className="mb-2 font-semibold">Select teams to copy</legend>
           {preview.library.teams.map(({ team }) => (
             <label
               key={team.id}
-              className="flex min-h-11 gap-3 rounded-md border border-border p-2"
+              className="flex min-h-11 shrink-0 gap-3 rounded-md border border-border p-2"
             >
               <input
                 type="checkbox"
@@ -193,7 +193,11 @@ export function CopyDeviceTeams({
         </fieldset>
       )}
       {confirmation && (
-        <InlineNotice tone="warning" title="Confirm additional copies">
+        <InlineNotice
+          tone="warning"
+          title="Confirm additional copies"
+          className="shrink-0"
+        >
           {confirmation.findings.map((finding) => (
             <p key={finding.sourceId}>
               {
@@ -209,11 +213,9 @@ export function CopyDeviceTeams({
           New copies receive their own IDs and leave existing teams unchanged.
         </InlineNotice>
       )}
-      {message && (
-        <p role="status" className="my-2 text-text-2">
-          {message}
-        </p>
-      )}
+      <p role="status" className="my-2 text-text-2 empty:hidden">
+        {busy ? "Saving to Cloud… Waiting for confirmation." : message}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {cloud.work?.phase === "unknown" ? (
           <Button

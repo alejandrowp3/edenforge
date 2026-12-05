@@ -139,6 +139,7 @@ export function TeamEditor({
 
   const [selection, setSelection] = useState<Selection | null>(null);
   const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [customPurpose, setCustomPurpose] = useState(false);
@@ -185,7 +186,13 @@ export function TeamEditor({
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
-    const result = await editTeam(snap.version, edit);
+    if (cloud) setSaving(true);
+    let result: TeamResult;
+    try {
+      result = await editTeam(snap.version, edit);
+    } finally {
+      setSaving(false);
+    }
     if (result.status !== "saved") {
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
@@ -791,6 +798,7 @@ export function TeamEditor({
           source,
           onPick: (form: Form) => pick(selection.position, form),
           onClose: closeRoster,
+          saving,
         }
       : null;
 
