@@ -16,7 +16,7 @@ async (page) => {
   }, library)
   const data = () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(page.url())
+  await page.goto(new URL("/teams", page.url()).href)
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
   // Without a collection: ownership is unrecorded, not invented.
   ok(await page.getByText("Not recorded").first().isVisible(), "not recorded shown without records")
@@ -30,8 +30,10 @@ async (page) => {
   await page.getByRole("status").filter({ hasText: /Moved Akane . Blooming Blade later, to Front 3/ }).waitFor()
   let lib = await data()
   ok(lib.teams[0].team.slots[2].assignment.formId === "akane-ac" && lib.teams[0].team.slots[1].assignment.formId === "anabel-es", "reorder")
-  ok(await page.evaluate(() => document.activeElement.id) === "seat-2", "focus on destination seat")
+  await page.waitForTimeout(150)
+  ok(await page.evaluate(() => document.activeElement.id) === "seat-2", "focus on destination seat: " + await page.evaluate(() => document.activeElement.id + "|" + document.activeElement.tagName + "|" + (document.activeElement.getAttribute("aria-label")||"")))
   await page.keyboard.press("Escape")
+  await page.waitForTimeout(150)
   ok(await page.evaluate(() => document.activeElement.id) === "seat-2", "focus on seat after Esc")
   ok(await page.getByRole("region", { name: /editor/ }).count() === 0, "console closed")
   // Intent
@@ -82,6 +84,16 @@ async (page) => {
   await page.getByRole("status").filter({ hasText: /Main Sidekick set to Event Sidekick/ }).waitFor()
   lib = await data()
   ok(lib.teams[0].team.sidekicks.main.kind === "user-defined", "user-defined stored")
+  // Occupied destination: choosing Kumos for Main swaps atomically in one revision
+  const revisionBefore = lib.teams[0].revision
+  await sk.getByRole("button", { name: /^Kumos\s*Candidate/ }).first().click()
+  const swap = page.getByRole("dialog", { name: /Kumos is already the Sub Sidekick/ })
+  await swap.waitFor()
+  await swap.getByRole("button", { name: "Swap Sidekicks" }).click()
+  await page.getByRole("status").filter({ hasText: /Swapped Kumos and Event Sidekick/ }).waitFor()
+  lib = await data()
+  ok(lib.teams[0].team.sidekicks.main.formId === "kumos" && lib.teams[0].team.sidekicks.sub.kind === "user-defined", "sidekick swapped")
+  ok(lib.teams[0].revision === revisionBefore + 1, "swap is a single revision")
   // Reload keeps everything
   await page.reload()
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()

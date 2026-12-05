@@ -22,7 +22,7 @@ async (page) => {
   const slots = () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots)
   // ---- mobile 390
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(page.url())
+  await page.goto(new URL("/teams", page.url()).href)
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
   await page.getByRole("button", { name: /^Reserve 1: empty/ }).click()
   const sheet = page.getByRole("dialog", { name: "Empty position" })
@@ -41,6 +41,7 @@ async (page) => {
   await page.getByRole("status").filter({ hasText: "Placed Alma in Reserve 1" }).waitFor()
   ok((await slots())[4].assignment.formId === "alma", "alma in reserve 1")
   ok((await slots())[4].intent === "Swap-in", "intent kept")
+  await page.waitForTimeout(150)
   ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === "seat-4", "focus returned to seat 5, got " + await page.evaluate(() => document.activeElement && document.activeElement.id))
   // Move Reserve 1 earlier via sheet
   await page.getByRole("button", { name: /^Reserve 1: Alma/ }).click()
@@ -66,7 +67,7 @@ async (page) => {
   report.push("mobile ok")
   // ---- tablet 820 drawer
   await page.setViewportSize({ width: 820, height: 1180 })
-  await page.goto(page.url())
+  await page.goto(new URL("/teams", page.url()).href)
   await page.getByRole("button", { name: /^Front 2: Akane/ }).click()
   await page.getByRole("region", { name: /Front 2 editor/ }).waitFor()
   await page.getByRole("button", { name: "Replace" }).click()

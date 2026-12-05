@@ -150,8 +150,12 @@ export function TeamEditor({
     return current && found ? { library: current, entry: found } : null;
   };
 
+  const seatFocusOnly = useRef(false);
   useEffect(() => {
-    if (selection && medium && !picking)
+    if (seatFocusOnly.current) {
+      // After a move the destination seat keeps focus; the console only follows the character.
+      seatFocusOnly.current = false;
+    } else if (selection && medium && !picking)
       consoleRef.current?.focus({ preventScroll: true });
     if (selection && medium)
       consoleRef.current?.scrollIntoView({ block: "nearest" });
@@ -495,6 +499,7 @@ export function TeamEditor({
     );
     if (result.status === "saved") {
       // The console follows the character on larger screens; the mobile sheet closes so the result is visible.
+      seatFocusOnly.current = medium;
       setSelection(medium ? { kind: "seat", position: to } : null);
       focusLater(seatKey(to));
     }
@@ -548,36 +553,40 @@ export function TeamEditor({
       return;
     }
     if (outcome.kind === "move") {
+      const swap = outcome.destination !== null;
+      const displaced = sidekickName(outcome.destination);
       confirm({
         title: `${name} is already the ${sidekickLabels[other]}`,
         eyebrow: "One position each",
         body: (
           <p>
-            The same Sidekick cannot fill both positions. Move it to the {label}
-            .
+            The same Sidekick cannot fill both positions.
+            {swap
+              ? ` Swap them: ${name} becomes the ${label} and ${displaced} becomes the ${sidekickLabels[other]}.`
+              : ` Move it to the ${label}.`}
           </p>
         ),
         choices: [
           {
-            label: `Move to ${label}`,
+            label: swap ? "Swap Sidekicks" : `Move to ${label}`,
             variant: "primary",
             onChoose: async () => {
               setPending(null);
-              const first = await set(`Moved ${name} to the ${label}.`);
-              if (first.status !== "saved") return;
-              const latest = fresh();
-              if (!latest) return;
               await run(
                 {
-                  kind: "sidekick",
-                  args: [other, null, reference],
+                  kind: "moveSidekick",
+                  args: [
+                    outcome.from,
+                    reference,
+                    outcome.destination,
+                    swap ? "swap" : "move",
+                  ],
                 },
                 {
-                  snap: {
-                    version: teamVersion(latest.library, latest.entry),
-                    team: latest.entry.team,
-                  },
-                  message: `Moved ${name} to the ${label}.`,
+                  snap,
+                  message: swap
+                    ? `Swapped ${name} and ${displaced}.`
+                    : `Moved ${name} to the ${label}.`,
                 },
               );
             },

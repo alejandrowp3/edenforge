@@ -68,7 +68,12 @@ export type SidekickPick =
   | { kind: "set" }
   | { kind: "same" }
   /** The same reference is in the other position: move it instead of duplicating it. */
-  | { kind: "move"; from: SidekickPosition }
+  | {
+      kind: "move";
+      from: SidekickPosition;
+      /** What the destination holds now: null moves, a reference is swapped back to `from`. */
+      destination: SidekickReference | null;
+    }
   /** Two styles of one Sidekick in both positions. The game rule is unverified. */
   | { kind: "both-styles"; other: SidekickPosition };
 
@@ -81,7 +86,12 @@ export function classifySidekickPick(
     return { kind: "same" };
   const other: SidekickPosition = position === "main" ? "sub" : "main";
   const there = team.sidekicks[other];
-  if (sameSidekick(there, reference)) return { kind: "move", from: other };
+  if (sameSidekick(there, reference))
+    return {
+      kind: "move",
+      from: other,
+      destination: team.sidekicks[position],
+    };
   if (
     there?.kind === "catalog" &&
     reference.kind === "catalog" &&

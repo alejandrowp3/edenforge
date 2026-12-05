@@ -29,6 +29,13 @@ const useMounted = () =>
     () => false,
   );
 
+const skipLabel: Record<Screen, string> = {
+  collection: "Skip to collection",
+  shared: "Skip to shared view",
+  team: "Skip to Team Builder",
+  build: "Skip to Character Build preview",
+};
+
 const items: {
   key: Screen;
   label: string;
@@ -202,7 +209,7 @@ export function AppShell({
         target="roster"
         className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-sans font-semibold text-text shadow-ef-2 focus:translate-y-0"
       >
-        Skip to collection
+        {skipLabel[current]}
       </JumpLink>
       <div className="relative flex h-dvh overflow-hidden bg-canvas text-text">
         <aside

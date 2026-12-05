@@ -158,3 +158,20 @@ Call `summarizeTeam(team, catalog, source)` with `{ status: "unavailable" }` dur
 #### Implementation status (Guest Team Builder, Phase A)
 
 The approved design is implemented in `src/features/team-builder/` (`workspace.tsx` is the lazy entry; `picks.ts` holds the pure pick, move and undo rules; `editor.tsx` binds them to the store). Every write goes through `edit`, `create`, `duplicate`, `delete`, `select` or `recover` with the revision captured when the interaction began; Undo applies the exact inverse with the revision the edit produced, so a change from another tab withdraws it. Ownership comes from the Guest collection on this device and is _unavailable_ for signed-in sessions, because the Cloud collection is not mounted on `/teams`. Pending-style assignments, extra Sidekick notes, author-entered reference totals and simulated Cloud conflicts from the prototype are not persisted; they would need schema work reviewed separately.
+
+#### Sidekick movement
+
+Moving a Sidekick between Main and Sub is one revision-bound operation, `moveSidekick(team, from, expectedFrom, expectedTo, "move" | "swap")`, applied through `edit` with the guest store's lock. Both current references must match what the player saw; `move` needs an empty destination and `swap` an occupied one. A stale revision, a changed reference or a storage failure writes nothing, and a success writes once and increments the revision once.
+
+#### Follow-up: account-scoped, read-only ownership on /teams (not implemented)
+
+Direct `/teams` entry must keep issuing no private Collection requests, so signed-in users see "Ownership unknown" today. A later increment can add an explicit "Load ownership" action that reads the active account's Cloud collection through the existing account-keyed query, reusing a valid cached result when Collection was already visited. It would stay read-only, be keyed by account so switching accounts clears it, pass `{ status: "unavailable" }` to `summarizeTeam` while loading or on error, and never write the collection or the teams.
+
+#### Bundle measurements (production build, cold loads, encoded bytes)
+
+| Route                | Before (PR #2 base) | Guest Team Builder |
+| -------------------- | ------------------: | -----------------: |
+| `/` (10 chunk files) |             340,923 |            345,206 |
+| `/teams`             |             340,923 | 369,602 (11 files) |
+
+The extra `/teams` file is the lazy Team Builder chunk (24,396 B encoded in the measured build). None of the ten chunks loaded on `/` contains Team Builder strings or the Sidekick candidate data (checked for "Start your first team", "Labor Laika", "Another Dungeon", "Guest teams are read-only" and "Swap Sidekicks"); only the lazy chunk does. The +4.3 KB on `/` is not attributed to a module. Chunk file names change with every build. `tests/browser/team-builder-navigation-isolation.js` reproduces the byte counts.

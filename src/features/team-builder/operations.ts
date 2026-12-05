@@ -198,6 +198,47 @@ export function moveCharacter(
   return teamSchema.parse({ ...team, slots });
 }
 
+function sameReference(
+  a: SidekickReference | null,
+  b: SidekickReference | null,
+) {
+  if (a === null || b === null) return a === b;
+  return a.kind === "catalog"
+    ? b.kind === "catalog" && a.formId === b.formId
+    : b.kind === "user-defined" && a.name === b.name && a.style === b.style;
+}
+
+/**
+ * Moves the Sidekick in `from` to the other position in one revision. Both current references must match what the
+ * caller saw. `move` needs an empty destination; `swap` needs an occupied one and exchanges the two. Nothing is
+ * ever written partially, so no duplicate or half-moved state exists.
+ */
+export function moveSidekick(
+  team: Team,
+  from: SidekickPosition,
+  expectedFrom: SidekickReference,
+  expectedTo: SidekickReference | null,
+  method: "move" | "swap",
+): Team {
+  const to: SidekickPosition = from === "main" ? "sub" : "main";
+  if (
+    !sameReference(team.sidekicks[from], expectedFrom) ||
+    !sameReference(team.sidekicks[to], expectedTo)
+  ) {
+    throw new Error(
+      "The Sidekick positions have changed. Confirm the current references first.",
+    );
+  }
+  if (method === "move" && expectedTo !== null)
+    throw new Error("The destination is occupied. Choose swap.");
+  if (method === "swap" && expectedTo === null)
+    throw new Error("The destination is empty. Choose move.");
+  return teamSchema.parse({
+    ...team,
+    sidekicks: { [from]: expectedTo, [to]: expectedFrom },
+  });
+}
+
 /** Pass null as the reference to remove the confirmed occupant. */
 export function setSidekick(
   team: Team,

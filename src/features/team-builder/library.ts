@@ -10,6 +10,7 @@ import {
   moveCharacter,
   removeCharacter,
   replaceStyle,
+  moveSidekick,
   setSidekick,
 } from "./operations.ts";
 
@@ -114,6 +115,7 @@ const edits = {
   intent: editSlotIntent,
   move: moveCharacter,
   sidekick: setSidekick,
+  moveSidekick,
 };
 
 type EditArguments<F> = F extends (team: never, ...args: infer Args) => unknown
@@ -166,5 +168,7 @@ export function applyGuestTeamEdit(
       return edits.move(team, ...edit.args);
     case "sidekick":
       return edits.sidekick(team, ...edit.args);
+    case "moveSidekick":
+      return edits.moveSidekick(team, ...edit.args);
   }
 }
