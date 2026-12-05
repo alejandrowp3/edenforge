@@ -206,3 +206,57 @@ test("a storage failure keeps the previous persisted state and revision", async 
   });
   assert.equal(read(reread).entry.revision, before.entry.revision);
 });
+
+test("an edit reports exactly what it committed, so Undo cannot be bound to a later revision", async () => {
+  const { s, tab } = await seeded(tetra, null);
+  const before = read(tab);
+  const edit: GuestTeamEdit = { kind: "intent", args: [0, "Opening"] };
+  const saved = await tab().edit(before.version, edit);
+  assert.equal(saved.status, "saved");
+  const committed = saved.committed!;
+  assert.equal(committed.version.libraryId, before.version.libraryId);
+  assert.equal(committed.version.teamId, before.version.teamId);
+  assert.equal(committed.version.revision, before.entry.revision + 1);
+  assert.equal(committed.before.slots[0].intent, undefined);
+  assert.equal(committed.after.slots[0].intent, "Opening");
+  // Another tab writes before the first tab builds its Undo action.
+  const other = s.tab();
+  assert.equal(
+    (
+      await other().edit(read(other).version, {
+        kind: "intent",
+        args: [1, "Elsewhere"],
+      })
+    ).status,
+    "saved",
+  );
+  const bytes = s.data.get(guestTeamStorageKey);
+  const undo: GuestTeamEdit = { kind: "intent", args: [0, undefined] };
+  // Authorised with the committed revision, the Undo is stale; the newer revision never authorises it.
+  assert.equal((await tab().edit(committed.version, undo)).status, "stale");
+  assert.equal(s.data.get(guestTeamStorageKey), bytes);
+});
+
+test("an edit that changes nothing reports no committed revision", async () => {
+  const { tab } = await seeded(tetra, null);
+  const before = read(tab);
+  const same: GuestTeamEdit = {
+    kind: "sidekick",
+    args: ["main", tetra, tetra],
+  };
+  const result = await tab().edit(before.version, same);
+  assert.equal(result.status, "saved");
+  assert.equal(result.committed, undefined);
+  assert.equal(read(tab).entry.revision, before.entry.revision);
+});
+
+test("a failed write reports no committed revision", async () => {
+  const { s, tab } = await seeded(tetra, null);
+  s.faults.write = true;
+  const result = await tab().edit(read(tab).version, {
+    kind: "intent",
+    args: [0, "x"],
+  });
+  assert.equal(result.status, "storage-error");
+  assert.equal(result.committed, undefined);
+});

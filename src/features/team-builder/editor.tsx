@@ -68,9 +68,16 @@ type Pending = {
 const seatKey = (position: Position) => `seat-${position}`;
 
 function focusLater(id: string) {
-  window.requestAnimationFrame(() =>
-    document.getElementById(id)?.focus({ preventScroll: true }),
-  );
+  const focus = () =>
+    document.getElementById(id)?.focus({ preventScroll: true });
+  window.requestAnimationFrame(() => {
+    focus();
+    // A closing native dialog can hand focus back to the page after this frame.
+    window.setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body)
+        focus();
+    }, 120);
+  });
 }
 
 function isTyping(target: EventTarget | null) {
@@ -142,14 +149,6 @@ export function TeamEditor({
     const form = forms.get(assignment.formId);
     return form ? formTitle(form) : "Unavailable form";
   };
-  const fresh = () => {
-    const current = store.getState().library;
-    const found = current?.teams.find(
-      (candidate) => candidate.team.id === team.id,
-    );
-    return current && found ? { library: current, entry: found } : null;
-  };
-
   const seatFocusOnly = useRef(false);
   useEffect(() => {
     if (seatFocusOnly.current) {
@@ -188,20 +187,18 @@ export function TeamEditor({
       return result;
     }
     if (!options.quiet) {
-      const latest = fresh();
+      // Undo is bound to what this exact write committed, never to whatever the team is now.
+      const { committed } = result;
       const inverse =
-        options.undoable && latest
-          ? inverseEdit(edit, snap.team, latest.entry.team, forms)
+        options.undoable && committed
+          ? inverseEdit(edit, committed.before, committed.after, forms)
           : null;
       setNotice({
         tone: "success",
         message: options.message ?? "Saved on this device.",
         undo:
-          inverse && latest
-            ? {
-                version: teamVersion(latest.library, latest.entry),
-                edit: inverse,
-              }
+          inverse && committed
+            ? { version: committed.version, edit: inverse }
             : undefined,
       });
     }
@@ -228,6 +225,7 @@ export function TeamEditor({
   }
   const undoValid =
     notice?.undo &&
+    notice.undo.version.libraryId === library.id &&
     notice.undo.version.teamId === entry.team.id &&
     notice.undo.version.revision === entry.revision;
 

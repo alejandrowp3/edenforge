@@ -8,12 +8,15 @@ import {
   type GuestTeamLibrary,
   type TeamVersion,
 } from "./library.ts";
+import type { Team } from "./model.ts";
 import { createTeam, duplicateTeam } from "./operations.ts";
 
 type GuestStorage = Pick<Storage, "getItem" | "setItem">;
 type Changes = (refresh: () => void) => () => void;
 type Outcome = "saved" | "stale" | "unavailable" | "invalid" | "storage-error";
-type Result = { status: Outcome; message?: string };
+/** What one edit committed: the exact revision it produced and the team before and after it. */
+type Committed = { version: TeamVersion; before: Team; after: Team };
+type Result = { status: Outcome; message?: string; committed?: Committed };
 type Recovery = { kind: "start-over" } | { kind: "restore"; backup: string };
 type Lock = (write: () => Result) => Promise<Result>;
 
@@ -239,15 +242,31 @@ export function createGuestTeamStore({
           selectedId: team.id,
         };
       }),
-    edit: (expected, edit) =>
-      changeTeam(expected, (library, index) => {
+    edit: async (expected, edit) => {
+      let committed: Committed | undefined;
+      const result = await changeTeam(expected, (library, index) => {
+        committed = undefined;
         const { team, revision } = library.teams[index];
         const updated = applyGuestTeamEdit(team, edit, makeId);
         if (JSON.stringify(updated) === JSON.stringify(team)) return library;
         const teams = [...library.teams];
         teams[index] = { team: updated, revision: revision + 1 };
+        committed = {
+          version: {
+            libraryId: library.id,
+            teamId: team.id,
+            revision: revision + 1,
+          },
+          before: team,
+          after: updated,
+        };
         return { ...library, teams };
-      }),
+      });
+      // Only a write that reached storage reports what it committed; a no-op reports nothing.
+      return result.status === "saved" && committed
+        ? { ...result, committed }
+        : result;
+    },
     delete: (expected) =>
       changeTeam(expected, (library, index) => {
         const teams = library.teams.filter((_, position) => position !== index);

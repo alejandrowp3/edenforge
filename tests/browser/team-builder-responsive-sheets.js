@@ -1,6 +1,14 @@
 // Guest Team Builder browser check. Usage: playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-responsive-sheets.js. Uses synthetic localStorage data only.
-async (page) => {
+async (opener) => {
+  // Destructive suite: local origin only, and always in its own disposable browser context.
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const disposable = await opener.context().browser().newContext()
+  const page = await disposable.newPage()
+  await page.goto(origin + "/teams")
+  try {
   const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m) }
   const report = []
   const library = { id: "lib-1", selectedId: "t1", teams: [
@@ -22,7 +30,7 @@ async (page) => {
   const slots = () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots)
   // ---- mobile 390
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(new URL("/teams", page.url()).href)
+  await page.goto(origin + "/teams")
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
   await page.getByRole("button", { name: /^Reserve 1: empty/ }).click()
   const sheet = page.getByRole("dialog", { name: "Empty position" })
@@ -67,7 +75,7 @@ async (page) => {
   report.push("mobile ok")
   // ---- tablet 820 drawer
   await page.setViewportSize({ width: 820, height: 1180 })
-  await page.goto(new URL("/teams", page.url()).href)
+  await page.goto(origin + "/teams")
   await page.getByRole("button", { name: /^Front 2: Akane/ }).click()
   await page.getByRole("region", { name: /Front 2 editor/ }).waitFor()
   await page.getByRole("button", { name: "Replace" }).click()
@@ -80,4 +88,5 @@ async (page) => {
   await page.waitForTimeout(150)
   ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === "seat-1", "focus back on Front 2 seat after Escape: " + await page.evaluate(() => document.activeElement && document.activeElement.id))
   return report.join("\n")
+  } finally { await disposable.close() }
 }

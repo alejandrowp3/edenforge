@@ -1,6 +1,14 @@
 // Guest Team Builder browser check. Usage: playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-keyboard-sidekicks-library.js. Uses synthetic localStorage data only.
-async (page) => {
+async (opener) => {
+  // Destructive suite: local origin only, and always in its own disposable browser context.
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const disposable = await opener.context().browser().newContext()
+  const page = await disposable.newPage()
+  await page.goto(origin + "/teams")
+  try {
   const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m) }
   const report = []
   const library = { id: "lib-1", selectedId: "t1", teams: [
@@ -16,7 +24,7 @@ async (page) => {
   }, library)
   const data = () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(new URL("/teams", page.url()).href)
+  await page.goto(origin + "/teams")
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
   // Without a collection: ownership is unrecorded, not invented.
   ok(await page.getByText("Not recorded").first().isVisible(), "not recorded shown without records")
@@ -128,4 +136,5 @@ async (page) => {
   ok(lib.teams.length === 2 && lib.selectedId === "t2", "delete selects neighbour: " + lib.selectedId)
   report.push("flow5 ok")
   return report.join("\n")
+  } finally { await disposable.close() }
 }

@@ -3,7 +3,9 @@
 async (page) => {
   const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m) }
   const report = []
-  const origin = new URL(page.url()).origin
+  const origin = page.url().startsWith("http") ? new URL(page.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
   const browser = page.context().browser()
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const p = await ctx.newPage()

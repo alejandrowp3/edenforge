@@ -30,10 +30,22 @@ export function StorageProblem({
 }) {
   const store = useTeamStoreApi();
   const file = useRef<HTMLInputElement>(null);
+  // Every destructive decision keeps the recovery token that was on screen when it began.
   const [confirm, setConfirm] = useState<
-    { kind: "start-over" } | { kind: "restore"; backup: string } | null
+    | { kind: "start-over"; token: number }
+    | { kind: "restore"; backup: string; token: number }
+    | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
+  const restoreToken = useRef<number | null>(null);
+  const currentToken = recovery?.token ?? null;
+  // A confirmation whose token is no longer current is rejected, never retargeted at newer data.
+  const staleConfirm = confirm !== null && confirm.token !== currentToken;
+  const shownMessage =
+    message ??
+    (staleConfirm
+      ? "The protected saved data changed while you were deciding. Review it, then choose again."
+      : null);
 
   if (status === "unavailable") {
     return (
@@ -82,13 +94,20 @@ export function StorageProblem({
             )}
             <Button
               icon={<Upload size={16} aria-hidden="true" />}
-              onClick={() => file.current?.click()}
+              onClick={() => {
+                restoreToken.current = currentToken;
+                file.current?.click();
+              }}
             >
               Restore a backup
             </Button>
             <Button
               variant="destructive"
-              onClick={() => setConfirm({ kind: "start-over" })}
+              disabled={currentToken === null}
+              onClick={() =>
+                currentToken !== null &&
+                setConfirm({ kind: "start-over", token: currentToken })
+              }
             >
               Start over
             </Button>
@@ -96,7 +115,9 @@ export function StorageProblem({
         }
       >
         {issue} The original is kept until you restore a backup or start over.
-        {message && <span className="mt-1 block text-error">{message}</span>}
+        {shownMessage && (
+          <span className="mt-1 block text-error">{shownMessage}</span>
+        )}
       </InlineNotice>
       <input
         ref={file}
@@ -106,15 +127,24 @@ export function StorageProblem({
         onChange={async (event) => {
           const picked = event.target.files?.[0];
           event.target.value = "";
-          if (!picked) return;
+          const token = restoreToken.current;
+          restoreToken.current = null;
+          if (!picked || token === null) return;
           try {
-            setConfirm({ kind: "restore", backup: await picked.text() });
+            const backup = await picked.text();
+            if (store.getState().recovery?.token !== token) {
+              setMessage(
+                "The protected saved data changed while the backup was being read. Review it, then choose again.",
+              );
+              return;
+            }
+            setConfirm({ kind: "restore", backup, token });
           } catch {
             setMessage("That file could not be read.");
           }
         }}
       />
-      {confirm && recovery && (
+      {confirm && !staleConfirm && (
         <ChoiceDialog
           title={
             confirm.kind === "restore" ? "Restore this backup?" : "Start over?"
@@ -127,9 +157,7 @@ export function StorageProblem({
                 confirm.kind === "restore" ? "Restore backup" : "Start over",
               variant: "destructive",
               onChoose: async () => {
-                await recover(
-                  store.getState().recover(recovery.token, confirm),
-                );
+                await recover(store.getState().recover(confirm.token, confirm));
                 setConfirm(null);
               },
             },

@@ -1,9 +1,16 @@
 // Guest Team Builder browser check. Usage: playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-concurrency-recovery.js. Uses synthetic localStorage data only.
-async (page) => {
+async (opener) => {
+  // Destructive suite: local origin only, and always in its own disposable browser context.
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const disposable = await opener.context().browser().newContext()
+  const page = await disposable.newPage()
+  await page.goto(origin + "/teams")
+  try {
   const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m) }
   const report = []
-  const origin = new URL(page.url()).origin
   const mk = (slots, rev = 1) => ({ revision: rev, team: { version: 1, id: "t1", name: "Shade Team", slots, sidekicks: { main: null, sub: null } } })
   const lib = { id: "lib-1", selectedId: "t1", teams: [ mk([{ assignment: { id: "a1", formId: "aldo", notes: "keep me" } }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }]) ] }
   await page.evaluate((lib) => { localStorage.clear(); localStorage.setItem("edenforge-guest-teams", JSON.stringify({ version: 1, library: lib })) }, lib)
@@ -86,6 +93,70 @@ async (page) => {
   report.push("protected recovery: original kept until confirmed; start over works")
   await bad.screenshot({ path: ".playwright-cli/s6-protected.png" })
   await ctx2.close()
+
+  // ---- stale recovery confirmations never overwrite bytes another tab changed
+  const key = "edenforge-guest-teams"
+  const backup = JSON.stringify({ version: 1, library: { id: "lib-restore", selectedId: "r1", teams: [ { revision: 1, team: { version: 1, id: "r1", name: "Restored", slots: [ { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null } ], sidekicks: { main: null, sub: null } } } ] } })
+  const protectedPair = async (raw) => {
+    const context = await page.context().browser().newContext()
+    const a = await context.newPage()
+    await a.goto(origin + "/teams")
+    await a.evaluate(([k, v]) => localStorage.setItem(k, v), [key, raw])
+    await a.reload()
+    await a.getByText("Saved teams are protected").waitFor()
+    const b = await context.newPage()
+    await b.goto(origin + "/teams")
+    await b.getByText("Saved teams are protected").waitFor()
+    return { context, a, b }
+  }
+  const bytes = (tab) => tab.evaluate((k) => localStorage.getItem(k), key)
+  {
+    const { context, a, b } = await protectedPair("{first bad bytes")
+    await a.getByRole("button", { name: "Start over" }).click()
+    const dialog = a.getByRole("dialog", { name: "Start over?" })
+    await dialog.waitFor()
+    await b.evaluate(([k, v]) => localStorage.setItem(k, v), [key, "{second bad bytes"])
+    await dialog.waitFor({ state: "detached" })
+    ok(await a.getByText(/changed while you were deciding/).count() === 1, "stale start-over explained")
+    ok(await bytes(a) === "{second bad bytes", "stale start-over did not overwrite the new bytes")
+    await a.getByText("Saved teams are protected").waitFor()
+    // A fresh, explicit decision on the new bytes works.
+    await a.getByRole("button", { name: "Start over" }).click()
+    await a.getByRole("dialog", { name: "Start over?" }).getByRole("button", { name: "Start over" }).click()
+    await a.getByRole("heading", { name: "Start your first team" }).waitFor()
+    report.push("stale Start over rejected; new bytes kept; a fresh decision works")
+    await context.close()
+  }
+  {
+    const { context, a, b } = await protectedPair("{third bad bytes")
+    const chooser = a.waitForEvent("filechooser")
+    await a.getByRole("button", { name: "Restore a backup" }).click()
+    const picker = await chooser
+    await picker.setFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(backup) })
+    const dialog = a.getByRole("dialog", { name: "Restore this backup?" })
+    await dialog.waitFor()
+    await b.evaluate(([k, v]) => localStorage.setItem(k, v), [key, "{fourth bad bytes"])
+    await dialog.waitFor({ state: "detached" })
+    ok(await bytes(a) === "{fourth bad bytes", "stale restore did not overwrite the new bytes")
+    ok(await a.getByText(/changed while you were deciding/).count() === 1, "stale restore explained")
+    report.push("stale Restore rejected after another tab changed the protected bytes")
+    await context.close()
+  }
+  {
+    const { context, a, b } = await protectedPair("{fifth bad bytes")
+    const chooser = a.waitForEvent("filechooser")
+    await a.getByRole("button", { name: "Restore a backup" }).click()
+    const picker = await chooser
+    await b.evaluate(([k, v]) => localStorage.setItem(k, v), [key, "{sixth bad bytes"])
+    await a.waitForTimeout(300)
+    await picker.setFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(backup) })
+    await a.getByText(/changed while the backup was being read/).waitFor()
+    ok(await a.getByRole("dialog", { name: "Restore this backup?" }).count() === 0, "no confirmation after bytes changed mid-read")
+    ok(await bytes(a) === "{sixth bad bytes", "restore started before the change did not overwrite the new bytes")
+    report.push("restore chosen before another tab's change is rejected after reading")
+    await context.close()
+  }
   await tab2.close()
   return report.join("\n")
+  } finally { await disposable.close() }
 }
