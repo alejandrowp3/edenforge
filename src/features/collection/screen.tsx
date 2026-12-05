@@ -78,6 +78,21 @@ import {
   type FormProgress,
 } from "./model";
 import { usePreferences } from "./preferences";
+import { CollectionLoading } from "./loading";
+import {
+  CollectionHeading,
+  CollectionFilterPanel,
+  collectionContent,
+  collectionFrame,
+  collectionHeader,
+  collectionHeaderRow,
+  collectionRosterRow,
+  collectionSection,
+  collectionToolbar,
+  portraitGrid,
+  recordGrid,
+  type CollectionVariant,
+} from "./layout";
 import { awakeningStats } from "./stats";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
@@ -91,7 +106,7 @@ import type { SharePrivacy } from "./hosted-share";
 type UndoResult = "undone" | "conflict" | "unavailable";
 type Props = {
   /** mine: editable. preview: read-only view of your own snapshot. shared: someone else's snapshot from a link. */
-  variant: "mine" | "preview" | "shared";
+  variant: CollectionVariant;
   catalog: Catalog;
   collection: Collection;
   confirmedCollection?: Collection;
@@ -125,16 +140,6 @@ type Props = {
 };
 
 const toolbarHeight = 68;
-
-/**
- * Adaptive Codex columns: as many columns as fit the available width. Compact records need about 310px (portrait,
- * name and a wrapped row of form chips); comfortable records need about 600px so two form cards sit side by side.
- */
-function recordColumns(density: "compact" | "comfortable") {
-  return density === "compact"
-    ? "[grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr))]"
-    : "[grid-template-columns:repeat(auto-fill,minmax(min(600px,100%),1fr))]";
-}
 
 export function CollectionScreen({
   variant,
@@ -196,10 +201,6 @@ export function CollectionScreen({
   const fileInput = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
   const anchor = useRef<string | null>(null);
-
-  useEffect(() => {
-    void usePreferences.persist.rehydrate();
-  }, []);
 
   const { forms } = catalog;
   const deferredSearch = useDeferredValue(filters.search);
@@ -575,7 +576,13 @@ export function CollectionScreen({
         toolbarHeight;
   }, [view, effectiveDensity]);
 
-  if (!ready) return null;
+  if (!ready)
+    return (
+      <CollectionLoading
+        message="Preparing collection view…"
+        variant={variant}
+      />
+    );
 
   const inlineFilters = extraLarge && panelOpen;
   const filterBody = (overlay: boolean) => (
@@ -611,20 +618,16 @@ export function CollectionScreen({
   };
 
   return (
-    <div className="flex min-h-full w-full items-start justify-center">
+    <div className={collectionFrame}>
       {inlineFilters && (
-        <aside
-          aria-label="Filter and sort"
-          className="sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] w-[264px] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex"
-        >
+        <CollectionFilterPanel>
           <span className="font-sans text-[17px] font-semibold">
             Filter &amp; sort
           </span>
           {filterBody(false)}
-        </aside>
+        </CollectionFilterPanel>
       )}
-
-      <div className="@container flex min-w-0 max-w-[1800px] flex-1 flex-col gap-3 px-4 pb-12 pt-4 md:px-6 lg:px-8">
+      <div className={collectionContent}>
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -685,23 +688,9 @@ export function CollectionScreen({
           </div>
         )}
 
-        <div className="grid gap-3 @[760px]:grid-cols-[minmax(264px,25%)_minmax(0,1fr)] @[760px]:items-center @[760px]:gap-5">
-          <header className="flex flex-wrap items-end justify-between gap-3 @[760px]:flex-col @[760px]:items-start">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink md:block lg:hidden">
-                {readOnly
-                  ? variant === "preview"
-                    ? "Preview"
-                    : "Shared collection"
-                  : "Codex"}
-              </span>
-              <h1
-                id="collection-title"
-                className="font-serif text-[26px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[30px] lg:text-[34px]"
-              >
-                {variant === "mine" ? "My Collection" : "Shared Collection"}
-              </h1>
-            </div>
+        <div className={collectionHeaderRow}>
+          <header className={collectionHeader}>
+            <CollectionHeading variant={variant} />
             {variant === "mine" && (
               <div className="flex flex-wrap gap-2">
                 <button
@@ -805,7 +794,10 @@ export function CollectionScreen({
               ? "0 1px 0 var(--ef-border), 0 8px 16px -12px rgba(0,0,0,0.35)"
               : "0 1px 0 transparent",
           }}
-          className="sticky top-0 z-[5] -mx-4 flex flex-wrap items-center gap-2 bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] px-4 py-2 backdrop-blur-sm transition-shadow duration-base md:-mx-6 md:px-6 lg:-mx-8 lg:px-8"
+          className={cn(
+            collectionToolbar,
+            "sticky top-0 z-[5] bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] backdrop-blur-sm transition-shadow duration-base",
+          )}
         >
           <SearchField
             label="Search companions"
@@ -899,7 +891,7 @@ export function CollectionScreen({
           </div>
         )}
 
-        <div className="flex min-w-0 items-start gap-2">
+        <div className={collectionRosterRow}>
           <div
             key={view}
             className="@container flex min-w-0 flex-1 flex-col gap-5"
@@ -934,7 +926,7 @@ export function CollectionScreen({
                   <section
                     key={section.letter || "all"}
                     data-sec={section.letter}
-                    className="flex min-w-0 flex-col gap-2.5"
+                    className={collectionSection}
                   >
                     {section.letter && (
                       <LetterHeading
@@ -945,14 +937,7 @@ export function CollectionScreen({
                         onOpenSheet={() => setSheet("letters")}
                       />
                     )}
-                    <div
-                      className={cn(
-                        "grid gap-3",
-                        effectiveDensity === "comfortable" &&
-                          "gap-3.5 md:gap-5",
-                        recordColumns(effectiveDensity),
-                      )}
-                    >
+                    <div className={recordGrid(effectiveDensity)}>
                       {section.items.map((identity) => (
                         <CharacterRecord
                           key={identity.id}
@@ -977,7 +962,7 @@ export function CollectionScreen({
                   <section
                     key={section.letter || "all"}
                     data-sec={section.letter}
-                    className="flex min-w-0 flex-col gap-2.5"
+                    className={collectionSection}
                   >
                     {section.letter && (
                       <LetterHeading
@@ -988,7 +973,7 @@ export function CollectionScreen({
                         onOpenSheet={() => setSheet("letters")}
                       />
                     )}
-                    <ul className="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] md:gap-3 md:[grid-template-columns:repeat(auto-fill,minmax(132px,1fr))]">
+                    <ul className={portraitGrid}>
                       {section.items.map((form) => (
                         <li
                           key={form.id}
