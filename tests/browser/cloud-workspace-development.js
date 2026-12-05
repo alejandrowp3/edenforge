@@ -351,4 +351,4 @@ async (opener) => {
   } finally {
     await Promise.all([a.close(), same.close(), b.close()]);
   }
-};
+}

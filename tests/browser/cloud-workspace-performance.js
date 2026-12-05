@@ -183,4 +183,4 @@ async (opener) => {
   } finally {
     await context.close();
   }
-};
+}

@@ -21,7 +21,6 @@ import {
   type TeamVersion,
 } from "./library";
 import { teamSchema } from "./model";
-import { createTeam } from "./operations";
 import type { TeamResult } from "./runtime";
 
 const entrySchema = z.strictObject({
@@ -76,7 +75,7 @@ type Pending = {
 };
 type Duplicate = z.infer<typeof duplicateSchema>;
 type Work = {
-  phase: "saving" | "saved" | "rejected" | "stale" | "unknown";
+  phase: "saving" | "saved" | "rejected" | "stale" | "unknown" | "unverified";
   message: string;
   controller?: AbortController;
   pending?: Pending;
@@ -230,13 +229,21 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
   const options = {
     queryKey: key,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const priorError = client.getQueryState(key)?.error;
       const response = await fetch("/api/teams", {
         cache: "no-store",
         headers: { [accountHeader]: account },
         signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+      }).catch((error: unknown) => {
+        // A transport failure cannot reverse a known server rejection.
+        throw priorError instanceof TeamsReadError ? priorError : error;
       });
       if (!response.ok) throw new TeamsReadError(response.status);
-      return librarySchema.parse(await response.json());
+      const parsed = librarySchema.safeParse(
+        await response.json().catch(() => null),
+      );
+      if (!parsed.success) throw new TeamsReadError(response.status);
+      return parsed.data;
     },
     retry: false as const,
   };
@@ -268,30 +275,22 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
     }
   }
 
-  async function adopt(pending: Pending, ack: Ack) {
+  async function adopt(pending: Pending, ack: Ack, active: () => boolean) {
     const { command, before, edit } = pending;
     const operation = command.operation;
     const current = client.getQueryData<Library>(key);
-    const sameGeneration = current?.generation === ack.generation;
+    if (current && current.generation !== ack.generation)
+      return { state: "stale" } as const;
+    const sameGeneration =
+      current?.generation === ack.generation &&
+      client.getQueryState(key)?.status === "success";
     const one = ack.teams?.length === 1 ? ack.teams[0] : undefined;
     const latest =
       before && current?.teams.find(({ team }) => team.id === before.team.id);
     let after: GuestTeamEntry | undefined;
     let refresh = true;
+    // Creation receipts establish a past commit, not current library membership.
     if (
-      sameGeneration &&
-      operation.kind === "create" &&
-      one?.revision === 1 &&
-      !current.teams.some(({ team }) => team.id === one.teamId) &&
-      current.teams.length < maxGuestTeams
-    ) {
-      after = { revision: 1, team: createTeam(one.teamId, operation.name) };
-      client.setQueryData(key, {
-        ...current,
-        teams: [after, ...current.teams],
-      });
-      refresh = false;
-    } else if (
       sameGeneration &&
       operation.kind === "delete" &&
       ack.deleted === operation.teamId &&
@@ -339,7 +338,10 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
     const confirmed = refresh
       ? await readLatest()
       : client.getQueryData<Library>(key);
-    if (refresh && edit && one && confirmed?.generation === ack.generation)
+    if (!active() || !confirmed) return { state: "unverified" } as const;
+    if (confirmed.generation !== ack.generation)
+      return { state: "stale" } as const;
+    if (refresh && edit && one)
       after = confirmed.teams.find(
         (item) => item.team.id === one.teamId && item.revision === one.revision,
       );
@@ -347,25 +349,32 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       (operation.kind === "create" ||
         operation.kind === "duplicate" ||
         operation.kind === "copy-guest") &&
-      ack.teams?.[0]
-    )
-      setSelected(ack.teams[0].teamId);
+      ack.teams
+    ) {
+      const live = ack.teams.find(({ teamId }) =>
+        confirmed.teams.some(({ team }) => team.id === teamId),
+      );
+      if (live) setSelected(live.teamId);
+    }
     if (
       before &&
       after &&
       edit &&
-      after.revision === before.revision + 1 &&
-      confirmed?.generation === ack.generation
+      after.revision === before.revision + 1
     )
       return {
-        version: {
-          libraryId: ack.generation,
-          teamId: after.team.id,
-          revision: after.revision,
+        state: "verified" as const,
+        committed: {
+          version: {
+            libraryId: ack.generation,
+            teamId: after.team.id,
+            revision: after.revision,
+          },
+          before: before.team,
+          after: after.team,
         },
-        before: before.team,
-        after: after.team,
       };
+    return { state: "verified", committed: undefined } as const;
   }
 
   function send(pending: Pending): Promise<Result> {
@@ -446,13 +455,24 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
           throw new Error("Unmatched acknowledgment");
         await client.cancelQueries({ queryKey: key, exact: true });
         if (!active()) return failure("This account is no longer active.");
-        const committed = await adopt(pending, ack);
+        const result = await adopt(pending, ack, active);
         if (!active()) return failure("This account is no longer active.");
+        if (result.state !== "verified") {
+          const message =
+            result.state === "stale"
+              ? messages["stale-generation"]
+              : "Cloud confirmed the save, but the current library could not be verified. Refresh Cloud teams.";
+          client.setQueryData<Work>(workKey, { phase: result.state, message });
+          return failure(
+            message,
+            result.state === "stale" ? "stale" : "unavailable",
+          );
+        }
         client.setQueryData<Work>(workKey, {
           phase: "saved",
           message: "Saved to Cloud.",
         });
-        return { status: "saved", committed };
+        return { status: "saved", committed: result.committed };
       } catch {
         if (!active()) return failure("This account is no longer active.");
         const message =
@@ -492,7 +512,10 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
     const timer = window.setTimeout(() => setExpiredCommand(retryId), delay);
     return () => window.clearTimeout(timer);
   }, [retryId]);
-  const data = online && query.isError ? undefined : query.data;
+  const data =
+    query.isError && (online || query.error instanceof TeamsReadError)
+      ? undefined
+      : query.data;
   const status: "loading" | "unavailable" | "ready" = !data
     ? query.isPending && online
       ? "loading"
@@ -563,12 +586,14 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
         return;
       const marker = client.getQueryData<Work>(workKey);
       const latest = await readLatest();
-      if (
-        latest &&
-        marker?.phase === "unknown" &&
-        client.getQueryData(workKey) === marker
-      )
+      if (!latest || client.getQueryData(workKey) !== marker) return;
+      if (marker?.phase === "unknown")
         client.setQueryData<Work>(workKey, { ...marker, refreshed: true });
+      if (marker?.phase === "unverified")
+        client.setQueryData<Work>(workKey, {
+          phase: "saved",
+          message: "Cloud teams refreshed.",
+        });
     },
     retry: () => {
       if (

@@ -157,4 +157,4 @@ async (opener) => {
     delayedRelease?.();
     await context.close();
   }
-};
+}

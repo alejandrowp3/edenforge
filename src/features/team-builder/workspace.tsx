@@ -468,12 +468,14 @@ function CloudStatus({
 }) {
   const { work, online } = cloud;
   const notice =
-    work?.phase === "unknown" || work?.phase === "saving"
+    work?.phase === "unknown" ||
+    work?.phase === "saving" ||
+    work?.phase === "unverified"
       ? work.message
-      : !online
-        ? "Offline. Cloud teams are read-only."
-        : cloud.status === "unavailable"
-          ? "Cloud teams are unavailable."
+      : cloud.status === "unavailable"
+        ? "Cloud teams are unavailable."
+        : !online
+          ? "Offline. Cloud teams are read-only."
           : work?.message;
   return (
     <div className="flex flex-wrap items-center gap-2">
