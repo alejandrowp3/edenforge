@@ -7,6 +7,7 @@ import { useAccountSession } from "../account/account";
 import {
   accountHeader,
   applyOperation,
+  cloudCollectionKey,
   exactPatch,
   snapshotSchema,
   type CloudOperation,
@@ -25,7 +26,6 @@ import {
 type Cache = { confirmed: CloudSnapshot; collection: Collection };
 type Pending = { operation: CloudOperation; finish: (saved: boolean) => void };
 type ChangeRequest = z.infer<typeof mutationSchema>;
-const cloudKey = (account: string) => ["private-collection", account] as const;
 
 class CloudError extends Error {
   constructor(
@@ -72,10 +72,48 @@ function sessionError(error: unknown) {
   );
 }
 
+function readOptions(account: string | null) {
+  return {
+    queryKey: cloudCollectionKey(account),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Cache> => {
+      if (account === null) throw new Error("Cloud account is unavailable.");
+      const confirmed = await fetchCollection(account, signal);
+      return { confirmed, collection: confirmed.collection };
+    },
+    retry: false as const,
+  };
+}
+
+/** Teams observes the same query while leaving fetches to Collection or explicit user action. */
+export function useConfirmedCloudOwnership(account: string | null) {
+  const { expire } = useAccountSession();
+  const query = useQuery({
+    ...readOptions(account),
+    enabled: false,
+    select: (cache) => cache.confirmed.collection,
+  });
+  const expired = sessionError(query.error);
+  useEffect(() => {
+    if (account !== null && expired) expire();
+  }, [account, expire, expired]);
+
+  return {
+    collection: expired ? undefined : query.data,
+    failed: query.isError,
+    fetchStatus: query.fetchStatus,
+    load: () => {
+      // A confirmed snapshot is sufficient here. Collection owns refreshing
+      // existing snapshots and reconciling any in-flight/uncertain writes.
+      if (account !== null && !expired && !query.data)
+        void query.refetch({ cancelRefetch: false });
+    },
+  };
+}
+
 export function useCloudCollection(account: string, expire: () => void) {
   const { trackSave, confirmReconciled } = useAccountSession();
   const client = useQueryClient();
-  const key = cloudKey(account);
+  const key = cloudCollectionKey(account);
   const mutationKey = ["private-collection-write", account] as const;
   const queue = useRef<Pending[]>([]);
   const epoch = useRef(0);
@@ -92,12 +130,7 @@ export function useCloudCollection(account: string, expire: () => void) {
   );
 
   const query = useQuery<Cache>({
-    queryKey: key,
-    queryFn: async ({ signal }) => {
-      const confirmed = await fetchCollection(account, signal);
-      return { confirmed, collection: confirmed.collection };
-    },
-    retry: false,
+    ...readOptions(account),
     refetchOnWindowFocus: () =>
       !queue.current.length && !unresolved.current ? "always" : false,
     refetchOnReconnect: () =>
@@ -131,8 +164,14 @@ export function useCloudCollection(account: string, expire: () => void) {
       active.current = false;
       inFlight.current?.abort();
       for (const entry of pending.splice(0)) entry.finish(false);
-      void client.cancelQueries({ queryKey: cloudKey(account), exact: true });
-      client.removeQueries({ queryKey: cloudKey(account), exact: true });
+      void client.cancelQueries({
+        queryKey: cloudCollectionKey(account),
+        exact: true,
+      });
+      client.removeQueries({
+        queryKey: cloudCollectionKey(account),
+        exact: true,
+      });
       const cache = client.getMutationCache();
       for (const item of cache.findAll({
         mutationKey: ["private-collection-write", account],

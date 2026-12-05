@@ -105,9 +105,8 @@ function RosterContent({
         .length,
     [catalog, source],
   );
-  const [scope, setScope] = useState<"owned" | "all">(
-    ownedCount > 0 ? "owned" : "all",
-  );
+  const [scopeChoice, setScope] = useState<"owned" | "all" | null>(null);
+  const scope = scopeChoice ?? (ownedCount > 0 ? "owned" : "all");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"crest" | "list">("crest");
   const [styleFilter, setStyleFilter] = useState<ReadonlySet<string>>(
