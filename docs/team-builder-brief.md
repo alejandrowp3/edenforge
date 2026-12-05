@@ -157,15 +157,19 @@ Call `summarizeTeam(team, catalog, source)` with `{ status: "unavailable" }` dur
 
 #### Implementation status (Guest Team Builder, Phase A)
 
-The approved design is implemented in `src/features/team-builder/` (`workspace.tsx` is the lazy entry; `picks.ts` holds the pure pick, move and undo rules; `editor.tsx` binds them to the store). Every write goes through `edit`, `create`, `duplicate`, `delete`, `select` or `recover` with the revision captured when the interaction began; Undo applies the exact inverse with the revision the edit produced, so a change from another tab withdraws it. Ownership comes from the Guest collection on this device and is _unavailable_ for signed-in sessions, because the Cloud collection is not mounted on `/teams`. Pending-style assignments, extra Sidekick notes, author-entered reference totals and simulated Cloud conflicts from the prototype are not persisted; they would need schema work reviewed separately.
+The approved design is implemented in `src/features/team-builder/` (`workspace.tsx` is the lazy entry; `picks.ts` holds the pure pick, move and undo rules; `editor.tsx` binds them to the store). Every write goes through `edit`, `create`, `duplicate`, `delete`, `select` or `recover` with the revision captured when the interaction began; Undo applies the exact inverse with the revision the edit produced, so a change from another tab withdraws it. Guest ownership comes from the collection on this device. Signed-in ownership uses the read-only integration described below. Pending-style assignments, extra Sidekick notes, author-entered reference totals and simulated Cloud conflicts from the prototype are not persisted; they would need schema work reviewed separately.
 
 #### Sidekick movement
 
 Moving a Sidekick between Main and Sub is one revision-bound operation, `moveSidekick(team, from, expectedFrom, expectedTo, "move" | "swap")`, applied through `edit` with the guest store's lock. Both current references must match what the player saw; `move` needs an empty destination and `swap` an occupied one. A stale revision, a changed reference or a storage failure writes nothing, and a success writes once and increments the revision once.
 
-#### Follow-up: account-scoped, read-only ownership on /teams (not implemented)
+#### Account-scoped, read-only ownership on /teams
 
-Direct `/teams` entry must keep issuing no private Collection requests, so signed-in users see "Ownership unknown" today. A later increment can add an explicit "Load ownership" action that reads the active account's Cloud collection through the existing account-keyed query, reusing a valid cached result when Collection was already visited. It would stay read-only, be keyed by account so switching accounts clears it, pass `{ status: "unavailable" }` to `summarizeTeam` while loading or on error, and never write the collection or the teams.
+Direct `/teams` entry makes zero private Collection requests. The workspace observes the active account’s existing in-memory Collection query. **Load ownership** starts or joins its GET when no snapshot is available. If Collection already has valid data, Teams reuses it and subscribes to changes. Ownership and progression come from the last confirmed snapshot. Pending projections, rejected edits and uncertain outcomes never become confirmed through Teams. Reconcile uncertain saves in Collection.
+
+During a session transition or a failed read, ownership is unavailable. Logout, switching, expiration and loss of Cloud access remove the previous account’s cache entry and cancel its read. An unauthorized or deleted-account response uses the existing session-expiration path. A cached snapshot reflects the last successful read until the existing session or Collection checks observe a remote change. Teams neither writes to Collection nor stores private snapshots in browser storage. The team library still lives on this device.
+
+Deferred follow-ups include existing-session deployment-transition tests, immutable versioned catalog filenames if evidence warrants them, separating persistent data controllers from route UI (F2-03), the pending smoke-test infrastructure, Cache Components and Partial Prefetching.
 
 #### Bundle measurements (production build, cold loads, encoded bytes)
 

@@ -13,6 +13,8 @@ import {
 } from "./model.ts";
 
 export const accountHeader = "X-EdenForge-Account";
+export const cloudCollectionKey = (account: string | null) =>
+  ["private-collection", account] as const;
 export const maxMutationBytes = maxCollectionBytes + 8192;
 export const snapshotSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
