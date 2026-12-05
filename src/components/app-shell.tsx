@@ -6,7 +6,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
-import { CollectionEntry, type Screen } from "../features/collection/entry";
+import {
+  CollectionEntry,
+  type CloudSaveState,
+  type Screen,
+} from "../features/collection/entry";
 import type { CatalogReference } from "../features/catalog/query";
 import { useShareFragment } from "../features/collection/hash";
 import { AccountTrigger, useAccountSession } from "../features/account/account";
@@ -84,18 +88,32 @@ export function AppShell({
   const [cloudStatus, setCloudStatus] = useState<{
     account: string;
     label: string | null;
+    saveState: CloudSaveState;
   } | null>(null);
   const reportCloudStatus = useCallback(
-    (account: string, label: string | null) =>
-      setCloudStatus({ account, label }),
+    (account: string, label: string | null, saveState: CloudSaveState) =>
+      setCloudStatus({ account, label, saveState }),
     [],
   );
   const { session } = useAccountSession();
+  const currentCloudStatus =
+    session.state === "signed-in" && cloudStatus?.account === session.account.id
+      ? cloudStatus
+      : null;
+  const collectionSaveState = currentCloudStatus?.saveState;
+  const teamsCollectionMessage =
+    collectionSaveState === "pending"
+      ? "Saving collection changes…"
+      : collectionSaveState === "uncertain"
+        ? "Collection save outcome unknown. Refresh Cloud in Collection to reconcile it."
+        : collectionSaveState === "failed"
+          ? "Collection changes could not be saved. Open Collection for details."
+          : session.state === "guest" && saveIssue
+            ? "Collection changes are not saved on this device. Open Collection to export a backup."
+            : null;
   const storageLabel =
     session.state === "signed-in"
-      ? ((cloudStatus?.account === session.account.id
-          ? cloudStatus.label
-          : null) ??
+      ? (currentCloudStatus?.label ??
         (session.cloud
           ? "Loading cloud collection"
           : "Cloud collection unavailable"))
@@ -301,7 +319,6 @@ export function AppShell({
                 className={cn(
                   "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
                   saveIssue ? "text-warning" : "text-text-3",
-                onTeamsRoute && "hidden",
                 )}
               >
                 {!saved ? (
@@ -348,6 +365,20 @@ export function AppShell({
                 {storageLabel}
               </p>
             )}
+
+          {onTeamsRoute && teamsCollectionMessage && (
+            <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sunken px-4 py-2 text-sm text-text-2 md:px-6">
+              <p role="status">{teamsCollectionMessage}</p>
+              {collectionSaveState !== "pending" && (
+                <Link
+                  href="/"
+                  className="font-semibold text-text underline underline-offset-2"
+                >
+                  Open Collection
+                </Link>
+              )}
+            </div>
+          )}
 
           <main
             id="roster"
