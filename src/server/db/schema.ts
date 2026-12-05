@@ -228,7 +228,7 @@ export const cloudTeamReceiptCounts = edenforge
     (t) => [
       check(
         "team_receipt_counts_receipts_check",
-        sql`${t.receipts} between 0 and 256`,
+        sql`${t.receipts} between 0 and 306`,
       ),
     ],
   )

@@ -63,6 +63,7 @@ export function TeamLibrary({
   onDuplicate,
   onDelete,
   onExport,
+  cloud = false,
 }: {
   teams: readonly GuestTeamEntry[];
   selectedId: string | null;
@@ -72,7 +73,8 @@ export function TeamLibrary({
   onCreate: () => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   onDelete: (entry: GuestTeamEntry) => void;
-  onExport: () => void;
+  onExport?: () => void;
+  cloud?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [purposes, setPurposes] = useState<ReadonlySet<string>>(new Set());
@@ -96,19 +98,21 @@ export function TeamLibrary({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
-            On this device
+            {cloud ? "Cloud" : "On this device"}
           </p>
           <h2 id="library-title" className="font-serif text-h1">
             Expeditions
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            icon={<Download size={16} aria-hidden="true" />}
-            onClick={onExport}
-          >
-            Back up
-          </Button>
+          {onExport && (
+            <Button
+              icon={<Download size={16} aria-hidden="true" />}
+              onClick={onExport}
+            >
+              Back up
+            </Button>
+          )}
           <Button
             variant="primary"
             disabled={!writable || teams.length >= maxGuestTeams}
@@ -121,8 +125,8 @@ export function TeamLibrary({
       </div>
       {teams.length >= maxGuestTeams && (
         <p role="status" className="font-sans text-[13.5px] text-warning">
-          This device holds up to {maxGuestTeams} teams. Delete one to add
-          another.
+          {cloud ? "Cloud teams holds" : "This device holds"} up to{" "}
+          {maxGuestTeams} teams. Delete one to add another.
         </p>
       )}
       <div className="flex flex-col gap-2.5">

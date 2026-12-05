@@ -31,8 +31,14 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
   const ownerUrl = new URL(
     process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
   );
-  assert.equal(runtimeUrl.pathname, "/edenforge_test");
-  assert.equal(ownerUrl.pathname, "/edenforge_test");
+  const expected =
+    process.env.EDENFORGE_TEAMS_TEST_DATABASE ?? "edenforge_test";
+  assert.match(
+    expected,
+    /^(edenforge_test|edenforge_team_reserve_[a-f0-9]{10})$/,
+  );
+  assert.equal(runtimeUrl.pathname, "/" + expected);
+  assert.equal(ownerUrl.pathname, "/" + expected);
   assert.equal(runtimeUrl.hostname.replace("-pooler.", "."), ownerUrl.hostname);
   assert.ok(ownerUrl.hostname.startsWith("ep-round-water-bbcg0p0g."));
   const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 6);
@@ -293,18 +299,69 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     unlock();
   }
   await Promise.all([blocker, pending]);
+  await send(
+    b,
+    command({
+      kind: "copy-guest",
+      libraryId: "reserve",
+      teams: Array.from({ length: 49 }, (_, index) => ({
+        revision: 1,
+        team: createTeam("reserve-" + index, "Reserve " + index),
+      })),
+    }),
+  );
   await admin.db.transaction(async (tx) => {
     await tx.execute(sql`insert into edenforge.team_receipts(user_id,command_id,request_hash,expires_at,result)
-      select ${b},gen_random_uuid(),repeat('a',64),clock_timestamp()+interval '1 day','{}' from generate_series(1,255)`);
+      select ${b},gen_random_uuid(),repeat('a',64),clock_timestamp()+interval '1 day','{}' from generate_series(1,254)`);
     await tx.execute(
       sql`update edenforge.team_receipt_counts set receipts=256 where user_id=${b}`,
     );
   });
+  const reserveLibrary = (await list(b)).teams;
+  const reserveTeam = reserveLibrary[0];
   await assert.rejects(
-    send(b, command({ kind: "create", name: "Receipt quota" })),
+    send(
+      b,
+      command({
+        kind: "edit",
+        teamId: reserveTeam.team.id,
+        revision: reserveTeam.revision,
+        edit: { kind: "details", details: { name: "Receipt quota" } },
+      }),
+    ),
     failure("receipt-capacity"),
   );
-  assert.equal((await list(b)).teams.length, 1);
+  const deleteCommands = reserveLibrary.map(({ team, revision }) =>
+    command({ kind: "delete", teamId: team.id, revision }),
+  );
+  assert.equal(deleteCommands.length, 50);
+  const [removed, recreate] = await Promise.allSettled([
+    send(b, deleteCommands[0]),
+    send(b, command({ kind: "create", name: "Cannot recycle quota" })),
+  ]);
+  assert.equal(removed.status, "fulfilled");
+  assert.ok(
+    recreate.status === "rejected" &&
+      ["receipt-capacity", "team-capacity"].some((code) =>
+        failure(code)(recreate.reason),
+      ),
+  );
+  for (const item of deleteCommands.slice(1)) await send(b, item);
+  assert.equal((await list(b)).teams.length, 0);
+  assert.deepEqual(
+    await send(b, deleteCommands[0]),
+    removed.status === "fulfilled" ? removed.value : undefined,
+  );
+  const [atCap] = (
+    await admin.db.execute(
+      sql`select receipts from edenforge.team_receipt_counts where user_id=${b}`,
+    )
+  ).rows;
+  assert.equal(atCap.receipts, 306);
+  await assert.rejects(
+    send(b, command({ kind: "create", name: "Reserve exhausted" })),
+    failure("receipt-capacity"),
+  );
   await assert.rejects(
     send(a, { ...create, generation: randomUUID() }),
     failure("stale-generation"),

@@ -9,6 +9,7 @@ import {
   teamCommandTime,
   teamCommandWindowMs,
   teamReceiptLimit,
+  teamDeletionReserve,
   type CloudTeamEdit,
   type TeamCommand,
 } from "../../features/team-builder/cloud-contract.ts";
@@ -185,20 +186,20 @@ async function admit(tx: CollectionTransaction, id: string) {
     throw new TeamFailure(409, "command-outside-window");
   return new Date(expires).toISOString();
 }
-async function insertTeam(
-  tx: CollectionTransaction,
-  user: string,
-  team: Team,
-  origin: string | null = null,
-) {
+function teamPayload(team: Team) {
   const payload = JSON.stringify(team);
   if (
     Buffer.byteLength(payload) > maxTeamBytes - 4096 ||
     payload.includes("\\u0000")
   )
     throw new TeamFailure(413, "team-size");
+  return payload;
+}
+
+async function insertTeam(tx: CollectionTransaction, user: string, team: Team) {
+  const payload = teamPayload(team);
   await tx.execute(
-    sql`insert into edenforge.teams(user_id,team_id,revision,team,origin) values (${user},${team.id}::uuid,1,${payload}::jsonb,${origin})`,
+    sql`insert into edenforge.teams(user_id,team_id,revision,team) values (${user},${team.id}::uuid,1,${payload}::jsonb)`,
   );
   return { teamId: team.id, revision: 1 };
 }
@@ -284,18 +285,26 @@ async function execute(
         confirmation,
         findings,
       });
-    const teams = [];
-    for (const { team } of op.teams)
-      teams.push({
-        ...(await insertTeam(
-          tx,
-          user,
-          copy(team),
-          hash([op.libraryId, team.id]),
-        )),
+    const copies = op.teams.map(({ team }) => {
+      const cloned = copy(team);
+      teamPayload(cloned);
+      return {
+        team_id: cloned.id,
+        team: cloned,
+        origin: hash([op.libraryId, team.id]),
         sourceId: team.id,
-      });
-    return { teams };
+      };
+    });
+    await tx.execute(sql`insert into edenforge.teams (user_id,team_id,revision,team,origin)
+      select ${user}, batch.team_id,1,batch.team,batch.origin
+      from jsonb_to_recordset(${JSON.stringify(copies)}::jsonb) as batch(team_id uuid,team jsonb,origin text)`);
+    return {
+      teams: copies.map(({ team_id, sourceId }) => ({
+        teamId: team_id,
+        sourceId,
+        revision: 1,
+      })),
+    };
   }
   const [row] = (
     await tx.execute(
@@ -323,12 +332,7 @@ async function execute(
   } catch {
     throw new TeamFailure(409, "invalid-formation-change");
   }
-  const payload = JSON.stringify(next);
-  if (
-    Buffer.byteLength(payload) > maxTeamBytes - 4096 ||
-    payload.includes("\\u0000")
-  )
-    throw new TeamFailure(413, "team-size");
+  const payload = teamPayload(next);
   const changed = hash(canonical(team)) !== hash(canonical(next));
   const revision = row.revision + Number(changed);
   if (changed)
@@ -381,7 +385,10 @@ export async function mutateTeams(
     )
   ).rows.length;
   const count = Number(counts.actual) - removed;
-  if (count >= teamReceiptLimit) throw new TeamFailure(429, "receipt-capacity");
+  const limit =
+    teamReceiptLimit +
+    (command.operation.kind === "delete" ? teamDeletionReserve : 0);
+  if (count >= limit) throw new TeamFailure(429, "receipt-capacity");
   await tx.execute(
     sql`insert into edenforge.team_receipts(user_id,command_id,request_hash,expires_at,result) values (${user},${commandId}::uuid,${requestHash},${expires}::timestamptz,${JSON.stringify(result)}::jsonb)`,
   );

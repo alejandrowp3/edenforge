@@ -17,6 +17,7 @@ import {
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 
 const auth = createAuthClient();
@@ -31,13 +32,18 @@ type Session =
   | { state: "loading" | "guest" | "offline" | "unavailable" | "expired" }
   | { state: "signed-in"; account: Account; cloud: boolean };
 type Action = "google" | "discord" | "sign-out" | "switch";
+type SaveScope = "collection" | "teams";
 const sessionSignal = "edenforge-auth-change";
 const AccountSessionContext = createContext<{
   session: Session;
   expire: () => void;
   guest: () => void;
-  trackSave: (account: string, save: Promise<boolean>) => void;
-  confirmReconciled: (account: string) => void;
+  trackSave: (
+    account: string,
+    save: Promise<boolean>,
+    scope?: SaveScope,
+  ) => void;
+  confirmReconciled: (account: string, scope?: SaveScope) => void;
 }>({
   session: { state: "guest" },
   expire: () => {},
@@ -87,10 +93,16 @@ export function AccountProvider({
   const [session, setSession] = useState<Session>({ state: "loading" });
   const client = useQueryClient();
   const cloudAccount =
-    session.state === "signed-in" && session.cloud ? session.account.id : null;
+    session.state === "signed-in" ? session.account.id : null;
   useLayoutEffect(() => {
     if (cloudAccount === null) return;
     return () => {
+      client
+        .getQueryData<{ controller?: AbortController }>(
+          cloudTeamWorkKey(cloudAccount),
+        )
+        ?.controller?.abort();
+      client.removeQueries({ queryKey: cloudTeamsKey(cloudAccount) });
       // Teams can load ownership without ever mounting the Collection controller.
       client.removeQueries({
         queryKey: cloudCollectionKey(cloudAccount),
@@ -107,7 +119,7 @@ export function AccountProvider({
   const sessionChanging = useRef(false);
   const generation = useRef(0);
   const saves = useRef(new Map<Promise<boolean>, string>());
-  const unconfirmed = useRef(new Set<string>());
+  const unconfirmed = useRef(new Map<string, Set<SaveScope>>());
   const callbackFailed = useSyncExternalStore(
     subscribe,
     () => new URLSearchParams(window.location.search).get("auth") === "error",
@@ -122,16 +134,33 @@ export function AccountProvider({
     setSession({ state: "expired" });
   }, []);
 
-  const trackSave = useCallback((account: string, save: Promise<boolean>) => {
-    saves.current.set(save, account);
-    void save.then((saved) => {
-      if (!saved) unconfirmed.current.add(account);
-      saves.current.delete(save);
-    });
-  }, []);
-  const confirmReconciled = useCallback((account: string) => {
-    unconfirmed.current.delete(account);
-  }, []);
+  const trackSave = useCallback(
+    (
+      account: string,
+      save: Promise<boolean>,
+      scope: SaveScope = "collection",
+    ) => {
+      saves.current.set(save, account);
+      void save.then((saved) => {
+        if (!saved) {
+          const scopes =
+            unconfirmed.current.get(account) ?? new Set<SaveScope>();
+          scopes.add(scope);
+          unconfirmed.current.set(account, scopes);
+        }
+        saves.current.delete(save);
+      });
+    },
+    [],
+  );
+  const confirmReconciled = useCallback(
+    (account: string, scope: SaveScope = "collection") => {
+      const scopes = unconfirmed.current.get(account);
+      scopes?.delete(scope);
+      if (!scopes?.size) unconfirmed.current.delete(account);
+    },
+    [],
+  );
 
   const loadSession = useCallback(() => {
     if (sessionChanging.current) return;
@@ -265,7 +294,7 @@ export function AccountProvider({
       }
       if (unconfirmed.current.has(account)) {
         const confirmed = window.confirm(
-          "Some cloud saves could not be confirmed and may have reached the server. Stay to refresh your collection, or continue leaving this account?",
+          "Some cloud saves could not be confirmed and may have reached the server. Stay to review the pending saves, or continue leaving this account?",
         );
         if (!confirmed) {
           return;

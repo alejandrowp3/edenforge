@@ -11,6 +11,7 @@ import {
 export const maxTeamBytes = 81_920;
 export const maxTeamRequestBytes = 532_480; // Guest envelope plus bounded API metadata.
 export const teamReceiptLimit = 256;
+export const teamDeletionReserve = maxGuestTeams;
 export const teamCommandWindowMs = 7 * 24 * 60 * 60 * 1000;
 export const teamCommandFutureMs = 60_000;
 const position = z.union([
