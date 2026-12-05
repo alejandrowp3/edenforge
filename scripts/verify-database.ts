@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { sql } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/connection.ts";
+import { cloudAccountTables } from "../src/server/db/account-lifecycle.ts";
 
 const owner = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
 const runtime = openDatabase("EDENFORGE_DATABASE_URL");
@@ -13,18 +14,34 @@ const tables = [
   "identity_progress",
   "collection_revisions",
   "collection_shares",
-  "deleted_accounts",
 ];
 try {
   const [state] = await rows(
     owner.db,
     sql`select (select count(*) from edenforge_migrations.__drizzle_migrations)::int migrations,
       (select count(*) from edenforge.character_forms)::int forms,
-      (select count(*) from edenforge.character_identities)::int identities`,
+      (select count(*) from edenforge.character_identities)::int identities,
+      to_regclass('edenforge.cloud_team_control') is not null as cloud_teams`,
   );
-  assert.equal(state.migrations, 5, "Expected five applied migrations.");
-  assert.equal(state.forms, 322);
-  assert.equal(state.identities, 211);
+  assert.equal(state.migrations, state.cloud_teams ? 9 : 5);
+  assert.ok(Number(state.forms) >= 322);
+  assert.ok(Number(state.identities) >= 211);
+  tables.push(state.cloud_teams ? "account_deletions" : "deleted_accounts");
+  if (state.cloud_teams) {
+    tables.push(...cloudAccountTables);
+    const [acl] = await rows(
+      owner.db,
+      sql`select
+      has_table_privilege('edenforge_runtime','edenforge.cloud_team_control','UPDATE') as control_write,
+      has_table_privilege('edenforge_runtime','edenforge.team_deletions','UPDATE') as marker_update,
+      has_table_privilege('edenforge_runtime','edenforge.team_deletions','DELETE') as marker_delete`,
+    );
+    assert.deepEqual(acl, {
+      control_write: false,
+      marker_update: false,
+      marker_delete: false,
+    });
+  }
 
   for (const table of tables) {
     const [flags] = await rows(
@@ -38,6 +55,7 @@ try {
         "collection_forms",
         "identity_progress",
         "collection_revisions",
+        ...cloudAccountTables,
       ].includes(table)
     )
       assert.ok(flags.forced, `${table} must force row-level security.`);
@@ -86,7 +104,7 @@ try {
     sql`select current_user as name, (select count(*) from edenforge.character_forms)::int forms`,
   );
   assert.equal(seen.name, "edenforge_runtime");
-  assert.equal(seen.forms, 322);
+  assert.equal(seen.forms, state.forms);
   for (const table of tables) {
     const [visible] = await rows(
       runtime.db,

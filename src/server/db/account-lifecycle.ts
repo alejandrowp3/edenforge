@@ -5,9 +5,16 @@ import {
   collectionForms,
   collectionRevisions,
   collectionShares,
-  deletedAccounts,
   identityProgress,
 } from "./schema.ts";
+
+export const teamFenceLock = 983042;
+export const cloudAccountTables = [
+  "teams",
+  "team_receipts",
+  "team_receipt_counts",
+  "team_deletions",
+] as const;
 
 export class AccountDeletedError extends Error {}
 
@@ -23,12 +30,30 @@ export async function purgeAccount(
   if (!/^[A-Za-z0-9_-]{1,255}$/.test(account))
     throw new Error("Invalid account ID.");
   await db.transaction(async (tx) => {
+    const [model] = (
+      await tx.execute(
+        sql`select to_regclass('edenforge.cloud_team_control') is not null as cloud`,
+      )
+    ).rows;
+    const tombstones = model.cloud ? "account_deletions" : "deleted_accounts";
+    const tables = model.cloud ? cloudAccountTables : [];
+    if (model.cloud)
+      await tx.execute(
+        sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`,
+      );
+    const owned = [
+      "collection_forms",
+      "identity_progress",
+      "collection_revisions",
+      "collection_shares",
+      tombstones,
+      ...tables,
+    ];
     const [permission] = (
       await tx.execute(sql`
-      select bool_and(relowner = (select oid from pg_roles where rolname = current_user)) as owns_tables
-      from pg_class where oid in ('edenforge.collection_forms'::regclass,
-        'edenforge.identity_progress'::regclass, 'edenforge.collection_revisions'::regclass,
-        'edenforge.collection_shares'::regclass, 'edenforge.deleted_accounts'::regclass)
+      select count(*) = ${owned.length} and bool_and(relowner = (select oid from pg_roles where rolname = current_user)) as owns_tables
+      from pg_class join pg_namespace on pg_namespace.oid=pg_class.relnamespace
+      where nspname='edenforge' and relname in (select jsonb_array_elements_text(${JSON.stringify(owned)}::jsonb))
     `)
     ).rows;
     if (!permission.owns_tables)
@@ -39,10 +64,19 @@ export async function purgeAccount(
     // requests finish first. New requests see the tombstone after acquiring their lock.
     await tx.execute(sql`select pg_advisory_xact_lock(${accountLock(account)}),
       set_config('edenforge.user_id', ${account}, true)`);
-    await tx
-      .insert(deletedAccounts)
-      .values({ accountDigest: accountDigest(account) })
-      .onConflictDoNothing();
+    await tx.execute(sql`insert into ${sql.identifier("edenforge")}.${sql.identifier(tombstones)} (account_digest)
+      values (${accountDigest(account)}) on conflict do nothing`);
+    for (const table of tables) {
+      const target = sql`edenforge.${sql.identifier(table)}`;
+      await tx.execute(sql`delete from ${target} where user_id=${account}`);
+      const [remaining] = (
+        await tx.execute(
+          sql`select exists(select 1 from ${target} where user_id=${account}) as found`,
+        )
+      ).rows;
+      if (remaining.found)
+        throw new Error("Cloud team account purge verification failed.");
+    }
     await tx
       .delete(collectionShares)
       .where(eq(collectionShares.userId, account));

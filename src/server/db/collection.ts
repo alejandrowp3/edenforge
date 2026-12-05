@@ -9,12 +9,12 @@ import {
   accountDigest,
   accountLock,
   AccountDeletedError,
+  teamFenceLock,
 } from "./account-lifecycle.ts";
 import {
   characterForms,
   characterIdentities,
   collectionForms,
-  deletedAccounts,
   identityProgress,
 } from "./schema.ts";
 
@@ -40,11 +40,13 @@ export async function withCollectionSession<T>(
   const run = (db: Database) =>
     db.transaction(async (tx) => {
       await tx.execute(
-        sql`select set_config('edenforge.user_id', ${userId}, true), pg_advisory_xact_lock_shared(${accountLock(userId)})`,
+        sql`with fence as materialized (select pg_advisory_xact_lock_shared(${teamFenceLock}))
+          select set_config('edenforge.user_id', ${userId}, true),
+          pg_advisory_xact_lock_shared(${accountLock(userId)}) from fence`,
       );
       const [status] = (
         await tx.execute(sql`select exists(
-        select 1 from ${deletedAccounts} where account_digest = ${accountDigest(userId)}
+        select 1 from edenforge.deleted_accounts where account_digest = ${accountDigest(userId)}
       ) as deleted`)
       ).rows;
       if (status.deleted) throw new AccountDeletedError();

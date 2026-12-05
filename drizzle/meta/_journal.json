@@ -36,6 +36,34 @@
       "when": 1796397124531,
       "tag": "0004_reviewed_shares_account_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "tag": "0005_cloud_teams",
+      "breakpoints": true,
+      "version": "7",
+      "when": 1796470000000
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "breakpoints": true,
+      "when": 1796470000001,
+      "tag": "0006_recovery_legacy_guard"
+    },
+    {
+      "when": 1796470000002,
+      "idx": 7,
+      "version": "7",
+      "breakpoints": true,
+      "tag": "0007_cloud_team_constraints"
+    },
+    {
+      "tag": "0008_recovery_fail_closed",
+      "breakpoints": true,
+      "when": 1796470000003,
+      "version": "7",
+      "idx": 8
     }
   ]
 }
