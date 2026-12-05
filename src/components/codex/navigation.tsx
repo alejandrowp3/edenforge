@@ -258,6 +258,7 @@ export function CompletionSummary({
 export const letterId = (letter: string) =>
   `letter-${letter === "#" ? "other" : letter}`;
 export const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+export const alphabetRailWidth = "w-[26px] sm:w-[30px]";
 
 /** Sticky serif section letter with a gold rule and a count of companions. On touch it opens the letter sheet. */
 export function LetterHeading({
@@ -357,7 +358,10 @@ export function AlphabetRail({
         }}
         onPointerUp={() => setScrub(null)}
         onPointerCancel={() => setScrub(null)}
-        className="sticky flex w-[26px] flex-none touch-none select-none flex-col items-center rounded-full bg-[color-mix(in_oklab,var(--ef-surface)_70%,transparent)] py-1 sm:w-[30px]"
+        className={cn(
+          "sticky flex flex-none touch-none select-none flex-col items-center rounded-full bg-[color-mix(in_oklab,var(--ef-surface)_70%,transparent)] py-1",
+          alphabetRailWidth,
+        )}
       >
         {alphabet.map((letter) => {
           const enabled = available.has(letter);
