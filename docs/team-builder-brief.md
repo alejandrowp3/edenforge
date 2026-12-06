@@ -185,3 +185,9 @@ The extra `/teams` file is the lazy Team Builder chunk (24,396 B encoded in the 
 - **Undo.** `edit` reports what it committed (`committed: { version, before, after }`, only when a write reached storage and changed the team). The editor builds the inverse from `before`/`after` and authorises it with the committed `version` (library ID, team ID, resulting revision). Undo is offered only while the live library ID, team ID and revision still match; a no-op or failed write offers none. A write from another tab before the Undo is used makes it stale.
 - **Recovery.** A Start over or Restore decision keeps the recovery token that was current when it began (for Restore, when the file chooser opened). If the protected bytes change before it is confirmed, or while a backup file is being read, the confirmation is rejected, nothing is written and the player must decide again. The store still rejects any token that is not current.
 - **Browser tests.** Suites that seed or clear storage (`concurrency-recovery`, `keyboard-sidekicks-library`, `responsive-sheets`, `skip-link`) run only on `127.0.0.1` or `localhost` and always in their own disposable browser context. `signed-in-synthetic` answers `/api/auth/session` with fabricated accounts (needs a build with auth configured, e.g. `tests/browser/serve.mjs`). `preview-smoke` also accepts a Vercel branch Preview host, never Production.
+
+## Release usability observations
+
+A browser test once showed the team library when the selected team editor was expected. Three bounded synthetic comparisons per candidate did not reproduce it. The original full copy-and-edit sequence was not repeated in those comparisons. Concurrent-edit tests explicitly open and verify the editor in both sessions.
+
+At 320 px, the Cloud Team Builder visual review observed a 33 px layout shift. The owner accepted this as a minor limitation where interaction remains available.
