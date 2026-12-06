@@ -75,9 +75,9 @@ Claude Design should deliver mobile and desktop designs for preview/consent, Gue
 | Presentation | Anonymous mobile and desktop screenshots, keyboard/focus and announcements, reduced motion, both themes, copy-link failure and native-share cancellation. Direct route and back/forward work without auth or private prefetch. |
 | Operations | Lint, typecheck, unit tests, catalog verification and normal Production build. Measure typical/max snapshots, quotas, resolver latency, indexed lookup, storage and backup/restore on isolated development. Check preview, logs and rate-limit behavior without exposing tokens. |
 
-## Proposed owner decisions and release risks
+## Approved owner decisions and release risks
 
-These are proposed decisions pending Alejandro's explicit approval:
+Alejandro approved D01–D07. The operational quotas remain subject to representative measurements and final capacity validation.
 
 - Hosted publication has an authenticated owner. Anonymous viewing and Guest copying need no account. A Guest team can be published after sign-in and explicit confirmation.
 - Offer 7 days, 30 days and never, defaulting to 30 days. Start with a proposal of 12 active and 64 retained Team links per account, subject to measured capacity. Enforce both quotas transactionally for concurrent creation and cleanup; never prune an active unexpired link to admit another.
@@ -91,4 +91,4 @@ Before finalizing byte caps and quotas, measure representative projections and w
 
 ## Infrastructure estimate
 
-Reuse Vercel, Neon, current auth and the existing public catalog. One additional table, indexes and narrow resolver add one indexed read per public resolution plus one bounded snapshot write per publication. There is no new paid service assumed. Illustrative capacity only: 1,000 owners × 10 active links × 8 KiB payload is about 78 MiB of raw snapshot data before JSONB, indexes, tombstones, receipts, backups, history and bloat; 80 KiB each would be about 781 MiB. These are scenarios, not measurements or a quota proposal. The current Team contract caps an individual Cloud payload at 81,920 bytes and its Guest envelope at 512,000 bytes, but the public projection must be measured and bounded independently. Verify Neon free-plan headroom, Vercel request limits and real recovery duration before approving rollout. [Neon plans](https://neon.com/docs/introduction/plans)
+Reuse Vercel, Neon, current auth and the existing public catalog. One additional table, indexes and narrow resolver add one indexed read per public resolution plus one bounded snapshot write per publication. There is no new paid service assumed. Illustrative capacity only: 1,000 owners × 10 active links × 8 KiB payload is about 78 MiB of raw snapshot data before JSONB, indexes, tombstones, receipts, backups, history and bloat; 80 KiB each would be about 781 MiB. These are scenarios, not measurements. The proposed initial quotas remain subject to capacity measurements. The current Team contract caps an individual Cloud payload at 81,920 bytes and its Guest envelope at 512,000 bytes, but the public projection must be measured and bounded independently. Verify Neon free-plan headroom, Vercel request limits and real recovery duration before approving rollout. [Neon plans](https://neon.com/docs/introduction/plans)
