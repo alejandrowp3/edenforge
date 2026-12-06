@@ -1,4 +1,7 @@
 async (opener) => {
+  const origin = new URL(opener.url()).origin;
+  if (!["http://localhost:3320", "http://localhost:3327", "http://localhost:3339"].includes(origin))
+    throw Error("Use an isolated localhost workspace.");
   const context = await opener
       .context()
       .browser()
@@ -14,6 +17,7 @@ async (opener) => {
     sidekicks: { main: null, sub: null },
   };
   let writes = 0;
+  const commands = [];
   await context.route("**/api/auth/session", (r) =>
     r.fulfill({
       json: {
@@ -33,10 +37,11 @@ async (opener) => {
         json: { generation: gen, teams: [{ team, revision: 1 }] },
       });
     writes++;
+    commands.push(r.request().postData());
     return r.abort("failed");
   });
   try {
-    await p.goto(new URL(opener.url()).origin + "/teams");
+    await p.goto(origin + "/teams");
     await p.getByRole("button", { name: "Modal fixture", exact: true }).click();
     await p.locator("#seat-0").click();
     await p.getByRole("button", { name: "Choose a traveller" }).click();
@@ -48,6 +53,8 @@ async (opener) => {
     await modal.getByRole("button", { name: "Retry exact save" }).waitFor();
     await modal.getByRole("button", { name: "Retry exact save" }).click();
     await modal.getByRole("button", { name: "Retry exact save" }).waitFor();
+    if (commands[0] !== commands[1])
+      throw Error("Retry changed its command ID or payload");
     const result = await p.evaluate(() => ({
       active: document.activeElement?.id,
       inside: !!document.activeElement?.closest("dialog[open]"),
