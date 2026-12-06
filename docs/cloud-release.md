@@ -112,3 +112,11 @@ Preview `https://edenforge-dev.vercel.app` (development Auth branch, `edenforge_
 - Failed callbacks: a tampered state at the Neon callback gave `error=state_mismatch` (Neon's own 404 page) and no session; `/auth/complete` with a bogus verifier or an external `callbackURL` landed on `/?auth=error` with the friendly notice and stayed on the app origin.
 - Console and network: no console errors; the only 4xx responses were the two deliberate state-mismatch calls.
 - Not exercised: a real consent denial at Google, and a second real Google account. The temporary progression was removed afterwards, leaving the account's cloud collection empty at revision 3. It had no data before the test.
+
+## Operational backlog
+
+- Validate direct maintenance credentials and recovery tooling before pausing Production writes.
+- Automate encrypted backup and isolated restoration verification where practical, preserving operator review and fail-closed recovery.
+- Keep release verification queries compatible with the deployed schema and its current recovery tools.
+- Reduce manual owner involvement in secure credential and backup handling where practical.
+- Agree on concrete completion criteria before independent review.
