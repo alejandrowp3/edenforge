@@ -22,9 +22,12 @@ type State = ReturnType<GuestTeamStore["getState"]>;
 export type TeamResult = Awaited<ReturnType<State["create"]>>;
 
 export function explainResult(result: TeamResult) {
-  return result.status === "stale"
-    ? "This team changed in another tab or window. The latest version is shown. Review it, then try again."
-    : (result.message ?? "The change could not be saved.");
+  // Cloud conflicts carry their own wording; guest conflicts can only come from another tab or window.
+  if (result.status === "stale")
+    return result.message?.includes("another device")
+      ? `${result.message.split(" Review ")[0]} The latest version is shown. Review it, then try again.`
+      : "This team changed in another tab or window. The latest version is shown. Review it, then try again.";
+  return result.message ?? "The change could not be saved.";
 }
 const StoreContext = createContext<GuestTeamStore | null>(null);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -59,12 +59,18 @@ export function CopyDeviceTeams({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
     };
   }, []);
+  useEffect(() => {
+    // The pressed button is disabled while the save waits; keep focus inside the dialog, on the pending status.
+    if (busy) statusRef.current?.focus({ preventScroll: true });
+  }, [busy]);
   const preview = opened.preview;
   const entries =
     preview?.library.teams.filter(({ team }) => selected.has(team.id)) ?? [];
@@ -112,7 +118,15 @@ export function CopyDeviceTeams({
           "Unable to verify the device library. Reopen the preview and try again.",
         );
     } finally {
-      if (active.current) setBusy(false);
+      if (active.current) {
+        setBusy(false);
+        // Hand focus to the next available action once the save has an outcome.
+        requestAnimationFrame(() =>
+          actionsRef.current
+            ?.querySelector<HTMLElement>("button:not(:disabled)")
+            ?.focus({ preventScroll: true }),
+        );
+      }
     }
   }
 
@@ -131,12 +145,12 @@ export function CopyDeviceTeams({
         <p>No device teams are available to copy.</p>
       )}
       {!!preview?.library.teams.length && (
-        <fieldset className="my-3 flex max-h-72 flex-col gap-2 overflow-y-auto">
+        <fieldset className="my-3 flex max-h-72 shrink-0 flex-col gap-2 overflow-y-auto">
           <legend className="mb-2 font-semibold">Select teams to copy</legend>
           {preview.library.teams.map(({ team }) => (
             <label
               key={team.id}
-              className="flex min-h-11 gap-3 rounded-md border border-border p-2"
+              className="flex min-h-11 shrink-0 gap-3 rounded-md border border-border p-2"
             >
               <input
                 type="checkbox"
@@ -193,7 +207,11 @@ export function CopyDeviceTeams({
         </fieldset>
       )}
       {confirmation && (
-        <InlineNotice tone="warning" title="Confirm additional copies">
+        <InlineNotice
+          tone="warning"
+          title="Confirm additional copies"
+          className="shrink-0"
+        >
           {confirmation.findings.map((finding) => (
             <p key={finding.sourceId}>
               {
@@ -209,12 +227,15 @@ export function CopyDeviceTeams({
           New copies receive their own IDs and leave existing teams unchanged.
         </InlineNotice>
       )}
-      {message && (
-        <p role="status" className="my-2 text-text-2">
-          {message}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <p
+        ref={statusRef}
+        role="status"
+        tabIndex={-1}
+        className="my-2 text-text-2 empty:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        {busy ? "Saving to Cloud… Waiting for confirmation." : message}
+      </p>
+      <div ref={actionsRef} className="mt-3 flex flex-wrap gap-2">
         {cloud.work?.phase === "unknown" ? (
           <Button
             disabled={busy || !cloud.canRetry || !cloud.online}

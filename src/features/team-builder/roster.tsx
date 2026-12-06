@@ -15,6 +15,7 @@ import {
   Search,
   SlidersHorizontal,
   X,
+  Loader2,
 } from "lucide-react";
 import { PortraitArt } from "../../components/codex/portrait";
 import { StyleBadge } from "../../components/codex/controls";
@@ -88,6 +89,8 @@ function RosterContent({
   leading,
   onPick,
   onClose,
+  saving = false,
+  notice,
 }: {
   catalog: Catalog;
   team: Team;
@@ -97,6 +100,8 @@ function RosterContent({
   leading?: ReactNode;
   onPick: (form: Form) => void;
   onClose: () => void;
+  saving?: boolean;
+  notice?: ReactNode;
 }) {
   const groups = useMemo(() => groupByIdentity(catalog.forms), [catalog]);
   const ownedCount = useMemo(
@@ -228,6 +233,7 @@ function RosterContent({
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 pt-4">
+        {notice}
         <div className="flex items-start gap-2">
           {leading}
           <div className="min-w-0 flex-1">
@@ -235,6 +241,21 @@ function RosterContent({
               Roster · {positionLabels[position]}
             </p>
             <h2 className="font-serif text-[22px] leading-[1.15]">{heading}</h2>
+            <p
+              role="status"
+              className="flex items-center gap-2 font-sans text-[13px] text-text-2 empty:hidden"
+            >
+              {saving && (
+                <>
+                  <Loader2
+                    aria-hidden="true"
+                    size={14}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                  Saving to Cloud… Waiting for confirmation.
+                </>
+              )}
+            </p>
             {team.slots[position].intent && (
               <p className="font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
                 Position intent: {team.slots[position].intent}
@@ -481,6 +502,10 @@ export type RosterProps = {
   source: CollectionAvailability;
   onPick: (form: Form) => void;
   onClose: () => void;
+  /** A Cloud save is waiting for confirmation. Nothing is shown as saved yet. */
+  saving?: boolean;
+  /** Recovery controls for an unconfirmed Cloud save, so the modal sheet never hides them. */
+  notice?: ReactNode;
 };
 
 /** Desktop roster dock: beside the formation from 1280px, only while a position is being filled. */

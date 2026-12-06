@@ -226,6 +226,14 @@ async (opener) => {
       "Account B saw account A",
     );
     step = "concurrent rename";
+    for (const current of [page, peer]) {
+      if (!(await button("Rename Cloud test alpha", current).isVisible())) {
+        await current
+          .getByRole("button", { name: "Open Cloud test alpha", exact: true })
+          .click();
+      }
+      await button("Rename Cloud test alpha", current).waitFor();
+    }
     let release;
     const gate = new Promise((resolve) => {
       release = resolve;
@@ -292,7 +300,10 @@ async (opener) => {
     await note("A committed write whose acknowledgment was lost.");
     await reported("Save outcome unknown");
     await page.unroute(endpoint, lose);
-    await button("Retry exact save").click();
+    await page
+      .getByRole("group", { name: "Save recovery" })
+      .getByRole("button", { name: "Retry exact save", exact: true })
+      .click();
     await status("Saved to Cloud.");
     check(
       userCommands.at(-1).commandId === lostId,

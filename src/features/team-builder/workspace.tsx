@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Library, Plus } from "lucide-react";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
-import { useCloudWorkspace } from "./cloud-workspace";
+import { readOnlyReason, useCloudWorkspace } from "./cloud-workspace";
 import { CopyDeviceTeams } from "./cloud-copy";
 import type { Catalog } from "../catalog/schema";
 import { TeamEditor } from "./editor";
@@ -135,11 +135,15 @@ function Workspace({
   cloud = false,
   storage,
   controls,
+  readOnlyMessage,
+  saveRecovery,
 }: {
   catalog: Catalog;
   backend: Backend;
   writable: boolean;
   cloud?: boolean;
+  readOnlyMessage?: string;
+  saveRecovery?: ReactNode;
   storage?: Pick<GuestState, "issue" | "recovery"> & { canLock: boolean };
   controls?: ReactNode;
 }) {
@@ -344,6 +348,8 @@ function Workspace({
               key={library.id + ":" + entry.team.id}
               editTeam={backend.edit}
               cloud={cloud}
+              readOnlyMessage={readOnlyMessage}
+              recovery={saveRecovery}
               catalog={catalog}
               entry={entry}
               library={library}
@@ -461,12 +467,78 @@ function GuestWorkspace({
   );
 }
 
+/** Every retry control calls the one exact-command retry in the Cloud workspace; none re-sends anything itself. */
+function RecoveryActions({
+  cloud,
+  focusAfter,
+  refresh = true,
+}: {
+  cloud: ReturnType<typeof useCloudWorkspace>;
+  focusAfter: () => HTMLElement | null;
+  refresh?: boolean;
+}) {
+  const { work, online } = cloud;
+  // Activated buttons unmount; keep keyboard focus nearby instead of dropping it to the page.
+  const keepFocus = (run: () => unknown) => () => {
+    focusAfter()?.focus({ preventScroll: true });
+    void run();
+  };
+  return (
+    <>
+      {refresh && online && work?.phase !== "saving" && (
+        <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+          Refresh Cloud teams
+        </Button>
+      )}
+      {work?.phase === "unknown" && cloud.canRetry && online && (
+        <Button onClick={keepFocus(() => cloud.retry())}>
+          Retry exact save
+        </Button>
+      )}
+      {work?.phase === "unknown" && work.refreshed && (
+        <Button onClick={keepFocus(() => cloud.acceptRefreshed())}>
+          Use refreshed teams
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** Recovery beside the editor, so an unconfirmed save never needs a long scroll back to the top strip. */
+function CloudRecovery({
+  cloud,
+}: {
+  cloud: ReturnType<typeof useCloudWorkspace>;
+}) {
+  if (cloud.work?.phase !== "unknown") return null;
+  return (
+    <InlineNotice
+      tone="warning"
+      live={false}
+      className="shadow-ef-2"
+      actions={
+        <RecoveryActions
+          cloud={cloud}
+          focusAfter={() =>
+            document.querySelector<HTMLElement>(
+              'dialog[aria-label="Roster"][open] #roster-search',
+            ) ?? document.getElementById("team-title")
+          }
+        />
+      }
+    >
+      {cloud.work.message}
+    </InlineNotice>
+  );
+}
+
 function CloudStatus({
   cloud,
 }: {
   cloud: ReturnType<typeof useCloudWorkspace>;
 }) {
   const { work, online } = cloud;
+  const anchorId = useId();
   const notice =
     work?.phase === "unknown" ||
     work?.phase === "saving" ||
@@ -477,27 +549,44 @@ function CloudStatus({
         : !online
           ? "Offline. Cloud teams are read-only."
           : work?.message;
+  const tone =
+    work?.phase === "saving" || (!online && work?.phase !== "unknown")
+      ? "info"
+      : work?.phase === "unknown" ||
+          work?.phase === "unverified" ||
+          work?.phase === "stale" ||
+          work?.phase === "rejected" ||
+          cloud.status === "unavailable"
+        ? "warning"
+        : undefined;
+  const actions = (
+    <RecoveryActions
+      cloud={cloud}
+      focusAfter={() => document.getElementById(anchorId)}
+    />
+  );
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {notice && (
-        <p role="status" className="text-sm text-text-2">
+    <div id={anchorId} tabIndex={-1} className="min-h-[51px] outline-none">
+      {tone && notice ? (
+        <InlineNotice tone={tone} actions={actions}>
           {notice}
-        </p>
-      )}
-      {online && work?.phase !== "saving" && (
-        <Button variant="tertiary" onClick={() => void cloud.refresh()}>
-          Refresh Cloud teams
-        </Button>
-      )}
-      {work?.phase === "unknown" && cloud.canRetry && online && (
-        <Button onClick={() => void cloud.retry()}>Retry exact save</Button>
-      )}
-      {work?.phase === "unknown" && work.refreshed && (
-        <Button onClick={cloud.acceptRefreshed}>Use refreshed teams</Button>
+        </InlineNotice>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {notice && (
+            <p role="status" className="text-sm text-text-2">
+              {notice}
+            </p>
+          )}
+          {actions}
+        </div>
       )}
     </div>
   );
 }
+
+const pressed = (on: boolean) =>
+  on ? "border-selected-border bg-selected font-semibold" : undefined;
 
 function SignedInWorkspace({
   catalog,
@@ -517,10 +606,18 @@ function SignedInWorkspace({
       role="group"
       aria-label="Team storage"
     >
-      <Button aria-pressed={!device} onClick={() => setDevice(false)}>
+      <Button
+        aria-pressed={!device}
+        className={pressed(!device)}
+        onClick={() => setDevice(false)}
+      >
         Cloud teams
       </Button>
-      <Button aria-pressed={device} onClick={() => setDevice(true)}>
+      <Button
+        aria-pressed={device}
+        className={pressed(device)}
+        onClick={() => setDevice(true)}
+      >
         Teams on this device
       </Button>
       {!device && (
@@ -559,6 +656,11 @@ function SignedInWorkspace({
         backend={cloud}
         writable={cloud.writable}
         cloud
+        readOnlyMessage={readOnlyReason({
+          online: cloud.online,
+          phase: cloud.work?.phase,
+        })}
+        saveRecovery={<CloudRecovery cloud={cloud} />}
         controls={
           <>
             {tabs}
