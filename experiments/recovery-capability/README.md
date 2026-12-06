@@ -21,7 +21,7 @@ node --env-file=<private-development-env-file> --conditions=react-server experim
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/cleanup-check.mjs
 ```
 
-`view-probe.mjs` invokes the unchanged v2 CLI at the base revision. It checks a missing-artifact restore only; a rejection can have several causes and is not proof of safe restore with authentic artifacts. `compatible-probe.mjs` wraps current functions to set the marker transaction-locally; it is not a production maintenance implementation. Do not use it for recovery of real data.
+`view-probe.mjs` invokes the unchanged v2 CLI at the base revision. `compatible-probe.mjs` wraps current functions to set the marker transaction-locally; it is not a production maintenance implementation. It also invokes the unchanged v2 restore CLI with authentic synthetic v2 artifacts and checks the empty target's control and selected row counts. Do not use this adapter for recovery of real data.
 
 ## Sanitized observations
 
@@ -31,7 +31,7 @@ node --env-file=<private-development-env-file> --conditions=react-server experim
 | v2 backup, experimental view | PASS on an empty synthetic database: CLI rejected, no artifact. |
 | v2 fenced ledger | PASS on empty database: rejected, no file, control remained disabled. |
 | v2 purge | PASS on empty database: rejected, no deletion marker. Representative pre/post comparison remains pending. |
-| v2 restore | PARTIAL: rejected with missing files; authentic backup and ledger plus destination comparison remain pending. |
+| v2 restore | PASS limited: unchanged CLI rejected authentic synthetic backup and ledger; the empty target's control row and selected collection, team and account-deletion counts remained unchanged. Full target-state comparison remains pending. |
 | Experimental maintenance adapter | PASS on synthetic collection, surviving/deleted teams, account tombstone, active/revoked/expired Collection links and receipts: backup, ledger, restore, purge and collection revision. Restored generation rotated; old receipts were discarded as in v2 recovery. Not a v3 artifact implementation. |
 | Transaction-local marker | PASS: correct marker allowed owner read; missing/incorrect marker rejected; rollback and another concurrently open owner session did not inherit it. Pool reuse and installation races need further testing. |
 | Runtime forged marker | PASS limited: runtime could set the parameter but could not update control via view; direct backing UPDATE permission absent. Runtime retains direct backing SELECT. Other paths require testing. |
@@ -39,4 +39,4 @@ node --env-file=<private-development-env-file> --conditions=react-server experim
 | Recovery fence and application rollback | NOT RUN against the experimental schema. |
 | Cleanup | PASS: the cleanup check counted zero databases with these probes' temporary prefixes after the runs. |
 
-Remaining work includes authenticated old-runtime behavior, account isolation, revision conflict handling, deterministic full-state comparison for rejected v2 operations, authentic restore artifacts, source-fencing races, RLS and function/trigger dependency inspection, installation concurrency, connection pooling, and tested schema rollback. Treat every untested case as a release blocker for this approach. **Increment A remains NO-GO.**
+Remaining work includes authenticated old-runtime behavior, account isolation, revision conflict handling, deterministic full-state comparison for rejected v2 operations, source-fencing races, RLS and function/trigger dependency inspection, installation concurrency, connection pooling, and tested schema rollback. Treat every untested case as a release blocker for this approach. **Increment A remains NO-GO.**

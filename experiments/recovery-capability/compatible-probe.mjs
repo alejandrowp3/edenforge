@@ -1,6 +1,9 @@
 // Experimental only: no Team Share data or production migration is implemented.
 import assert from 'node:assert/strict';
 import {randomBytes, randomUUID} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {sql} from 'drizzle-orm';
 import {migrate} from 'drizzle-orm/neon-serverless/migrator';
 import {openDatabase} from '../../src/server/db/connection.ts';
@@ -24,6 +27,9 @@ const root = openDatabase('EDENFORGE_TEST_MIGRATION_DATABASE_URL');
 const suffix = randomBytes(6).toString('hex');
 const names = [], handles = [];
 const key = randomBytes(32);
+mkdirSync('.playwright-cli',{recursive:true});
+const artifactDir=resolve('.playwright-cli/capability-artifacts-'+suffix);
+mkdirSync(artifactDir);
 const session = (db,user,callback) => withCollectionSession(async () => ({user:{id:user}}),callback,db);
 const capability = db => new Proxy(db,{get(target,prop,receiver) {
   if (prop !== 'transaction') return Reflect.get(target,prop,receiver);
@@ -79,6 +85,17 @@ try {
   await purgeAccount(capability(source.admin.db),'synthetic-deleted-account');
   const backup=await backupCloudDatabase(capability(source.admin.db),key,source.endpoint);
   const ledger=await fenceAndExportCloudLedger(capability(source.admin.db),key,source.endpoint);
+  const backupPath=resolve(artifactDir,'backup'), ledgerPath=resolve(artifactDir,'ledger');
+  writeFileSync(backupPath,backup,{mode:0o600}); writeFileSync(ledgerPath,ledger,{mode:0o600});
+  const before=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
+  const oldRestore=spawnSync(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,target.name,target.sourceId],{
+    env:{...process.env,EDENFORGE_MIGRATION_DATABASE_URL:target.endpoint,EDENFORGE_BACKUP_KEY:key.toString('base64')},stdio:'ignore',timeout:60000,
+  });
+  assert.notEqual(oldRestore.status,0);
+  const after=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
+  assert.deepEqual(after,before);
+  const targetBefore=(await target.admin.db.execute(sql`select (select count(*)::int from edenforge.collection_revisions) as collections,(select count(*)::int from edenforge.teams) as teams,(select count(*)::int from edenforge.account_deletions) as deletions`)).rows[0];
+  assert.deepEqual(targetBefore,{collections:0,teams:0,deletions:0});
   await restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:ledger}),key);
   const restored=await session(target.app.db,user,(tx,id)=>readCloudCollection(tx,id));
   assert.equal(restored.revision,1);
@@ -96,8 +113,9 @@ try {
   await purgeAccount(capability(target.admin.db),user);
   const counts=await target.admin.db.execute(sql`select count(*)::int as n from edenforge.account_deletions`);
   assert.equal(counts.rows[0].n,2);
-  console.log(JSON.stringify({compatibleBackup:true,compatibleLedger:true,compatibleRestore:true,restoredRevision:restored.revision,compatiblePurge:true,restoredCounts:restoredCounts.rows[0],generationRotated:true}));
+  console.log(JSON.stringify({oldRestoreAuthenticArtifactsRejected:true,emptyTargetControlUnchanged:true,compatibleBackup:true,compatibleLedger:true,compatibleRestore:true,restoredRevision:restored.revision,compatiblePurge:true,restoredCounts:restoredCounts.rows[0],generationRotated:true}));
 } finally {
+  rmSync(artifactDir,{recursive:true,force:true});
   for(const h of handles) await h.close();
   for(const name of names.reverse()) await root.db.execute(sql`drop database ${sql.identifier(name)} with (force)`);
   await root.close();
