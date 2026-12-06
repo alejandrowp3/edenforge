@@ -90,6 +90,7 @@ function RosterContent({
   onPick,
   onClose,
   saving = false,
+  notice,
 }: {
   catalog: Catalog;
   team: Team;
@@ -100,6 +101,7 @@ function RosterContent({
   onPick: (form: Form) => void;
   onClose: () => void;
   saving?: boolean;
+  notice?: ReactNode;
 }) {
   const groups = useMemo(() => groupByIdentity(catalog.forms), [catalog]);
   const ownedCount = useMemo(
@@ -231,6 +233,7 @@ function RosterContent({
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 pt-4">
+        {notice}
         <div className="flex items-start gap-2">
           {leading}
           <div className="min-w-0 flex-1">
@@ -501,6 +504,8 @@ export type RosterProps = {
   onClose: () => void;
   /** A Cloud save is waiting for confirmation. Nothing is shown as saved yet. */
   saving?: boolean;
+  /** Recovery controls for an unconfirmed Cloud save, so the modal sheet never hides them. */
+  notice?: ReactNode;
 };
 
 /** Desktop roster dock: beside the formation from 1280px, only while a position is being filled. */

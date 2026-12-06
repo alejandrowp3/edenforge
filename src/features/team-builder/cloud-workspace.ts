@@ -120,7 +120,7 @@ const messages: Record<string, string> = {
   "receipt-capacity":
     "Cloud editing reached its seven-day save limit. Try again after older saves expire.",
   "stale-revision":
-    "This team changed on another device. Review the latest revision before editing.",
+    "This team changed on another device or in another tab. Review the latest revision before editing.",
   "stale-generation":
     "Cloud teams were recovered. Review the current library before editing.",
   "team-unavailable": "This team is no longer available. Refresh Cloud teams.",
@@ -130,6 +130,21 @@ const messages: Record<string, string> = {
   "request-size": "The selected teams exceed the copy size limit.",
   "command-outside-window": "The execution window for this command has closed.",
 };
+/** Why a Cloud write cannot start. A save in flight is waiting for confirmation, not read-only. */
+export function readOnlyReason({
+  online = true,
+  phase,
+}: {
+  online?: boolean;
+  phase?: Work["phase"];
+}) {
+  if (phase === "saving")
+    return "A Cloud save is waiting for confirmation. Wait for it to finish before editing.";
+  if (phase === "unknown")
+    return "The last Cloud save is unconfirmed. Retry it or refresh Cloud teams before editing.";
+  if (!online) return "Offline. Cloud teams are read-only.";
+  return "Cloud teams are unavailable right now. Refresh Cloud teams to try again.";
+}
 const failure = (
   message: string,
   status: TeamResult["status"] = "unavailable",
@@ -546,7 +561,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       phase === "saving" ||
       phase === "unknown"
     )
-      return Promise.resolve(failure("Cloud teams are read-only right now."));
+      return Promise.resolve(failure(readOnlyReason({ online, phase })));
     const before =
       version && snapshot.teams.find((item) => item.team.id === version.teamId);
     if (
@@ -555,7 +570,10 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
         before?.revision !== version.revision)
     )
       return Promise.resolve(
-        failure("The team changed. Review the latest version.", "stale"),
+        failure(
+          "This team changed on another device or in another tab. Review the latest version.",
+          "stale",
+        ),
       );
     return send({
       command: {
@@ -659,7 +677,10 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       ),
     select: async (generation: string, id: string): Promise<TeamResult> => {
       if (client.getQueryData<Library>(key)?.generation !== generation)
-        return failure("The Cloud library changed.", "stale");
+        return failure(
+          "The Cloud library changed on another device or in another tab.",
+          "stale",
+        );
       setSelected(id);
       return { status: "saved" };
     },

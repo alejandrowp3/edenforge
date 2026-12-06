@@ -37,6 +37,7 @@ export function InlineNotice({
   actions,
   onDismiss,
   className,
+  live = true,
 }: {
   tone?: keyof typeof tones;
   title?: string;
@@ -44,11 +45,13 @@ export function InlineNotice({
   actions?: ReactNode;
   onDismiss?: () => void;
   className?: string;
+  /** Set false for a repeat of a message that is already announced elsewhere on the page. */
+  live?: boolean;
 }) {
   const { icon: Icon, box, ink } = tones[tone];
   return (
     <div
-      role={tone === "error" ? "alert" : "status"}
+      role={live ? (tone === "error" ? "alert" : "status") : undefined}
       className={cn(
         "flex flex-wrap items-start gap-3 rounded-md border px-4 py-3.5 font-sans",
         box,

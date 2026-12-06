@@ -7,7 +7,7 @@ import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
-import { useCloudWorkspace } from "./cloud-workspace";
+import { readOnlyReason, useCloudWorkspace } from "./cloud-workspace";
 import { CopyDeviceTeams } from "./cloud-copy";
 import type { Catalog } from "../catalog/schema";
 import { TeamEditor } from "./editor";
@@ -135,11 +135,15 @@ function Workspace({
   cloud = false,
   storage,
   controls,
+  readOnlyMessage,
+  saveRecovery,
 }: {
   catalog: Catalog;
   backend: Backend;
   writable: boolean;
   cloud?: boolean;
+  readOnlyMessage?: string;
+  saveRecovery?: ReactNode;
   storage?: Pick<GuestState, "issue" | "recovery"> & { canLock: boolean };
   controls?: ReactNode;
 }) {
@@ -344,6 +348,8 @@ function Workspace({
               key={library.id + ":" + entry.team.id}
               editTeam={backend.edit}
               cloud={cloud}
+              readOnlyMessage={readOnlyMessage}
+              recovery={saveRecovery}
               catalog={catalog}
               entry={entry}
               library={library}
@@ -461,6 +467,68 @@ function GuestWorkspace({
   );
 }
 
+/** Every retry control calls the one exact-command retry in the Cloud workspace; none re-sends anything itself. */
+function RecoveryActions({
+  cloud,
+  focusAfter,
+  refresh = true,
+}: {
+  cloud: ReturnType<typeof useCloudWorkspace>;
+  focusAfter: () => HTMLElement | null;
+  refresh?: boolean;
+}) {
+  const { work, online } = cloud;
+  // Activated buttons unmount; keep keyboard focus nearby instead of dropping it to the page.
+  const keepFocus = (run: () => unknown) => () => {
+    focusAfter()?.focus({ preventScroll: true });
+    void run();
+  };
+  return (
+    <>
+      {refresh && online && work?.phase !== "saving" && (
+        <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+          Refresh Cloud teams
+        </Button>
+      )}
+      {work?.phase === "unknown" && cloud.canRetry && online && (
+        <Button onClick={keepFocus(() => cloud.retry())}>
+          Retry exact save
+        </Button>
+      )}
+      {work?.phase === "unknown" && work.refreshed && (
+        <Button onClick={keepFocus(() => cloud.acceptRefreshed())}>
+          Use refreshed teams
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** Recovery beside the editor, so an unconfirmed save never needs a long scroll back to the top strip. */
+function CloudRecovery({
+  cloud,
+}: {
+  cloud: ReturnType<typeof useCloudWorkspace>;
+}) {
+  if (cloud.work?.phase !== "unknown") return null;
+  return (
+    <InlineNotice
+      tone="warning"
+      live={false}
+      className="shadow-ef-2"
+      actions={
+        <RecoveryActions
+          cloud={cloud}
+          refresh={false}
+          focusAfter={() => document.getElementById("team-title")}
+        />
+      }
+    >
+      {cloud.work.message}
+    </InlineNotice>
+  );
+}
+
 function CloudStatus({
   cloud,
 }: {
@@ -488,36 +556,14 @@ function CloudStatus({
           cloud.status === "unavailable"
         ? "warning"
         : undefined;
-  // Activated buttons unmount; keep keyboard focus on this region instead of dropping it to the page.
-  const keepFocus = (run: () => unknown) => () =>
-    void Promise.resolve(run()).finally(() =>
-      document.getElementById(anchorId)?.focus(),
-    );
   const actions = (
-    <>
-      {online && (
-        <Button
-          variant="tertiary"
-          disabled={work?.phase === "saving"}
-          onClick={() => void cloud.refresh()}
-        >
-          Refresh Cloud teams
-        </Button>
-      )}
-      {work?.phase === "unknown" && cloud.canRetry && online && (
-        <Button onClick={keepFocus(() => cloud.retry())}>
-          Retry exact save
-        </Button>
-      )}
-      {work?.phase === "unknown" && work.refreshed && (
-        <Button onClick={keepFocus(() => cloud.acceptRefreshed())}>
-          Use refreshed teams
-        </Button>
-      )}
-    </>
+    <RecoveryActions
+      cloud={cloud}
+      focusAfter={() => document.getElementById(anchorId)}
+    />
   );
   return (
-    <div id={anchorId} tabIndex={-1} className="outline-none">
+    <div id={anchorId} tabIndex={-1} className="min-h-[51px] outline-none">
       {tone && notice ? (
         <InlineNotice tone={tone} actions={actions}>
           {notice}
@@ -607,6 +653,11 @@ function SignedInWorkspace({
         backend={cloud}
         writable={cloud.writable}
         cloud
+        readOnlyMessage={readOnlyReason({
+          online: cloud.online,
+          phase: cloud.work?.phase,
+        })}
+        saveRecovery={<CloudRecovery cloud={cloud} />}
         controls={
           <>
             {tabs}

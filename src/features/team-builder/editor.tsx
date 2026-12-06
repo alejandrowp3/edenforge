@@ -97,6 +97,8 @@ export function TeamEditor({
   writable,
   editTeam,
   cloud = false,
+  readOnlyMessage,
+  recovery,
   onRename,
   onDuplicate,
   onDelete,
@@ -108,6 +110,10 @@ export function TeamEditor({
   writable: boolean;
   editTeam: (version: TeamVersion, edit: GuestTeamEdit) => Promise<TeamResult>;
   cloud?: boolean;
+  /** Why Cloud edits are unavailable right now (saving, unconfirmed, offline). */
+  readOnlyMessage?: string;
+  /** Exact-retry recovery shown beside the editor while a Cloud save is unconfirmed. */
+  recovery?: ReactNode;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   onDelete: (entry: GuestTeamEntry) => void;
@@ -166,6 +172,34 @@ export function TeamEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection?.kind, selection?.position, medium]);
 
+  // The outcome renders a few frames after the save settles and may disable the control that had focus.
+  // Watch for a couple of seconds and give focus back only if it was lost; stop as soon as it goes somewhere on purpose.
+  function restoreFocus(origin: HTMLElement, attempt = 0) {
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || now.matches(":disabled");
+      if (!lost && now !== origin) return;
+      if (lost) {
+        // The editor can re-render from the refreshed library, so look the target up again by id.
+        const target = origin.isConnected
+          ? origin
+          : origin.id
+            ? document.getElementById(origin.id)
+            : null;
+        if (target && !target.matches(":disabled"))
+          target.focus({ preventScroll: true });
+        // Editing stays off until an unconfirmed save is resolved: land on its recovery controls.
+        else
+          document
+            .querySelector<HTMLElement>("[data-save-recovery]")
+            ?.focus({ preventScroll: true });
+        const after = document.activeElement;
+        if (after && after !== document.body && after !== origin) return;
+      }
+      if (attempt < 120) restoreFocus(origin, attempt + 1);
+    });
+  }
+
   async function run(
     edit: GuestTeamEdit,
     options: {
@@ -180,18 +214,22 @@ export function TeamEditor({
       const result: TeamResult = {
         status: "unavailable",
         message: cloud
-          ? "Cloud teams are read-only right now."
+          ? (readOnlyMessage ?? "Cloud teams are unavailable right now.")
           : "Guest teams are read-only in this browser.",
       };
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
     if (cloud) setSaving(true);
+    // A control that is disabled while the save is pending loses focus; give it back afterwards.
+    const origin = document.activeElement;
     let result: TeamResult;
     try {
       result = await editTeam(snap.version, edit);
     } finally {
       setSaving(false);
+      if (cloud && origin instanceof HTMLElement && origin !== document.body)
+        restoreFocus(origin);
     }
     if (result.status !== "saved") {
       if (!options.quiet)
@@ -799,6 +837,7 @@ export function TeamEditor({
           onPick: (form: Form) => pick(selection.position, form),
           onClose: closeRoster,
           saving,
+          notice: recovery,
         }
       : null;
 
@@ -825,6 +864,15 @@ export function TeamEditor({
       aria-labelledby="team-title"
       className="flex min-w-0 flex-col gap-4"
     >
+      <div
+        data-save-recovery=""
+        role="group"
+        aria-label="Save recovery"
+        tabIndex={-1}
+        className="sticky top-2 z-20 rounded-md bg-canvas outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus empty:hidden"
+      >
+        {recovery}
+      </div>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
@@ -833,7 +881,8 @@ export function TeamEditor({
           </p>
           <h2
             id="team-title"
-            className="font-serif text-h1 [overflow-wrap:anywhere] md:text-display"
+            tabIndex={-1}
+            className="font-serif outline-none text-h1 [overflow-wrap:anywhere] md:text-display"
           >
             {team.name}
           </h2>
@@ -1045,7 +1094,8 @@ export function TeamEditor({
               </label>
               <select
                 id="team-purpose"
-                disabled={!writable}
+                // Stays focusable while its own save waits for confirmation; a second change is refused with a clear message.
+                disabled={!writable && !saving}
                 value={
                   purposeIsCustom || customPurpose
                     ? "__custom"
