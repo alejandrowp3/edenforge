@@ -147,7 +147,11 @@ async (opener) => {
         throw Error("Retry changed the command");
       return acknowledge(route, cmd);
     };
-    await button("Retry exact save").click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Save outcome unknown" })
+      .getByRole("button", { name: "Retry exact save", exact: true })
+      .click();
     await status("Saved to Cloud.");
     await absent("Deleted after uncertain save");
 

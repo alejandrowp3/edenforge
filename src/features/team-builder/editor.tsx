@@ -176,23 +176,24 @@ export function TeamEditor({
   // Watch for a couple of seconds and give focus back only if it was lost; stop as soon as it goes somewhere on purpose.
   function restoreFocus(origin: HTMLElement, attempt = 0) {
     requestAnimationFrame(() => {
+      if (!origin.isConnected) return;
       const now = document.activeElement;
       const lost = !now || now === document.body || now.matches(":disabled");
       if (!lost && now !== origin) return;
       if (lost) {
         // The editor can re-render from the refreshed library, so look the target up again by id.
-        const target = origin.isConnected
-          ? origin
-          : origin.id
-            ? document.getElementById(origin.id)
-            : null;
+        const target = origin;
         if (target && !target.matches(":disabled"))
           target.focus({ preventScroll: true });
         // Editing stays off until an unconfirmed save is resolved: land on its recovery controls.
         else
-          document
-            .querySelector<HTMLElement>("[data-save-recovery]")
-            ?.focus({ preventScroll: true });
+          (
+            document.querySelector<HTMLElement>(
+              'dialog[aria-label="Roster"][open] #roster-search',
+            ) ?? document.querySelector<HTMLElement>("[data-save-recovery]")
+          )?.focus({
+            preventScroll: true,
+          });
         const after = document.activeElement;
         if (after && after !== document.body && after !== origin) return;
       }

@@ -519,8 +519,11 @@ function CloudRecovery({
       actions={
         <RecoveryActions
           cloud={cloud}
-          refresh={false}
-          focusAfter={() => document.getElementById("team-title")}
+          focusAfter={() =>
+            document.querySelector<HTMLElement>(
+              'dialog[aria-label="Roster"][open] #roster-search',
+            ) ?? document.getElementById("team-title")
+          }
         />
       }
     >
