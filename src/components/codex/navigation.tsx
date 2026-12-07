@@ -146,9 +146,17 @@ export function CompletionSummary({
   return (
     <section
       aria-label="Progress"
-      className="@container rounded-lg border border-border bg-surface px-4 py-2.5 shadow-ef-1"
+      className="@container relative overflow-hidden rounded-[14px] border border-border bg-surface px-5 py-4 shadow-ef-1"
     >
-      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-2 @[660px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(12.25rem,1.6fr)]">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-[60px] -top-20 size-[260px] rounded-full border border-border-deco opacity-25"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-[30px] -top-[50px] size-[200px] rounded-full border border-dashed border-border-deco opacity-25"
+      />
+      <div className="relative grid grid-cols-2 items-center gap-x-4 gap-y-2 @[660px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(12.25rem,1.6fr)]">
         <div className="flex min-w-0 flex-col gap-2">
           <span className="font-sans text-[13px] font-medium text-text-3">
             Forms owned
@@ -165,6 +173,7 @@ export function CompletionSummary({
             </span>
           </div>
           <ProgressBar
+            marker
             value={percent}
             label={`${owned} of ${count(total, "form")} owned`}
           />

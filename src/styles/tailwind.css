@@ -189,3 +189,113 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* EdenForge 2.0 elemental stage. The character art is a cut-out; the stage supplies the colour. Each element
+   carries one hue and chroma (the approved prototype values) and both themes derive from them. */
+.ef-stage,
+.ef-band {
+  --h: 255;
+  --c: 0.025;
+}
+:is(.ef-stage, .ef-band)[data-el="fire"] {
+  --h: 36;
+  --c: 0.17;
+}
+:is(.ef-stage, .ef-band)[data-el="water"] {
+  --h: 248;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="earth"] {
+  --h: 62;
+  --c: 0.13;
+}
+:is(.ef-stage, .ef-band)[data-el="wind"] {
+  --h: 150;
+  --c: 0.13;
+}
+:is(.ef-stage, .ef-band)[data-el="thunder"] {
+  --h: 95;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="shade"] {
+  --h: 305;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="crystal"] {
+  --h: 352;
+  --c: 0.13;
+}
+.ef-stage {
+  background: radial-gradient(
+    78% 58% at 50% 36%,
+    oklch(0.95 calc(var(--c) * 0.3) var(--h)) 0%,
+    oklch(0.82 calc(var(--c) * 0.75) calc(var(--h) + 8)) 44%,
+    oklch(0.62 calc(var(--c) * 0.95) calc(var(--h) + 18)) 100%
+  );
+}
+.dark .ef-stage {
+  background: radial-gradient(
+    78% 58% at 50% 36%,
+    oklch(0.64 var(--c) var(--h)) 0%,
+    oklch(0.44 calc(var(--c) * 0.85) calc(var(--h) + 10)) 46%,
+    oklch(0.25 calc(var(--c) * 0.55) calc(var(--h) + 22)) 100%
+  );
+}
+.ef-band {
+  background: linear-gradient(
+    180deg,
+    oklch(0.9 calc(var(--c) * 0.45) var(--h)),
+    oklch(0.95 calc(var(--c) * 0.15) var(--h))
+  );
+}
+.dark .ef-band {
+  background: linear-gradient(
+    180deg,
+    oklch(0.32 calc(var(--c) * 0.6) var(--h)),
+    oklch(0.2 calc(var(--c) * 0.35) calc(var(--h) + 20))
+  );
+}
+/* Hover lift is a transform on the card only; it never animates layout. */
+@media (hover: hover) and (pointer: fine) {
+  .ef-lift {
+    transition:
+      transform 420ms var(--ef-ease-out),
+      box-shadow 240ms var(--ef-ease-standard);
+  }
+  .ef-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--ef-shadow-3);
+  }
+}
+@keyframes ef-shine {
+  from {
+    transform: translateX(-200%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+@keyframes ef-halo {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@keyframes ef-burst {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--bx), var(--by)) scale(0.2);
+  }
+}

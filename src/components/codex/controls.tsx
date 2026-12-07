@@ -37,8 +37,11 @@ export function StyleBadge({
       title={label}
       className={cn(
         "inline-flex shrink-0 items-center rounded-[3px] px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none tracking-[0.04em]",
-        another ? "bg-gold text-on-sa" : "bg-plate text-text",
-        style === "ES" && "shadow-[inset_0_0_0_1px_var(--ef-gold-ink)]",
+        another || style.startsWith("AC")
+          ? "bg-primary-bottom text-on-primary"
+          : style === "ES"
+            ? "bg-raised text-gold-ink shadow-[inset_0_0_0_1px_var(--ef-gold-ink)]"
+            : "bg-plate text-text",
         className,
       )}
     >

@@ -86,11 +86,13 @@ export const CharacterRecord = memo(
           name={identity.name}
           element={element}
           src={portraitSrc}
+          stage
+          objectY={30}
           initialSize={comfy ? 40 : 24}
           glyphSize={comfy ? 22 : 14}
           dim={ownedCount === 0}
           className="min-[640px]:row-span-2"
-          frameOpacity={ownedCount ? 0.85 : 0.35}
+          frameOpacity={0}
         />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-h-7 min-w-0 items-center gap-2">

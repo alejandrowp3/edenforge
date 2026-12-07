@@ -46,16 +46,16 @@ export function CollectionFilterPanel({
 export function CollectionHeading({ variant }: { variant: CollectionVariant }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="hidden font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink md:block lg:hidden">
+      <span className="hidden font-sans text-[12px] font-semibold uppercase tracking-[0.18em] text-gold-ink md:block">
         {variant === "mine"
-          ? "Codex"
+          ? "The traveller’s codex"
           : variant === "preview"
             ? "Preview"
             : "Shared collection"}
       </span>
       <h1
         id="collection-title"
-        className="font-serif text-[26px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[30px] lg:text-[34px]"
+        className="font-serif text-[26px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[32px] lg:text-[40px]"
       >
         {variant === "mine" ? "My Collection" : "Shared Collection"}
       </h1>

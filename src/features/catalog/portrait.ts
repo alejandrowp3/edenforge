@@ -44,3 +44,16 @@ export function portraitSource(
     return null;
   }
 }
+
+/** Card and artwork renditions exist only in the local catalog; every other catalog keeps its thumbnail. */
+export function renditionSource(
+  form: Form,
+  catalog: Catalog,
+  variant: ArtworkVariant,
+) {
+  return portraitSource(
+    form,
+    catalog,
+    catalog.scope === "local" ? variant : "thumbnail",
+  );
+}

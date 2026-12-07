@@ -45,6 +45,7 @@ import { formTitle, ownershipFor, purposes as presetPurposes } from "./present";
 import { RosterDock, RosterModal } from "./roster";
 import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
+import { ElementBalance, frontlineBalance } from "./balance";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
 import { summarizeTeam, type CollectionAvailability } from "./composition";
 import { TeamSummary } from "./summary";
@@ -859,6 +860,9 @@ export function TeamEditor({
     selected: selection?.kind === "seat" && selection.position === position,
     onSelect: selectSeat,
   });
+  const balance = frontlineBalance(
+    frontlinePositions.map((position) => seatProps(position).form),
+  );
   const purposeIsCustom =
     team.purpose !== undefined &&
     !(presetPurposes as readonly string[]).includes(team.purpose);
@@ -979,7 +983,11 @@ export function TeamEditor({
         <div className="flex min-w-0 flex-col gap-4">
           <section
             aria-labelledby="formation-title"
-            className="rounded-lg border border-border bg-sunken p-3 md:p-4"
+            data-el={balance[0]?.[0]}
+            className={cn(
+              "rounded-xl border border-border p-3 md:p-4",
+              balance.length > 0 ? "ef-band" : "bg-sunken",
+            )}
           >
             <div className="mb-2.5 flex items-center gap-3">
               <h3
@@ -996,11 +1004,12 @@ export function TeamEditor({
                 Keys 1–6 choose a position
               </span>
             </div>
-            <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 min-[360px]:grid-cols-4 md:gap-3">
+            <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-4 md:gap-3">
               {frontlinePositions.map((position) => (
                 <FrontSeat key={position} {...seatProps(position)} />
               ))}
             </ol>
+            <ElementBalance balance={balance} />
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <div>
                 <h3 className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2">

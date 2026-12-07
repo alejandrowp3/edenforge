@@ -40,8 +40,8 @@ import {
   isAlter,
   ownershipFor,
   ownershipText,
-  portraitSource,
 } from "./present";
+import { renditionSource } from "../catalog/portrait";
 import { OwnershipMark } from "./seats";
 
 type Group = { id: string; forms: Form[]; head: Form };
@@ -429,11 +429,13 @@ function RosterContent({
                   <PortraitArt
                     name={group.head.name}
                     element={elementOf(group.head)}
-                    src={portraitSource(group.head, catalog)}
+                    src={renditionSource(group.head, catalog, "card")}
+                    stage
                     initialSize={30}
                     glyphSize={13}
+                    frameOpacity={0}
                     className="aspect-[16/10] rounded-none"
-                    objectY={15}
+                    objectY={30}
                   />
                   {isAlter(group.head) && (
                     <Badge tone="solid" className="absolute right-1.5 top-1.5">
@@ -461,11 +463,13 @@ function RosterContent({
                   <PortraitArt
                     name={group.head.name}
                     element={elementOf(group.head)}
-                    src={portraitSource(group.head, catalog)}
+                    src={renditionSource(group.head, catalog, "thumbnail")}
+                    stage
                     initialSize={20}
                     glyphSize={9}
                     glyphPosition="middle"
-                    objectY={15}
+                    frameOpacity={0}
+                    objectY={30}
                   />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">

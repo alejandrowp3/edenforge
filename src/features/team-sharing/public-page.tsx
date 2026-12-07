@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Copy } from "lucide-react";
@@ -16,6 +17,7 @@ import { cn } from "../../lib/cn";
 import { motion, useReducedMotion } from "motion/react";
 import { t } from "../../lib/motion";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
+import { renditionSource } from "../catalog/portrait";
 import type { Catalog } from "../catalog/schema";
 import { readShareToken, resolvedTeamSchema, type ResolvedTeam } from "./api";
 import { expiryLine } from "./format";
@@ -202,6 +204,77 @@ export function PublicTeamPage({ reference }: { reference: CatalogReference }) {
   return <Loaded share={share.data} catalog={catalog.data} />;
 }
 
+/** The formation as cut-outs standing on the elemental stage; the centre two stand a little taller. */
+function Lineup({
+  view,
+  catalog,
+  reduced,
+}: {
+  view: ReturnType<typeof buildTeamView>;
+  catalog: Catalog;
+  reduced: boolean;
+}) {
+  const standing = view.front.filter((slot) => slot.form);
+  if (standing.length === 0) return <div className="h-14" />;
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex h-[250px] items-end justify-center px-4 pt-4 md:h-[400px] md:pt-6"
+    >
+      <svg
+        viewBox="0 0 100 50"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 size-full text-white opacity-40"
+      >
+        <circle
+          cx="50"
+          cy="52"
+          r="46"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".2"
+        />
+        <circle
+          cx="50"
+          cy="52"
+          r="34"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".18"
+          strokeDasharray="1 2"
+        />
+      </svg>
+      {standing.map((slot, index) => {
+        const centre = standing.length > 2 && (index === 1 || index === 2);
+        const src = renditionSource(slot.form!, catalog, "artwork");
+        return src ? (
+          <motion.span
+            key={slot.position}
+            initial={{ opacity: 0, y: reduced ? 0 : 28, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: centre ? 1 : 0.9 }}
+            transition={{
+              ...t(reduced).dialogIn,
+              delay: reduced ? 0 : index * 0.07,
+            }}
+            className="relative -mx-9 block aspect-square h-full origin-bottom md:-mx-[84px]"
+            style={{ zIndex: centre ? 3 : 2 }}
+          >
+            <Image
+              src={src}
+              unoptimized
+              width={480}
+              height={640}
+              alt=""
+              decoding="async"
+              className="size-full object-contain object-bottom drop-shadow-[0_10px_16px_rgba(0,0,0,.28)]"
+            />
+          </motion.span>
+        ) : null;
+      })}
+    </div>
+  );
+}
+
 function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
   const reduced = useReducedMotion() ?? false;
   const forms = useMemo(
@@ -220,19 +293,17 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
     animate: { opacity: 1, y: 0 },
     transition: t(reduced).dialogIn,
   };
-  const tint = view.dominantElement
-    ? `radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--ef-el-${view.dominantElement}-fill) 22%, transparent), transparent 70%)`
-    : undefined;
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-text">
       <Header action />
       <div
-        className="hidden border-b border-border md:block"
-        style={{ background: tint }}
+        data-el={view.dominantElement}
+        className="ef-stage relative isolate overflow-hidden border-b border-border"
       >
+        <Lineup view={view} catalog={catalog} reduced={reduced} />
         <motion.div
           {...rise}
-          className="mx-auto flex max-w-[1080px] flex-col items-center gap-2.5 px-6 pb-9 pt-11 text-center"
+          className="relative hidden flex-col items-center gap-2.5 bg-gradient-to-t from-canvas from-55% via-canvas/85 to-transparent px-6 pb-9 pt-24 text-center md:flex"
         >
           {view.purpose && (
             <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink [overflow-wrap:anywhere]">

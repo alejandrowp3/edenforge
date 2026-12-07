@@ -7,7 +7,9 @@ import { cn } from "../../lib/cn";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
 import { positionLabels, positionNumerals, sidekickLabels } from "./picks";
-import { elementOf, formTitle, ownershipText, portraitSource } from "./present";
+import { elementOf, formTitle, ownershipText } from "./present";
+import { renditionSource } from "../catalog/portrait";
+import { ElementIcon } from "../../components/icons";
 import type {
   Position,
   SidekickPosition,
@@ -87,10 +89,10 @@ export function FrontSeat(props: SeatProps) {
         aria-keyshortcuts={String(position + 1)}
         onClick={() => onSelect(position)}
         className={cn(
-          "group flex size-full min-w-0 flex-col overflow-hidden rounded-md border bg-raised text-left transition-[border-color,box-shadow] duration-fast",
+          "group flex size-full min-w-0 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-slow ease-out motion-reduce:transition-none",
           selected
-            ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border hover:border-border-control",
+            ? "-translate-y-1.5 border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border),var(--ef-shadow-3)] motion-reduce:translate-y-0"
+            : "border-border-deco hover:border-border-control",
         )}
       >
         <span className="relative block">
@@ -98,17 +100,19 @@ export function FrontSeat(props: SeatProps) {
             <PortraitArt
               name={form.name}
               element={elementOf(form)}
-              src={portraitSource(form, catalog)}
+              src={renditionSource(form, catalog, "card")}
+              stage
               initialSize={44}
               glyphSize={16}
-              className="aspect-[4/5] rounded-none md:aspect-[5/4]"
-              objectY={15}
+              frameOpacity={0}
+              className="aspect-[4/5] rounded-none"
+              objectY={36}
             />
           ) : (
             <span
               aria-hidden="true"
               className={cn(
-                "grid aspect-[4/5] w-full place-items-center border-b border-dashed border-border-control bg-sunken text-text-3 md:aspect-[5/4]",
+                "grid aspect-[4/5] w-full place-items-center border-b border-dashed border-border-control bg-sunken text-text-3",
               )}
             >
               <Plus size={28} strokeWidth={1.5} />
@@ -116,12 +120,20 @@ export function FrontSeat(props: SeatProps) {
           )}
           <span
             aria-hidden="true"
-            className="absolute left-1.5 top-1.5 rounded-[3px] bg-plate px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none text-text"
+            className="absolute left-2 top-2 grid min-w-7 place-items-center rounded-md bg-raised px-1.5 py-1 font-serif text-[14px] leading-none text-text shadow-[0_1px_4px_rgba(0,0,0,.18)] md:min-w-9 md:text-[17px]"
           >
             {positionNumerals[position]}
           </span>
           {form && (
-            <span className="absolute right-1.5 top-1.5 hidden md:block">
+            <span
+              aria-hidden="true"
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-plate md:size-[30px]"
+            >
+              <ElementIcon element={elementOf(form)} size={16} />
+            </span>
+          )}
+          {form && form.style !== "NS" && (
+            <span className="absolute bottom-2 left-2 hidden md:block">
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
             </span>
           )}
@@ -136,8 +148,8 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {form && (
-            <span className="md:hidden">
-              <StyleBadge style={form.style} label={styleLabels[form.style]} />
+            <span className="font-sans text-[12.5px] leading-tight text-text-2 md:hidden">
+              {styleLabels[form.style]}
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
@@ -179,11 +191,13 @@ export function ReserveSeat(props: SeatProps) {
             <PortraitArt
               name={form.name}
               element={elementOf(form)}
-              src={portraitSource(form, catalog)}
+              src={renditionSource(form, catalog, "thumbnail")}
+              stage
               initialSize={20}
               glyphSize={10}
               glyphPosition="middle"
-              objectY={15}
+              frameOpacity={0}
+              objectY={30}
             />
           ) : (
             <span

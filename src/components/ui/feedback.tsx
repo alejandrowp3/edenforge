@@ -161,14 +161,17 @@ export function ProgressBar({
   label,
   className,
   height = 4,
+  marker = false,
 }: {
   value: number;
   label: string;
   className?: string;
   height?: number;
+  /** A small gold diamond rides the end of the fill. */
+  marker?: boolean;
 }) {
   const reduced = useReducedMotion() ?? false;
-  return (
+  const bar = (
     <div
       role="progressbar"
       aria-label={label}
@@ -182,6 +185,19 @@ export function ProgressBar({
         className="h-full origin-left bg-owned"
         initial={false}
         animate={{ scaleX: value / 100 }}
+        transition={t(reduced).progress}
+      />
+    </div>
+  );
+  if (!marker) return bar;
+  return (
+    <div className="relative flex items-center">
+      <div className="min-w-0 flex-1">{bar}</div>
+      <motion.span
+        aria-hidden="true"
+        className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 bg-gold shadow-[0_0_0_2px_var(--ef-surface)]"
+        initial={false}
+        animate={{ left: `${Math.min(100, Math.max(0, value))}%` }}
         transition={t(reduced).progress}
       />
     </div>

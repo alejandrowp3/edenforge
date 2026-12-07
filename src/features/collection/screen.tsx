@@ -45,7 +45,7 @@ import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
-import { portraitSource } from "../catalog/portrait";
+import { portraitSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
   identityLookup,
@@ -95,6 +95,7 @@ import {
   type CollectionVariant,
 } from "./layout";
 import { awakeningStats } from "./stats";
+import { ElementMedals } from "./medals";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
@@ -228,9 +229,20 @@ export function CollectionScreen({
       ),
     [forms],
   );
+  // Only the local catalog ships card and artwork renditions; everything else keeps the thumbnail.
   const portraitFor = useCallback(
-    (form: Form) => portraitSource(form, catalog),
+    (form: Form, variant: ArtworkVariant = "thumbnail") =>
+      portraitSource(
+        form,
+        catalog,
+        catalog.scope === "local" ? variant : "thumbnail",
+      ),
     [catalog],
+  );
+
+  const ownedId = useCallback(
+    (id: string) => collection.forms[id]?.owned === true,
+    [collection.forms],
   );
 
   // Statistics come from the real catalog and the player's recorded progression.
@@ -783,6 +795,19 @@ export function CollectionScreen({
           </section>
         )}
 
+        <ElementMedals
+          forms={forms}
+          owned={ownedId}
+          selected={filters.elements}
+          onToggle={(element) =>
+            patchFilters({
+              elements: filters.elements.includes(element)
+                ? filters.elements.filter((value) => value !== element)
+                : [...filters.elements, element],
+            })
+          }
+        />
+
         <div
           role="search"
           style={{
@@ -947,6 +972,9 @@ export function CollectionScreen({
                           portraitSrc={portraitFor(
                             identity.forms.find((form) => form.portrait) ??
                               identity.forms[0],
+                            effectiveDensity === "comfortable"
+                              ? "card"
+                              : "thumbnail",
                           )}
                           actions={actions}
                         />
@@ -978,7 +1006,7 @@ export function CollectionScreen({
                           <PortraitTile
                             form={form}
                             progress={progressFor(collection, form.id)}
-                            portraitSrc={portraitFor(form)}
+                            portraitSrc={portraitFor(form, "card")}
                             actions={actions}
                           />
                         </li>
@@ -1064,6 +1092,7 @@ export function CollectionScreen({
         <ProgressDialog
           key={details.id}
           form={details}
+          portraitSrc={portraitFor(details, "artwork")}
           progress={progressFor(collection, details.id)}
           points={pointsFor(collection, details.identityId)}
           shared={variant === "shared"}

@@ -8,7 +8,8 @@ import { ElementIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
 import type { Catalog } from "../catalog/schema";
-import { elementOf, portraitSource } from "../team-builder/present";
+import { elementOf } from "../team-builder/present";
+import { renditionSource } from "../catalog/portrait";
 import type { SidekickView, SlotView, TeamView } from "./view";
 
 /** Plain text only: React escapes every string and nothing here is interpreted as markup or a link. */
@@ -45,12 +46,14 @@ function Crest({
     <PortraitArt
       name={slot.form.name}
       element={elementOf(slot.form)}
-      src={portraitSource(slot.form, catalog)}
+      src={renditionSource(slot.form, catalog, "card")}
+      stage
       initialSize={initialSize}
       glyphSize={glyphSize}
       glyphPosition={glyphPosition}
+      frameOpacity={0}
       className={className}
-      objectY={15}
+      objectY={36}
     />
   );
 }

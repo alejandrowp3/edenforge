@@ -371,12 +371,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       );
       if (live) setSelected(live.teamId);
     }
-    if (
-      before &&
-      after &&
-      edit &&
-      after.revision === before.revision + 1
-    )
+    if (before && after && edit && after.revision === before.revision + 1)
       return {
         state: "verified" as const,
         committed: {

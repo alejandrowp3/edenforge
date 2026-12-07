@@ -1,6 +1,6 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
 import type { FormProgress } from "../../features/collection/model";
@@ -219,8 +219,9 @@ export function FormCard({
 }
 
 /**
- * Portrait Grid tile. The whole tile toggles ownership; the star and the details button are sibling buttons,
- * never nested inside it. Read-only snapshots keep a non-interactive tile and the details button.
+ * Portrait Grid tile (EdenForge 2.0). The art button toggles ownership; the name opens the details and the star
+ * records Stellar Awakening, all sibling buttons, never nested. Read-only snapshots keep a non-interactive art
+ * area and the details button. Motion is limited to the tile that was just pressed.
  */
 export function PortraitTile({
   form,
@@ -239,80 +240,113 @@ export function PortraitTile({
   const label = labelFor(form);
   const alter = form.style.startsWith("AC");
   const element = elementOf(form);
-  const tileSize = "text-[14px] sm:text-[15px]";
+  const key = elementKey(element);
+  const rank = form.rarities?.length ? Math.max(...form.rarities) : undefined;
+  const [ownPresses, pressOwn] = usePress();
+  const [awakenPresses, pressAwaken] = usePress();
   const art = (
     <span className="relative block aspect-[4/5] w-full bg-transparent">
       <PortraitArt
         name={form.name}
         element={element}
         src={portraitSrc}
+        stage
         initialSize={38}
         glyphSize={18}
         glyphPosition="middle"
         dim={!owned}
-        frameOpacity={owned ? 0.9 : 0.35}
-        objectY={15}
+        frameOpacity={0}
+        objectY={36}
         className="absolute inset-0 aspect-auto h-full rounded-none"
       />
+      {awakened && awakenPresses > 0 && (
+        <span
+          key={awakenPresses}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-[-10%] left-[-20%] w-[70%] mix-blend-screen motion-reduce:hidden"
+          style={{
+            background:
+              "linear-gradient(100deg,transparent 20%,rgba(255,240,200,.9) 50%,transparent 80%)",
+            animation: "ef-shine 900ms cubic-bezier(.35,.6,.2,1) both",
+          }}
+        />
+      )}
+      {style(form.style) && (
+        <StyleBadge
+          style={form.style}
+          label={styleLabels[form.style]}
+          className="absolute left-[7px] top-[7px] h-5 shadow-[0_2px_6px_rgba(0,0,0,.2)]"
+        />
+      )}
+      {rank !== undefined && (
+        <span
+          title="Highest rank in the catalog"
+          className="absolute right-[7px] top-[7px] inline-flex h-5 items-center rounded-full bg-plate px-1.5 font-sans text-[11px] font-semibold tabular-nums text-gold-ink"
+        >
+          {rank}★
+        </span>
+      )}
+      {owned && ownPresses > 0 && (
+        <span
+          key={"ring" + ownPresses}
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[-12px] left-[-12px] size-[56px] animate-ef-ring rounded-full border-2 border-owned motion-reduce:hidden"
+        />
+      )}
       <span
+        key={ownPresses}
         aria-hidden="true"
         className={cn(
-          "absolute left-[7px] top-[7px] grid size-[22px] place-items-center rounded-full border-[1.5px]",
+          "absolute bottom-[7px] left-[7px] grid size-7 place-items-center rounded-full shadow-[0_2px_6px_rgba(0,0,0,.22)]",
           owned
-            ? "border-owned bg-owned"
-            : "border-dashed border-missing-border",
+            ? "border-2 border-surface bg-owned text-on-owned"
+            : "border-[1.5px] border-dashed border-missing-border bg-plate text-missing-ink",
+          ownPresses > 0 && owned && "animate-ef-seal",
         )}
       >
         <svg
-          width="12"
-          height="12"
+          width="14"
+          height="14"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="var(--ef-on-owned)"
-          strokeWidth="3.4"
+          stroke="currentColor"
+          strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
-          style={{ opacity: owned ? 1 : 0 }}
         >
-          <path d="M20 6 9 17l-5-5" />
+          <path d={owned ? "M20 6 9 17l-5-5" : "M12 5v14M5 12h14"} />
         </svg>
-      </span>
-      <StyleBadge
-        style={form.style}
-        label={styleLabels[form.style]}
-        className="absolute right-[7px] top-[7px]"
-      />
-      <span
-        className={cn(
-          "absolute inset-x-0 bottom-0 flex flex-col gap-px border-t border-border bg-plate py-[7px] pl-[9px]",
-          actions.readOnly ? "pr-2.5" : "pr-11",
-        )}
-      >
-        <span
-          className={cn(
-            "truncate font-serif font-normal leading-[1.15] text-text",
-            tileSize,
-          )}
-        >
-          {form.name}
-        </span>
-        <span
-          className={cn(
-            "min-h-3.5 truncate font-sans text-[12px] font-medium leading-[1.2]",
-            alter ? "font-medium text-gold-ink" : "text-text-2",
-          )}
-        >
-          {alter ? (form.alias ?? "Alter") : ""}
-        </span>
       </span>
     </span>
   );
   const frame = cn(
-    "relative block w-full overflow-hidden rounded-md border bg-surface p-0 text-left shadow-ef-1",
-    owned ? "border-border-deco" : "border-border",
+    "relative block w-full overflow-hidden rounded-t-[10.5px] bg-surface p-0 text-left",
   );
+  const unknown = availability === "unknown" && !awakened;
   return (
-    <div className="relative min-w-0">
+    <div
+      className={cn(
+        "ef-lift relative flex min-w-0 flex-col rounded-xl p-[1.5px] shadow-ef-2",
+        awakened
+          ? "bg-[linear-gradient(140deg,#F6E7B4_0%,#C9A55E_26%,#FFF4D2_48%,#B08A42_72%,#EBD28F_100%)] shadow-[0_0_18px_rgba(227,203,143,.55)]"
+          : owned
+            ? "bg-border-deco"
+            : "bg-border",
+      )}
+      data-el-frame={key}
+    >
+      {awakened && awakenPresses > 0 && (
+        <span
+          key={awakenPresses}
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-[7px] rounded-[18px] opacity-0 motion-reduce:hidden"
+          style={{
+            boxShadow:
+              "0 0 0 2px rgba(227,203,143,.95),0 0 34px rgba(227,203,143,.85)",
+            animation: "ef-halo 1000ms ease-out both",
+          }}
+        />
+      )}
       {actions.readOnly ? (
         <div
           role="img"
@@ -320,51 +354,73 @@ export function PortraitTile({
           className={frame}
         >
           {art}
-          {awakened && (
-            <span className="absolute bottom-[7px] right-[9px] text-sa">
-              <StarGlyph size={16} filled />
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-pressed={owned}
+          aria-label={`Ownership for ${label}`}
+          onClick={() => {
+            pressOwn();
+            actions.onToggle(form.id);
+          }}
+          className={cn(
+            frame,
+            "cursor-pointer transition-transform duration-fast active:scale-[0.985]",
+          )}
+        >
+          {art}
+        </button>
+      )}
+      <div className="flex min-w-0 flex-col gap-px rounded-b-[10.5px] border-t border-border bg-surface px-2 pb-[7px] pt-1.5 md:px-2.5">
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={`Details for ${label}`}
+            title="Details and progression"
+            onClick={() => actions.onDetails(form)}
+            className="flex min-h-8 min-w-0 flex-1 items-center gap-[3px] text-left font-serif text-[13.5px] leading-[1.1] text-text hover:text-gold-ink md:text-[16px]"
+          >
+            <span className="truncate">{form.name}</span>
+            <ChevronRight
+              size={13}
+              aria-hidden="true"
+              className="shrink-0 opacity-55 max-md:hidden"
+            />
+          </button>
+          {!actions.readOnly &&
+            (availability !== "unavailable" || awakened) && (
+              <TileStar
+                awakened={awakened}
+                unknown={unknown}
+                label={`Stellar Awakening for ${label}`}
+                unconfirmed={availability === "unknown"}
+                onToggle={() => {
+                  pressAwaken();
+                  actions.onAwaken(form.id, !awakened);
+                }}
+              />
+            )}
+          {actions.readOnly && awakened && (
+            <span className="text-sa" title="Stellar Awakened">
+              <StarGlyph size={18} filled />
             </span>
           )}
         </div>
-      ) : (
-        <>
-          <button
-            type="button"
-            aria-pressed={owned}
-            aria-label={`Ownership for ${label}`}
-            onClick={() => actions.onToggle(form.id)}
-            className={cn(
-              frame,
-              "cursor-pointer transition-[border-color,transform] duration-fast active:scale-[0.97]",
-            )}
+        <span className="flex min-w-0 items-center gap-[5px] font-sans text-[12px] leading-[1.2] text-text-3">
+          <ElementIcon element={key} size={13} />
+          <span
+            className={cn("truncate", alter && "font-medium text-gold-ink")}
           >
-            {art}
-          </button>
-          {(availability !== "unavailable" || awakened) && (
-            <TileStar
-              awakened={awakened}
-              unknown={availability === "unknown" && !awakened}
-              label={`Stellar Awakening for ${label}`}
-              unconfirmed={availability === "unknown"}
-              onToggle={() => actions.onAwaken(form.id, !awakened)}
-            />
-          )}
-        </>
-      )}
-      <button
-        type="button"
-        aria-label={`Details for ${label}`}
-        title="Details and progression"
-        onClick={() => actions.onDetails(form)}
-        className="absolute left-0 top-[30px] grid size-11 place-items-center"
-      >
-        <span className="grid size-6 place-items-center rounded-full bg-plate text-text-2">
-          <Info size={14} aria-hidden="true" />
+            {alter ? (form.alias ?? "Alter") : styleLabels[form.style]}
+          </span>
         </span>
-      </button>
+      </div>
     </div>
   );
 }
+
+const style = (value: string) => value !== "NS";
 
 function TileStar({
   awakened,
@@ -389,7 +445,7 @@ function TileStar({
         press();
         onToggle();
       }}
-      className="absolute bottom-px right-px grid size-11 place-items-center"
+      className="-my-1.5 -mr-2 grid size-11 shrink-0 place-items-center max-md:-mr-3 max-md:w-8"
     >
       <span
         aria-hidden="true"
