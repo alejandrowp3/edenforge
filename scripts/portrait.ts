@@ -152,20 +152,42 @@ async function importPortrait(
   },
   publicPortrait: boolean,
 ) {
-  const output = publicPortrait
-    ? "public/portraits/" + form.id + ".webp"
-    : "research/generated/portraits/" + form.id + ".webp";
+  const root = publicPortrait
+    ? "public/portraits/"
+    : "research/generated/portraits/";
+  const outputs = [
+    {
+      name: "thumbnail",
+      path: root + form.id + ".webp",
+      width: 160,
+      height: 160,
+    },
+    {
+      name: "card",
+      path: root + form.id + ".card.webp",
+      width: 480,
+      height: 600,
+    },
+    {
+      name: "artwork",
+      path: root + form.id + ".artwork.webp",
+      width: 960,
+      height: 960,
+    },
+  ];
   if (publicPortrait) {
     for (const ignore of [".gitignore", ".vercelignore"]) {
       const rules = (await readFile(ignore, "utf8")).split(/\r?\n/);
-      if (!rules.includes("!/" + output)) {
-        throw new Error(
-          "Allowlist /" +
-            output +
-            " in " +
-            ignore +
-            " after verifying public redistribution permission.",
-        );
+      for (const output of outputs) {
+        if (!rules.includes("!/" + output.path)) {
+          throw new Error(
+            "Allowlist /" +
+              output.path +
+              " in " +
+              ignore +
+              " after verifying public redistribution permission.",
+          );
+        }
       }
     }
   }
@@ -189,20 +211,36 @@ async function importPortrait(
       "Use a supported raster portrait such as PNG, JPEG, WebP or AVIF.",
     );
 
-  const webp = await transformer
-    .rotate()
-    .resize(160, 160, {
-      fit: "contain",
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-      withoutEnlargement: true,
-    })
-    .webp({ quality: 84 })
-    .toBuffer();
-  await atomicWrite(output, webp);
-  form.portrait = {
-    ...credit,
-    revision: createHash("sha256").update(webp).digest("hex").slice(0, 16),
-  };
+  let revision = "";
+  for (const output of outputs) {
+    const webp = await transformer
+      .clone()
+      .rotate()
+      .resize(output.width, output.height, {
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 84 })
+      .toBuffer();
+    await atomicWrite(output.path, webp);
+    if (output.name === "thumbnail") {
+      revision = createHash("sha256").update(webp).digest("hex").slice(0, 16);
+    }
+    const result = await sharp(webp).metadata();
+    console.log(
+      form.id +
+        " " +
+        output.name +
+        ": " +
+        result.width +
+        "x" +
+        result.height +
+        ", " +
+        webp.length +
+        " bytes",
+    );
+  }
+  form.portrait = { ...credit, revision };
 }
 
 async function localImage(path: string) {

@@ -53,6 +53,8 @@ Stable form and identity IDs; Alter identities are separate records. Awakening e
 
 Only authorized portraits at `public/portraits/<form id>.webp` (see the importer and ignore files for how to approve each path). Never ship game art, fan art or invented portraits for real characters, never hotlink. The element-tinted crest is the permanent fallback. Future assets: 4:5, about 600×750, face in the upper third.
 
+Authorized artwork can use a provider-neutral catalog `assetKey`, with `NEXT_PUBLIC_ARTWORK_BASE_URL` pointing to an HTTPS public asset origin. Set `disabled` on an individual catalog portrait or `NEXT_PUBLIC_ARTWORK_DISABLED=true` globally and redeploy to restore the crest fallback. Remove the object from storage as well when access must be revoked; cached copies may persist. These public build settings contain no secrets. Keep unlicensed images and their manifests under ignored `research/`; availability and attribution do not establish redistribution permission. The portrait importer writes thumbnail, card and artwork WebP variants without enlarging source pixels.
+
 ## Sharing and statistics
 
 A share link and the "Shared view" preview are built by the same `snapshotOf` (`share.ts`): owned forms, the rarity you recorded, optional awakenings and the Light/Shadow points of only the shared characters. The share dialog disables its option while a link is being created and discards a result that no longer matches the options. Stellar Awakening statistics (`stats.ts`) keep three populations apart: awakened on verified-eligible forms (against the verified total), awakened on forms with unconfirmed eligibility, and the total recorded. Unknown eligibility is never counted as available or unavailable.

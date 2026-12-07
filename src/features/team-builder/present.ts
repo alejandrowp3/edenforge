@@ -1,4 +1,4 @@
-import { styleLabels, type Catalog, type Form } from "../catalog/schema.ts";
+import { styleLabels, type Form } from "../catalog/schema.ts";
 import { progressFor } from "../collection/model.ts";
 import type { CollectionAvailability, TeamOwnership } from "./composition.ts";
 
@@ -41,12 +41,7 @@ export function formLabel(form: Form) {
 export const elementOf = (form: Form) =>
   form.elements.find((value) => value !== "none") ?? form.elements[0];
 
-export function portraitSource(form: Form, catalog: Catalog) {
-  if (!form.portrait) return null;
-  const root =
-    catalog.scope === "local" ? "/local-catalog/portraits" : "/portraits";
-  return `${root}/${form.id}.webp?v=${catalog.version}`;
-}
+export { portraitSource } from "../catalog/portrait.ts";
 
 export const purposes = [
   "Superboss",

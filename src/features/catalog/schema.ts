@@ -39,6 +39,8 @@ export const portraitSchema = z.strictObject({
   credit: text,
   revision: stableId,
   permission: text,
+  assetKey: stableId.optional(),
+  disabled: z.boolean().optional(),
 });
 
 export const formSchema = z.strictObject({

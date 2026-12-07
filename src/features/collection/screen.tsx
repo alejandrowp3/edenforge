@@ -45,6 +45,7 @@ import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
+import { portraitSource } from "../catalog/portrait";
 import {
   groupIdentities,
   identityLookup,
@@ -206,8 +207,6 @@ export function CollectionScreen({
   const deferredSearch = useDeferredValue(filters.search);
   const searchStale = deferredSearch !== filters.search;
   const term = deferredSearch.trim().toLocaleLowerCase("en");
-  const portraitRoot =
-    catalog.scope === "local" ? "/local-catalog/portraits" : "/portraits";
   const identities = useMemo(() => groupIdentities(forms), [forms]);
   const catalogIndex = useMemo(
     () => new Map(forms.map((form, index) => [form.id, index])),
@@ -230,11 +229,8 @@ export function CollectionScreen({
     [forms],
   );
   const portraitFor = useCallback(
-    (form: Form) =>
-      form.portrait
-        ? `${portraitRoot}/${form.id}.webp?v=${catalog.version}`
-        : null,
-    [portraitRoot, catalog.version],
+    (form: Form) => portraitSource(form, catalog),
+    [catalog],
   );
 
   // Statistics come from the real catalog and the player's recorded progression.
