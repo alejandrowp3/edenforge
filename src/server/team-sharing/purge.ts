@@ -30,6 +30,13 @@ export async function purgeTeamSharingAccount(
   if (!/^[A-Za-z0-9_-]{1,255}$/.test(account))
     throw new Error("invalid-account");
   return db.transaction(async (tx) => {
+    const isolation = (
+      await tx.execute(
+        sql`select current_setting('transaction_isolation') as isolation`,
+      )
+    ).rows[0];
+    if (isolation?.isolation !== "read committed")
+      throw new Error("unsupported-isolation");
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`,
     );

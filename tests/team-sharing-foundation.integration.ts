@@ -50,6 +50,23 @@ test(
       const journal = JSON.parse(
         await readFile("drizzle/meta/_journal.json", "utf8"),
       );
+      const a1 = join(temp, "a1");
+      const a1Journal = {
+        ...journal,
+        entries: journal.entries.filter(
+          (entry: { idx: number }) => entry.idx <= 10,
+        ),
+      };
+      await mkdir(join(a1, "meta"), { recursive: true });
+      await writeFile(
+        join(a1, "meta", "_journal.json"),
+        JSON.stringify(a1Journal),
+      );
+      for (const entry of a1Journal.entries)
+        await copyFile(
+          join("drizzle", entry.tag + ".sql"),
+          join(a1, entry.tag + ".sql"),
+        );
       journal.entries = journal.entries.filter(
         (entry: { idx: number }) => entry.idx <= 9,
       );
@@ -188,7 +205,7 @@ test(
       );
       await assert.rejects(
         migrate(admin.db, {
-          migrationsFolder: "drizzle",
+          migrationsFolder: a1,
           migrationsSchema: "edenforge_migrations",
         }),
         causedBy("Recovery state does not permit capability transition"),
@@ -256,7 +273,7 @@ test(
         true,
       );
       await migrate(admin.db, {
-        migrationsFolder: "drizzle",
+        migrationsFolder: a1,
         migrationsSchema: "edenforge_migrations",
       });
       assert.deepEqual(
@@ -433,7 +450,7 @@ test(
         const command =
           now.slice(0, 8) + "-" + now.slice(8) + "-7" + randomUUID().slice(15);
         await tx.execute(
-          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) values (${account}, ${command}, ${originalControl[0].generation}, ${"b".repeat(64)}, now() + interval '1 day', 'create', ${shares.rows[0].id}, 1)`,
+          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) values (${account}, ${command}, ${originalControl[0].generation}, ${"b".repeat(64)}, to_timestamp((('x'||substring(replace(${command}::text,'-',''),1,12))::bit(48)::bigint)::double precision/1000)+interval '7 days', 'create', ${shares.rows[0].id}, 1)`,
         );
         await tx.execute(
           sql`insert into edenforge.team_share_receipt_counts(user_id,receipts) values (${account}, 1)`,

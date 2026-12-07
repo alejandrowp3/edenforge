@@ -14,6 +14,7 @@ import {
 } from "../../features/team-sharing/projection.ts";
 import {
   shareCommandDeadline,
+  shareCommandExpiration,
   teamShareCommandSchema,
   type TeamShareCommand,
 } from "../../features/team-sharing/commands.ts";
@@ -46,7 +47,17 @@ const fail = (code: string, status = 409): never => {
 const ringFromEnvironment = () =>
   parseKeyring(process.env.EDENFORGE_TEAM_SHARE_KEYRING ?? "");
 
+async function requireReadCommitted(tx: CollectionTransaction) {
+  const row = (
+    await tx.execute(
+      sql`select current_setting('transaction_isolation') as isolation`,
+    )
+  ).rows[0];
+  if (row?.isolation !== "read committed")
+    return fail("unsupported-isolation", 503);
+}
 async function state(tx: CollectionTransaction, account: string) {
+  await requireReadCommitted(tx);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`);
   const context = (
     await tx.execute(
@@ -144,7 +155,13 @@ export async function withTeamShareRequest<T>(
   const account = await verifiedAccount();
   if (!account) return fail("session-expired", 401);
   if (account.id !== expectedAccount) return fail("account-changed", 403);
-  return withCollectionSession(async () => ({ user: account }), work);
+  return withCollectionSession(
+    async () => ({ user: account }),
+    async (tx, id) => {
+      await requireReadCommitted(tx);
+      return work(tx, id);
+    },
+  );
 }
 export async function previewCloudTeam(
   tx: CollectionTransaction,
@@ -200,23 +217,58 @@ export async function mutateTeamShare(
   );
   await admit(tx, command.commandId);
   const hash = requestHash(command);
-  const receipt = (
-    await tx.execute(
-      sql`select request_hash,operation,share_id,key_version from edenforge.team_share_receipts where user_id=${account} and command_id=${command.commandId}::uuid`,
-    )
-  ).rows[0];
-  if (receipt && receipt.request_hash !== hash)
-    return fail("command-id-reused");
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${account},983047))`,
   );
   const expires = await admit(tx, command.commandId);
   const counts = (
     await tx.execute(
-      sql`select (select receipts from edenforge.team_share_receipt_counts where user_id=${account}) as expected,(select count(*) from edenforge.team_share_receipts where user_id=${account}) as actual`,
+      sql`select receipts from edenforge.team_share_receipt_counts where user_id=${account}`,
     )
-  ).rows[0];
-  if (Number(counts.expected ?? 0) !== Number(counts.actual))
+  ).rows;
+  const inventory = (
+    await tx.execute(
+      sql`select command_id,generation,request_hash,expires_at,operation,share_id,key_version from edenforge.team_share_receipts where user_id=${account}`,
+    )
+  ).rows;
+  if (
+    counts.length > 1 ||
+    Number(counts[0]?.receipts ?? 0) !== inventory.length ||
+    inventory.length > generalReceipts + revocationReserve
+  )
+    return fail("receipt-integrity", 503);
+  for (const row of inventory) {
+    let deadline: number;
+    try {
+      deadline = shareCommandExpiration(String(row.command_id));
+    } catch {
+      return fail("receipt-integrity", 503);
+    }
+    const validOperation =
+      row.operation === "create"
+        ? Number.isInteger(row.key_version) && Number(row.key_version) > 0
+        : row.operation === "revoke" && row.key_version === null;
+    if (
+      String(row.generation) !== generation ||
+      new Date(String(row.expires_at)).getTime() !== deadline ||
+      !validOperation ||
+      !z.uuid().safeParse(row.share_id).success ||
+      !/^[a-f0-9]{64}$/.test(String(row.request_hash))
+    )
+      return fail("receipt-integrity", 503);
+  }
+  const receipt = inventory.find(
+    (row) => String(row.command_id) === command.commandId,
+  );
+  if (receipt && receipt.request_hash !== hash)
+    return fail("command-id-reused");
+  if (
+    receipt &&
+    ((command.operation.kind === "revoke" &&
+      (receipt.operation !== "revoke" ||
+        receipt.share_id !== command.operation.shareId)) ||
+      (command.operation.kind !== "revoke" && receipt.operation !== "create"))
+  )
     return fail("receipt-integrity", 503);
   if (receipt) {
     if (receipt.operation === "revoke")
@@ -248,7 +300,7 @@ export async function mutateTeamShare(
       sql`delete from edenforge.team_share_receipts where user_id=${account} and expires_at<=clock_timestamp() returning command_id`,
     )
   ).rows.length;
-  const count = Number(counts.actual) - removed;
+  const count = inventory.length - removed;
   const isRevoke = command.operation.kind === "revoke";
   if (count >= generalReceipts + (isRevoke ? revocationReserve : 0))
     return fail("receipt-capacity", 429);
@@ -352,13 +404,7 @@ export async function resolveTeamShare(
   }
   // Two distinct statements after locking are required: a lock inside the same
   // SQL statement cannot refresh that statement's snapshot after revocation.
-  const isolation = (
-    await tx.execute(
-      sql`select current_setting('transaction_isolation') as isolation`,
-    )
-  ).rows[0];
-  if (isolation?.isolation !== "read committed")
-    return fail("unsupported-isolation", 503);
+  await requireReadCommitted(tx);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`);
   const owner = (
     await tx.execute(sql`select edenforge.team_share_owner(${digest}) as owner`)

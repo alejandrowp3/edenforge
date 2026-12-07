@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import {
   shareCommandDeadline,
+  shareCommandExpiration,
   shareCommandWindowMs,
   teamShareCommandSchema,
 } from "../src/features/team-sharing/commands.ts";
@@ -160,6 +161,9 @@ test("canonical hash and admission use complete request and database time", () =
     shareCommandDeadline(command, now).getTime(),
     now + shareCommandWindowMs,
   );
+  assert.equal(shareCommandExpiration(command), now + shareCommandWindowMs);
+  assert.equal(shareCommandExpiration(uuid7(0)), shareCommandWindowMs);
+  assert.throws(() => shareCommandExpiration(randomUUID()));
   assert.throws(
     () => shareCommandDeadline(command, now + shareCommandWindowMs),
     /outside-window/,

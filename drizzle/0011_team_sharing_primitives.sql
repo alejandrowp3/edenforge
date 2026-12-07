@@ -24,7 +24,7 @@ CREATE POLICY receipt_read ON edenforge.team_share_receipts FOR SELECT TO edenfo
 CREATE POLICY receipt_insert ON edenforge.team_share_receipts FOR INSERT TO edenforge_runtime
   WITH CHECK (user_id=nullif(current_setting('edenforge.user_id',true),'') AND EXISTS (SELECT 1 FROM edenforge.cloud_team_control WHERE singleton AND state IN ('disabled','ready')));
 CREATE POLICY receipt_prune ON edenforge.team_share_receipts FOR DELETE TO edenforge_runtime
-  USING (user_id=nullif(current_setting('edenforge.user_id',true),'') AND expires_at<=clock_timestamp() AND EXISTS (SELECT 1 FROM edenforge.cloud_team_control WHERE singleton AND state IN ('disabled','ready')));
+  USING (user_id=nullif(current_setting('edenforge.user_id',true),'') AND expires_at<=clock_timestamp() AND to_timestamp((('x'||substring(replace(command_id::text,'-',''),1,12))::bit(48)::bigint)::double precision/1000)+interval '7 days'<=clock_timestamp() AND EXISTS (SELECT 1 FROM edenforge.cloud_team_control WHERE singleton AND state IN ('disabled','ready')));
 GRANT INSERT, DELETE ON edenforge.team_share_receipts TO edenforge_runtime;
 GRANT INSERT ON edenforge.team_share_receipt_counts TO edenforge_runtime;
 GRANT UPDATE (receipts) ON edenforge.team_share_receipt_counts TO edenforge_runtime;

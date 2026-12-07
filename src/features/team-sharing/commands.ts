@@ -25,10 +25,15 @@ export const teamShareCommandSchema = z.strictObject({
 export type TeamShareCommand = z.infer<typeof teamShareCommandSchema>;
 export const shareCommandWindowMs = 7 * 24 * 60 * 60 * 1000;
 export const shareCommandFutureMs = 60_000;
+export function shareCommandExpiration(commandId: string) {
+  const id = z.uuidv7().parse(commandId);
+  const issued = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return issued + shareCommandWindowMs;
+}
 export function shareCommandDeadline(commandId: string, databaseNowMs: number) {
   const id = z.uuidv7().parse(commandId);
   const issued = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
-  const expires = issued + shareCommandWindowMs;
+  const expires = shareCommandExpiration(id);
   if (
     !Number.isFinite(databaseNowMs) ||
     issued > databaseNowMs + shareCommandFutureMs ||

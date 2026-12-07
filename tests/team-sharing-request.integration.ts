@@ -4,6 +4,7 @@ import test from "node:test";
 test("publication boundary validates origin, session and expected account", async (t) => {
   let identity: { id: string } | null = null;
   let opened = 0;
+  let isolation = "read committed";
   t.mock.module("../src/server/auth.ts", {
     namedExports: {
       authConfig: { origin: "https://edenforge.test" },
@@ -17,7 +18,12 @@ test("publication boundary validates origin, session and expected account", asyn
         work: (tx: object, id: string) => unknown,
       ) => {
         opened++;
-        return work({}, (await getSession()).user.id);
+        return work(
+          {
+            execute: async () => ({ rows: [{ isolation }] }),
+          },
+          (await getSession()).user.id,
+        );
       },
     },
   });
@@ -66,4 +72,13 @@ test("publication boundary validates origin, session and expected account", asyn
     "synthetic-a",
   );
   assert.equal(opened, 1);
+  isolation = "repeatable read";
+  await assert.rejects(
+    withTeamShareRequest(
+      request("https://edenforge.test"),
+      "synthetic-a",
+      work,
+    ),
+    /unsupported-isolation/,
+  );
 });

@@ -751,7 +751,7 @@ test(
           sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
         );
         await tx.execute(
-          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) values (${expiredAccount},${expiredId}::uuid,${generation}::uuid,repeat('0',64),clock_timestamp()-interval '1 second','create',${randomUUID()}::uuid,1)`,
+          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) values (${expiredAccount},${expiredId}::uuid,${generation}::uuid,repeat('0',64),to_timestamp(0)+interval '7 days','create',${randomUUID()}::uuid,1)`,
         );
       });
       const pruned = await session(expiredAccount, (tx) =>
@@ -998,7 +998,7 @@ test(
           sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
         );
         await tx.execute(
-          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) select ${quotaAccount},value::uuid,${generation}::uuid,repeat('0',64),clock_timestamp()+interval '1 day','create',${target}::uuid,1 from jsonb_array_elements_text(${filler}::jsonb)`,
+          sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) select ${quotaAccount},value::uuid,${generation}::uuid,repeat('0',64),to_timestamp((('x'||substring(replace(value,'-',''),1,12))::bit(48)::bigint)::double precision/1000)+interval '7 days','create',${target}::uuid,1 from jsonb_array_elements_text(${filler}::jsonb)`,
         );
         await tx.execute(
           sql`update edenforge.team_share_receipt_counts set receipts=256 where user_id=${quotaAccount}`,
