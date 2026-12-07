@@ -19,5 +19,6 @@ export function sharingFailure(error: unknown) {
     return shareReply({ error: "account-unavailable" }, 403);
   if (error instanceof ZodError)
     return shareReply({ error: "invalid-request" }, 400);
-  return shareReply({ error: "team-share-unavailable" }, 503);
+  // Anything else may have happened after the commit, so it must not read as a refusal.
+  return shareReply({ error: "unexpected" }, 500);
 }

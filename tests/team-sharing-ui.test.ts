@@ -7,6 +7,12 @@ import {
   readShareToken,
   teamShareUrl,
 } from "../src/features/team-sharing/api.ts";
+import {
+  ShareRequestError,
+  outcomeUncertain,
+  sendCreate,
+  submitCommand,
+} from "../src/features/team-sharing/client.ts";
 import { teamShareCommandSchema } from "../src/features/team-sharing/commands.ts";
 import {
   captureDeviceTeam,
@@ -266,4 +272,160 @@ test("the sign-in return marker names a team, expires, and holds no team content
   assert.equal(readShareReturn(storage, now), null);
   values.set("edenforge-team-share-return", "{broken");
   assert.equal(readShareReturn(storage, now), null);
+});
+
+// A server that commits each command once and answers replays of the same command ID with the stored result.
+function fakeShareServer(
+  lossy: Array<(commit: () => Response) => Response | Error>,
+) {
+  const shares = new Map<string, Response["body"] | object>();
+  const calls: string[] = [];
+  const ok = (commandId: string) => {
+    if (!shares.has(commandId))
+      shares.set(commandId, {
+        generation: "0192f2a0-0000-7000-8000-000000000001",
+        commandId,
+        shareId: crypto.randomUUID(),
+        token: "T".repeat(32),
+      });
+    return Response.json(shares.get(commandId));
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const { command } = JSON.parse(String(init?.body));
+    calls.push(command.commandId);
+    const outcome = lossy.shift();
+    const result = outcome
+      ? outcome(() => ok(command.commandId))
+      : ok(command.commandId);
+    if (result instanceof Error) throw result;
+    return result;
+  }) as typeof fetch;
+  return { shares, calls, restore: () => (globalThis.fetch = original) };
+}
+const createCommand = () => ({
+  generation: "0192f2a0-0000-7000-8000-000000000001",
+  commandId: newShareCommandId(),
+  operation: {
+    kind: "create-guest" as const,
+    projection: team,
+    expiration: "30" as const,
+  },
+});
+
+test("outcomes that prove a refusal are definitive; everything else on a write is uncertain", () => {
+  for (const code of [
+    "team-sharing-unavailable",
+    "team-share-unavailable",
+    "unsupported-isolation",
+    "receipt-integrity",
+    "team-share-key-mismatch",
+  ])
+    assert.equal(outcomeUncertain(true, 503, code), false, code);
+  // A generic server error, a gateway timeout or a non-JSON reply may follow a commit.
+  for (const [status, code] of [
+    [500, "unexpected"],
+    [503, "unexpected"],
+    [502, "unavailable"],
+    [504, "unavailable"],
+  ] as const)
+    assert.equal(
+      outcomeUncertain(true, status, code),
+      true,
+      `${status} ${code}`,
+    );
+  assert.equal(outcomeUncertain(true, 409, "stale-team"), false);
+  assert.equal(
+    outcomeUncertain(false, 503, "unexpected"),
+    false,
+    "reads never block on uncertainty",
+  );
+});
+
+for (const [label, lose] of [
+  [
+    "a generic 503 after the commit",
+    (commit: () => Response) => (
+      commit(),
+      Response.json({ error: "unexpected" }, { status: 503 })
+    ),
+  ],
+  [
+    "a 500 after the commit",
+    (commit: () => Response) => (
+      commit(),
+      Response.json({ error: "unexpected" }, { status: 500 })
+    ),
+  ],
+  [
+    "a gateway timeout with no JSON",
+    (commit: () => Response) => (
+      commit(),
+      new Response("timeout", { status: 504 })
+    ),
+  ],
+  [
+    "a dropped connection",
+    (commit: () => Response) => (commit(), new TypeError("network")),
+  ],
+] as const)
+  test(`after ${label}, repeating the held command publishes only one link`, async () => {
+    const server = fakeShareServer([lose]);
+    try {
+      const slot: { current: ReturnType<typeof createCommand> | null } = {
+        current: null,
+      };
+      let built = 0;
+      const build = async () => (built++, createCommand());
+      const send = (command: ReturnType<typeof createCommand>) =>
+        sendCreate("acct", command);
+      await assert.rejects(
+        submitCommand(slot, build, send),
+        (error) => error instanceof ShareRequestError && error.uncertain,
+      );
+      assert.ok(
+        slot.current,
+        "the command is kept while the outcome is unknown",
+      );
+      const first = slot.current.commandId;
+      const retry = await submitCommand(slot, build, send);
+      assert.ok(retry.sent && retry.result.token);
+      assert.equal(built, 1, "the retry does not build a new command");
+      assert.deepEqual(
+        server.calls,
+        [first, first],
+        "same command ID both times",
+      );
+      assert.equal(server.shares.size, 1, "one publication");
+      assert.equal(slot.current, null, "dropped once confirmed");
+    } finally {
+      server.restore();
+    }
+  });
+
+test("a definitive refusal drops the command so the next attempt starts fresh", async () => {
+  const server = fakeShareServer([
+    () => Response.json({ error: "stale-team" }, { status: 409 }),
+  ]);
+  try {
+    const slot: { current: ReturnType<typeof createCommand> | null } = {
+      current: null,
+    };
+    const send = (command: ReturnType<typeof createCommand>) =>
+      sendCreate("acct", command);
+    await assert.rejects(
+      submitCommand(slot, async () => createCommand(), send),
+      (error) => error instanceof ShareRequestError && !error.uncertain,
+    );
+    assert.equal(slot.current, null);
+    await submitCommand(slot, async () => createCommand(), send);
+    assert.equal(
+      new Set(server.calls).size,
+      2,
+      "a new command ID after a refusal",
+    );
+    assert.equal(server.shares.size, 1);
+  } finally {
+    server.restore();
+  }
 });

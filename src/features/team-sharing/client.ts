@@ -25,6 +25,25 @@ export class ShareRequestError extends Error {
   }
 }
 
+/**
+ * Server errors that prove the command was refused and rolled back before anything was stored:
+ * the feature is off, or a precondition check threw inside the aborted transaction.
+ * Any other 5xx, a non-JSON gateway reply or a dropped connection leaves the outcome unknown.
+ */
+const refusedBeforeCommit = new Set([
+  "team-sharing-unavailable",
+  "team-share-unavailable",
+  "unsupported-isolation",
+  "receipt-integrity",
+  "team-share-key-mismatch",
+]);
+
+export const outcomeUncertain = (
+  mutating: boolean,
+  status: number,
+  code: string,
+) => mutating && status >= 500 && !refusedBeforeCommit.has(code);
+
 async function call<T extends z.ZodType>(
   account: string,
   schema: T,
@@ -63,15 +82,11 @@ async function call<T extends z.ZodType>(
       payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error: unknown }).error)
         : "unavailable";
-    // A 5xx on a write means the outcome is unknown, except when the service says it never started.
+    // A 5xx on a write is uncertain unless the code proves the command was refused.
     throw new ShareRequestError(
       code,
       response.status,
-      mutating &&
-        response.status >= 500 &&
-        !["team-sharing-unavailable", "team-share-unavailable"].includes(code)
-        ? true
-        : false,
+      outcomeUncertain(mutating, response.status, code),
     );
   }
   const parsed = schema.safeParse(payload);
@@ -117,3 +132,30 @@ export const sendRevoke = (account: string, command: CreateCommand) =>
 
 export const shareLinksKey = (account: string) =>
   ["team-share-links", account] as const;
+
+/**
+ * Sends a create command, keeping the same command (and ID) in `slot` for as long as its outcome is unknown,
+ * so a repeat can only replay it and never publish a second link. The command is dropped only after a
+ * confirmed result or a definitive refusal.
+ */
+export async function submitCommand<T>(
+  slot: { current: CreateCommand | null },
+  build: () => Promise<CreateCommand | null>,
+  send: (command: CreateCommand) => Promise<T>,
+): Promise<{ sent: false } | { sent: true; result: T }> {
+  let command = slot.current;
+  if (!command) {
+    command = await build();
+    if (!command) return { sent: false };
+    slot.current = command;
+  }
+  try {
+    const result = await send(command);
+    slot.current = null;
+    return { sent: true, result };
+  } catch (error) {
+    if (!(error instanceof ShareRequestError && error.uncertain))
+      slot.current = null;
+    throw error;
+  }
+}

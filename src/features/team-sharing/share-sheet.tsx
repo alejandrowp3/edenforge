@@ -29,6 +29,7 @@ import {
   fetchCloudPreview,
   fetchShareOverview,
   sendCreate,
+  submitCommand,
   shareLinksKey,
   type CreateCommand,
 } from "./client";
@@ -337,24 +338,30 @@ export function ShareSheet({
     setFailure(null);
     setPhase("working");
     try {
-      let command = pending.current;
-      if (!command) {
-        if (cloud) {
-          if (!preview.data || preview.isPlaceholderData)
-            return setPhase("review");
-          command = {
-            generation: preview.data.generation,
-            commandId: newShareCommandId(),
-            operation: {
-              kind: "create-cloud",
-              teamId: entry.team.id,
-              revision: reviewed.revision,
-              review: preview.data.review,
-              expiration: expiry,
-            },
-          };
-        } else {
-          if (!capture || !overview.data) return setPhase("review");
+      const outcome = await submitCommand(
+        pending,
+        async () => {
+          if (cloud) {
+            if (!preview.data || preview.isPlaceholderData) {
+              setPhase("review");
+              return null;
+            }
+            return {
+              generation: preview.data.generation,
+              commandId: newShareCommandId(),
+              operation: {
+                kind: "create-cloud",
+                teamId: entry.team.id,
+                revision: reviewed.revision,
+                review: preview.data.review,
+                expiration: expiry,
+              },
+            };
+          }
+          if (!capture || !overview.data) {
+            setPhase("review");
+            return null;
+          }
           // Re-read the stored bytes under the Web Lock; the lock is gone before any network call.
           const check = await verifyDeviceCapture(capture, {
             locks: navigator.locks,
@@ -366,9 +373,10 @@ export function ShareSheet({
                 ? "This team changed on this device. Update the preview, then confirm."
                 : "This browser can't verify the saved team, so it can't be published.",
             );
-            return setPhase("review");
+            setPhase("review");
+            return null;
           }
-          command = {
+          return {
             generation: overview.data.generation,
             commandId: newShareCommandId(),
             operation: {
@@ -377,11 +385,11 @@ export function ShareSheet({
               expiration: expiry,
             },
           };
-        }
-        pending.current = command;
-      }
-      const created = await sendCreate(accountId, command);
-      pending.current = null;
+        },
+        (command) => sendCreate(accountId, command),
+      );
+      if (!outcome.sent) return;
+      const created = outcome.result;
       setUrl(teamShareUrl(window.location.origin, created.token));
       setPhase("done");
       void client.invalidateQueries({ queryKey: shareLinksKey(accountId) });
