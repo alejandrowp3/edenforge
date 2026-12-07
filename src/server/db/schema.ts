@@ -374,7 +374,7 @@ export const teamShareReceiptCounts = edenforge
       ),
       check(
         "team_share_receipt_counts_receipts_check",
-        sql`${t.receipts} BETWEEN 0 AND 256`,
+        sql`${t.receipts} BETWEEN 0 AND 320`,
       ),
     ],
   )
