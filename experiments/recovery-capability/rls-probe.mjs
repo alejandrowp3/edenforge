@@ -35,7 +35,8 @@ try {
   const after = await db.db.execute(sql`select count(*)::int as n from public.capability_probe`);
   console.log(JSON.stringify({ownerBypassesRls: roles.rows[0].bypass, ownerIsSuperuser: roles.rows[0].superuser, ...members.rows[0], noCapabilityVisible: missing.rows[0].n, inTransactionVisible: allowed.rows[0].n, afterTransactionVisible: after.rows[0].n}));
 } finally {
-  await db?.close();
-  if (created) await root.db.execute(sql`drop database ${sql.identifier(dbName)} with (force)`);
-  await root.close();
+  const closed=await Promise.allSettled([db?.close()]);
+  try {if (created) await root.db.execute(sql`drop database ${sql.identifier(dbName)} with (force)`);}
+  finally {await root.close();}
+  if(closed.some(x=>x.status==='rejected')) throw new Error('Temporary cleanup incomplete; inspect development database prefixes');
 }

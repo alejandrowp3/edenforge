@@ -1,7 +1,7 @@
 // Experimental only: no Team Share data or production migration is implemented.
 import assert from 'node:assert/strict';
-import {randomBytes, randomUUID} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {createHash, randomBytes, randomUUID} from 'node:crypto';
+import {checkedProcess,isolatedEnvironment} from './cli-harness.mjs';
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {sql} from 'drizzle-orm';
@@ -71,7 +71,6 @@ try {
   }
   const active=await share(), revoked=await share(), expired=await share();
   assert.equal(active.status,201); assert.equal(revoked.status,201); assert.equal(expired.status,201);
-  await session(source.app.db,user,(tx,id)=>manageShare(tx,id,{action:'revoke',id:revoked.body.id},'http://localhost:3000'));
   await capability(source.admin.db).transaction(async tx=>{
     await tx.execute(sql`update edenforge.collection_shares set created_at=now()-interval '2 days', expires_at=now()-interval '1 day' where id=${expired.body.id}`);
   });
@@ -80,25 +79,44 @@ try {
   const send=operation=>session(source.app.db,user,(tx,id)=>mutateTeams(tx,id,teamCommandSchema.parse({generation,commandId:issue(),operation})));
   const team=await send({kind:'create',name:'Synthetic retained team'});
   const deletedTeam=await send({kind:'create',name:'Synthetic deleted team'});
-  await send({kind:'delete',teamId:deletedTeam.teams[0].teamId,revision:1});
   assert.ok(team.teams[0].teamId);
-  await purgeAccount(capability(source.admin.db),'synthetic-deleted-account');
+  await session(source.app.db,'synthetic-deleted-account',(tx,id)=>mutateCloudCollection(tx,id,{
+    revision:0,mutationId:randomUUID(),operation:{kind:'patch',patch:{forms:{aldo:{owned:true}},points:{aldo:1}}},
+  }));
   const backup=await backupCloudDatabase(capability(source.admin.db),key,source.endpoint);
+  await session(source.app.db,user,(tx,id)=>manageShare(tx,id,{action:'revoke',id:revoked.body.id},'http://localhost:3000'));
+  await send({kind:'delete',teamId:deletedTeam.teams[0].teamId,revision:1});
+  await purgeAccount(capability(source.admin.db),'synthetic-deleted-account');
+  const afterBackup=await session(source.app.db,user,(tx,id)=>mutateCloudCollection(tx,id,{
+    revision:1,mutationId:randomUUID(),operation:{kind:'patch',patch:{forms:{},points:{aldo:9}}},
+  }));
+  assert.equal(afterBackup.snapshot.revision,2);
   const ledger=await fenceAndExportCloudLedger(capability(source.admin.db),key,source.endpoint);
+  await assert.rejects(capability(source.admin.db).transaction(tx=>tx.execute(sql`update edenforge.cloud_team_control set state='ready'`)));
   const backupPath=resolve(artifactDir,'backup'), ledgerPath=resolve(artifactDir,'ledger');
   writeFileSync(backupPath,backup,{mode:0o600}); writeFileSync(ledgerPath,ledger,{mode:0o600});
   const before=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
-  const oldRestore=spawnSync(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,target.name,target.sourceId],{
-    env:{...process.env,EDENFORGE_MIGRATION_DATABASE_URL:target.endpoint,EDENFORGE_BACKUP_KEY:key.toString('base64')},stdio:'ignore',timeout:60000,
-  });
-  assert.notEqual(oldRestore.status,0);
+  checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,target.name,target.sourceId],{
+    env:isolatedEnvironment(target.endpoint,key.toString('base64')),timeout:60000,
+  },1,/maintenance capability required/);
   const after=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
   assert.deepEqual(after,before);
   const targetBefore=(await target.admin.db.execute(sql`select (select count(*)::int from edenforge.collection_revisions) as collections,(select count(*)::int from edenforge.teams) as teams,(select count(*)::int from edenforge.account_deletions) as deletions`)).rows[0];
   assert.deepEqual(targetBefore,{collections:0,teams:0,deletions:0});
+  await assert.rejects(restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:'invalid'}),key));
+  assert.equal((await target.admin.db.execute(sql`select state from edenforge.capability_probe_control`)).rows[0].state,'restore-blocked');
   await restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:ledger}),key);
   const restored=await session(target.app.db,user,(tx,id)=>readCloudCollection(tx,id));
   assert.equal(restored.revision,1);
+  assert.equal(restored.collection.points.aldo,7);
+  await assert.rejects(session(target.app.db,'synthetic-deleted-account',(tx,id)=>readCloudCollection(tx,id)));
+  const resolveShare=async result=>{
+    const digest=createHash('sha256').update(new URL(result.body.url).hash.slice(3)).digest('hex');
+    return (await target.app.db.execute(sql`select edenforge.resolve_collection_share_with_privacy(${digest}) as result`)).rows[0].result;
+  };
+  assert.ok(await resolveShare(active));
+  assert.equal(await resolveShare(revoked),null);
+  assert.equal(await resolveShare(expired),null);
   const restoredCounts=await target.admin.db.execute(sql`select
     (select count(*)::int from edenforge.teams) as teams,
     (select count(*)::int from edenforge.team_deletions) as team_deletions,
@@ -110,13 +128,17 @@ try {
   assert.deepEqual(restoredCounts.rows[0],{teams:1,team_deletions:1,account_deletions:1,receipts:0,active_shares:1,revoked_shares:1,expired_shares:1});
   const restoredGeneration=(await target.admin.db.execute(sql`select generation from edenforge.capability_probe_control`)).rows[0].generation;
   assert.notEqual(restoredGeneration,generation);
+  await capability(target.admin.db).transaction(tx=>tx.execute(sql`update edenforge.cloud_team_control set state='ready'`));
+  await assert.rejects(session(target.app.db,user,(tx,id)=>mutateTeams(tx,id,teamCommandSchema.parse({generation,commandId:issue(),operation:{kind:'create',name:'old generation'}}))));
   await purgeAccount(capability(target.admin.db),user);
   const counts=await target.admin.db.execute(sql`select count(*)::int as n from edenforge.account_deletions`);
   assert.equal(counts.rows[0].n,2);
-  console.log(JSON.stringify({oldRestoreAuthenticArtifactsRejected:true,emptyTargetControlUnchanged:true,compatibleBackup:true,compatibleLedger:true,compatibleRestore:true,restoredRevision:restored.revision,compatiblePurge:true,restoredCounts:restoredCounts.rows[0],generationRotated:true}));
+  console.log(JSON.stringify({oldRestoreAuthenticArtifactsRejected:true,emptyTargetControlUnchanged:true,compatibleBackup:true,compatibleLedger:true,compatibleRestore:true,restoredRevision:restored.revision,postBackupRevisionExcluded:true,postBackupDeletesAndRevocationsPreserved:true,invalidLedgerFailsClosed:true,fencedSourceCannotReopen:true,oldGenerationRejected:true,compatiblePurge:true,restoredCounts:restoredCounts.rows[0],generationRotated:true}));
 } finally {
-  rmSync(artifactDir,{recursive:true,force:true});
-  for(const h of handles) await h.close();
-  for(const name of names.reverse()) await root.db.execute(sql`drop database ${sql.identifier(name)} with (force)`);
-  await root.close();
+  let fileFailed=false; try {rmSync(artifactDir,{recursive:true,force:true});} catch {fileFailed=true;}
+  const closed=await Promise.allSettled(handles.map(h=>h.close()));
+  const dropped=[];
+  try {for(const name of names.reverse()) {try {await root.db.execute(sql`drop database ${sql.identifier(name)} with (force)`);} catch {dropped.push(name);}}}
+  finally {await root.close();}
+  if(fileFailed || dropped.length || closed.some(x=>x.status==='rejected')) throw new Error('Temporary cleanup incomplete; inspect development database prefixes and temporary artifacts');
 }
