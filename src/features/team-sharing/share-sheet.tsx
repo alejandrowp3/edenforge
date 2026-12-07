@@ -31,7 +31,7 @@ import {
   sendCreate,
   submitCommand,
   shareLinksKey,
-  type CreateCommand,
+  type HeldCommand,
 } from "./client";
 import {
   captureDeviceTeam,
@@ -220,6 +220,7 @@ export function ShareSheet({
   cloud,
   returning = null,
   onClose,
+  onReviewLinks,
 }: {
   catalog: Catalog;
   entry: GuestTeamEntry;
@@ -228,6 +229,8 @@ export function ShareSheet({
   /** Set when the player comes back from signing in; `changed` means the team moved while they were away. */
   returning?: { changed: boolean } | null;
   onClose: () => void;
+  /** Opens Published links so an unconfirmed publication can be checked before another is created. */
+  onReviewLinks?: () => void;
 }) {
   const { session, openAccount } = useAccountSession();
   const client = useQueryClient();
@@ -244,7 +247,8 @@ export function ShareSheet({
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState("");
-  const pending = useRef<CreateCommand | null>(null);
+  const pending = useRef<HeldCommand | null>(null);
+  const [reconcile, setReconcile] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
 
   const stale =
@@ -395,6 +399,7 @@ export function ShareSheet({
       void client.invalidateQueries({ queryKey: shareLinksKey(accountId) });
     } catch (error) {
       if (error instanceof ShareRequestError && error.uncertain) {
+        setReconcile((current) => current || error.reconcile);
         setPhase("uncertain");
         return;
       }
@@ -535,12 +540,24 @@ export function ShareSheet({
               <InlineNotice
                 tone="warning"
                 actions={
-                  <Button onClick={() => void publish()}>Check again</Button>
+                  <>
+                    {reconcile && onReviewLinks && (
+                      <Button onClick={onReviewLinks}>
+                        Open Published links
+                      </Button>
+                    )}
+                    <Button
+                      variant={reconcile ? "tertiary" : undefined}
+                      onClick={() => void publish()}
+                    >
+                      Check again
+                    </Button>
+                  </>
                 }
               >
-                We couldn’t confirm whether the link was created. Checking again
-                repeats the same request, so it can’t create a second link. If
-                it keeps failing, look in Published links.
+                {reconcile
+                  ? "An earlier attempt may already have created the link, and this one was refused. Check Published links before publishing again, so you don’t end up with two."
+                  : "We couldn’t confirm whether the link was created. Checking again repeats the same request, so it can’t create a second link. If it keeps failing, look in Published links."}
               </InlineNotice>
             )}
             <ExpiryChips

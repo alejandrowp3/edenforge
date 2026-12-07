@@ -9,6 +9,7 @@ import {
 } from "../src/features/team-sharing/api.ts";
 import {
   type CreateCommand,
+  type HeldCommand,
   ShareRequestError,
   outcomeUncertain,
   sendCreate,
@@ -320,7 +321,6 @@ test("outcomes that prove a refusal are definitive; everything else on a write i
     "team-share-unavailable",
     "unsupported-isolation",
     "receipt-integrity",
-    "team-share-key-mismatch",
   ])
     assert.equal(outcomeUncertain(true, 503, code), false, code);
   // A generic server error, a gateway timeout or a non-JSON reply may follow a commit.
@@ -373,7 +373,7 @@ for (const [label, lose] of [
   test(`after ${label}, repeating the held command publishes only one link`, async () => {
     const server = fakeShareServer([lose]);
     try {
-      const slot: { current: CreateCommand | null } = {
+      const slot: { current: HeldCommand | null } = {
         current: null,
       };
       let built = 0;
@@ -387,7 +387,7 @@ for (const [label, lose] of [
         slot.current,
         "the command is kept while the outcome is unknown",
       );
-      const first = slot.current.commandId;
+      const first = slot.current.command.commandId;
       const retry = await submitCommand(slot, build, send);
       assert.ok(retry.sent && retry.result.token);
       assert.equal(built, 1, "the retry does not build a new command");
@@ -408,7 +408,7 @@ test("a definitive refusal drops the command so the next attempt starts fresh", 
     () => Response.json({ error: "stale-team" }, { status: 409 }),
   ]);
   try {
-    const slot: { current: CreateCommand | null } = {
+    const slot: { current: HeldCommand | null } = {
       current: null,
     };
     const send = (command: CreateCommand) => sendCreate("acct", command);
@@ -426,5 +426,56 @@ test("a definitive refusal drops the command so the next attempt starts fresh", 
     assert.equal(server.shares.size, 1);
   } finally {
     server.restore();
+  }
+});
+
+test("a refusal of a repeat does not prove the first attempt failed: the command is kept and the player reconciles", async () => {
+  // The first attempt commits but its answer is lost; the repeat is then refused (the server answers
+  // team-share-key-mismatch when a creation receipt already exists, so that proves nothing about absence).
+  assert.equal(outcomeUncertain(true, 503, "team-share-key-mismatch"), true);
+  for (const refusal of [
+    () => Response.json({ error: "team-share-key-mismatch" }, { status: 503 }),
+    () => Response.json({ error: "stale-generation" }, { status: 409 }),
+    () => Response.json({ error: "command-outside-window" }, { status: 409 }),
+  ]) {
+    const server = fakeShareServer([
+      (commit) => (
+        commit(),
+        Response.json({ error: "unexpected" }, { status: 500 })
+      ),
+      refusal,
+    ]);
+    try {
+      const slot: { current: HeldCommand | null } = { current: null };
+      let built = 0;
+      const build = async () => (built++, createCommand());
+      const send = (command: CreateCommand) => sendCreate("acct", command);
+      await assert.rejects(
+        submitCommand(slot, build, send),
+        (e) => e instanceof ShareRequestError && e.uncertain && !e.reconcile,
+      );
+      await assert.rejects(
+        submitCommand(slot, build, send),
+        (e) => e instanceof ShareRequestError && e.uncertain && e.reconcile,
+      );
+      assert.ok(slot.current?.unresolved, "still held, still unresolved");
+      assert.equal(
+        built,
+        1,
+        "no new command is built to replace the unconfirmed one",
+      );
+      assert.equal(
+        server.shares.size,
+        1,
+        "the first attempt's publication exists exactly once",
+      );
+      // Once the same command finally answers, it resolves to that one publication and is dropped.
+      const done = await submitCommand(slot, build, send);
+      assert.ok(done.sent);
+      assert.equal(server.shares.size, 1);
+      assert.equal(slot.current, null);
+    } finally {
+      server.restore();
+    }
   }
 });

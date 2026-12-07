@@ -460,6 +460,10 @@ function Workspace({
           cloud={cloud}
           returning={sheet.returning}
           onClose={closeShare}
+          onReviewLinks={() => {
+            setView("links");
+            closeShare();
+          }}
         />
       )}
       {dialog?.kind === "create" && (

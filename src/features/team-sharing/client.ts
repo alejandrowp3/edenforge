@@ -15,27 +15,35 @@ import type { ShareExpiry } from "./format.ts";
 export class ShareRequestError extends Error {
   /** The server may have committed the command even though no confirmation arrived. */
   readonly uncertain: boolean;
+  /** A repeat of the held command was refused after an earlier attempt of it had an unknown outcome. */
+  readonly reconcile: boolean;
   readonly code: string;
   readonly status: number;
-  constructor(code: string, status: number, uncertain = false) {
+  constructor(
+    code: string,
+    status: number,
+    uncertain = false,
+    reconcile = false,
+  ) {
     super(shareErrorMessages[code] ?? shareErrorFallback);
     this.code = code;
     this.status = status;
     this.uncertain = uncertain;
+    this.reconcile = reconcile;
   }
 }
 
 /**
- * Server errors that prove the command was refused and rolled back before anything was stored:
- * the feature is off, or a precondition check threw inside the aborted transaction.
- * Any other 5xx, a non-JSON gateway reply or a dropped connection leaves the outcome unknown.
+ * Server errors that prove a first attempt was refused before anything was stored: the feature is off,
+ * or a precondition check threw inside the aborted transaction. Any other 5xx, a non-JSON gateway reply
+ * or a dropped connection leaves the outcome unknown. `team-share-key-mismatch` is deliberately absent:
+ * the server returns it when a receipt for the command already exists, so it proves nothing about absence.
  */
 const refusedBeforeCommit = new Set([
   "team-sharing-unavailable",
   "team-share-unavailable",
   "unsupported-isolation",
   "receipt-integrity",
-  "team-share-key-mismatch",
 ]);
 
 export const outcomeUncertain = (
@@ -133,29 +141,52 @@ export const sendRevoke = (account: string, command: CreateCommand) =>
 export const shareLinksKey = (account: string) =>
   ["team-share-links", account] as const;
 
+export type HeldCommand = {
+  command: CreateCommand;
+  /** An earlier attempt of this command ended with an unknown outcome. */
+  unresolved: boolean;
+};
+
 /**
  * Sends a create command, keeping the same command (and ID) in `slot` for as long as its outcome is unknown,
  * so a repeat can only replay it and never publish a second link. The command is dropped only after a
- * confirmed result or a definitive refusal.
+ * confirmed result or, for a command never left unresolved, a definitive refusal. Once an attempt has been
+ * unresolved, a later refusal cannot show that the first one did not commit: it is raised as `reconcile`
+ * so the player checks Published links instead of starting over.
  */
 export async function submitCommand<T>(
-  slot: { current: CreateCommand | null },
+  slot: { current: HeldCommand | null },
   build: () => Promise<CreateCommand | null>,
   send: (command: CreateCommand) => Promise<T>,
 ): Promise<{ sent: false } | { sent: true; result: T }> {
-  let command = slot.current;
-  if (!command) {
-    command = await build();
+  let held = slot.current;
+  if (!held) {
+    const command = await build();
     if (!command) return { sent: false };
-    slot.current = command;
+    held = slot.current = { command, unresolved: false };
   }
   try {
-    const result = await send(command);
+    const result = await send(held.command);
     slot.current = null;
     return { sent: true, result };
   } catch (error) {
-    if (!(error instanceof ShareRequestError && error.uncertain))
+    if (!(error instanceof ShareRequestError)) {
       slot.current = null;
+      throw error;
+    }
+    // A coded answer from the server, as opposed to a dropped connection or an unreadable gateway reply.
+    const answered =
+      error.status > 0 &&
+      !["network", "unavailable", "unexpected"].includes(error.code);
+    if (held.unresolved && answered) {
+      slot.current = { command: held.command, unresolved: true };
+      throw new ShareRequestError(error.code, error.status, true, true);
+    }
+    if (error.uncertain) {
+      slot.current = { command: held.command, unresolved: true };
+      throw error;
+    }
+    slot.current = null;
     throw error;
   }
 }
