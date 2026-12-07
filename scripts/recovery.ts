@@ -27,6 +27,13 @@ import {
   restoreCloudDatabase,
 } from "../src/server/db/team-recovery.ts";
 
+import {
+  backupSharingDatabase,
+  fenceAndExportSharingLedger,
+  hasSharingRecovery,
+  restoreSharingDatabase,
+} from "../src/server/db/sharing-recovery.ts";
+
 const [action, file, ledgerFile, targetHost, targetDb, targetId] =
   process.argv.slice(2);
 assert.ok(
@@ -37,8 +44,57 @@ assert.ok(
 const key = readKey();
 const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
 try {
+  const sharing = await hasSharingRecovery(db);
   const cloud = await hasCloudRecovery(db);
-  if (cloud) {
+  if (sharing) {
+    const endpoint = new URL(
+      process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "",
+    );
+    if (action === "backup") {
+      await writeFile(
+        file,
+        await backupSharingDatabase(db, key, endpoint.href),
+        { mode: 0o600, flag: "wx" },
+      );
+      console.log("Encrypted v3 backup written.");
+    } else if (action === "fence-ledger") {
+      assert.equal(
+        ledgerFile,
+        endpoint.hostname,
+        "Supply the exact direct source host to permanently fence it.",
+      );
+      await writeFile(
+        file,
+        await fenceAndExportSharingLedger(db, key, endpoint.href),
+        { mode: 0o600, flag: "wx" },
+      );
+      console.log("Source fenced; signed v3 ledger written.");
+    } else if (action === "restore") {
+      const sourceId = z.uuid().parse(targetId).toLowerCase();
+      if (
+        targetHost !== endpoint.hostname ||
+        targetDb !== decodeURIComponent(endpoint.pathname.slice(1))
+      )
+        throw new Error(
+          "Supply the authorized direct host, database and control UUID for restore",
+        );
+      await restoreSharingDatabase(
+        db,
+        { database: targetDb, sourceId },
+        async () => ({
+          encrypted: await readFile(file, "utf8"),
+          signed: await readFile(ledgerFile, "utf8"),
+        }),
+        key,
+      );
+      console.log(
+        "Restored using verified v3 artifacts; Cloud Teams remains disabled.",
+      );
+    } else
+      throw new Error(
+        "Team Sharing recovery requires a fenced v3 ledger and backup.",
+      );
+  } else if (cloud) {
     if (action === "backup") {
       await writeFile(
         file,

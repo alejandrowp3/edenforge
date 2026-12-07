@@ -1,0 +1,1154 @@
+{
+  "id": "6252a8f8-5268-4743-9b82-5ad86c404e5a",
+  "prevId": "7ada7a5b-a61e-4745-9826-d04acdbbd70f",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "edenforge.account_deletions": {
+      "name": "account_deletions",
+      "schema": "edenforge",
+      "columns": {
+        "account_digest": {
+          "name": "account_digest",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "edenforge.character_forms": {
+      "name": "character_forms",
+      "schema": "edenforge",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "character_forms_identity_id_character_identities_id_fk": {
+          "name": "character_forms_identity_id_character_identities_id_fk",
+          "tableFrom": "character_forms",
+          "tableTo": "character_identities",
+          "schemaTo": "edenforge",
+          "columnsFrom": [
+            "identity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "form_id_format": {
+          "name": "form_id_format",
+          "value": "\"edenforge\".\"character_forms\".\"id\" ~ '^[a-z0-9][a-z0-9-]{0,79}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.character_identities": {
+      "name": "character_identities",
+      "schema": "edenforge",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "alter": {
+          "name": "alter",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alignment": {
+          "name": "alignment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "identity_id_format": {
+          "name": "identity_id_format",
+          "value": "\"edenforge\".\"character_identities\".\"id\" ~ '^[a-z0-9][a-z0-9-]{0,79}$'"
+        },
+        "identity_alignment": {
+          "name": "identity_alignment",
+          "value": "\"edenforge\".\"character_identities\".\"alignment\" IN ('light', 'shadow')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.cloud_team_control_backing": {
+      "name": "cloud_team_control_backing",
+      "schema": "edenforge",
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'disabled'"
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "schema_capability": {
+          "name": "schema_capability",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "recovery_capability": {
+          "name": "recovery_capability",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cloud_team_control_singleton_check": {
+          "name": "cloud_team_control_singleton_check",
+          "value": "\"edenforge\".\"cloud_team_control_backing\".\"singleton\""
+        },
+        "cloud_team_control_backing_recovery_capability_check": {
+          "name": "cloud_team_control_backing_recovery_capability_check",
+          "value": "\"edenforge\".\"cloud_team_control_backing\".\"recovery_capability\" = 3"
+        },
+        "cloud_team_control_backing_schema_capability_check": {
+          "name": "cloud_team_control_backing_schema_capability_check",
+          "value": "\"edenforge\".\"cloud_team_control_backing\".\"schema_capability\" = 3"
+        },
+        "cloud_team_control_state_check": {
+          "name": "cloud_team_control_state_check",
+          "value": "\"edenforge\".\"cloud_team_control_backing\".\"state\" in ('disabled','ready','fenced','restore-blocked')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.team_deletions": {
+      "name": "team_deletions",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {
+        "team_deleted_origin": {
+          "name": "team_deleted_origin",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "origin",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"edenforge\".\"team_deletions\".\"origin\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "team_deletions_pkey": {
+          "name": "team_deletions_pkey",
+          "columns": [
+            "user_id",
+            "team_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "team_deletions_origin_check": {
+          "name": "team_deletions_origin_check",
+          "value": "\"edenforge\".\"team_deletions\".\"origin\" is null or \"edenforge\".\"team_deletions\".\"origin\" ~ '^[a-f0-9]{64}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.team_receipt_counts": {
+      "name": "team_receipt_counts",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "receipts": {
+          "name": "receipts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "team_receipt_counts_receipts_check": {
+          "name": "team_receipt_counts_receipts_check",
+          "value": "\"edenforge\".\"team_receipt_counts\".\"receipts\" between 0 and 306"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.team_receipts": {
+      "name": "team_receipts",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_id": {
+          "name": "command_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "team_receipt_expiry": {
+          "name": "team_receipt_expiry",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "team_receipts_pkey": {
+          "name": "team_receipts_pkey",
+          "columns": [
+            "user_id",
+            "command_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "team_receipts_request_hash_check": {
+          "name": "team_receipts_request_hash_check",
+          "value": "\"edenforge\".\"team_receipts\".\"request_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "team_receipts_result_check": {
+          "name": "team_receipts_result_check",
+          "value": "jsonb_typeof(\"edenforge\".\"team_receipts\".\"result\")='object' and octet_length(\"edenforge\".\"team_receipts\".\"result\"::text)<=8192"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.teams": {
+      "name": "teams",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team": {
+          "name": "team",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {
+        "teams_order": {
+          "name": "teams_order",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "teams_pkey": {
+          "name": "teams_pkey",
+          "columns": [
+            "user_id",
+            "team_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "teams_revision_check": {
+          "name": "teams_revision_check",
+          "value": "\"edenforge\".\"teams\".\"revision\">0"
+        },
+        "teams_team_check": {
+          "name": "teams_team_check",
+          "value": "jsonb_typeof(\"edenforge\".\"teams\".\"team\")='object' and \"edenforge\".\"teams\".\"team\" ?& ARRAY['id','version','slots','sidekicks'] and jsonb_typeof(\"edenforge\".\"teams\".\"team\"->'id')='string' and \"edenforge\".\"teams\".\"team\"->>'id'=\"edenforge\".\"teams\".\"team_id\"::text and \"edenforge\".\"teams\".\"team\"->'version'='1'::jsonb and case when jsonb_typeof(\"edenforge\".\"teams\".\"team\"->'slots')='array' then jsonb_array_length(\"edenforge\".\"teams\".\"team\"->'slots')=6 else false end and jsonb_typeof(\"edenforge\".\"teams\".\"team\"->'sidekicks')='object' and octet_length(\"edenforge\".\"teams\".\"team\"::text)<=81920"
+        },
+        "teams_origin_check": {
+          "name": "teams_origin_check",
+          "value": "\"edenforge\".\"teams\".\"origin\" is null or \"edenforge\".\"teams\".\"origin\" ~ '^[a-f0-9]{64}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.collection_forms": {
+      "name": "collection_forms",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "form_id": {
+          "name": "form_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "catalog_form_id": {
+          "name": "catalog_form_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owned": {
+          "name": "owned",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rarity": {
+          "name": "rarity",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stellar": {
+          "name": "stellar",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "collection_forms_catalog_form_id_character_forms_id_fk": {
+          "name": "collection_forms_catalog_form_id_character_forms_id_fk",
+          "tableFrom": "collection_forms",
+          "tableTo": "character_forms",
+          "schemaTo": "edenforge",
+          "columnsFrom": [
+            "catalog_form_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "collection_forms_user_id_form_id_pk": {
+          "name": "collection_forms_user_id_form_id_pk",
+          "columns": [
+            "user_id",
+            "form_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "collection_form_id_format": {
+          "name": "collection_form_id_format",
+          "value": "\"edenforge\".\"collection_forms\".\"form_id\" ~ '^[a-z0-9][a-z0-9-]{0,79}$'"
+        },
+        "collection_form_reference": {
+          "name": "collection_form_reference",
+          "value": "\"edenforge\".\"collection_forms\".\"catalog_form_id\" = \"edenforge\".\"collection_forms\".\"form_id\""
+        },
+        "collection_form_rarity": {
+          "name": "collection_form_rarity",
+          "value": "\"edenforge\".\"collection_forms\".\"rarity\" BETWEEN 2 AND 5"
+        },
+        "collection_form_revision": {
+          "name": "collection_form_revision",
+          "value": "\"edenforge\".\"collection_forms\".\"revision\" > 0"
+        },
+        "collection_form_user": {
+          "name": "collection_form_user",
+          "value": "length(\"edenforge\".\"collection_forms\".\"user_id\") BETWEEN 1 AND 255"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.collection_revisions": {
+      "name": "collection_revisions",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_mutation": {
+          "name": "last_mutation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_digest": {
+          "name": "last_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "collection_revision_nonnegative": {
+          "name": "collection_revision_nonnegative",
+          "value": "\"edenforge\".\"collection_revisions\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.collection_shares": {
+      "name": "collection_shares",
+      "schema": "edenforge",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_digest": {
+          "name": "token_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "privacy": {
+          "name": "privacy",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "collection_share_owner_created": {
+          "name": "collection_share_owner_created",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "collection_shares_token_digest_unique": {
+          "name": "collection_shares_token_digest_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_digest"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "collection_share_digest": {
+          "name": "collection_share_digest",
+          "value": "\"edenforge\".\"collection_shares\".\"token_digest\" ~ '^[a-f0-9]{64}$'"
+        },
+        "collection_share_revision": {
+          "name": "collection_share_revision",
+          "value": "\"edenforge\".\"collection_shares\".\"revision\" >= 0"
+        },
+        "collection_share_owner": {
+          "name": "collection_share_owner",
+          "value": "length(\"edenforge\".\"collection_shares\".\"user_id\") BETWEEN 1 AND 255"
+        },
+        "collection_share_expiration": {
+          "name": "collection_share_expiration",
+          "value": "\"edenforge\".\"collection_shares\".\"expires_at\" > \"edenforge\".\"collection_shares\".\"created_at\""
+        },
+        "collection_share_revocation": {
+          "name": "collection_share_revocation",
+          "value": "\"edenforge\".\"collection_shares\".\"revoked_at\" >= \"edenforge\".\"collection_shares\".\"created_at\""
+        },
+        "collection_share_size": {
+          "name": "collection_share_size",
+          "value": "octet_length(\"edenforge\".\"collection_shares\".\"snapshot\"::text) <= 524288"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.identity_progress": {
+      "name": "identity_progress",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "catalog_identity_id": {
+          "name": "catalog_identity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "points": {
+          "name": "points",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "identity_progress_catalog_identity_id_character_identities_id_fk": {
+          "name": "identity_progress_catalog_identity_id_character_identities_id_fk",
+          "tableFrom": "identity_progress",
+          "tableTo": "character_identities",
+          "schemaTo": "edenforge",
+          "columnsFrom": [
+            "catalog_identity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "identity_progress_user_id_identity_id_pk": {
+          "name": "identity_progress_user_id_identity_id_pk",
+          "columns": [
+            "user_id",
+            "identity_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "progress_identity_id_format": {
+          "name": "progress_identity_id_format",
+          "value": "\"edenforge\".\"identity_progress\".\"identity_id\" ~ '^[a-z0-9][a-z0-9-]{0,79}$'"
+        },
+        "progress_identity_reference": {
+          "name": "progress_identity_reference",
+          "value": "\"edenforge\".\"identity_progress\".\"catalog_identity_id\" = \"edenforge\".\"identity_progress\".\"identity_id\""
+        },
+        "progress_points": {
+          "name": "progress_points",
+          "value": "\"edenforge\".\"identity_progress\".\"points\" BETWEEN 0 AND 255"
+        },
+        "progress_revision": {
+          "name": "progress_revision",
+          "value": "\"edenforge\".\"identity_progress\".\"revision\" > 0"
+        },
+        "progress_user": {
+          "name": "progress_user",
+          "value": "length(\"edenforge\".\"identity_progress\".\"user_id\") BETWEEN 1 AND 255"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "edenforge.team_share_receipt_counts": {
+      "name": "team_share_receipt_counts",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "receipts": {
+          "name": "receipts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "team_share_receipt_counts_user_id_check": {
+          "name": "team_share_receipt_counts_user_id_check",
+          "value": "length(\"edenforge\".\"team_share_receipt_counts\".\"user_id\") BETWEEN 1 AND 255"
+        },
+        "team_share_receipt_counts_receipts_check": {
+          "name": "team_share_receipt_counts_receipts_check",
+          "value": "\"edenforge\".\"team_share_receipt_counts\".\"receipts\" BETWEEN 0 AND 320"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.team_share_receipts": {
+      "name": "team_share_receipts",
+      "schema": "edenforge",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_id": {
+          "name": "command_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "share_id": {
+          "name": "share_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_version": {
+          "name": "key_version",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "team_share_receipts_expiry": {
+          "name": "team_share_receipts_expiry",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "team_share_receipts_user_id_command_id_pk": {
+          "name": "team_share_receipts_user_id_command_id_pk",
+          "columns": [
+            "user_id",
+            "command_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "team_share_receipts_user_id_check": {
+          "name": "team_share_receipts_user_id_check",
+          "value": "length(\"edenforge\".\"team_share_receipts\".\"user_id\") BETWEEN 1 AND 255"
+        },
+        "team_share_receipts_request_hash_check": {
+          "name": "team_share_receipts_request_hash_check",
+          "value": "\"edenforge\".\"team_share_receipts\".\"request_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "team_share_receipts_command_id_check": {
+          "name": "team_share_receipts_command_id_check",
+          "value": "substring(\"edenforge\".\"team_share_receipts\".\"command_id\"::text from 15 for 1)='7' AND substring(\"edenforge\".\"team_share_receipts\".\"command_id\"::text from 20 for 1) IN ('8','9','a','b')"
+        },
+        "team_share_receipts_operation_check": {
+          "name": "team_share_receipts_operation_check",
+          "value": "\"edenforge\".\"team_share_receipts\".\"operation\" IN ('create','revoke')"
+        },
+        "team_share_receipts_key_version_check": {
+          "name": "team_share_receipts_key_version_check",
+          "value": "\"edenforge\".\"team_share_receipts\".\"key_version\" IS NULL OR \"edenforge\".\"team_share_receipts\".\"key_version\" > 0"
+        },
+        "team_share_receipts_check": {
+          "name": "team_share_receipts_check",
+          "value": "(\"edenforge\".\"team_share_receipts\".\"operation\"='create' AND \"edenforge\".\"team_share_receipts\".\"key_version\" IS NOT NULL) OR (\"edenforge\".\"team_share_receipts\".\"operation\"='revoke' AND \"edenforge\".\"team_share_receipts\".\"key_version\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "edenforge.team_shares": {
+      "name": "team_shares",
+      "schema": "edenforge",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_digest": {
+          "name": "token_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "projection": {
+          "name": "projection",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "team_shares_owner_order": {
+          "name": "team_shares_owner_order",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "team_shares_token_digest_unique": {
+          "name": "team_shares_token_digest_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_digest"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "team_shares_user_id_check": {
+          "name": "team_shares_user_id_check",
+          "value": "length(\"edenforge\".\"team_shares\".\"user_id\") BETWEEN 1 AND 255"
+        },
+        "team_shares_token_digest_check": {
+          "name": "team_shares_token_digest_check",
+          "value": "\"edenforge\".\"team_shares\".\"token_digest\" ~ '^[a-f0-9]{64}$'"
+        },
+        "team_shares_projection_check": {
+          "name": "team_shares_projection_check",
+          "value": "(jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\")='object' AND \"edenforge\".\"team_shares\".\"projection\"->'version'='1'::jsonb AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'name')='string' AND length(\"edenforge\".\"team_shares\".\"projection\"->>'name') BETWEEN 1 AND 120 AND CASE WHEN jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'slots')='array' THEN jsonb_array_length(\"edenforge\".\"team_shares\".\"projection\"->'slots')=6 ELSE false END AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'sidekicks')='object' AND octet_length(\"edenforge\".\"team_shares\".\"projection\"::text)<=81920) IS TRUE"
+        },
+        "team_shares_check": {
+          "name": "team_shares_check",
+          "value": "\"edenforge\".\"team_shares\".\"expires_at\" IS NULL OR \"edenforge\".\"team_shares\".\"expires_at\" > \"edenforge\".\"team_shares\".\"created_at\""
+        },
+        "team_shares_revocation": {
+          "name": "team_shares_revocation",
+          "value": "\"edenforge\".\"team_shares\".\"revoked_at\" IS NULL OR \"edenforge\".\"team_shares\".\"revoked_at\" >= \"edenforge\".\"team_shares\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "edenforge": "edenforge"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {
+    "edenforge.cloud_team_control": {
+      "columns": {
+        "singleton": {
+          "name": "singleton",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "name": "cloud_team_control",
+      "schema": "edenforge",
+      "isExisting": true,
+      "materialized": false
+    }
+  },
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

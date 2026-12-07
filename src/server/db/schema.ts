@@ -153,9 +153,14 @@ export const cloudTeamControlBacking = edenforge.table(
     state: text().notNull().default("disabled"),
     sourceId: uuid("source_id").notNull().defaultRandom(),
     schemaCapability: integer("schema_capability").notNull().default(3),
+    recoveryCapability: integer("recovery_capability").notNull().default(3),
   },
   (t) => [
     check("cloud_team_control_singleton_check", sql`${t.singleton}`),
+    check(
+      "cloud_team_control_backing_recovery_capability_check",
+      sql`${t.recoveryCapability} = 3`,
+    ),
     check(
       "cloud_team_control_backing_schema_capability_check",
       sql`${t.schemaCapability} = 3`,
