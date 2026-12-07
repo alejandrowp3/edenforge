@@ -8,6 +8,7 @@ import {
   teamShareUrl,
 } from "../src/features/team-sharing/api.ts";
 import {
+  type CreateCommand,
   ShareRequestError,
   outcomeUncertain,
   sendCreate,
@@ -303,7 +304,7 @@ function fakeShareServer(
   }) as typeof fetch;
   return { shares, calls, restore: () => (globalThis.fetch = original) };
 }
-const createCommand = () => ({
+const createCommand = (): CreateCommand => ({
   generation: "0192f2a0-0000-7000-8000-000000000001",
   commandId: newShareCommandId(),
   operation: {
@@ -372,13 +373,12 @@ for (const [label, lose] of [
   test(`after ${label}, repeating the held command publishes only one link`, async () => {
     const server = fakeShareServer([lose]);
     try {
-      const slot: { current: ReturnType<typeof createCommand> | null } = {
+      const slot: { current: CreateCommand | null } = {
         current: null,
       };
       let built = 0;
       const build = async () => (built++, createCommand());
-      const send = (command: ReturnType<typeof createCommand>) =>
-        sendCreate("acct", command);
+      const send = (command: CreateCommand) => sendCreate("acct", command);
       await assert.rejects(
         submitCommand(slot, build, send),
         (error) => error instanceof ShareRequestError && error.uncertain,
@@ -408,11 +408,10 @@ test("a definitive refusal drops the command so the next attempt starts fresh", 
     () => Response.json({ error: "stale-team" }, { status: 409 }),
   ]);
   try {
-    const slot: { current: ReturnType<typeof createCommand> | null } = {
+    const slot: { current: CreateCommand | null } = {
       current: null,
     };
-    const send = (command: ReturnType<typeof createCommand>) =>
-      sendCreate("acct", command);
+    const send = (command: CreateCommand) => sendCreate("acct", command);
     await assert.rejects(
       submitCommand(slot, async () => createCommand(), send),
       (error) => error instanceof ShareRequestError && !error.uncertain,
