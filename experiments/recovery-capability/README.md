@@ -26,9 +26,24 @@ The unified installer checks `session_user`: runtime can use the existing applic
 | Team and sharing mutations in blocked recovery states | NOT RUN | Required for integral release validation. | Release gate / F11-11 |
 | Rollback between distinct application implementations | NOT RUN | Checkout switch was tested, but both had identical application source. Required for release. | Release gate / F11-11 |
 | Production build of final future candidate | NOT RUN | Existing runtime test used Next.js development server; required for release. | Release gate / F11-11 |
-| Old operations concurrent with install, backup artifact after transition, multi-transaction restore, fencing race, lock order/deadlocks | NOT RUN | F11-02 and F11-08 are explicitly reserved for the next checkpoint. No guarantee is claimed. | 3 |
+| v2 backup before, during and after transition | PASS limited | `legacy-positive-probe.mjs`, `backup-transition.mjs`, `view-probe.mjs`: real CLI and observed database lock waits; one artifact was deliberately held immediately before local write using a test-only Node loader. The tool source was unchanged. | 3 |
+| Restore between preparation and artifact load | PASS | `restore-transition.mjs`: real CLI paused at its external read, target was `restore-blocked`, install was rejected, data tables stayed unchanged, and v2 restore subsequently completed. | 3 |
+| Old purge / fencing and runtime writes around install | PASS limited | `mutation-transition.mjs`: real v2 CLIs in both relevant lock orders, runtime-role transaction and cancelled purge. `runtime-transition.mjs` adds an authenticated HTTP write from the approved runtime. No deadlock occurred in these bounded schedules. | 3 |
+| Versioned v3 artifact admission and transition under untested schedules | NOT RUN | The final v3 format and its fail-closed restore admission do not exist in this spike. Exhaustive schedules and performance under load are not established. | Required implementation / review |
 
 Earlier R1 and R2 reports are historical; this table supersedes their case statuses. RLS-only was rejected because the Neon owner bypasses it. No alternative is approved for production.
+
+## Checkpoint 3: proposed transition contract
+
+The transition point is commit of the one transaction that acquires exclusive recovery lock 983042, locks and verifies the singleton control, renames the backing relation and creates the guarded view. The experimental installer permits only `disabled` or `ready`; missing, invalid, `restore-blocked` and `fenced` controls fail closed. `installer-check.mjs` and `legacy-positive-probe.mjs` observed rejection of restore-blocked and fenced states respectively. A fenced source remains retired; an unresolved restore must be completed or safely abandoned through its compatible recovery procedure before installation.
+
+An old operation that committed before the transition may remain valid within its v2 contract. `backup-transition.mjs` observed an old snapshot holding the old relation while the installer waited, and separately held the unmodified CLI immediately before its local write until after installation committed. The resulting authenticated encrypted artifact still identified itself as v2 with the original source and generation. PostgreSQL cannot revoke that local write: it is not evidence that later capabilities or deletes are represented. Old backup after transition was rejected; a prepared pre-transition query was also rejected after installation. The loader intercepts only the test process's filesystem read/write import; it does not modify the v2 CLI.
+
+`restore-transition.mjs` paused the real v2 restore after it committed `restore-blocked` and before reading artifacts. The installer refused to transition, the target's canonical application tables and generation stayed unchanged, and the released v2 restore completed and retained a tombstone. This schedule never commits a new barrier during unresolved v2 restore. Existing compatible recovery must finish or the target remain blocked; simply setting it to disabled is not a recovery procedure.
+
+`mutation-transition.mjs` observed purge-first, installer-first, fence-first and runtime-transaction-first orders using PostgreSQL lock state, not sleeps as proof. The installer-first case rejected old purge and ledger, accepted a real runtime-role transaction after commit, allowed the experimental v2-format adapter after it waited, and left no partial marker after a cancelled waiting purge. A separate `runtime-transition.mjs` exercised an authenticated HTTP Collection write from approved runtime `2c00177` waiting for install and then succeeding. Observed end-to-end elapsed intervals, including post-release work, were approximately 2.7 s, 7.6 s, 0.8 s and 2.0 s respectively; they are not performance targets or exhaustive deadlock tests. Backup and restore installer intervals were approximately 1.8 s and 0.4 s in their observed runs.
+
+**Mandatory future condition:** v3 artifact creation and restore must bind and check schema capability, artifact version/generation and authoritative deletion evidence in the database-enforced recovery path; an operator-only instruction or a v2 adapter returning a v2 artifact is insufficient. This spike does not implement or verify that final admission rule, so it cannot prove that a future v3 release rejects every incompatible or deceptively labelled artifact. F11-11 release gates also remain open. The experiments support conditional architectural feasibility, not approval of the final implementation.
 
 ## Reproduction
 
@@ -42,6 +57,10 @@ node --env-file=<private-development-env-file> --conditions=react-server experim
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/compatible-probe.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/role-probe.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/runtime-checkpoint.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/backup-transition.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/restore-transition.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/mutation-transition.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/runtime-transition.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/cleanup-check.mjs
 ```
 

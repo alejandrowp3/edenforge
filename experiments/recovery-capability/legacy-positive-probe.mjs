@@ -10,6 +10,7 @@ import {seedCatalog} from '../../src/server/db/catalog.ts';
 import {withCollectionSession} from '../../src/server/db/collection.ts';
 import {mutateCloudCollection,readCloudCollection} from '../../src/server/db/cloud.ts';
 import {checkedProcess,isolatedEnvironment} from './cli-harness.mjs';
+import {installBarrier} from './install-barrier.mjs';
 
 const owner=new URL(process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL);
 const runtime=new URL(process.env.EDENFORGE_TEST_DATABASE_URL);
@@ -47,12 +48,14 @@ try {
   assert.equal(saved.snapshot.revision,1);
   cli(['scripts/recovery.ts','backup',backup],source.address,/Encrypted Cloud-capable backup written/);
   cli(['scripts/recovery.ts','fence-ledger',ledger,owner.hostname],source.address,/Source fenced/);
+  await assert.rejects(installBarrier(source.admin.db),/Experimental installation requires/);
+  assert.equal((await source.admin.db.execute(sql`select state from edenforge.cloud_team_control`)).rows[0].state,'fenced');
   cli(['scripts/recovery.ts','restore',backup,ledger,owner.hostname,target.name,target.sourceId],target.address,/Restored with a verified recovery fence/);
   const restored=await session(target.app.db,user,(tx,id)=>readCloudCollection(tx,id));
   assert.equal(restored.revision,1); assert.equal(restored.collection.points.aldo,7);
   cli(['scripts/database.ts','purge-account',user,owner.hostname,target.name],target.address,/Application data purged/);
   await assert.rejects(session(target.app.db,user,(tx,id)=>readCloudCollection(tx,id)));
-  console.log(JSON.stringify({legacyBackup:true,legacyFenceLedger:true,legacyRestore:true,legacyPurge:true,restoredRevision:1,syntheticCollection:true}));
+  console.log(JSON.stringify({legacyBackup:true,legacyFenceLedger:true,fencedInstallationRejected:true,legacyRestore:true,legacyPurge:true,restoredRevision:1,syntheticCollection:true}));
 } finally {
   let fileFailed=false; try{rmSync(dir,{recursive:true,force:true});}catch{fileFailed=true;}
   const closed=await Promise.allSettled(handles.map(h=>h.close()));let failed=false;
