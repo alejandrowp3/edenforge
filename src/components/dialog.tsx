@@ -14,11 +14,13 @@ import { cn } from "../lib/cn";
 import { useIsMedium } from "../lib/hooks";
 import { t } from "../lib/motion";
 
-export type DialogPlacement = "auto" | "bottom" | "right";
+export type DialogPlacement = "auto" | "bottom" | "right" | "sheet";
 
 /**
  * Modal built on the native <dialog>: focus trap, Esc, inert background and focus return come from the platform.
  * `auto` is a centred dialog from 640px and a bottom sheet below it; `right` is the filter drawer.
+ * `sheet` is a 440px side panel from 640px and a 92%-high bottom sheet below it. It has no padding of its own:
+ * the caller lays out a scrolling body and a pinned footer, and the title takes focus when it opens.
  * Mounting opens it. Closing plays the exit motion first, then calls onClose.
  */
 export function Dialog({
@@ -48,8 +50,11 @@ export function Dialog({
   const medium = useIsMedium();
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  const sheet = placement === "sheet";
+  const focusTitle = useRef(sheet);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const kind =
-    placement === "right"
+    placement === "right" || (sheet && medium)
       ? "right"
       : placement === "bottom" || !medium
         ? "bottom"
@@ -59,6 +64,7 @@ export function Dialog({
     const dialog = ref.current;
     const trigger = document.activeElement;
     dialog?.showModal();
+    if (focusTitle.current) titleRef.current?.focus({ preventScroll: true });
     return () => {
       dialog?.close();
       if (trigger instanceof HTMLElement && trigger.isConnected)
@@ -117,16 +123,21 @@ export function Dialog({
             if (leaving) onClose();
           }}
           className={cn(
-            "pointer-events-auto flex flex-col overflow-y-auto bg-raised shadow-ef-3",
+            "pointer-events-auto flex flex-col bg-raised shadow-ef-3",
+            sheet ? "overflow-hidden" : "overflow-y-auto",
             kind === "center" &&
               cn(
                 "max-h-[calc(100%-3rem)] w-full gap-[18px] rounded-lg border border-border p-7",
                 narrow ? "max-w-[380px]" : "max-w-[520px]",
               ),
             kind === "bottom" &&
-              "max-h-[90%] w-full max-w-[640px] gap-[18px] rounded-t-xl px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-2",
+              (sheet
+                ? "h-[92%] w-full max-w-[640px] gap-0 rounded-t-xl bg-canvas pt-2"
+                : "max-h-[90%] w-full max-w-[640px] gap-[18px] rounded-t-xl px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-2"),
             kind === "right" &&
-              "h-full w-[360px] max-w-full gap-5 border-l border-border p-6",
+              (sheet
+                ? "h-full w-[440px] max-w-full gap-0 border-l border-border bg-canvas"
+                : "h-full w-[360px] max-w-full gap-5 border-l border-border p-6"),
           )}
         >
           {kind === "bottom" && (
@@ -135,7 +146,12 @@ export function Dialog({
               className="-mb-1 h-1 w-10 shrink-0 self-center rounded-[2px] bg-border-control"
             />
           )}
-          <div className="flex items-center justify-between gap-3">
+          <div
+            className={cn(
+              "flex items-center justify-between gap-3",
+              sheet && "flex-none py-2 pl-[18px] pr-2",
+            )}
+          >
             <div className="min-w-0">
               {eyebrow && (
                 <p className="mb-2 font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
@@ -144,7 +160,10 @@ export function Dialog({
               )}
               <h2
                 id={id}
+                ref={titleRef}
+                tabIndex={sheet ? -1 : undefined}
                 className={cn(
+                  sheet && "outline-none",
                   "font-semibold text-text [text-wrap:balance]",
                   serif ? "font-serif" : "font-sans",
                   eyebrow ? "text-[24px] leading-[1.2]" : "text-[22px]",
@@ -159,7 +178,10 @@ export function Dialog({
               title="Close"
               onClick={requestClose}
               disabled={closeDisabled}
-              className="-mr-2.5 grid size-11 shrink-0 place-items-center rounded-md text-text-2 hover:bg-secondary"
+              className={cn(
+                "grid size-11 shrink-0 place-items-center rounded-md text-text-2 hover:bg-secondary",
+                !sheet && "-mr-2.5",
+              )}
             >
               <X size={20} strokeWidth={1.9} aria-hidden="true" />
             </button>

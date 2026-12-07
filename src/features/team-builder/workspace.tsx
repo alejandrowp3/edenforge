@@ -1,12 +1,25 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
-import { Library, Plus } from "lucide-react";
+import { Library, Link2, Plus } from "lucide-react";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
+import {
+  clearShareReturn,
+  readShareReturn,
+  shareReturnKey,
+} from "../team-sharing/device-source";
+import { PublishedLinks } from "../team-sharing/published-links";
+import { ShareSheet } from "../team-sharing/share-sheet";
 import { readOnlyReason, useCloudWorkspace } from "./cloud-workspace";
 import { CopyDeviceTeams } from "./cloud-copy";
 import type { Catalog } from "../catalog/schema";
@@ -36,6 +49,7 @@ type Dialog =
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
   | { kind: "delete"; entry: GuestTeamEntry; libraryId: string };
 
+const noSubscribe = () => () => {};
 const pageWidth =
   "mx-auto w-full max-w-[1280px] px-4 pb-16 pt-5 md:px-6 lg:px-8";
 
@@ -137,9 +151,12 @@ function Workspace({
   controls,
   readOnlyMessage,
   saveRecovery,
+  sharing = false,
 }: {
   catalog: Catalog;
   backend: Backend;
+  /** Team sharing is switched on for this deployment. */
+  sharing?: boolean;
   writable: boolean;
   cloud?: boolean;
   readOnlyMessage?: string;
@@ -155,7 +172,12 @@ function Workspace({
   };
   const ownership = useCollectionSource();
   const { source } = ownership;
-  const [view, setView] = useState<"team" | "library">("team");
+  const [view, setView] = useState<"team" | "library" | "links">("team");
+  const [share, setShare] = useState<{
+    entry: GuestTeamEntry;
+    returning: { changed: boolean } | null;
+  } | null>(null);
+  const { session } = useAccountSession();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -206,9 +228,48 @@ function Workspace({
     }
   }
 
+  // Coming back from signing in to share a device team: reopen its review. Nothing is published automatically.
+  const returnRaw = useSyncExternalStore(
+    noSubscribe,
+    () => window.sessionStorage.getItem(shareReturnKey),
+    () => null,
+  );
+  const [returnClosed, setReturnClosed] = useState(false);
+  const returning = useMemo(() => {
+    if (!sharing || cloud || status !== "ready" || !library || returnClosed)
+      return null;
+    if (session.state !== "signed-in") return null;
+    const marker = readShareReturn({ getItem: () => returnRaw });
+    const found = marker
+      ? library.teams.find(({ team }) => team.id === marker.teamId)
+      : undefined;
+    return marker && found && library.id === marker.libraryId
+      ? { entry: found, changed: found.revision !== marker.revision }
+      : null;
+  }, [sharing, cloud, status, library, returnClosed, session.state, returnRaw]);
+  const sheet =
+    share ??
+    (returning
+      ? { entry: returning.entry, returning: { changed: returning.changed } }
+      : null);
+  function closeShare() {
+    if (!share) {
+      clearShareReturn(window.sessionStorage);
+      setReturnClosed(true);
+    }
+    setShare(null);
+  }
+
   const empty = status === "ready" && teams.length === 0;
   const storageProblem =
     !cloud && (status === "protected" || status === "unavailable");
+
+  if (view === "links")
+    return (
+      <div className={pageWidth}>
+        <PublishedLinks onBack={() => setView("team")} />
+      </div>
+    );
 
   return (
     <div className={pageWidth}>
@@ -224,16 +285,27 @@ function Workspace({
               : "Teams are saved in this browser only. Signing in does not move or sync them, and planning a team never changes your collection."}
           </p>
         </div>
-        {teams.length > 0 && (
+        {(teams.length > 0 || sharing) && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              aria-pressed={view === "library"}
-              onClick={() => setView(view === "library" ? "team" : "library")}
-              icon={<Library size={16} aria-hidden="true" />}
-            >
-              {view === "library" ? "Back to team" : "Library"}
-            </Button>
-            {view === "team" && (
+            {teams.length > 0 && (
+              <Button
+                aria-pressed={view === "library"}
+                onClick={() => setView(view === "library" ? "team" : "library")}
+                icon={<Library size={16} aria-hidden="true" />}
+              >
+                {view === "library" ? "Back to team" : "Library"}
+              </Button>
+            )}
+            {sharing && (
+              <Button
+                variant="tertiary"
+                onClick={() => setView("links")}
+                icon={<Link2 size={16} aria-hidden="true" />}
+              >
+                Published links
+              </Button>
+            )}
+            {teams.length > 0 && view === "team" && (
               <Button
                 variant="primary"
                 disabled={!writable || teams.length >= maxGuestTeams}
@@ -363,6 +435,11 @@ function Workspace({
                 })
               }
               onDuplicate={(target) => void duplicate(target)}
+              onShare={
+                sharing
+                  ? (target) => setShare({ entry: target, returning: null })
+                  : undefined
+              }
               onDelete={(target) =>
                 setDialog({
                   kind: "delete",
@@ -375,6 +452,20 @@ function Workspace({
         </>
       )}
 
+      {sheet && library && (
+        <ShareSheet
+          catalog={catalog}
+          entry={sheet.entry}
+          libraryId={library.id}
+          cloud={cloud}
+          returning={sheet.returning}
+          onClose={closeShare}
+          onReviewLinks={() => {
+            setView("links");
+            closeShare();
+          }}
+        />
+      )}
       {dialog?.kind === "create" && (
         <NameDialog
           title="New team"
@@ -450,9 +541,11 @@ function Workspace({
 function GuestWorkspace({
   catalog,
   controls,
+  sharing,
 }: {
   catalog: Catalog;
   controls?: ReactNode;
+  sharing: boolean;
 }) {
   const state = useTeamStore((value) => value);
   const canLock = useCanWrite();
@@ -463,6 +556,7 @@ function GuestWorkspace({
       storage={{ issue: state.issue, recovery: state.recovery, canLock }}
       writable={state.status === "ready" && canLock}
       controls={controls}
+      sharing={sharing}
     />
   );
 }
@@ -592,12 +686,17 @@ function SignedInWorkspace({
   catalog,
   account,
   destination,
+  sharing,
 }: {
   catalog: Catalog;
   account: string;
   destination: string;
+  sharing: boolean;
 }) {
-  const [device, setDevice] = useState(false);
+  // A player returning from signing in to share a device team lands on that device library.
+  const [device, setDevice] = useState(
+    () => sharing && readShareReturn(window.sessionStorage) !== null,
+  );
   const [copyOpen, setCopyOpen] = useState(false);
   const cloud = useCloudWorkspace(account, !device);
   const tabs = (
@@ -638,6 +737,7 @@ function SignedInWorkspace({
       <GuestTeamsProvider>
         <GuestWorkspace
           catalog={catalog}
+          sharing={sharing}
           controls={
             <>
               {tabs}
@@ -661,6 +761,7 @@ function SignedInWorkspace({
           phase: cloud.work?.phase,
         })}
         saveRecovery={<CloudRecovery cloud={cloud} />}
+        sharing={sharing}
         controls={
           <>
             {tabs}
@@ -680,7 +781,13 @@ function SignedInWorkspace({
   );
 }
 
-function EnabledWorkspace({ catalog }: { catalog: Catalog }) {
+function EnabledWorkspace({
+  catalog,
+  sharing,
+}: {
+  catalog: Catalog;
+  sharing: boolean;
+}) {
   const { session } = useAccountSession();
   const [device, setDevice] = useState(false);
   if (session.state === "signed-in")
@@ -688,6 +795,7 @@ function EnabledWorkspace({ catalog }: { catalog: Catalog }) {
       <SignedInWorkspace
         key={session.account.id}
         catalog={catalog}
+        sharing={sharing}
         account={session.account.id}
         destination={
           session.account.email || session.account.name || "Signed-in account"
@@ -699,6 +807,7 @@ function EnabledWorkspace({ catalog }: { catalog: Catalog }) {
       <GuestTeamsProvider>
         <GuestWorkspace
           catalog={catalog}
+          sharing={sharing}
           controls={
             session.state === "expired" ? (
               <InlineNotice tone="warning">
@@ -739,15 +848,17 @@ function EnabledWorkspace({ catalog }: { catalog: Catalog }) {
 export default function TeamWorkspace({
   catalog,
   cloudTeams = false,
+  sharing = false,
 }: {
   catalog: Catalog;
   cloudTeams?: boolean;
+  sharing?: boolean;
 }) {
   return cloudTeams ? (
-    <EnabledWorkspace catalog={catalog} />
+    <EnabledWorkspace catalog={catalog} sharing={sharing} />
   ) : (
     <GuestTeamsProvider>
-      <GuestWorkspace catalog={catalog} />
+      <GuestWorkspace catalog={catalog} sharing={sharing} />
     </GuestTeamsProvider>
   );
 }

@@ -10,10 +10,14 @@ export function shareReply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: shareHeaders });
 }
 
-export async function readShareRequest(request: Request): Promise<unknown> {
+/** Reads a JSON body without ever buffering more than `limit` bytes. Anything else returns null. */
+export async function readBoundedJson(
+  request: Request,
+  limit: number,
+): Promise<unknown> {
   if (
     request.headers.get("content-type")?.split(";")[0] !== "application/json" ||
-    Number(request.headers.get("content-length")) > 1024
+    Number(request.headers.get("content-length")) > limit
   )
     return null;
   const reader = request.body?.getReader();
@@ -26,7 +30,7 @@ export async function readShareRequest(request: Request): Promise<unknown> {
       const { value, done } = await reader.read();
       if (done) return JSON.parse(body + decoder.decode());
       size += value.byteLength;
-      if (size > 1024) {
+      if (size > limit) {
         await reader.cancel();
         return null;
       }
@@ -38,3 +42,6 @@ export async function readShareRequest(request: Request): Promise<unknown> {
     reader.releaseLock();
   }
 }
+
+export const readShareRequest = (request: Request) =>
+  readBoundedJson(request, 1024);

@@ -1,6 +1,7 @@
 "use client";
 
 import { createAuthClient } from "@neon/auth/next";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, UserRound, UsersRound } from "lucide-react";
 import {
@@ -19,6 +20,7 @@ import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
+import { readShareReturn } from "../team-sharing/device-source";
 
 const auth = createAuthClient();
 const AccountTriggerContext = createContext<{
@@ -44,12 +46,15 @@ const AccountSessionContext = createContext<{
     scope?: SaveScope,
   ) => void;
   confirmReconciled: (account: string, scope?: SaveScope) => void;
+  /** Opens the account dialog, for flows that need the player to sign in first. */
+  openAccount: () => void;
 }>({
   session: { state: "guest" },
   expire: () => {},
   guest: () => {},
   trackSave: () => {},
   confirmReconciled: () => {},
+  openAccount: () => {},
 });
 
 export const useAccountSession = () => useContext(AccountSessionContext);
@@ -92,6 +97,7 @@ export function AccountProvider({
 }) {
   const [session, setSession] = useState<Session>({ state: "loading" });
   const client = useQueryClient();
+  const router = useRouter();
   const cloudAccount =
     session.state === "signed-in" ? session.account.id : null;
   useLayoutEffect(() => {
@@ -213,6 +219,8 @@ export function AccountProvider({
       notifyOtherTabs();
       url.searchParams.delete("auth");
       window.history.replaceState(window.history.state, "", url);
+      // Sign-in always returns to the start page. A player who left from Share team goes back to review it.
+      if (readShareReturn(window.sessionStorage)) router.replace("/teams");
     }
     const onStorage = (event: StorageEvent) => {
       if (event.key !== sessionSignal) return;
@@ -231,7 +239,7 @@ export function AccountProvider({
       window.removeEventListener("offline", loadSession);
       window.removeEventListener("storage", onStorage);
     };
-  }, [expire, loadSession]);
+  }, [expire, loadSession, router]);
 
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
@@ -349,6 +357,10 @@ export function AccountProvider({
         expire,
         trackSave,
         confirmReconciled,
+        openAccount: () => {
+          setOpen(true);
+          void loadSession();
+        },
         guest: () => setSession({ state: "guest" }),
       }}
     >
