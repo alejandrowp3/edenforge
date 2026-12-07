@@ -287,7 +287,10 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
       <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-[960px] items-center gap-3">
           <p className="min-w-0 flex-1 font-sans text-[13px] text-text-2 [text-wrap:pretty]">
-            Copying this team to your own teams is coming soon.
+            <span className="min-[640px]:hidden">Copying is coming soon.</span>
+            <span className="max-[639px]:hidden">
+              Copying this team to your own teams is coming soon.
+            </span>
           </p>
           <Button
             variant="primary"

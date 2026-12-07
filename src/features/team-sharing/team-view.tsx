@@ -4,7 +4,7 @@ import { useId, type ReactNode } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { PortraitArt } from "../../components/codex/portrait";
-import { elementKey } from "../../components/icons";
+import { ElementIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
 import type { Catalog } from "../catalog/schema";
@@ -358,7 +358,6 @@ function FrontTile({
   catalog: Catalog;
   notesOpen: boolean;
 }) {
-  const key = slot.form ? elementKey(elementOf(slot.form)) : null;
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <span className="relative block">
@@ -366,7 +365,7 @@ function FrontTile({
           slot={slot}
           catalog={catalog}
           initialSize={34}
-          glyphSize={14}
+          glyphSize={0}
           className="aspect-[5/4] rounded-none"
         />
         <span
@@ -375,12 +374,10 @@ function FrontTile({
         >
           {slot.numeral}
         </span>
-        {key && (
-          <span
-            aria-hidden="true"
-            className="absolute right-2 top-2 size-2.5 rounded-full"
-            style={{ background: `var(--ef-el-${key}-fill)` }}
-          />
+        {slot.form && (
+          <span aria-hidden="true" className="absolute right-2 top-2">
+            <ElementIcon element={elementOf(slot.form)} size={16} />
+          </span>
         )}
       </span>
       <span className="flex flex-1 flex-col gap-0.5 px-2.5 pb-2.5 pt-2">

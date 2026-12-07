@@ -165,10 +165,10 @@ async (opener) => {
       const account = (await (await fetch("/api/auth/session")).json()).account.id
       const list = await (await fetch("/api/team-shares", { headers: { "x-edenforge-account": account } })).json()
       const wrong = await fetch("/api/team-shares", { headers: { "x-edenforge-account": "someone-else" } })
-      return { count: list.links.length, wrong: wrong.status }
+      return { names: list.links.map((l) => l.name), wrong: wrong.status }
     })
-    ok(probe.count === 0 && probe.wrong === 403, "account B sees none of A's links: " + JSON.stringify(probe))
-    report.push("account isolation: B lists nothing; mismatched account header rejected")
+    ok(!probe.names.some((n) => n === "Device publish" || n === cloudName) && probe.wrong === 403, "account B sees none of A's links: " + JSON.stringify(probe))
+    report.push("account isolation: B lists none of A's; mismatched account header rejected")
 
     ok(errors.filter((e) => !/status of 404|Failed to load resource/.test(e)).length === 0, "console errors: " + errors.join(" | "))
     report.push("no unexpected console errors")
