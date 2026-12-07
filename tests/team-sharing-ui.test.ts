@@ -1,0 +1,269 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Form } from "../src/features/catalog/schema.ts";
+import {
+  newShareCommandId,
+  overviewSchema,
+  readShareToken,
+  teamShareUrl,
+} from "../src/features/team-sharing/api.ts";
+import { teamShareCommandSchema } from "../src/features/team-sharing/commands.ts";
+import {
+  captureDeviceTeam,
+  clearShareReturn,
+  readShareReturn,
+  rememberShareReturn,
+  verifyDeviceCapture,
+} from "../src/features/team-sharing/device-source.ts";
+import { closesOn, expiryLine } from "../src/features/team-sharing/format.ts";
+import { publicTeamSchema } from "../src/features/team-sharing/projection.ts";
+import {
+  buildTeamView,
+  strategyParagraphs,
+} from "../src/features/team-sharing/view.ts";
+import {
+  encodeGuestTeamLibrary,
+  guestTeamStorageKey,
+  type GuestTeamLibrary,
+} from "../src/features/team-builder/library.ts";
+
+const form = (id: string, element: string, extra: Partial<Form> = {}) =>
+  ({
+    id,
+    identityId: id,
+    name: id.toUpperCase(),
+    sourceId: id,
+    style: "NS",
+    elements: [element],
+    personalities: [],
+    ...extra,
+  }) as Form;
+const forms = new Map([
+  ["aldo", form("aldo", "fire")],
+  ["zed", form("zed", "fire", { style: "AC", alias: "Zed the Late" })],
+  ["mira", form("mira", "water")],
+]);
+const emptySlot = { assignment: null };
+const team = publicTeamSchema.parse({
+  version: 1,
+  name: "Phantom <b>Choir</b>",
+  purpose: "Superboss",
+  strategyNotes: "Phase one.\n\nPhase two.\n\n\n  \nPhase three.",
+  slots: [
+    {
+      intent: "Main damage",
+      assignment: { formId: "aldo", notes: "Buff first <script>" },
+    },
+    { assignment: { formId: "zed" } },
+    { assignment: { formId: "kira-es-2024", notes: "Old form" } },
+    emptySlot,
+    { assignment: { formId: "mira" } },
+    emptySlot,
+  ],
+  sidekicks: {
+    main: { kind: "catalog", formId: "not-a-known-sidekick" },
+    sub: { kind: "user-defined", name: "Winter Lantern", style: "Event style" },
+  },
+});
+
+test("the public view keeps historical IDs visible and never rewrites them", () => {
+  const view = buildTeamView(team, forms);
+  const historical = view.front[2];
+  assert.equal(historical.historical, true);
+  assert.equal(historical.name, "Unavailable form");
+  assert.equal(
+    historical.historicalLine,
+    "Historical reference “kira-es-2024” · not in the current catalog",
+  );
+  assert.equal(historical.note, "Old form");
+  assert.equal(view.front[3].name, "Empty");
+  assert.equal(view.front[3].historical, false);
+});
+
+test("the public view treats every user string as plain text", () => {
+  const view = buildTeamView(team, forms);
+  assert.equal(view.name, "Phantom <b>Choir</b>");
+  assert.equal(view.front[0].note, "Buff first <script>");
+});
+
+test("sidekicks are labelled by origin and unknown catalog references stay legible", () => {
+  const { sidekicks } = buildTeamView(team, forms);
+  assert.equal(sidekicks[0].name, "Unavailable Sidekick");
+  assert.equal(sidekicks[1].name, "Winter Lantern");
+  assert.equal(
+    sidekicks[1].detail,
+    "User-defined · Event style · not in catalog",
+  );
+  assert.equal(sidekicks[1].initial, "W");
+});
+
+test("the dominant element and strategy paragraphs come from the snapshot alone", () => {
+  assert.equal(buildTeamView(team, forms).dominantElement, "fire");
+  assert.deepEqual(strategyParagraphs(team.strategyNotes), [
+    "Phase one.",
+    "Phase two.",
+    "Phase three.",
+  ]);
+  assert.deepEqual(strategyParagraphs(undefined), []);
+});
+
+test("only a well-formed team fragment yields a token, and the URL keeps it in the fragment", () => {
+  const token = "A".repeat(32);
+  assert.equal(readShareToken(`#s=${token}`), token);
+  for (const bad of [
+    "",
+    "#",
+    "#s=",
+    `#s=${token}x`,
+    `#collection=${token}`,
+    `s=${token}`,
+    `#s=${"!".repeat(32)}`,
+  ])
+    assert.equal(readShareToken(bad), null);
+  assert.equal(
+    teamShareUrl("https://example.test", token),
+    `https://example.test/t#s=${token}`,
+  );
+  assert.equal(new URL(teamShareUrl("https://example.test", token)).search, "");
+});
+
+test("generated command IDs satisfy the server command schema", () => {
+  const command = {
+    generation: crypto.randomUUID(),
+    commandId: newShareCommandId(),
+    operation: { kind: "revoke", shareId: crypto.randomUUID() },
+  };
+  assert.equal(teamShareCommandSchema.safeParse(command).success, true);
+});
+
+test("link management responses carry no token or digest", () => {
+  const link = {
+    id: crypto.randomUUID(),
+    name: "Phantom Choir",
+    createdAt: "2026-12-07T10:00:00.000Z",
+    expiresAt: null,
+    revokedAt: null,
+    status: "active",
+  };
+  const base = { generation: crypto.randomUUID(), activeLimit: 12 };
+  assert.equal(
+    overviewSchema.safeParse({ ...base, links: [link] }).success,
+    true,
+  );
+  assert.equal(
+    overviewSchema.safeParse({ ...base, links: [{ ...link, token: "x" }] })
+      .success,
+    false,
+  );
+});
+
+test("expiry wording follows the chosen option", () => {
+  assert.equal(expiryLine(null), "No expiry");
+  assert.match(
+    expiryLine("2027-01-06T12:00:00.000Z"),
+    /^Expires \d{1,2} Jan 2027$/,
+  );
+  assert.equal(closesOn("never"), null);
+  assert.equal(closesOn("7", new Date(2026, 11, 7)), "14 Dec 2026");
+});
+
+const guestTeam = {
+  version: 1 as const,
+  id: "team-1",
+  name: "Local team",
+  slots: Array.from({ length: 6 }, () => ({ assignment: null })),
+  sidekicks: { main: null, sub: null },
+} as GuestTeamLibrary["teams"][number]["team"];
+const library: GuestTeamLibrary = {
+  id: "library-1",
+  selectedId: "team-1",
+  teams: [{ revision: 3, team: guestTeam }],
+};
+const lockManager = (calls: unknown[]) =>
+  ({
+    request: async (
+      name: string,
+      options: unknown,
+      run: () => Promise<unknown>,
+    ) => {
+      calls.push([name, options]);
+      return run();
+    },
+  }) as unknown as Pick<LockManager, "request">;
+
+test("a reviewed Guest snapshot is re-read under the Guest Web Lock before submission", async () => {
+  const capture = captureDeviceTeam("library-1", library.teams[0]);
+  const stored = { getItem: () => encodeGuestTeamLibrary(library) };
+  const calls: unknown[] = [];
+  assert.equal(
+    await verifyDeviceCapture(capture, {
+      locks: lockManager(calls),
+      storage: stored,
+    }),
+    "same",
+  );
+  assert.equal(calls.length, 1);
+  assert.equal((calls[0] as string[])[0], guestTeamStorageKey);
+  const moved = { ...library, teams: [{ revision: 4, team: guestTeam }] };
+  assert.equal(
+    await verifyDeviceCapture(capture, {
+      locks: lockManager([]),
+      storage: { getItem: () => encodeGuestTeamLibrary(moved) },
+    }),
+    "changed",
+  );
+  const renamed = {
+    ...library,
+    teams: [{ revision: 3, team: { ...guestTeam, name: "Edited elsewhere" } }],
+  };
+  assert.equal(
+    await verifyDeviceCapture(capture, {
+      locks: lockManager([]),
+      storage: { getItem: () => encodeGuestTeamLibrary(renamed) },
+    }),
+    "changed",
+  );
+  assert.equal(
+    await verifyDeviceCapture(capture, {
+      locks: lockManager([]),
+      storage: { getItem: () => "not json" },
+    }),
+    "unverifiable",
+  );
+});
+
+test("a browser without Web Locks cannot publish an unverified snapshot", async () => {
+  const capture = captureDeviceTeam("library-1", library.teams[0]);
+  assert.equal(
+    await verifyDeviceCapture(capture, {
+      storage: { getItem: () => encodeGuestTeamLibrary(library) },
+    }),
+    "unverifiable",
+  );
+});
+
+test("the sign-in return marker names a team, expires, and holds no team content", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key),
+  };
+  const now = 1_000_000;
+  rememberShareReturn(
+    storage,
+    { libraryId: "library-1", teamId: "team-1", revision: 3 },
+    now,
+  );
+  assert.deepEqual(readShareReturn(storage, now + 60_000), {
+    libraryId: "library-1",
+    teamId: "team-1",
+    revision: 3,
+  });
+  assert.doesNotMatch([...values.values()].join(), /Local team/);
+  assert.equal(readShareReturn(storage, now + 31 * 60_000), null);
+  clearShareReturn(storage);
+  assert.equal(readShareReturn(storage, now), null);
+  values.set("edenforge-team-share-return", "{broken");
+  assert.equal(readShareReturn(storage, now), null);
+});

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Copy, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Copy, Pencil, Share, Trash2, Undo2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -101,6 +101,7 @@ export function TeamEditor({
   recovery,
   onRename,
   onDuplicate,
+  onShare,
   onDelete,
 }: {
   catalog: Catalog;
@@ -116,6 +117,8 @@ export function TeamEditor({
   recovery?: ReactNode;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
+  /** Present only where Team sharing is enabled. */
+  onShare?: (entry: GuestTeamEntry) => void;
   onDelete: (entry: GuestTeamEntry) => void;
 }) {
   const medium = useIsMedium();
@@ -905,6 +908,16 @@ export function TeamEditor({
           >
             Duplicate
           </Button>
+          {onShare && (
+            <Button
+              disabled={!writable}
+              onClick={() => onShare(entry)}
+              icon={<Share size={16} aria-hidden="true" />}
+              aria-label={`Share team: ${team.name}`}
+            >
+              Share team
+            </Button>
+          )}
           <Button
             variant="tertiary"
             disabled={!writable}

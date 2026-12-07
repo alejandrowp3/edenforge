@@ -202,6 +202,34 @@ export async function listTeamShares(
     from edenforge.team_shares where user_id=${account} order by created_at desc,id limit ${retainedLimit}`)
   ).rows;
 }
+/** Management view: the recovery generation commands must bind to, plus the account's links by publication-time name. */
+export async function teamShareOverview(
+  tx: CollectionTransaction,
+  account: string,
+) {
+  const generation = await state(tx, account);
+  const links = (
+    await tx.execute(sql`select id,projection->>'name' as name,created_at,expires_at,revoked_at,
+    case when revoked_at is not null then 'revoked' when expires_at<=statement_timestamp() then 'expired' else 'active' end as status
+    from edenforge.team_shares where user_id=${account} order by created_at desc,id limit ${retainedLimit}`)
+  ).rows;
+  return {
+    generation,
+    activeLimit,
+    links: links.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      createdAt: new Date(String(row.created_at)).toISOString(),
+      expiresAt: row.expires_at
+        ? new Date(String(row.expires_at)).toISOString()
+        : null,
+      revokedAt: row.revoked_at
+        ? new Date(String(row.revoked_at)).toISOString()
+        : null,
+      status: String(row.status) as "active" | "expired" | "revoked",
+    })),
+  };
+}
 export async function mutateTeamShare(
   tx: CollectionTransaction,
   account: string,
