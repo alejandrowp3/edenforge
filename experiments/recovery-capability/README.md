@@ -1,6 +1,6 @@
 # Recovery capability spike
 
-Experimental evidence for [PR #10](https://github.com/alejandrowp3/edenforge/pull/10). No production migration or Team Sharing implementation is included. Overall status: **PARTIALLY VERIFIED**; Increment A remains **NO-GO**. Checkpoint 1 is accepted with the rollback limitation below. Checkpoint 2 covers maintenance and role boundaries; Checkpoint 3 covers transition and concurrency.
+Experimental evidence for [PR #10](https://github.com/alejandrowp3/edenforge/pull/10). **CONDITIONALLY VERIFIED — ARCHITECTURAL FEASIBILITY** in the bounded scenarios reviewed through `701b988b78257d0e921996fe3bf0eff8c3d819b0`. The protected view is conditionally selected for Increment A; forced RLS alone was rejected and role/credential separation is the contingency. No production migration or Team Sharing implementation is included. The definitive implementation and v3 artifact admission remain unverified, and release is **NO-GO**. Increment A is subject to the final independent documentation review. Checkpoint 1 is accepted with the rollback limitation below; Checkpoints 2 and 3 cover maintenance, role boundaries and the observed transitions.
 
 ## Trust boundary and effective privileges
 
