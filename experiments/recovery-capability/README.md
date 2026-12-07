@@ -18,10 +18,14 @@ Provide `EDENFORGE_TEST_MIGRATION_DATABASE_URL` and `EDENFORGE_TEST_DATABASE_URL
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/rls-probe.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/view-probe.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/compatible-probe.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/installer-check.mjs
+node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/runtime-checkpoint.mjs
 node --env-file=<private-development-env-file> --conditions=react-server experiments/recovery-capability/cleanup-check.mjs
 ```
 
 `view-probe.mjs` invokes the unchanged v2 CLI at the base revision. `compatible-probe.mjs` wraps current functions to set the marker transaction-locally; it is not a production maintenance implementation. It also invokes the unchanged v2 restore CLI with authentic synthetic v2 artifacts and checks the empty target's control and selected row counts. Do not use this adapter for recovery of real data.
+
+For the runtime checkpoint, also set `EDENFORGE_TEST_AUTH_URL` to the verified development Auth endpoint and `EDENFORGE_SPIKE_RUNTIME_CHECKOUT` to a clean local checkout at the approved SHA. It runs on localhost port 3341 and checks that the current experimental checkout has the same application source before switching checkouts. This test creates and removes two specifically identified synthetic users from development Auth. It requires an owner with delete permission on those exact users and must never be run against production Auth.
 
 ## Sanitized observations
 
@@ -41,7 +45,7 @@ node --env-file=<private-development-env-file> --conditions=react-server experim
 
 Remaining work includes authenticated old-runtime behavior, account isolation, revision conflict handling, deterministic full-state comparison for rejected v2 operations, source-fencing races, RLS and function/trigger dependency inspection, installation concurrency, connection pooling, and tested schema rollback. Treat every untested case as a release blocker for this approach. **Increment A remains NO-GO.**
 
-## Adversarial review R1
+## Adversarial review R1 (historical at 716837b)
 
 | Finding | Status and evidence |
 | --- | --- |
@@ -53,3 +57,26 @@ Remaining work includes authenticated old-runtime behavior, account isolation, r
 | F11-06 — marker lifecycle | PARTIAL: absence, invalid value, valid value, rollback, connection reuse, concurrent session and a runtime write attempt were tested. Cancellation, transaction error, pool reuse beyond the single connection, and all alternative direct-object paths remain untested. |
 
 The only principal allowed to use the marker for maintenance is the authenticated migration owner; a custom setting is not a credential. Runtime retains SELECT on the renamed backing control table, so the view cannot be described as a universal read barrier. The guard is intended to reject accidental old owner tools following the original path, not a deliberate privileged actor. Further safety requires validating dependencies and each access path, not relying on this string marker as authentication.
+
+## R2 checkpoint 1 — real runtime compatibility
+
+The experimental installer is now shared by `view-probe.mjs`, `compatible-probe.mjs` and the runtime checkpoint. It takes advisory lock 983042 and performs the rename, guard, view and grant in a single transaction; `installer-check.mjs` verifies rollback after an injected failure, runtime SELECT and the existing fenced-source trigger.
+
+`runtime-checkpoint.mjs` verifies the actual checkout is `2c00177f60d0919880f85a35e2b54f12ee7298b4`. It runs that Next.js application locally against separate randomly named disposable databases with and without the view, using two real development Auth sessions and synthetic data. The checkpoint tests endpoints, not mocked domain calls. It deletes the exact synthetic Auth users and both databases after use. A real Auth `/delete-user` cleanup probe returned 404, so cleanup uses exact ID, name and email in the isolated development Auth database; no other identities are targeted. It does not print cookies, tokens or credentials.
+
+| Endpoint behavior | v2 | Experimental view |
+| --- | --- | --- |
+| Real Auth, two-account isolation, Collection read/write and revision | PASS | PASS |
+| Collection Sharing preview, publication, anonymous resolution, revocation | PASS | PASS |
+| Teams create, read, edit, stale revision, account isolation, delete | PASS | PASS |
+| `disabled`: Collection and public resolution available, Teams unavailable | PASS | PASS |
+| `ready`: Teams and existing Collection Sharing available | PASS | PASS |
+| Feature gate off: Teams unavailable, Collection available | PASS | PASS |
+| `restore-blocked`: Collection reads/writes and Teams unavailable; public resolution unavailable | PASS | PASS |
+| `fenced`: Collection reads/writes and Teams unavailable; public resolution unavailable | PASS | PASS |
+| Restart of approved runtime with the experimental schema retained | PASS | PASS |
+| Checkout switch back to approved runtime with schema retained | N/A | PASS, with limitation: both checkouts have identical application source. This does not test rollback across differing application implementations. |
+
+This tests the public resolver and guards indirectly through their real endpoint behavior, not every possible SECURITY DEFINER execution path. F11-08 (in-flight v2 artifacts and multi-transaction restore) and F11-09 (the marker's role boundary) remain for later checkpoints. The full spike remains PARTIALLY VERIFIED; Increment A remains NO-GO.
+
+R1 continuation evidence, outside this checkpoint: the unmodified v2 backup, fenced ledger, restore and purge CLIs each passed as positive controls on disposable v2 databases with a synthetic collection. A populated synthetic fixture remained canonically unchanged after the rejected old commands, a pre-install prepared control query was rejected after installation, and transaction cancellation did not leak the marker. These do not close the outstanding installation-race or role-boundary findings.

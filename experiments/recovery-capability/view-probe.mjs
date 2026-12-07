@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {checkedProcess,isolatedEnvironment,verifyHarness} from './cli-harness.mjs';
+import {installBarrier} from './install-barrier.mjs';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/neon-serverless/migrator';
+import { Pool } from '@neondatabase/serverless';
 import { openDatabase } from '../../src/server/db/connection.ts';
+import { seedCatalog } from '../../src/server/db/catalog.ts';
+import { withCollectionSession } from '../../src/server/db/collection.ts';
+import { mutateCloudCollection } from '../../src/server/db/cloud.ts';
+import { manageShare } from '../../src/server/db/shares.ts';
+import { mutateTeams } from '../../src/server/db/teams.ts';
+import { teamCommandSchema } from '../../src/features/team-builder/cloud-contract.ts';
 
 const owner = new URL(process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL);
 const runtime = new URL(process.env.EDENFORGE_TEST_DATABASE_URL);
@@ -20,7 +28,7 @@ verifyHarness();
 const name = 'edenforge_cap_view_' + randomBytes(6).toString('hex');
 mkdirSync('.playwright-cli', {recursive:true});
 const backup = resolve('.playwright-cli/capability-probe-' + randomBytes(6).toString('hex'));
-let created = false, db, otherDb, runtimeDb;
+let created = false, db, otherDb, runtimeDb, preparedPool, preparedClient;
 try {
   await root.db.execute(sql`create database ${sql.identifier(name)}`);
   created = true;
@@ -28,8 +36,34 @@ try {
   process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = owner.href;
   db = openDatabase('EDENFORGE_TEST_MIGRATION_DATABASE_URL');
   await migrate(db.db, {migrationsFolder:'drizzle', migrationsSchema:'edenforge_migrations'});
+  await seedCatalog(db.db);
+  runtime.pathname='/'+name;
+  process.env.EDENFORGE_TEST_DATABASE_URL=runtime.href;
+  runtimeDb=openDatabase('EDENFORGE_TEST_DATABASE_URL');
+  const user='synthetic-view-fixture';
+  const session=callback=>withCollectionSession(async()=>({user:{id:user}}),callback,runtimeDb.db);
+  await session((tx,id)=>mutateCloudCollection(tx,id,{revision:0,mutationId:randomUUID(),operation:{kind:'patch',patch:{forms:{aldo:{owned:true}},points:{aldo:7}}}}));
+  const privacy={stellar:false,rarity:false,points:true};
+  const share=()=>session(async(tx,id)=>{
+    const preview=await manageShare(tx,id,{action:'preview',revision:1,privacy},'http://localhost:3000');
+    return manageShare(tx,id,{action:'create',revision:1,privacy,review:preview.body.review,expiration:'never'},'http://localhost:3000');
+  });
+  const active=await share(),revoked=await share();
+  assert.equal(active.status,201);assert.equal(revoked.status,201);
+  await session((tx,id)=>manageShare(tx,id,{action:'revoke',id:revoked.body.id},'http://localhost:3000'));
+  const generation=(await db.db.execute(sql`update edenforge.cloud_team_control set state='ready' returning generation`)).rows[0].generation;
+  const issue=()=>{const h=Date.now().toString(16).padStart(12,'0');return h.slice(0,8)+'-'+h.slice(8)+'-7'+randomUUID().slice(15)};
+  const send=operation=>session((tx,id)=>mutateTeams(tx,id,teamCommandSchema.parse({generation,commandId:issue(),operation})));
+  await send({kind:'create',name:'synthetic active'});
+  const deleted=await send({kind:'create',name:'synthetic deleted'});
+  await send({kind:'delete',teamId:deleted.teams[0].teamId,revision:1});
   await db.db.execute(sql`insert into edenforge.account_deletions (account_digest) values (${"0".repeat(64)})`);
   const source = await db.db.execute(sql`select source_id from edenforge.cloud_team_control`);
+  preparedPool=new Pool({connectionString:owner.href,max:1});
+  preparedPool.on('error',()=>{});
+  preparedClient=await preparedPool.connect();
+  const preparedQuery={name:'legacy-control-before-install',text:'select source_id from edenforge.cloud_team_control'};
+  assert.equal((await preparedClient.query(preparedQuery)).rows.length,1);
   const env = isolatedEnvironment(owner.href,randomBytes(32).toString('base64'));
   const runBackup = (status,pattern) => checkedProcess(process.execPath, ['--conditions=react-server','scripts/recovery.ts','backup',backup], {env,timeout:60000},status,pattern);
   runBackup(0,/Encrypted Cloud-capable backup written/);
@@ -47,19 +81,14 @@ try {
     const [attempt]=(await db.db.execute(sql`select pg_try_advisory_xact_lock(983042) as acquired`)).rows;
     assert.equal(attempt.acquired,false);
   } finally {releaseSignal(); await inFlight;}
-  await assert.rejects(db.db.transaction(async tx=>{
-    await tx.execute(sql`select pg_advisory_xact_lock(983042)`);
-    await tx.execute(sql`alter table edenforge.cloud_team_control rename to capability_probe_control`);
-    throw new Error('synthetic installation rollback');
-  }));
+  await assert.rejects(installBarrier(db.db,{failAfterRename:true}),/synthetic installation rollback/);
   assert.equal((await db.db.execute(sql`select to_regclass('edenforge.cloud_team_control') is not null as ok`)).rows[0].ok,true);
-  await db.db.transaction(async tx=>{
-    await tx.execute(sql`select pg_advisory_xact_lock(983042)`);
-    await tx.execute(sql`alter table edenforge.cloud_team_control rename to capability_probe_control`);
-    await tx.execute(sql`create function edenforge.capability_probe_guard() returns boolean language plpgsql volatile as $$ begin if session_user <> 'edenforge_runtime' and coalesce(current_setting('edenforge.capability', true),'') <> 'v3' then raise exception 'maintenance capability required'; end if; return true; end $$`);
-    await tx.execute(sql`create view edenforge.cloud_team_control with (security_barrier=true) as select * from edenforge.capability_probe_control where edenforge.capability_probe_guard()`);
-    await tx.execute(sql`grant select on edenforge.cloud_team_control to edenforge_runtime`);
-  });
+  await installBarrier(db.db);
+  let preparedRejected=false;
+  try {await preparedClient.query(preparedQuery);} catch(error) {
+    preparedRejected=String(error.message).includes('maintenance capability required');
+  }
+  assert.equal(preparedRejected,true,'pre-install prepared query bypassed guard or failed for another reason');
   const tables=['collection_forms','identity_progress','collection_revisions','collection_shares','account_deletions','teams','team_deletions','team_receipts','team_receipt_counts','capability_probe_control'];
   const snapshot=async()=>{
     const values={};
@@ -97,7 +126,7 @@ try {
   assert.notEqual(purge.status, 0);
   assert.notEqual(restore.status, 0);
   assert.equal(marker.rows[0].n, 1);
-  assert.equal(state.rows[0].state, 'disabled');
+  assert.equal(state.rows[0].state, 'ready');
   assert.deepEqual(await snapshot(),before);
   const allowed = await db.db.transaction(async tx => {
     await tx.execute(sql`select set_config('edenforge.capability','v3',true)`);
@@ -124,9 +153,26 @@ try {
   });
   try { await entered; await assert.rejects(otherDb.db.execute(sql`select * from edenforge.cloud_team_control`)); }
   finally { release(); await concurrent; }
-  runtime.pathname = '/' + name;
-  process.env.EDENFORGE_TEST_DATABASE_URL = runtime.href;
-  runtimeDb = openDatabase('EDENFORGE_TEST_DATABASE_URL');
+  let readyCancel;
+  const cancelReady=new Promise(r=>readyCancel=r);
+  const cancelling=db.db.transaction(async tx=>{
+    await tx.execute(sql`select set_config('edenforge.capability','v3',true)`);
+    const [{pid}]=(await tx.execute(sql`select pg_backend_pid() as pid`)).rows;
+    readyCancel(pid);
+    await tx.execute(sql`select pg_sleep(30)`);
+  }).then(()=>null,error=>error);
+  const pid=await cancelReady;
+  let running=false;
+  try {
+    for(let i=0;i<100 && !running;i++) {
+      const [row]=(await otherDb.db.execute(sql`select exists(select 1 from pg_stat_activity where pid=${pid} and state='active' and query like '%pg_sleep(30)%') as active`)).rows;
+      running=row.active;
+    }
+    assert.equal(running,true,'cancel target query was not observed');
+    assert.equal((await otherDb.db.execute(sql`select pg_cancel_backend(${pid}) as cancelled`)).rows[0].cancelled,true);
+  } finally {if(!running) await otherDb.db.execute(sql`select pg_cancel_backend(${pid})`);}
+  assert.ok(await cancelling,'cancelled transaction unexpectedly succeeded');
+  await assert.rejects(db.db.execute(sql`select * from edenforge.cloud_team_control`));
   const runtimeRead = await runtimeDb.db.execute(sql`select count(*)::int as n from edenforge.cloud_team_control`);
   const privileges = await runtimeDb.db.execute(sql`select
     has_table_privilege(current_user,'edenforge.capability_probe_control','SELECT') as direct_select,
@@ -141,10 +187,11 @@ try {
   }); } catch { forgedWriteBlocked = true; }
   assert.equal(runtimeRead.rows[0].n, 1);
   assert.equal(forgedWriteBlocked, true);
-  console.log(JSON.stringify({v2BackupOnV2:'PASS',v2BackupOnView:'BLOCKED_BEFORE_ARTIFACT',v2LedgerBlocked:ledger.status !== 0,sourceState:state.rows[0].state,v2PurgeBlocked:purge.status !== 0,markersUnchanged:true,canonicalTablesUnchanged:true,v2RestoreBlocked:restore.status !== 0,ownerWithTransactionCapabilityCanRead:true,missingWrongRollbackAndConcurrentSessionBlocked:true,runtimeRead:runtimeRead.rows[0].n,runtimePrivileges:privileges.rows[0],forgedRuntimeWriteBlocked:forgedWriteBlocked,controlTriggerPresent:true,controlOidDependencyCount:dependency.rows[0].n,functions:metadata.rows}));
+  console.log(JSON.stringify({v2BackupOnV2:'PASS',v2BackupOnView:'BLOCKED_BEFORE_ARTIFACT',v2LedgerBlocked:ledger.status !== 0,sourceState:state.rows[0].state,v2PurgeBlocked:purge.status !== 0,markersUnchanged:true,canonicalTablesUnchanged:true,v2RestoreBlocked:restore.status !== 0,preparedBeforeInstallRejected:true,ownerWithTransactionCapabilityCanRead:true,missingWrongRollbackCancelAndConcurrentSessionBlocked:true,runtimeRead:runtimeRead.rows[0].n,runtimePrivileges:privileges.rows[0],forgedRuntimeWriteBlocked:forgedWriteBlocked,controlTriggerPresent:true,controlOidDependencyCount:dependency.rows[0].n,functions:metadata.rows}));
 } finally {
   let fileFailed=false; try {rmSync(backup,{force:true});} catch {fileFailed=true;}
-  const closed=await Promise.allSettled([runtimeDb?.close(),otherDb?.close(),db?.close()]);
+  preparedClient?.release();
+  const closed=await Promise.allSettled([runtimeDb?.close(),otherDb?.close(),db?.close(),preparedPool?.end()]);
   try { if (created) await root.db.execute(sql`drop database ${sql.identifier(name)} with (force)`); }
   finally { await root.close(); }
   if(fileFailed || closed.some(x=>x.status==='rejected')) throw new Error('Temporary cleanup incomplete; inspect development database prefixes and temporary artifacts');

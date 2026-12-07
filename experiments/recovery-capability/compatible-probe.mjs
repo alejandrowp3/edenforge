@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {checkedProcess,isolatedEnvironment} from './cli-harness.mjs';
+import {installBarrier} from './install-barrier.mjs';
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {sql} from 'drizzle-orm';
@@ -49,10 +50,7 @@ async function create(label) {
   await migrate(admin.db,{migrationsFolder:'drizzle',migrationsSchema:'edenforge_migrations'});
   await seedCatalog(admin.db);
   const [{source_id}] = (await admin.db.execute(sql`select source_id from edenforge.cloud_team_control`)).rows;
-  await admin.db.execute(sql`alter table edenforge.cloud_team_control rename to capability_probe_control`);
-  await admin.db.execute(sql`create function edenforge.capability_probe_guard() returns boolean language plpgsql volatile as $$ begin if session_user <> 'edenforge_runtime' and coalesce(current_setting('edenforge.capability', true),'') <> 'v3' then raise exception 'maintenance capability required'; end if; return true; end $$`);
-  await admin.db.execute(sql`create view edenforge.cloud_team_control with (security_barrier=true) as select * from edenforge.capability_probe_control where edenforge.capability_probe_guard()`);
-  await admin.db.execute(sql`grant select on edenforge.cloud_team_control to edenforge_runtime`);
+  await installBarrier(admin.db);
   return {name,admin,app,endpoint:a.href,sourceId:source_id};
 }
 try {
