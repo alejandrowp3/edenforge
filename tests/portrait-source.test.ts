@@ -47,3 +47,46 @@ test("artwork references use a configured provider and fail closed when disabled
     else process.env.NEXT_PUBLIC_ARTWORK_DISABLED = oldDisabled;
   }
 });
+test("all artwork variants resolve from one provider-neutral asset key", () => {
+  const form = {
+    id: "sample",
+    portrait: {
+      source: "local file",
+      credit: "test",
+      permission: "synthetic",
+      revision: "v1",
+      assetKey: "sample",
+    },
+  } as Form;
+  const catalog = { scope: "demo", version: "v1" } as Catalog;
+  const before = process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;
+  try {
+    process.env.NEXT_PUBLIC_ARTWORK_BASE_URL =
+      "https://assets.example.test/portraits";
+    for (const [variant, suffix] of [
+      ["thumbnail", ""],
+      ["card", ".card"],
+      ["artwork", ".artwork"],
+    ] as const) {
+      assert.equal(
+        portraitSource(form, catalog, variant),
+        `https://assets.example.test/portraits/sample${suffix}.webp?v=v1`,
+      );
+      assert.equal(
+        portraitSource(
+          { ...form, portrait: { ...form.portrait!, assetKey: undefined } },
+          catalog,
+          variant,
+        ),
+        `/portraits/sample${suffix}.webp?v=v1`,
+      );
+      assert.equal(
+        portraitSource(form, { ...catalog, scope: "local" }, variant),
+        `/local-catalog/portraits/sample${suffix}.webp?v=v1`,
+      );
+    }
+  } finally {
+    if (before === undefined) delete process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;
+    else process.env.NEXT_PUBLIC_ARTWORK_BASE_URL = before;
+  }
+});

@@ -1,17 +1,30 @@
 import type { Catalog, Form } from "./schema";
 
 /** A catalog key stays independent of the public asset provider and can be disabled. */
-export function portraitSource(form: Form, catalog: Catalog): string | null {
+export type ArtworkVariant = "thumbnail" | "card" | "artwork";
+
+export function portraitSource(
+  form: Form,
+  catalog: Catalog,
+  variant: ArtworkVariant = "thumbnail",
+): string | null {
   if (
     !form.portrait ||
     form.portrait.disabled ||
     process.env.NEXT_PUBLIC_ARTWORK_DISABLED === "true"
   )
     return null;
+  const suffix = variant === "thumbnail" ? "" : "." + variant;
   if (catalog.scope === "local")
-    return "/local-catalog/portraits/" + form.id + ".webp?v=" + catalog.version;
+    return (
+      "/local-catalog/portraits/" +
+      form.id +
+      suffix +
+      ".webp?v=" +
+      catalog.version
+    );
   if (!form.portrait.assetKey)
-    return "/portraits/" + form.id + ".webp?v=" + catalog.version;
+    return "/portraits/" + form.id + suffix + ".webp?v=" + catalog.version;
   try {
     const base = new URL(process.env.NEXT_PUBLIC_ARTWORK_BASE_URL ?? "");
     if (
@@ -24,7 +37,7 @@ export function portraitSource(form: Form, catalog: Catalog): string | null {
       return null;
     if (!base.pathname.endsWith("/")) base.pathname += "/";
     return new URL(
-      form.portrait.assetKey + ".webp?v=" + form.portrait.revision,
+      form.portrait.assetKey + suffix + ".webp?v=" + form.portrait.revision,
       base,
     ).href;
   } catch {

@@ -15,11 +15,14 @@ export async function GET(
   if (!portrait)
     return Response.json(catalog, { headers: { "Cache-Control": "no-store" } });
   const [directory, filename] = portrait;
-  const id = filename?.replace(/\.webp$/, "");
+  const match = filename?.match(
+    /^([a-z0-9][a-z0-9-]{0,79})(?:\.(card|artwork))?\.webp$/,
+  );
+  const id = match?.[1];
   if (
     portrait.length !== 2 ||
     directory !== "portraits" ||
-    filename !== id + ".webp" ||
+    !match ||
     !stableId.safeParse(id).success ||
     !catalog.forms.some((form) => form.id === id && form.portrait)
   ) {
