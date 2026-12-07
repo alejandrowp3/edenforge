@@ -86,6 +86,29 @@ test(
       );
       const backup = join(temp, "backup");
       const ledger = join(temp, "ledger");
+      const historical = process.env.EDENFORGE_HISTORICAL_CHECKOUT;
+      assert.ok(
+        historical,
+        "Set EDENFORGE_HISTORICAL_CHECKOUT to the approved runtime checkout",
+      );
+      const revision = spawnSync("git", ["rev-parse", "HEAD"], {
+        cwd: historical,
+        encoding: "utf8",
+      });
+      assert.equal(revision.status, 0);
+      assert.equal(
+        revision.stdout.trim(),
+        "2c00177f60d0919880f85a35e2b54f12ee7298b4",
+      );
+      assert.equal(
+        spawnSync("git", ["diff", "--quiet"], { cwd: historical }).status,
+        0,
+      );
+      assert.equal(
+        spawnSync("git", ["diff", "--cached", "--quiet"], { cwd: historical })
+          .status,
+        0,
+      );
       const run = (
         db: typeof source,
         args: string[],
@@ -104,7 +127,7 @@ test(
         const result = spawnSync(
           process.execPath,
           ["--conditions=react-server", ...args],
-          { env, encoding: "utf8", timeout: 30_000 },
+          { cwd: historical, env, encoding: "utf8", timeout: 30_000 },
         );
         assert.equal(result.error, undefined);
         assert.equal(result.signal, null);

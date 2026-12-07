@@ -70,6 +70,20 @@ test("public schema rejects private fields, invalid versions and malformed forma
     },
     { ...projection, name: "x".repeat(121) },
     { ...projection, version: 2 },
+    {
+      ...projection,
+      sidekicks: {
+        main: { kind: "catalog", formId: "aldo", internalId: "secret" },
+        sub: null,
+      },
+    },
+    {
+      ...projection,
+      sidekicks: {
+        main: { kind: "user-defined", name: "Custom", futureField: "secret" },
+        sub: null,
+      },
+    },
     { ...projection, strategyNotes: "invalid\0text" },
     { ...projection, slots: projection.slots.slice(0, 5) },
     {

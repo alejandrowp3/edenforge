@@ -302,7 +302,7 @@ export const teamShares = edenforge
       ),
       check(
         "team_shares_projection_check",
-        sql`jsonb_typeof(${t.projection})='object' AND ${t.projection}->'version'='1'::jsonb AND jsonb_typeof(${t.projection}->'slots')='array' AND jsonb_array_length(${t.projection}->'slots')=6 AND jsonb_typeof(${t.projection}->'sidekicks')='object' AND octet_length(${t.projection}::text)<=81920`,
+        sql`(jsonb_typeof(${t.projection})='object' AND ${t.projection}->'version'='1'::jsonb AND jsonb_typeof(${t.projection}->'name')='string' AND length(${t.projection}->>'name') BETWEEN 1 AND 120 AND CASE WHEN jsonb_typeof(${t.projection}->'slots')='array' THEN jsonb_array_length(${t.projection}->'slots')=6 ELSE false END AND jsonb_typeof(${t.projection}->'sidekicks')='object' AND octet_length(${t.projection}::text)<=81920) IS TRUE`,
       ),
       check(
         "team_shares_check",

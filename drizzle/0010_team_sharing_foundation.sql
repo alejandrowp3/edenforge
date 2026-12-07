@@ -50,11 +50,13 @@ CREATE TABLE edenforge.team_shares (
   user_id text NOT NULL CHECK (length(user_id) BETWEEN 1 AND 255),
   token_digest text NOT NULL UNIQUE CHECK (token_digest ~ '^[a-f0-9]{64}$'),
   projection jsonb NOT NULL CHECK (
-    jsonb_typeof(projection)='object' AND projection->'version'='1'::jsonb
-    AND jsonb_typeof(projection->'slots')='array'
-    AND jsonb_array_length(projection->'slots')=6
+    (jsonb_typeof(projection)='object' AND projection->'version'='1'::jsonb
+    AND jsonb_typeof(projection->'name')='string'
+    AND length(projection->>'name') BETWEEN 1 AND 120
+    AND CASE WHEN jsonb_typeof(projection->'slots')='array'
+      THEN jsonb_array_length(projection->'slots')=6 ELSE false END
     AND jsonb_typeof(projection->'sidekicks')='object'
-    AND octet_length(projection::text)<=81920
+    AND octet_length(projection::text)<=81920) IS TRUE
   ),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at timestamptz,

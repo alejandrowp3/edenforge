@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
-import { sidekickReferenceSchema, teamSchema } from "../team-builder/model.ts";
+import { teamSchema } from "../team-builder/model.ts";
 
 // Provisional defensive ceiling; publication quotas and final limits require measurement.
 export const maxPublicTeamBytes = 81_920;
+
+const publicSidekickReference = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("catalog"), formId: stableId }),
+  z.strictObject({
+    kind: z.literal("user-defined"),
+    name: z.string().trim().min(1).max(120),
+    style: z.string().trim().min(1).max(120).optional(),
+  }),
+]);
 
 const publicAssignment = z.strictObject({
   formId: stableId,
@@ -28,8 +37,8 @@ export const publicTeamSchema = z
       publicSlot,
     ]),
     sidekicks: z.strictObject({
-      main: sidekickReferenceSchema.nullable(),
-      sub: sidekickReferenceSchema.nullable(),
+      main: publicSidekickReference.nullable(),
+      sub: publicSidekickReference.nullable(),
     }),
   })
   .superRefine((value, context) => {

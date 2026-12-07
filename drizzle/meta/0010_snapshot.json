@@ -1080,7 +1080,7 @@
         },
         "team_shares_projection_check": {
           "name": "team_shares_projection_check",
-          "value": "jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\")='object' AND \"edenforge\".\"team_shares\".\"projection\"->'version'='1'::jsonb AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'slots')='array' AND jsonb_array_length(\"edenforge\".\"team_shares\".\"projection\"->'slots')=6 AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'sidekicks')='object' AND octet_length(\"edenforge\".\"team_shares\".\"projection\"::text)<=81920"
+          "value": "(jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\")='object' AND \"edenforge\".\"team_shares\".\"projection\"->'version'='1'::jsonb AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'name')='string' AND length(\"edenforge\".\"team_shares\".\"projection\"->>'name') BETWEEN 1 AND 120 AND CASE WHEN jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'slots')='array' THEN jsonb_array_length(\"edenforge\".\"team_shares\".\"projection\"->'slots')=6 ELSE false END AND jsonb_typeof(\"edenforge\".\"team_shares\".\"projection\"->'sidekicks')='object' AND octet_length(\"edenforge\".\"team_shares\".\"projection\"::text)<=81920) IS TRUE"
         },
         "team_shares_check": {
           "name": "team_shares_check",
