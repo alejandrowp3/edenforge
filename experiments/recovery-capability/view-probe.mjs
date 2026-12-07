@@ -106,12 +106,16 @@ try {
     where n.nspname='edenforge' and p.proname in ('legacy_account_guard','recovery_write_guard','keep_source_fenced','resolve_collection_share_with_privacy','resolve_collection_share','capability_probe_guard') order by p.proname`);
   const dependency=await db.db.execute(sql`select count(*)::int as n from pg_depend where refobjid='edenforge.capability_probe_control'::regclass`);
   const controlTrigger=await db.db.execute(sql`select count(*)::int as n from pg_trigger where tgrelid='edenforge.capability_probe_control'::regclass and tgname='keep_source_fenced' and not tgisinternal`);
+  const roleInfo=await db.db.execute(sql`select current_user as owner_role,session_user=current_user as owner_session_matches,
+    pg_has_role('edenforge_runtime',current_user,'MEMBER') as runtime_owner_member,
+    exists(select 1 from pg_class c cross join lateral aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) x where c.oid='edenforge.cloud_team_control'::regclass and x.grantee=0) as view_public_grants,
+    (select count(*)::int from pg_roles r where r.rolcanlogin and r.rolname not in (current_user,'edenforge_runtime') and has_table_privilege(r.oid,'edenforge.cloud_team_control','SELECT')) as other_login_readers`);
   assert.equal(controlTrigger.rows[0].n,1);
   const blocked = runBackup(1,/maintenance capability required/);
   assert.equal(existsSync(backup), false);
   const ledger = checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','fence-ledger',backup,owner.hostname],{env,timeout:60000},1,/maintenance capability required/);
   assert.equal(existsSync(backup),false);
-  const account = randomUUID();
+  const account = user;
   const purge = checkedProcess(process.execPath,['--conditions=react-server','scripts/database.ts','purge-account',account,owner.hostname,name],{env,timeout:60000},1,/Database purge-account failed/);
   const restore = checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backup,backup,owner.hostname,name,source.rows[0].source_id],{env,timeout:60000},1,/maintenance capability required/);
   // Purge masks SQL errors. Exercise its unchanged implementation directly only as
@@ -174,6 +178,11 @@ try {
   assert.ok(await cancelling,'cancelled transaction unexpectedly succeeded');
   await assert.rejects(db.db.execute(sql`select * from edenforge.cloud_team_control`));
   const runtimeRead = await runtimeDb.db.execute(sql`select count(*)::int as n from edenforge.cloud_team_control`);
+  const runtimeIdentity=await runtimeDb.db.execute(sql`select session_user='edenforge_runtime' as session_is_runtime,current_user='edenforge_runtime' as current_is_runtime`);
+  assert.equal(runtimeIdentity.rows[0].session_is_runtime,true);
+  assert.equal(runtimeIdentity.rows[0].current_is_runtime,true);
+  assert.equal(roleInfo.rows[0].runtime_owner_member,false);
+  await assert.rejects(runtimeDb.db.transaction(tx=>tx.execute(sql`set local role ${sql.identifier(roleInfo.rows[0].owner_role)}`)));
   const privileges = await runtimeDb.db.execute(sql`select
     has_table_privilege(current_user,'edenforge.capability_probe_control','SELECT') as direct_select,
     has_table_privilege(current_user,'edenforge.capability_probe_control','UPDATE') as direct_update,
@@ -187,7 +196,22 @@ try {
   }); } catch { forgedWriteBlocked = true; }
   assert.equal(runtimeRead.rows[0].n, 1);
   assert.equal(forgedWriteBlocked, true);
-  console.log(JSON.stringify({v2BackupOnV2:'PASS',v2BackupOnView:'BLOCKED_BEFORE_ARTIFACT',v2LedgerBlocked:ledger.status !== 0,sourceState:state.rows[0].state,v2PurgeBlocked:purge.status !== 0,markersUnchanged:true,canonicalTablesUnchanged:true,v2RestoreBlocked:restore.status !== 0,preparedBeforeInstallRejected:true,ownerWithTransactionCapabilityCanRead:true,missingWrongRollbackCancelAndConcurrentSessionBlocked:true,runtimeRead:runtimeRead.rows[0].n,runtimePrivileges:privileges.rows[0],forgedRuntimeWriteBlocked:forgedWriteBlocked,controlTriggerPresent:true,controlOidDependencyCount:dependency.rows[0].n,functions:metadata.rows}));
+  const pool=new Pool({connectionString:owner.href,max:2});pool.on('error',()=>{});
+  const c1=await pool.connect(),c2=await pool.connect();
+  try {
+    const initial=(await c1.query('select pg_backend_pid() as pid')).rows[0].pid;
+    await c1.query('begin');await c1.query("select set_config('edenforge.capability','v3',true)");
+    assert.equal((await c1.query('select count(*)::int as n from edenforge.cloud_team_control')).rows[0].n,1);
+    await assert.rejects(c2.query('select * from edenforge.cloud_team_control'),/maintenance capability required/);
+    await c1.query('commit');
+    assert.equal((await c1.query('select pg_backend_pid() as pid')).rows[0].pid,initial);
+    await assert.rejects(c1.query('select * from edenforge.cloud_team_control'),/maintenance capability required/);
+    await c1.query('begin');await c1.query("select set_config('edenforge.capability','v3',true)");
+    await assert.rejects(c1.query('select 1/0'));
+    await c1.query('rollback');
+    await assert.rejects(c1.query('select * from edenforge.cloud_team_control'),/maintenance capability required/);
+  } finally {c1.release();c2.release();await pool.end();}
+  console.log(JSON.stringify({v2BackupOnV2:'PASS',v2BackupOnView:'BLOCKED_BEFORE_ARTIFACT',v2LedgerBlocked:ledger.status !== 0,sourceState:state.rows[0].state,v2PurgeBlocked:purge.status !== 0,markersUnchanged:true,canonicalTablesUnchanged:true,v2RestoreBlocked:restore.status !== 0,preparedBeforeInstallRejected:true,ownerWithTransactionCapabilityCanRead:true,missingWrongRollbackCancelAndConcurrentSessionBlocked:true,poolCommitAndErrorCleared:true,runtimeIdentity:runtimeIdentity.rows[0],runtimeOwnerMembership:roleInfo.rows[0].runtime_owner_member,viewPublicGrants:roleInfo.rows[0].view_public_grants,otherLoginReaders:roleInfo.rows[0].other_login_readers,runtimePrivileges:privileges.rows[0],forgedRuntimeWriteBlocked:forgedWriteBlocked,controlTriggerPresent:true,controlOidDependencyCount:dependency.rows[0].n,functions:metadata.rows}));
 } finally {
   let fileFailed=false; try {rmSync(backup,{force:true});} catch {fileFailed=true;}
   preparedClient?.release();

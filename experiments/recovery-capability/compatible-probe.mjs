@@ -39,7 +39,7 @@ const capability = db => new Proxy(db,{get(target,prop,receiver) {
     return fn(tx);
   },options);
 }});
-async function create(label) {
+async function create(label,barrier=true) {
   const name = 'edenforge_cap_compat_'+label+'_'+suffix;
   await root.db.execute(sql`create database ${sql.identifier(name)}`); names.push(name);
   const a=new URL(owner), r=new URL(runtime); a.pathname='/'+name; r.pathname='/'+name;
@@ -50,11 +50,11 @@ async function create(label) {
   await migrate(admin.db,{migrationsFolder:'drizzle',migrationsSchema:'edenforge_migrations'});
   await seedCatalog(admin.db);
   const [{source_id}] = (await admin.db.execute(sql`select source_id from edenforge.cloud_team_control`)).rows;
-  await installBarrier(admin.db);
+  if(barrier) await installBarrier(admin.db);
   return {name,admin,app,endpoint:a.href,sourceId:source_id};
 }
 try {
-  const source=await create('source'), target=await create('target');
+  const source=await create('source'), target=await create('target'), v2=await create('v2',false);
   const user='synthetic-capability-probe';
   const saved=await session(source.app.db,user,(tx,id)=>mutateCloudCollection(tx,id,{
     revision:0,mutationId:randomUUID(),operation:{kind:'patch',patch:{forms:{aldo:{owned:true}},points:{aldo:7}}},
@@ -78,6 +78,7 @@ try {
   const team=await send({kind:'create',name:'Synthetic retained team'});
   const deletedTeam=await send({kind:'create',name:'Synthetic deleted team'});
   assert.ok(team.teams[0].teamId);
+  const teamBefore=(await source.admin.db.execute(sql`select team_id,revision,team from edenforge.teams where user_id=${user} and team_id=${team.teams[0].teamId}`)).rows[0];
   await session(source.app.db,'synthetic-deleted-account',(tx,id)=>mutateCloudCollection(tx,id,{
     revision:0,mutationId:randomUUID(),operation:{kind:'patch',patch:{forms:{aldo:{owned:true}},points:{aldo:1}}},
   }));
@@ -93,20 +94,42 @@ try {
   await assert.rejects(capability(source.admin.db).transaction(tx=>tx.execute(sql`update edenforge.cloud_team_control set state='ready'`)));
   const backupPath=resolve(artifactDir,'backup'), ledgerPath=resolve(artifactDir,'ledger');
   writeFileSync(backupPath,backup,{mode:0o600}); writeFileSync(ledgerPath,ledger,{mode:0o600});
-  const before=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
+  const tables=['collection_forms','identity_progress','collection_revisions','collection_shares','account_deletions','teams','team_deletions','team_receipts','team_receipt_counts','capability_probe_control'];
+  const snapshot=async()=>{const result={};for(const table of tables)result[table]=(await target.admin.db.execute(sql`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),'[]'::jsonb) as content from edenforge.${sql.identifier(table)} t`)).rows[0].content;return result;};
+  const before=await snapshot();
   checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,target.name,target.sourceId],{
     env:isolatedEnvironment(target.endpoint,key.toString('base64')),timeout:60000,
   },1,/maintenance capability required/);
-  const after=(await target.admin.db.execute(sql`select row_to_json(t) as control from edenforge.capability_probe_control t`)).rows[0];
+  const after=await snapshot();
   assert.deepEqual(after,before);
   const targetBefore=(await target.admin.db.execute(sql`select (select count(*)::int from edenforge.collection_revisions) as collections,(select count(*)::int from edenforge.teams) as teams,(select count(*)::int from edenforge.account_deletions) as deletions`)).rows[0];
   assert.deepEqual(targetBefore,{collections:0,teams:0,deletions:0});
+  checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,v2.name,v2.sourceId],{
+    env:isolatedEnvironment(v2.endpoint,key.toString('base64')),timeout:60000,
+  },0,/Restored with a verified recovery fence/);
+  const validV2=await session(v2.app.db,user,(tx,id)=>readCloudCollection(tx,id));
+  assert.equal(validV2.revision,1);assert.equal(validV2.collection.points.aldo,7);
+  const v2Snapshot=async()=>{const result={};for(const table of tables){const actual=table==='capability_probe_control'?'cloud_team_control':table;result[table]=(await v2.admin.db.execute(sql`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),'[]'::jsonb) as content from edenforge.${sql.identifier(actual)} t`)).rows[0].content;}return result;};
+  const occupiedBefore=await v2Snapshot();
+  checkedProcess(process.execPath,['--conditions=react-server','scripts/recovery.ts','restore',backupPath,ledgerPath,owner.hostname,v2.name,v2.sourceId],{
+    env:isolatedEnvironment(v2.endpoint,key.toString('base64')),timeout:60000,
+  },1,/Refusing to restore over existing player data/);
+  assert.deepEqual(await v2Snapshot(),occupiedBefore);
+  const unrelatedLedger=await fenceAndExportCloudLedger(v2.admin.db,key,v2.endpoint);
+  await assert.rejects(restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:unrelatedLedger}),key));
+  assert.equal((await target.admin.db.execute(sql`select state from edenforge.capability_probe_control`)).rows[0].state,'restore-blocked');
   await assert.rejects(restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:'invalid'}),key));
   assert.equal((await target.admin.db.execute(sql`select state from edenforge.capability_probe_control`)).rows[0].state,'restore-blocked');
   await restoreCloudDatabase(capability(target.admin.db),{database:target.name,sourceId:target.sourceId},async()=>({encrypted:backup,signed:ledger}),key);
   const restored=await session(target.app.db,user,(tx,id)=>readCloudCollection(tx,id));
   assert.equal(restored.revision,1);
   assert.equal(restored.collection.points.aldo,7);
+  const teamAfter=(await target.admin.db.execute(sql`select team_id,revision,team from edenforge.teams where user_id=${user} and team_id=${team.teams[0].teamId}`)).rows[0];
+  assert.deepEqual(teamAfter,teamBefore);
+  const tombstones=(await target.admin.db.execute(sql`select user_id,team_id from edenforge.team_deletions`)).rows;
+  assert.deepEqual(tombstones,[{user_id:user,team_id:deletedTeam.teams[0].teamId}]);
+  const deletedDigest=createHash('sha256').update('synthetic-deleted-account').digest('hex');
+  assert.equal((await target.admin.db.execute(sql`select count(*)::int as n from edenforge.account_deletions where account_digest=${deletedDigest}`)).rows[0].n,1);
   await assert.rejects(session(target.app.db,'synthetic-deleted-account',(tx,id)=>readCloudCollection(tx,id)));
   const resolveShare=async result=>{
     const digest=createHash('sha256').update(new URL(result.body.url).hash.slice(3)).digest('hex');
@@ -120,10 +143,11 @@ try {
     (select count(*)::int from edenforge.team_deletions) as team_deletions,
     (select count(*)::int from edenforge.account_deletions) as account_deletions,
     (select count(*)::int from edenforge.team_receipts) as receipts,
+    (select count(*)::int from edenforge.team_receipt_counts) as receipt_counts,
     (select count(*)::int from edenforge.collection_shares where revoked_at is null and (expires_at is null or expires_at > now())) as active_shares,
     (select count(*)::int from edenforge.collection_shares where revoked_at is not null) as revoked_shares,
     (select count(*)::int from edenforge.collection_shares where expires_at <= now()) as expired_shares`);
-  assert.deepEqual(restoredCounts.rows[0],{teams:1,team_deletions:1,account_deletions:1,receipts:0,active_shares:1,revoked_shares:1,expired_shares:1});
+  assert.deepEqual(restoredCounts.rows[0],{teams:1,team_deletions:1,account_deletions:1,receipts:0,receipt_counts:0,active_shares:1,revoked_shares:1,expired_shares:1});
   const restoredGeneration=(await target.admin.db.execute(sql`select generation from edenforge.capability_probe_control`)).rows[0].generation;
   assert.notEqual(restoredGeneration,generation);
   await capability(target.admin.db).transaction(tx=>tx.execute(sql`update edenforge.cloud_team_control set state='ready'`));
