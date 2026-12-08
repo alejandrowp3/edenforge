@@ -107,9 +107,9 @@ Conclusion: rollback of the application to `dpl_9VL66…` after 0012 is safe for
 
 **Custody.** The key never leaves the DPAPI file and one password-manager entry; artifacts are AES-256-GCM files kept apart from it. After each pair: record SHA-256, copy to an independent location (separate account or device from the one holding the key), compare hashes. Retain 30 days, with the pair that proved restoration kept until the next verified pair. A restore proof is a recorded digest comparison, not a file existing.
 
-**Operations after release.** The recovery cadence in `production-release.md` (`db:ledger` daily) no longer works: the new cadence is clone, backup, fenced ledger from the clone, restore check, delete the clone.
+**Operations after release.** The former daily `db:ledger` cadence no longer applies to the 2.0 schema and was replaced in `production-release.md` section 2 and `cloud-release.md`: clone, consistency proof when needed, backup, fenced ledger from the clone, restore check, hashes and independent copy, delete the clone. `db:ledger` is valid only for a database without Cloud Teams.
 
-## 7. Artwork (no upload; separate decision)
+## 7. Artwork (historical pre-release plan; published 2026-12-08, see sections 11 and 12)
 
 - 332 forms; 325 have thumbnail, card and artwork WebP (975 files, 83,160,648 bytes) in the ignored `research/generated/release/artwork-manifest.json`. Seven forms keep the crest fallback: `asellus, darunis, erina, gustave, mazrika-as, polka, rasz`.
 - Recorded permission for all 325: `Unverified; private local development only`, credit `Another Tier; original rights holder unverified`. No redistribution approval exists. `docs/design-system.md` forbids shipping such art. Publication stays blocked until written permission is recorded.
@@ -128,7 +128,7 @@ Procedure that keeps the restriction until authorized:
 3. **Restore.** After the deploy, set the command back to `[ "$VERCEL_ENV" != "preview" ]` and read the project setting back to confirm it matches byte for byte. Do the same after the F2 redeploy.
 4. Do not merge anything to `main` between P1 and the deploy: the approved SHA must remain the head, and later commits are canceled by the restriction anyway.
 
-## 9. What genuinely needs Alejandro
+## 9. What genuinely needed Alejandro (historical; all completed except item 3, see section 12)
 
 1. Authorize the window, the Production clones, the pause rule and the staged deploy (and Path B only if A fails).
 2. Run A2–D4 in the owner's terminal: direct owner URL, clone URLs and the key stay out of chat.
@@ -172,6 +172,25 @@ ehearsal-20261208` for review; they come from a non-authoritative cut and are no
 
 **Cleanup**: all clone branches and restore databases deleted; branches left `production` and `development`. Ignored Build Step is byte for byte `[ "$VERCEL_ENV" != "preview" ]` (it was never changed). The merge of `main` created a Git Production deployment that the Ignored Build Step cancelled, as designed.
 
-**Integration**: PR 20 squash-merged `release/2.0-artwork` into `main` as `bbb6fd1`; tree `3f5890f` equals the tree of `ca650d3`. Known deviation: GitHub's squash commit uses the owner's primary e-mail instead of the GitHub noreply address.
+**Integration**: PR 20 squash-merged `release/2.0-artwork` into `main` as `bbb6fd1`; tree `3f5890f` equals the tree of `ca650d3`. Known deviation: GitHub's squash commit used the owner's primary e-mail instead of the GitHub noreply address. `main` history was not rewritten; see section 12 for the controls applied afterwards.
 
 **Artwork risk**: images originate from a fan database and the original game art rights are unverified; publication is an owner decision, not a licence. Takedown: `NEXT_PUBLIC_ARTWORK_DISABLED=true`, per-form `portrait.disabled`, or delete the blobs.
+
+## 12. Final state and known limitations (repository closure, 2026-12-08)
+
+**Release state.** EdenForge 2.0 is accepted as released. Live: `dpl_H3TSvB2xUjk5drSE4UsZWzWYa3yB`, SHA `ca650d3e09894c48b988461e16265db8b8ac6038`, `main` tree `3f5890f` (identical). The Preview-only restriction (Ignored Build Step `[ "$VERCEL_ENV" != "preview" ]`) is in force and was not changed at any point: the CLI deployments used for the release do not evaluate it (Path A in section 8 worked; Path B was never needed), and the Git deployment created by merging into `main` was cancelled by it.
+
+**Limitations that remain, stated exactly.**
+
+1. **Discord is deferred.** `NEON_AUTH_DISCORD_ENABLED=false`; nothing about Discord was changed in 2.0.
+2. **Third-party artwork rights are unverified.** The 325 portraits come from a fan database (Another Tier) that hosts art whose original rights holder is unverified. Publication is an owner decision recorded on 2026-12-08, not a licence; no redistribution permission was obtained. Seven forms keep the crest fallback. Takedown: `NEXT_PUBLIC_ARTWORK_DISABLED=true`, per-form `portrait.disabled`, or deleting the blobs.
+3. **Independent custody of the backup key is pending owner confirmation.** The key exists only in the DPAPI file on the operator machine. Until the owner stores a second copy in a password manager (`scripts/backup-key.ps1 reveal`, own terminal, never through an assistant), every encrypted artifact is unrecoverable if that file is lost. The artifacts themselves have two verified copies (local and the private vault store).
+4. **Not included in the final Production smoke:** Collection link create, anonymous open and revoke (the six existing links were untouched), and the failed OAuth callback redirect to `/?auth=error`. The repository has automated coverage for both (integration and browser tests), but neither was exercised against the final Production deployment.
+5. Not measured: behavior under real concurrent traffic, and a 30-minute post-release observation window with no console errors or 5xx (Vercel reported no runtime errors in the periods checked).
+6. The second write-pause cut was proven consistent only for that moment; a later checkpoint needs its own proof (section 3).
+
+**Repository controls.**
+
+- Author and committer identity for this repository is the verified GitHub noreply address (local `user.email`; the global git identity of the operator machine is not changed). Web merges must set the merge author explicitly, for example `gh pr merge --squash --author-email <id>+<login>@users.noreply.github.com`, because GitHub's squash commit otherwise uses the account's primary address.
+- GitHub e-mail privacy stays enabled. `main` history is not rewritten and no force-push is used.
+- Never in Git: `.env*`, the backup key or DPAPI file, encrypted backups and ledgers (`%USERPROFILE%\.edenforge`), `research/`, `.playwright-cli/`, share tokens, session material, player data. This record contains only SHA-256 prefixes and digests.

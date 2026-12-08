@@ -60,6 +60,8 @@ Use the Vercel dashboard and `vercel logs --level error` (or the Logs page) filt
 
 ## Backup, restore and rollback
 
+> **Applies to databases without Cloud Teams only.** On the 2.0 schema (migrations 0005 to 0012) `pnpm db:ledger` on the live source is not the recovery procedure: use clone, `backup`, `fence-ledger` from the clone and a verified restore as described in `release-2.0-runbook.md` and `production-release.md` section 2. Never fence the live Production source.
+
 Neon's six-hour history and branches are short-term recovery, not a backup. For a retained backup, with `EDENFORGE_MIGRATION_DATABASE_URL` set to the direct owner URL and `EDENFORGE_BACKUP_KEY` set to 32 random bytes in base64 (for example `openssl rand -base64 32`):
 
 1. `pnpm db:backup <file>` reads every player table in one read-only repeatable-read transaction, so the file is a consistent snapshot, and writes AES-256-GCM ciphertext.
@@ -68,7 +70,7 @@ Neon's six-hour history and branches are short-term recovery, not a backup. For 
 
 The application backup does **not** include managed Auth identities or the catalog. Identities live in Neon Auth and are recovered through Neon (branch restore or the provider). After restoring data into a different branch, point the application and Auth at consistent branches and replay the current ledger.
 
-Keep a fresh ledger: export one after every account deletion and daily with the backup. A deletion or revocation that happened after the newest stored ledger is not known to a disaster restore, so repeat it by hand from the operator log. Never expose a restored database before the restore command succeeds. Links created after the backup are lost by design.
+Keep a fresh ledger: export one after every account deletion (on the 2.0 schema, take a new clone checkpoint instead). A deletion or revocation that happened after the newest stored ledger is not known to a disaster restore, so repeat it by hand from the operator log. Never expose a restored database before the restore command succeeds. Links created after the backup are lost by design.
 
 Keep keys and files out of Git, Vercel and chat, with a documented retention period. The same ledger replay applies to a Neon branch restored from history.
 
