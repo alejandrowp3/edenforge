@@ -80,7 +80,7 @@ export function FrontSeat(props: SeatProps) {
     props;
   const slot = team.slots[position];
   return (
-    <li className="relative min-w-0" data-flip={form?.id}>
+    <li className="relative flex min-w-0 flex-col" data-flip={form?.id}>
       <span
         data-fx="halo"
         aria-hidden="true"
@@ -98,9 +98,9 @@ export function FrontSeat(props: SeatProps) {
         aria-keyshortcuts={String(position + 1)}
         onClick={() => onSelect(position)}
         className={cn(
-          "group relative flex size-full min-w-0 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-pop)] motion-reduce:transition-none",
+          "group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-pop)] motion-reduce:transition-none",
           selected
-            ? "-translate-y-1.5 border-transparent shadow-[0_0_0_2px_var(--ef-canvas),0_0_0_4px_var(--ef-text)] motion-reduce:translate-y-0"
+            ? "-translate-y-1.5 border-transparent shadow-[0_0_0_2px_var(--ef-canvas),0_0_0_4px_var(--ef-text)]! motion-reduce:translate-y-0"
             : "border-border-deco hover:border-border-control",
         )}
       >
@@ -149,7 +149,7 @@ export function FrontSeat(props: SeatProps) {
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 pb-2 pt-1.5">
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-name-md">
+          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-[19px]">
             {visibleName(props) ?? "Empty"}
           </span>
           {form?.alias && (
@@ -158,18 +158,21 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {form && (
-            <span className="font-sans text-[12.5px] leading-tight text-text-2 md:hidden">
+            <span className="font-sans text-[12.5px] leading-tight text-text-2">
               {styleLabels[form.style]}
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
-          {slot.intent && (
-            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
-              {slot.intent}
-            </span>
-          )}
         </span>
       </button>
+      <span
+        className={cn(
+          "mt-2 block px-1 text-center font-sans text-[11.5px] font-semibold uppercase leading-tight tracking-[0.16em] [overflow-wrap:anywhere]",
+          slot.intent ? "text-gold-ink" : "text-text-3",
+        )}
+      >
+        {slot.intent || "No intent"}
+      </span>
     </li>
   );
 }
@@ -192,11 +195,11 @@ export function ReserveSeat(props: SeatProps) {
           "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border hover:border-border-control",
-          !slot.assignment && "border-dashed",
+            : "hover:border-text-3",
+          "border-dashed border-border-control",
         )}
       >
-        <span className="block w-11 shrink-0">
+        <span className="block w-[52px] shrink-0">
           {form ? (
             <PortraitArt
               name={form.name}
@@ -220,10 +223,9 @@ export function ReserveSeat(props: SeatProps) {
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
-            {positionNumerals[position]} ·{" "}
-            {form ? styleLabels[form.style] : "Empty"}
+            {positionNumerals[position]} · {slot.intent || "No intent"}
           </span>
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {visibleName(props) ?? "Add a traveller"}
           </span>
           {form?.alias && (
@@ -232,11 +234,6 @@ export function ReserveSeat(props: SeatProps) {
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
-          {slot.intent && (
-            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
-              {slot.intent}
-            </span>
-          )}
         </span>
       </button>
     </li>
@@ -265,24 +262,26 @@ export function SidekickSeat({
         aria-label={`${sidekickLabels[position]}: ${name ?? "not set"}. ${sidekickStatus(reference)}.`}
         onClick={() => onSelect(position)}
         className={cn(
-          "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
+          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-full border border-transparent py-1 pl-1 pr-4 text-left transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border-deco/60 hover:border-border-deco",
-          !reference && "border-dashed",
+            : "hover:bg-secondary/60",
         )}
       >
         <span
           aria-hidden="true"
-          className="grid size-11 shrink-0 place-items-center rounded-full border border-border-deco bg-sunken font-serif text-[18px] text-gold-ink"
+          className={cn(
+            "grid size-[60px] shrink-0 place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
+            !reference && "border-dashed",
+          )}
         >
           {name ? name.charAt(0).toLocaleUpperCase("en") : <Plus size={16} />}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
+          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-text-3">
             {position === "main" ? "Main" : "Sub"}
           </span>
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {name ?? "Choose a Sidekick"}
           </span>
           {reference && (

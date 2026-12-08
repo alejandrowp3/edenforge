@@ -437,7 +437,7 @@ export function PortraitTile({
             </span>
           )}
         </div>
-        <span className="flex min-w-0 items-center gap-[5px] font-sans text-[12px] leading-[1.2] text-text-3">
+        <span className="flex min-w-0 items-center gap-[5px] font-sans text-[11.5px] leading-[1.2] text-text-3 md:text-[12px]">
           <ElementIcon element={key} size={13} />
           <span
             className={cn("truncate", alter && "font-medium text-gold-ink")}

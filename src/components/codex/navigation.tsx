@@ -121,24 +121,79 @@ export function CompletionSummary({
   compact: boolean;
 }) {
   if (compact) {
+    // Mobile: the approved two-column card, big number with progress on the left and Stellar Awakening on the right.
     return (
-      <section aria-label="Progress" className="flex flex-col gap-[7px]">
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[24px] leading-none tabular-nums">
-            {owned}
-          </span>
-          <span className="font-sans text-[13.5px] text-text-3">
-            / {noun(total, "form")}
-          </span>
-          <span className="ml-auto font-sans text-[13px] font-medium tabular-nums text-text-2">
-            {companionsDone}/{companions} complete
-            {showAwakening ? ` · ${awakening.awakenedTotal} awakened` : ""}
-          </span>
-        </div>
-        <ProgressBar
-          value={percent}
-          label={`${owned} of ${count(total, "form")} owned`}
+      <section
+        aria-label="Progress"
+        className="relative overflow-hidden rounded-[14px] border border-border bg-surface px-4 py-3.5 shadow-ef-1"
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-[50px] -top-[70px] size-[220px] rounded-full border border-border-deco opacity-25"
         />
+        <div className="relative grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-center gap-x-3.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-sans text-[12.5px] font-medium text-text-3">
+              Forms owned
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-serif text-[28px] leading-none tabular-nums">
+                {owned}
+              </span>
+              <span className="font-sans text-[13px] text-text-3">
+                / {total}
+              </span>
+              <span className="ml-auto font-sans text-[13px] font-semibold tabular-nums text-owned-ink">
+                {percent}%
+              </span>
+            </div>
+            <ProgressBar
+              marker
+              value={percent}
+              label={`${owned} of ${count(total, "form")} owned`}
+            />
+            <span className="font-sans text-[12px] text-text-3">
+              {companionsDone}/{companions} companions complete
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1 border-l border-border pl-3.5">
+            {showAwakening ? (
+              <>
+                <span className="flex items-center gap-[5px] font-sans text-[12.5px] font-medium text-text-3">
+                  <StarGlyph size={12} filled className="text-sa" />
+                  Stellar Awakening
+                </span>
+                <div className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="font-serif text-[28px] leading-none tabular-nums">
+                    {awakening.awakenedVerified}
+                  </span>
+                  <span className="font-sans text-[13px] text-text-3">
+                    / {awakening.verifiedEligible} verified
+                  </span>
+                </div>
+                {awakening.awakenedUnconfirmed > 0 && (
+                  <span className="font-sans text-[12px] text-text-3">
+                    +{awakening.awakenedUnconfirmed} unconfirmed
+                  </span>
+                )}
+                <span className="sr-only">
+                  {awakening.awakenedVerified} of{" "}
+                  {count(awakening.verifiedEligible, "form")} with verified
+                  eligibility awakened.{" "}
+                  {count(awakening.unconfirmedForms, "form")}{" "}
+                  {noun(awakening.unconfirmedForms, "has", "have")} unconfirmed
+                  eligibility.
+                </span>
+              </>
+            ) : (
+              <span className="text-[13px] text-text-3">
+                {awakeningUnknown
+                  ? "Awakening totals unavailable for this link"
+                  : "Stellar Awakening not shared"}
+              </span>
+            )}
+          </div>
+        </div>
       </section>
     );
   }

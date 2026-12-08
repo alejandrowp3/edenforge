@@ -988,11 +988,43 @@ export function TeamEditor({
             aria-labelledby="formation-title"
             data-el={balance[0]?.[0]}
             className={cn(
-              "rounded-xl border border-border p-3 md:p-4",
+              "relative overflow-hidden rounded-xl border border-border p-3 md:p-4",
               balance.length > 0 ? "ef-band" : "bg-sunken",
             )}
           >
-            <div className="mb-2.5 flex items-center gap-3">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 400 200"
+              preserveAspectRatio="xMidYMax slice"
+              className="pointer-events-none absolute inset-0 size-full text-gold opacity-30"
+            >
+              <circle
+                cx="200"
+                cy="260"
+                r="220"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth=".6"
+              />
+              <circle
+                cx="200"
+                cy="260"
+                r="170"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth=".5"
+                strokeDasharray="1.5 4"
+              />
+              <circle
+                cx="200"
+                cy="260"
+                r="120"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth=".5"
+              />
+            </svg>
+            <div className="relative mb-2.5 flex items-center gap-3">
               <h3
                 id="formation-title"
                 className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2"
@@ -1013,56 +1045,7 @@ export function TeamEditor({
               ))}
             </ol>
             <ElementBalance balance={balance} />
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div>
-                <h3 className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2">
-                  Bench · reserves · optional
-                </h3>
-                <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
-                  {reservePositions.map((position) => (
-                    <ReserveSeat key={position} {...seatProps(position)} />
-                  ))}
-                </ol>
-              </div>
-              <div>
-                <h3 className="mb-2 font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2">
-                  Companions · Sidekicks
-                </h3>
-                <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
-                  {(["main", "sub"] as const).map((position) => (
-                    <SidekickSeat
-                      key={position}
-                      position={position}
-                      reference={team.sidekicks[position]}
-                      selected={
-                        selection?.kind === "sidekick" &&
-                        selection.position === position
-                      }
-                      onSelect={(next) => {
-                        setPicking(false);
-                        setSelection((current) =>
-                          current?.kind === "sidekick" &&
-                          current.position === next
-                            ? null
-                            : { kind: "sidekick", position: next },
-                        );
-                      }}
-                    />
-                  ))}
-                </ol>
-              </div>
-            </div>
           </section>
-
-          {warnings.length > 0 && (
-            <InlineNotice tone="warning" title="Worth a look">
-              <ul className="m-0 list-disc pl-4">
-                {warnings.map((issue, index) => (
-                  <li key={index}>{describeIssue(issue)}</li>
-                ))}
-              </ul>
-            </InlineNotice>
-          )}
 
           {selection && medium && consoleBody && (
             <section
@@ -1073,6 +1056,56 @@ export function TeamEditor({
             >
               {consoleBody}
             </section>
+          )}
+
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <div>
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[15px] font-normal uppercase tracking-[0.16em] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+                Reserve
+              </h3>
+              <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+                {reservePositions.map((position) => (
+                  <ReserveSeat key={position} {...seatProps(position)} />
+                ))}
+              </ol>
+            </div>
+            <div>
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[15px] font-normal uppercase tracking-[0.16em] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+                Sidekicks
+              </h3>
+              <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+                {(["main", "sub"] as const).map((position) => (
+                  <SidekickSeat
+                    key={position}
+                    position={position}
+                    reference={team.sidekicks[position]}
+                    selected={
+                      selection?.kind === "sidekick" &&
+                      selection.position === position
+                    }
+                    onSelect={(next) => {
+                      setPicking(false);
+                      setSelection((current) =>
+                        current?.kind === "sidekick" &&
+                        current.position === next
+                          ? null
+                          : { kind: "sidekick", position: next },
+                      );
+                    }}
+                  />
+                ))}
+              </ol>
+            </div>
+          </div>
+
+          {warnings.length > 0 && (
+            <InlineNotice tone="warning" title="Worth a look">
+              <ul className="m-0 list-disc pl-4">
+                {warnings.map((issue, index) => (
+                  <li key={index}>{describeIssue(issue)}</li>
+                ))}
+              </ul>
+            </InlineNotice>
           )}
         </div>
 

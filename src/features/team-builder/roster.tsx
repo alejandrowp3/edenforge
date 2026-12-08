@@ -33,7 +33,7 @@ import {
 } from "../catalog/schema";
 import type { CollectionAvailability } from "./composition";
 import type { Position, Team } from "./model";
-import { positionLabels } from "./picks";
+import { positionLabels, positionNumerals } from "./picks";
 import {
   elementOf,
   formLabel,
@@ -238,9 +238,12 @@ function RosterContent({
           {leading}
           <div className="min-w-0 flex-1">
             <p className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
-              Roster · {positionLabels[position]}
+              Choose for
             </p>
-            <h2 className="font-serif text-[22px] leading-[1.15]">{heading}</h2>
+            <h2 className="font-serif text-[24px] leading-[1.15]">
+              <span className="sr-only">{heading}: </span>
+              Position {positionNumerals[position]}
+            </h2>
             <p
               role="status"
               className="flex items-center gap-2 font-sans text-[13px] text-text-2 empty:hidden"

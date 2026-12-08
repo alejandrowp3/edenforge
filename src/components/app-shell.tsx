@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { transition } from "../lib/fx";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { reducedMotion, transition } from "../lib/fx";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -78,6 +79,23 @@ const items: {
  * The approved Traveller's Codex shell: a 232px sidebar from 1024px, a 56px app bar plus bottom navigation
  * below it, and a single scrolling main area. Team Builder and Character Build are labelled visual previews.
  */
+/** The gold marker that slides to the active destination (shared layout animation). */
+function NavBar({ id, className }: { id: string; className: string }) {
+  const reduced = useReducedMotion();
+  return (
+    <motion.span
+      layoutId={id}
+      aria-hidden="true"
+      className={cn("bg-border-deco", className)}
+      transition={
+        reduced
+          ? { duration: 0 }
+          : { type: "spring", stiffness: 420, damping: 34 }
+      }
+    />
+  );
+}
+
 export function AppShell({
   reference,
   hostedOnly = false,
@@ -159,6 +177,22 @@ export function AppShell({
       .querySelector<HTMLElement>("[data-scroller]")
       ?.scrollTo({ top: 0 });
   };
+  // Screens fade in as the destination changes; the first paint stays still.
+  const firstScreen = useRef(true);
+  useEffect(() => {
+    if (firstScreen.current) {
+      firstScreen.current = false;
+      return;
+    }
+    if (reducedMotion()) return;
+    document.querySelector<HTMLElement>("[data-scroller]")?.animate(
+      [
+        { opacity: 0, transform: "translateY(8px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+  }, [current]);
   const dark = mounted && resolvedTheme === "dark";
   const themeOptions = [
     { value: "light", label: "Light", path: paths.sun },
@@ -241,13 +275,12 @@ export function AppShell({
                       : "font-medium text-text-2",
                   ),
                   <>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px] bg-border-deco transition-opacity duration-fast",
-                        current === item.key ? "opacity-100" : "opacity-0",
-                      )}
-                    />
+                    {current === item.key && (
+                      <NavBar
+                        id="nav-side"
+                        className="absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px]"
+                      />
+                    )}
                     <NavIcon
                       name={item.icon}
                       className={
@@ -273,13 +306,12 @@ export function AppShell({
                       : "font-medium text-text-2",
                   ),
                   <>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px] bg-border-deco",
-                        current === item.key ? "opacity-100" : "opacity-0",
-                      )}
-                    />
+                    {current === item.key && (
+                      <NavBar
+                        id="nav-side"
+                        className="absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px]"
+                      />
+                    )}
                     <NavIcon
                       name={item.icon}
                       className={
@@ -394,7 +426,7 @@ export function AppShell({
             id="roster"
             data-scroller
             tabIndex={-1}
-            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[radial-gradient(900px_520px_at_85%_-15%,#FBF3E2,transparent_60%)] outline-none dark:bg-[radial-gradient(1100px_600px_at_85%_-12%,rgba(70,108,160,0.26),transparent_62%)]"
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
           >
             {(!onTeamsRoute || visitedCollection || fragment) && (
               <div hidden={onTeamsRoute && !fragment}>
@@ -429,13 +461,12 @@ export function AppShell({
                     : "font-medium text-text-2",
                 ),
                 <>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute -top-1 left-[28%] right-[28%] h-0.5 rounded-[2px] bg-border-deco transition-opacity duration-fast",
-                      current === item.key ? "opacity-100" : "opacity-0",
-                    )}
-                  />
+                  {current === item.key && (
+                    <NavBar
+                      id="nav-bottom"
+                      className="absolute -top-1 left-[28%] right-[28%] h-0.5 rounded-[2px]"
+                    />
+                  )}
                   <NavIcon
                     name={item.icon}
                     size={20}

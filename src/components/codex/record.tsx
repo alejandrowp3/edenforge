@@ -76,10 +76,10 @@ export const CharacterRecord = memo(
         id={`identity-${identity.id}`}
         aria-label={`${identity.name}${alterNote}, ${ownedCount} of ${count(total, "form")} owned`}
         className={cn(
-          "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-lg border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto] grid-cols-[var(--pw)_minmax(0,1fr)]",
+          "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto] grid-cols-[var(--pw)_minmax(0,1fr)]",
           comfy
             ? "p-3 [--pw:84px] md:p-4 md:[--pw:96px] lg:[--pw:112px]"
-            : "p-2.5 [--pw:52px] md:[--pw:60px]",
+            : "p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >
         <PortraitArt
