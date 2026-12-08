@@ -1,6 +1,6 @@
 # EdenForge 2.0 — Production release runbook
 
-Application SHA approved for release: `b0cf78a3ebc114394a700262e18cc399812f009f`. Status 2026-12-08: preflight and rollback-compatibility evidence complete; **nothing has been executed on Production**. Every step in section 4 needs the owner's explicit authorization. Release decisions: in-place migration, existing Production database preserved, Team Sharing enabled after the smoke tests, Discord disabled, artwork publication a separate decision (section 7).
+Application SHA approved for release: `b0cf78a3ebc114394a700262e18cc399812f009f`. Status 2026-12-08: preflight, rollback-compatibility evidence and the isolated clone rehearsal (section 10) are complete; **the live Production source was only read, never written, paused or fenced**. Every step in section 4 needs the owner's explicit authorization. Release decisions: in-place migration, existing Production database preserved, Team Sharing enabled after the smoke tests, Discord disabled, artwork publication a separate decision (section 7).
 
 ## 1. Facts (read-only, 2026-12-08)
 
@@ -28,7 +28,7 @@ Application SHA approved for release: `b0cf78a3ebc114394a700262e18cc399812f009f`
 
 - **Quiet database** (used before each cut): with the direct owner URL, three samples 20 s apart show no `edenforge_runtime` session in `active` or `idle in transaction`, no held advisory lock, and identical write counters (`pg_stat_user_tables` inserts+updates+deletes summed over the `edenforge` schema). Combined with at least 300 s since the pause was verified (function timeout is 300 s).
 - **Canonical digest** `D(db)`: in one `REPEATABLE READ READ ONLY` transaction, for each table `edenforge.<t>` compute `md5(string_agg(row_to_json(t)::text, E'\n' order by <primary key>))` and the row count. Tables: `collection_forms`, `identity_progress`, `collection_revisions`, `collection_shares` (including `token_digest`, `expires_at`, `revoked_at`), `account_deletions`, `teams` (revision and payload), `team_deletions`, `team_receipts`, `team_receipt_counts`, plus after 0010 `team_shares`, `team_share_receipts`, `team_share_receipt_counts`. Also the journal hashes and the control row (`state`, `generation`, `source_id`). Comparing counts alone is not accepted.
-- **Expected restore differences**, only these: the restored control row (new generation, Cloud Teams disabled). Any other difference aborts, and the list is confirmed on the first clone rehearsal before the window.
+- **Expected restore differences**, confirmed by the 2026-12-08 rehearsal and only these: (1) the control row (new generation, new source id, Cloud Teams `disabled`); (2) `team_receipts` and `team_receipt_counts` are emptied by design (`team-recovery.ts`: generation rotation rejects every old command, so old receipts are not carried). Everything else, including `collection_forms`, `collection_revisions`, `collection_shares` (tokens, expiry, `revoked_at`), `team_deletions`, `teams`, `identity_progress`, the catalog and the first ten journal hashes, must match entry by entry. After 0012 read the control row from `edenforge.cloud_team_control_backing`: the `cloud_team_control` view refuses ad-hoc reads (`Use compatible Team Sharing maintenance tools`).
 
 ## 4. Executable sequence
 
@@ -55,7 +55,8 @@ Owner terminal, from clean checkouts: `PINNED` = `2c00177` (previous tooling) an
 
 **C. Migration** (live source, `CAND`, gates closed)
 
-- C1. `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:verify` with both URLs. Required: journal 13; pre-existing tables identical to `D0`; new tables empty; control `ready` with the same generation and source id; verification passes. Anything else: abort (4 abort conditions). Migrations are not reverted.
+- C1. **Failure after this step begins never reopens writes automatically.** Writes stay paused until the runtime and schema pair is confirmed: journal count, control row, `D0` equality of pre-existing tables, and a deployment that is known compatible (the previous one is compatible with 0010–0012, section 6). Only then unpause, by an explicit owner decision.
+- C1 (continued). `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:verify` with both URLs. Required: journal 13; pre-existing tables identical to `D0`; new tables empty; control `ready` with the same generation and source id; verification passes. Anything else: abort (4 abort conditions). Migrations are not reverted.
 
 **D. v3 recovery evidence (gate before reopening writes)**
 
@@ -77,6 +78,8 @@ Owner terminal, from clean checkouts: `PINNED` = `2c00177` (previous tooling) an
 - F1. Disable the pause rule and publish. Synthetic Google account: Guest catalog and teams; record a form and reload; create, edit, duplicate and delete a Cloud team; Collection link create, anonymous open, revoke; sign-out invalidates the old token; failed callback ends on `/?auth=error`; 30 minutes without console errors or 5xx. Delete the synthetic account with the documented purge.
 - F2. **Enable Team Sharing after F1 passes.** In the owner's terminal generate a versioned keyring (`{"current":1,"keys":{"1":"<32 random bytes, base64url>"}}`); store a copy in the password manager; set `EDENFORGE_TEAM_SHARE_KEYRING` and `EDENFORGE_TEAM_SHARING_DEVELOPMENT=1` as sensitive Production variables; redeploy the same SHA with the same staged procedure (E1–E3). Smoke: publish from Guest and from Cloud, resolve anonymously in a private window, revoke, copy into the library, 404 after revoke. Then repeat B and D steps once with a fresh clone (fenced ledger from the clone) to prove recovery with live Sharing data.
 - F3. Remove temporary rules, restore the Ignored Build Step if it was changed (8), delete any remaining clone, record the final digests and the SHA.
+
+`pnpm db:verify` needs the pooled runtime URL (role `edenforge_runtime`) of the target; run it with the owner's runtime credential. The rehearsal could not run it because that password is not available outside Production.
 
 ## 5. Abort conditions and rollback actions
 
@@ -132,3 +135,23 @@ Procedure that keeps the restriction until authorized:
 3. Confirm the second key copy and choose the independent artifact location.
 4. Provide the Production keyring generation at F2 (owner terminal) and confirm the exact moment to enable Sharing.
 5. Artwork: record permission, or keep the fallbacks (separate decision).
+
+## 10. Rehearsal record, 2026-12-08 (private clones, nothing live changed)
+
+Clones were Neon branches of `production` (point-in-time, copy-on-write). Live traffic was **not paused**, so equality was proven against the same-moment live digest, not under the authoritative cut. The live source was read-only throughout and its digest was unchanged at the end.
+
+| Check                                                                                      | Result                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clone identity, C1 (branch of production, own endpoint)                                    | 13 of 13 digests equal to live `D0` (counts and md5 per table, control row, journal)                                                                                         |
+| v2 backup and fenced ledger from C1 (previous tooling `2c00177`)                           | written; only C1 fenced                                                                                                                                                      |
+| Restore into T1 (migrated to 0009, seeded)                                                 | restored; all tables equal to `D0` except the three expected differences (section 3)                                                                                         |
+| Wrong key / modified ledger on an empty T1b                                                | both refused (AES-GCM authentication); T1b stayed empty in `restore-blocked`                                                                                                 |
+| Migration of a clone to 0012 (candidate tooling)                                           | journal 13, first ten hashes unchanged, pre-existing tables identical to `D0`, new tables empty, control `ready` with the same source id and generation, seed changed 0 rows |
+| v3 backup and fenced ledger from a clone of the migrated clone                             | written; only that clone fenced                                                                                                                                              |
+| Restore v3 into T2 (migrated to 0012)                                                      | restored; equal to the migrated clone except control and receipts; Cloud Teams `disabled`; deletion markers (5) and revoked/active shares (6) identical                      |
+| Wrong key / modified ledger on T2b                                                         | both refused; T2b empty                                                                                                                                                      |
+| Previous runtime on 0012 (`cloud-teams-rollback.integration.ts`), current v3 recovery test | both pass (Development, synthetic data)                                                                                                                                      |
+| Cleanup                                                                                    | all three clone branches and their databases deleted; branches left: `production`, `development`; endpoints left: the two originals                                          |
+
+Not verified: `db:verify` on the migrated clone (runtime-role password unavailable), live pause rule, behavior under real concurrent traffic. Encrypted rehearsal pairs (v2, v3) remain in `%USERPROFILE%.edenforgeackups
+ehearsal-20261208` for review; they come from a non-authoritative cut and are not release artifacts.
