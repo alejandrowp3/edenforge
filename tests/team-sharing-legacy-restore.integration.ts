@@ -38,6 +38,12 @@ test(
     );
     assert.equal(owner.pathname, "/edenforge_test");
     assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    // The runtime connection writes in the transition rehearsal: it must be the same Development endpoint.
+    const runtime = new URL(
+      process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
+    );
+    assert.equal(runtime.pathname, "/edenforge_test");
+    assert.equal(runtime.hostname.replace("-pooler.", "."), owner.hostname);
     const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
     const temp = await mkdtemp(join(tmpdir(), "edenforge-a1-restore-"));
     const names: string[] = [];
@@ -300,7 +306,7 @@ test(
         ),
         1,
       );
-      const runtimeUrl = new URL(process.env.EDENFORGE_TEST_DATABASE_URL!);
+      const runtimeUrl = new URL(runtime.href);
       runtimeUrl.pathname = "/" + legacy.name;
       process.env.EDENFORGE_TEST_DATABASE_URL = runtimeUrl.href;
       const app = openDatabase("EDENFORGE_TEST_DATABASE_URL");
