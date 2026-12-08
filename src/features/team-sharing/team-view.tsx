@@ -221,7 +221,11 @@ function LineupFigure({
   return (
     <motion.span
       initial={{ opacity: 0, y: reduced ? 0 : 36, scale: 0.94 }}
-      animate={{ opacity: 1, y: 0, scale: (centre ? 1 : 0.9) * (compact ? 1.05 : 1) }}
+      animate={{
+        opacity: 1,
+        y: 0,
+        scale: (centre ? 1 : 0.9) * (compact ? 1.05 : 1),
+      }}
       transition={
         reduced
           ? { duration: 0.14 }

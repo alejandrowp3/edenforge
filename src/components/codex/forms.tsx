@@ -1,5 +1,7 @@
 "use client";
 
+import { burst, pointOf } from "../../lib/fx";
+
 import { ChevronRight, Info } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
@@ -341,6 +343,7 @@ export function PortraitTile({
             : "bg-border",
       )}
       data-el-frame={key}
+      data-tile={form.id}
     >
       {awakened && awakenPresses > 0 && (
         <span
@@ -367,9 +370,18 @@ export function PortraitTile({
           type="button"
           aria-pressed={owned}
           aria-label={`Ownership for ${label}`}
-          onClick={() => {
+          onClick={(event) => {
             pressOwn();
             actions.onToggle(form.id);
+            if (!owned) {
+              const [x, y] = pointOf(event);
+              burst(x, y, {
+                n: 9,
+                colors: ["#2F6F72", "#7FC6C9", "#C9A55E"],
+                dist: 44,
+                size: 5,
+              });
+            }
           }}
           className={cn(
             frame,
@@ -403,9 +415,19 @@ export function PortraitTile({
                 unknown={unknown}
                 label={`Stellar Awakening for ${label}`}
                 unconfirmed={availability === "unknown"}
-                onToggle={() => {
+                onToggle={(event) => {
                   pressAwaken();
                   actions.onAwaken(form.id, !awakened);
+                  if (!awakened) {
+                    const [x, y] = pointOf(event);
+                    burst(x, y, {
+                      n: 12,
+                      colors: ["#F3DE9F", "#C9A55E", "#FFF6DA"],
+                      dist: 54,
+                      size: 8,
+                      star: true,
+                    });
+                  }
                 }}
               />
             )}
@@ -441,7 +463,7 @@ function TileStar({
   unknown: boolean;
   unconfirmed: boolean;
   label: string;
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [presses, press] = usePress();
   return (
@@ -449,9 +471,9 @@ function TileStar({
       type="button"
       aria-label={label + (unconfirmed ? " (eligibility not confirmed)" : "")}
       aria-pressed={awakened}
-      onClick={() => {
+      onClick={(event) => {
         press();
-        onToggle();
+        onToggle(event);
       }}
       className="-my-1.5 -mr-2 grid size-11 shrink-0 place-items-center max-md:-mr-3 max-md:w-8"
     >

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { transition } from "../lib/fx";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -307,7 +308,7 @@ export function AppShell({
                   role="radio"
                   aria-checked={activeTheme === option.value}
                   title={option.label}
-                  onClick={() => setTheme(option.value)}
+                  onClick={() => void transition(() => setTheme(option.value))}
                   className={cn(
                     "flex h-12 flex-col items-center justify-center gap-[3px] rounded-sm font-sans text-[12px]",
                     activeTheme === option.value
@@ -356,7 +357,9 @@ export function AppShell({
               aria-label={
                 dark ? "Switch to light theme" : "Switch to dark theme"
               }
-              onClick={() => setTheme(dark ? "light" : "dark")}
+              onClick={() =>
+                void transition(() => setTheme(dark ? "light" : "dark"))
+              }
               className="grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary"
             >
               <PathIcon d={dark ? paths.sun : paths.moon} size={19} />

@@ -18,11 +18,7 @@ import {
   titleCase,
   weaponName,
 } from "../../components/icons";
-import {
-  mirrorUrl,
-  type Catalog,
-  type Form,
-} from "../catalog/schema";
+import { mirrorUrl, type Catalog, type Form } from "../catalog/schema";
 import { type Collection, type FormProgress } from "./model";
 import { encodeShare, publishShareLink } from "./share";
 import { count } from "../../lib/plural";

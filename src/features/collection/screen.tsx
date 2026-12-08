@@ -97,6 +97,7 @@ import {
 import { awakeningStats } from "./stats";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
+import { useGridFlip } from "./grid-motion";
 import { flushSync } from "react-dom";
 import { transition } from "../../lib/fx";
 import { snapshotOf } from "./share";
@@ -329,6 +330,9 @@ export function CollectionScreen({
     collection.forms,
     catalogIndex,
   ]);
+  useGridFlip(
+    `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,
+  );
   const byName = filters.sort === "name";
   const sections = useMemo(
     () =>

@@ -160,9 +160,10 @@ export function CharacterDetail({
   function toggleAwakened(event: React.MouseEvent<HTMLButtonElement>) {
     const [x, y] = pointOf(event);
     const now = !awakened;
+    const star = event.currentTarget.querySelector("svg");
     actions.onAwaken(form.id, now);
     requestAnimationFrame(() => {
-      pop(event.currentTarget.querySelector("svg"), now ? [420, 9] : [600, 30]);
+      pop(star, now ? [420, 9] : [600, 30]);
       if (!now) return;
       const stage = root.current?.querySelector("[data-stage]");
       play(
