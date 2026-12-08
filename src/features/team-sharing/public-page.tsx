@@ -230,7 +230,7 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
         <Lineup view={view} catalog={catalog} reduced={reduced} />
         <motion.div
           {...rise}
-          className="relative hidden flex-col items-center gap-2.5 bg-gradient-to-t from-canvas from-55% via-canvas/85 to-transparent px-6 pb-9 pt-24 text-center md:flex"
+          className="relative -mt-9 hidden flex-col items-center gap-2.5 px-6 pb-9 pt-2 text-center md:flex"
         >
           {view.purpose && (
             <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink [overflow-wrap:anywhere]">

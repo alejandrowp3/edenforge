@@ -276,7 +276,10 @@ function LineupFigure({
             alt=""
             decoding="async"
             onError={() => setFailed((list) => [...list, src])}
-            className="absolute inset-x-0 bottom-0 h-[94%] w-full object-contain object-bottom drop-shadow-[0_10px_18px_rgba(6,12,24,.25)]"
+            className={cn(
+              "absolute bottom-0 left-1/2 h-[94%] -translate-x-1/2 object-contain object-bottom drop-shadow-[0_10px_18px_rgba(6,12,24,.25)]",
+              compact ? "w-[135%] max-w-none" : "w-[150%] max-w-none",
+            )}
           />
         ) : (
           <span className="absolute bottom-[16%] left-1/2 grid aspect-square w-[56%] -translate-x-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(28px,5vw,48px)] leading-none text-[#FFFDF8]">
@@ -532,7 +535,7 @@ function FrontTile({
           catalog={catalog}
           initialSize={34}
           glyphSize={0}
-          className="aspect-[5/4] rounded-none"
+          className="aspect-[4/5] rounded-none"
         />
         <span
           aria-hidden="true"
@@ -559,7 +562,7 @@ function FrontTile({
         )}
         <span
           className={cn(
-            "font-serif text-[16.5px] leading-[1.15]",
+            "font-serif text-[17px] leading-[1.15] md:text-[19px]",
             slot.historical && "text-text-2",
             wrap,
           )}
