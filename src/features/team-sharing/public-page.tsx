@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Copy } from "lucide-react";
@@ -15,10 +15,15 @@ import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import { motion, useReducedMotion } from "motion/react";
 import { t } from "../../lib/motion";
+import { useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
-import { readShareToken, resolvedTeamSchema, type ResolvedTeam } from "./api";
+import { readShareToken, type ResolvedTeam } from "./api";
+import { CopyDialog } from "./copy-dialog";
+import type { HeldCopy } from "./copy-client";
+import { clearCopyReturn, copyReturnKey, readCopyReturn } from "./copy-return";
 import { expiryLine } from "./format";
+import { Busy, Closed, resolveShare } from "./resolve";
 import { Lineup, PublicSections } from "./team-view";
 import { buildTeamView } from "./view";
 
@@ -30,33 +35,6 @@ const subscribe = (notify: () => void) => {
     window.removeEventListener("popstate", notify);
   };
 };
-
-class Closed extends Error {}
-class Busy extends Error {
-  constructor(readonly limited: boolean) {
-    super("busy");
-  }
-}
-
-/** The fragment never reaches the server on page load; the token is sent only by this explicit POST. */
-async function resolve(
-  token: string,
-  signal: AbortSignal,
-): Promise<ResolvedTeam> {
-  const response = await fetch("/api/team-shares/resolve", {
-    method: "POST",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-  });
-  if (response.status === 404) throw new Closed();
-  if (!response.ok) throw new Busy(response.status === 429);
-  const parsed = resolvedTeamSchema.safeParse(await response.json());
-  // A snapshot this build cannot read is treated like any other unavailable link.
-  if (!parsed.success) throw new Closed();
-  return parsed.data;
-}
 
 function Header({ action }: { action?: boolean }) {
   return (
@@ -158,7 +136,14 @@ function Problem({ children, retry }: { children: string; retry: () => void }) {
   );
 }
 
-export function PublicTeamPage({ reference }: { reference: CatalogReference }) {
+export function PublicTeamPage({
+  reference,
+  cloudTeams = false,
+}: {
+  reference: CatalogReference;
+  /** Cloud teams are switched on for this deployment. */
+  cloudTeams?: boolean;
+}) {
   const hash = useSyncExternalStore(
     subscribe,
     () => window.location.hash,
@@ -167,7 +152,7 @@ export function PublicTeamPage({ reference }: { reference: CatalogReference }) {
   const token = hash === null ? undefined : readShareToken(hash);
   const share = useQuery({
     queryKey: ["public-team-share", token],
-    queryFn: ({ signal }) => resolve(token!, signal),
+    queryFn: ({ signal }) => resolveShare(token!, signal),
     enabled: Boolean(token),
     staleTime: 0,
     gcTime: 0,
@@ -199,11 +184,46 @@ export function PublicTeamPage({ reference }: { reference: CatalogReference }) {
     );
   if (!share.data || !catalog.data)
     return <Pending>Opening shared team…</Pending>;
-  return <Loaded share={share.data} catalog={catalog.data} />;
+  return (
+    <Loaded
+      token={token}
+      share={share.data}
+      catalog={catalog.data}
+      cloudTeams={cloudTeams}
+    />
+  );
 }
 
-function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
+const noSubscribe = () => () => {};
+
+function Loaded({
+  token,
+  share,
+  catalog,
+  cloudTeams,
+}: {
+  token: string;
+  share: ResolvedTeam;
+  catalog: Catalog;
+  cloudTeams: boolean;
+}) {
   const reduced = useReducedMotion() ?? false;
+  const { session } = useAccountSession();
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [returnClosed, setReturnClosed] = useState(false);
+  const [closed, setClosed] = useState(false);
+  // The command stays here, not in the dialog, so reopening it after an unknown outcome replays the same one.
+  const held = useRef<HeldCopy | null>(null);
+  const returnRaw = useSyncExternalStore(
+    noSubscribe,
+    () => window.sessionStorage.getItem(copyReturnKey),
+    () => null,
+  );
+  // Back from signing in: show the destination choice again. Nothing was copied and nothing is copied until chosen.
+  const returning =
+    !returnClosed &&
+    session.state === "signed-in" &&
+    readCopyReturn({ getItem: () => returnRaw }) === token;
   const forms = useMemo(
     () => new Map(catalog.forms.map((form) => [form.id, form])),
     [catalog],
@@ -220,6 +240,12 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
     animate: { opacity: 1, y: 0 },
     transition: t(reduced).dialogIn,
   };
+  function closeCopy() {
+    clearCopyReturn(window.sessionStorage);
+    setReturnClosed(true);
+    setCopyOpen(false);
+  }
+  if (closed) return <Unavailable />;
   return (
     <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header action />
@@ -285,14 +311,15 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
       <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-[960px] items-center gap-3">
           <p className="min-w-0 flex-1 font-sans text-[13px] text-text-2 [text-wrap:pretty]">
-            <span className="min-[640px]:hidden">Copying is coming soon.</span>
+            <span className="min-[640px]:hidden">{expiry}</span>
             <span className="max-[639px]:hidden">
-              Copying this team to your own teams is coming soon.
+              Create an independent copy you can edit without changing the
+              original team.
             </span>
           </p>
           <Button
             variant="primary"
-            disabled
+            onClick={() => setCopyOpen(true)}
             className="h-12 shrink-0 px-5 text-[15.5px]"
             icon={<Copy size={16} aria-hidden="true" />}
           >
@@ -300,6 +327,19 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
           </Button>
         </div>
       </div>
+      {(copyOpen || returning) && (
+        <CopyDialog
+          token={token}
+          team={share.projection}
+          cloudTeams={cloudTeams}
+          heldRef={held}
+          onClose={closeCopy}
+          onUnavailable={() => {
+            clearCopyReturn(window.sessionStorage);
+            setClosed(true);
+          }}
+        />
+      )}
     </div>
   );
 }

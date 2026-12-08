@@ -1,9 +1,12 @@
 import { createStore } from "zustand/vanilla";
+import { copyPublicTeam } from "../team-sharing/copy.ts";
+import type { PublicTeam } from "../team-sharing/projection.ts";
 import {
   applyGuestTeamEdit,
   decodeGuestTeamLibrary,
   encodeGuestTeamLibrary,
   guestTeamStorageKey,
+  maxGuestTeams,
   type GuestTeamEdit,
   type GuestTeamLibrary,
   type TeamVersion,
@@ -13,10 +16,18 @@ import { createTeam, duplicateTeam } from "./operations.ts";
 
 type GuestStorage = Pick<Storage, "getItem" | "setItem">;
 type Changes = (refresh: () => void) => () => void;
-type Outcome = "saved" | "stale" | "unavailable" | "invalid" | "storage-error";
+type Outcome =
+  "saved" | "stale" | "unavailable" | "invalid" | "storage-error" | "capacity";
 /** What one edit committed: the exact revision it produced and the team before and after it. */
 type Committed = { version: TeamVersion; before: Team; after: Team };
-type Result = { status: Outcome; message?: string; committed?: Committed };
+type Result = {
+  status: Outcome;
+  message?: string;
+  committed?: Committed;
+  /** The team an import created, so the caller can open it. */
+  importedId?: string;
+};
+class CapacityError extends Error {}
 type Recovery = { kind: "start-over" } | { kind: "restore"; backup: string };
 type Lock = (write: () => Result) => Promise<Result>;
 
@@ -30,6 +41,8 @@ type GuestTeamState = {
   create: (name: string) => Promise<Result>;
   duplicate: (expected: TeamVersion, name?: string) => Promise<Result>;
   edit: (expected: TeamVersion, edit: GuestTeamEdit) => Promise<Result>;
+  /** Adds an independent copy of a shared team and selects it. Never touches an existing team. */
+  importShared: (projection: PublicTeam) => Promise<Result>;
   delete: (expected: TeamVersion) => Promise<Result>;
   select: (libraryId: string, teamId: string) => Promise<Result>;
   recover: (token: number, recovery: Recovery) => Promise<Result>;
@@ -175,6 +188,8 @@ export function createGuestTeamStore({
       try {
         next = change(saved.library);
       } catch (error) {
+        if (error instanceof CapacityError)
+          return failure("capacity", error.message);
         return failure(
           "invalid",
           error instanceof Error
@@ -242,6 +257,26 @@ export function createGuestTeamStore({
           selectedId: team.id,
         };
       }),
+    importShared: async (projection) => {
+      let importedId: string | undefined;
+      const result = await update((saved) => {
+        const library = saved ?? emptyLibrary();
+        if (library.teams.length >= maxGuestTeams)
+          throw new CapacityError(
+            "This device holds up to 50 teams. Delete a team before adding another.",
+          );
+        const team = copyPublicTeam(projection, makeId);
+        importedId = team.id;
+        return {
+          ...library,
+          teams: [...library.teams, { team, revision: 1 }],
+          selectedId: team.id,
+        };
+      });
+      return result.status === "saved" && importedId
+        ? { ...result, importedId }
+        : result;
+    },
     edit: async (expected, edit) => {
       let committed: Committed | undefined;
       const result = await changeTeam(expected, (library, index) => {

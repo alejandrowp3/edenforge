@@ -28,6 +28,8 @@ import {
   replaceStyle,
   setSidekick,
 } from "../../features/team-builder/operations.ts";
+import { copyPublicTeam } from "../../features/team-sharing/copy.ts";
+import { resolveTeamShare } from "../team-sharing/service.ts";
 import type { CollectionTransaction } from "./collection.ts";
 
 export class TeamFailure extends Error {
@@ -224,6 +226,30 @@ async function execute(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${user},983043))`,
     );
+  }
+  if (op.kind === "import-share") {
+    if (process.env.EDENFORGE_TEAM_SHARING_DEVELOPMENT !== "1")
+      throw new TeamFailure(503, "team-sharing-unavailable");
+    // Resolved here, under the recovery fence and the owner and share locks, so a revocation, expiry or
+    // purge ordered before this transaction can never produce a copy.
+    const shared = await resolveTeamShare(tx, op.token);
+    if (!shared) throw new TeamFailure(404, "share-unavailable");
+    const [row] = (
+      await tx.execute(
+        sql`select count(*) as count from edenforge.teams where user_id=${user}`,
+      )
+    ).rows;
+    if (Number(row.count) + 1 > maxGuestTeams)
+      throw new TeamFailure(409, "team-capacity");
+    return {
+      teams: [
+        await insertTeam(
+          tx,
+          user,
+          copyPublicTeam(shared.projection, randomUUID),
+        ),
+      ],
+    };
   }
   if (
     op.kind === "create" ||
