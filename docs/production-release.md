@@ -28,7 +28,9 @@ Checks already verified on development resources are in [cloud-release.md](cloud
 
 ## First backup and restoration check
 
-With the production direct owner URL in `EDENFORGE_MIGRATION_DATABASE_URL` for that shell only: `pnpm db:backup` and `pnpm db:ledger` into the backups folder (through `backup-key.ps1 run`), then restore the pair into a disposable branch of production that has had `db:migrate` and `db:seed` applied, confirm the counts, and delete the branch. The backup is taken before any user exists, so it proves the procedure rather than preserving data. Repeat daily once users exist.
+> **Superseded for 2.0.** This section describes the pre-Cloud-Teams procedure (`pnpm db:ledger` on the live source). From EdenForge 2.0 the live Production source is never fenced and `db:ledger` is only valid for a database without Cloud Teams. Use the clone-based procedure in section 2 and in `release-2.0-runbook.md`.
+
+For a database that has no Cloud Teams tables (before migration 0005) the original procedure still applies: with the direct owner URL in `EDENFORGE_MIGRATION_DATABASE_URL` for that shell only, run `pnpm db:backup` and `pnpm db:ledger` through `backup-key.ps1 run`, restore the pair into a disposable branch that has had `db:migrate` and `db:seed` applied, confirm the counts, and delete the branch.
 
 ## 1. Order of operations
 
@@ -50,14 +52,15 @@ With the production direct owner URL in `EDENFORGE_MIGRATION_DATABASE_URL` for t
 3. **Production database.** In the Neon Console confirm the `production` branch and `neondb` are the target. In an operator shell only, set `EDENFORGE_MIGRATION_DATABASE_URL` to the direct owner URL, then run `pnpm db:migrate` and `pnpm db:seed` (expect 211 identities and 322 forms). Set the `edenforge_runtime` password through the direct connection, export the pooled runtime URL as `EDENFORGE_DATABASE_URL`, and run `pnpm db:verify`. Continue only if it prints "Database verification passed." Keep the direct URL out of Vercel.
 4. **Dedicated production Google OAuth.** Follow "Google OAuth verification" in cloud-release.md with the production Auth base URL and production origin, after the development preview checks pass. The owner enters the client secret in Neon directly.
 5. **Production environment.** Set `NEON_AUTH_BASE_URL`, a fresh `NEON_AUTH_COOKIE_SECRET`, the exact HTTPS `NEON_AUTH_APP_ORIGIN`, the pooled `EDENFORGE_DATABASE_URL` and `NEON_AUTH_DISCORD_ENABLED=false`. Auth variables are read at build time, so redeploy after setting them. Do this only after steps 2 to 4.
-6. **First backup.** Run `pnpm db:backup` and `pnpm db:ledger` before real users, store the pair, and test `pnpm db:restore` into a disposable branch.
+6. **First backup.** Take a recovery pair with the clone procedure in section 2 (a pre-Cloud-Teams database may still use `pnpm db:backup` and `pnpm db:ledger`), store it, and test the restore into a disposable branch.
 7. **Deploy and smoke test** (section 4).
 
 ## 2. Backups and the recovery ledger
 
 - Executed by: the project owner, manually.
-- Frequency: daily during the initial rollout, then reviewed. Take a fresh ledger with each backup and after every account deletion.
-- Retention: 30 days of daily backups; delete older pairs. Keep the key separate from the files, in a different storage location.
+- Cadence (2.0, Team Sharing schema): a recovery checkpoint after every release or schema change and at least weekly while the service has users. **Never run `fence-ledger` against the live Production source**, because a fenced database cannot reopen. For each checkpoint: (1) create a Neon branch of `production` as a clone, (2) prove the clone equals the live source when consistency matters (pause writes with the temporary firewall rule, quiet-database check, equal digests, section 3 of the runbook), (3) `backup` and `fence-ledger <file> <clone direct host>` from the clone through `backup-key.ps1 run`, (4) restore the pair into a separate migrated and seeded target and compare digests, (5) record SHA-256 of both files, copy them to an independent location and compare hashes, (6) delete the target and the clone. An ordinary live clone taken without proof of consistency is not an authoritative cut.
+- Retention: 30 days; keep the pair that proved restoration until the next verified pair. Keep the key separate from the files, in a different storage location.
+- A deletion or revocation made after the newest stored ledger is unknown to a disaster restore: take a new checkpoint after account deletions.
 - Test a restore into a disposable branch once in the first week and after any schema change.
 - Managed Auth identities are not part of the application backup.
 
@@ -98,4 +101,4 @@ Production smoke tests, real Google account, visible browser:
 - Console: no errors during the signed-in session.
 - Live rate-limit rule: 30 POSTs to `/api/shares/resolve` from one IP in a minute reached the function (404 for an unknown token); the 31st and 32nd returned the edge 429 with `x-vercel-mitigated`.
 
-Left as deferred or manual: a real consent denial and a second real Google account; automated alerting, Discord and CF-12. Daily encrypted backups and ledger refreshes with 30-day retention, and daily log, firewall and Neon usage checks for the first week, are manual owner routines. The test account in production holds no data.
+Left as deferred or manual: a real consent denial and a second real Google account; automated alerting, Discord and CF-12. Recovery checkpoints (clone procedure, 30-day retention) and daily log, firewall and Neon usage checks for the first week are manual owner routines. The test account in production holds no data.
