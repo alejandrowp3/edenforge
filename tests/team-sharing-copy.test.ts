@@ -439,3 +439,35 @@ test("held records are bounded and expire with the command window", () => {
     null,
   );
 });
+
+test("submitting before restoration completes replays the retained command", async () => {
+  const { sent, ctx } = holder();
+  const tab1 = { current: null as HeldCopy | null };
+  await runCloudCopy(ctx("a", tab1, lost));
+  const id = sent[0];
+  // Reload; the dialog's restore has not run, and the visitor submits at once.
+  const tab2 = { current: null as HeldCopy | null };
+  const done = await runCloudCopy(
+    ctx("a", tab2, async () => ({ teamId: "t" })),
+  );
+  assert.equal(done.kind, "copied");
+  assert.equal(sent[1], id, "the retained command, not a new identity");
+  // Restore racing a submit never replaces the command already in memory.
+  const tab3 = { current: null as HeldCopy | null };
+  await runCloudCopy(ctx("a", tab3, lost));
+  const tab4 = { current: null as HeldCopy | null };
+  const [, outcome] = await Promise.all([
+    restoreHeldCopy(ctx("a", tab4, lost)),
+    runCloudCopy(ctx("a", tab4, lost)),
+  ]);
+  assert.equal(outcome.kind, "uncertain");
+  assert.equal(
+    new Set(sent.slice(2)).size,
+    1,
+    "one identity across restore and submit",
+  );
+  // An in-memory command for another link is not reused either.
+  const other = { current: tab4.current };
+  await runCloudCopy({ ...ctx("a", other, lost), token: "E".repeat(32) });
+  assert.notEqual(sent.at(-1), sent[2]);
+});

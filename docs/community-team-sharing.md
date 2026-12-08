@@ -158,3 +158,9 @@ Increment C enables **Copy to my teams** on the public page. The same two flags 
 - **Result:** the copy keeps name, purpose, formation, intent, notes, strategy and Sidekicks (historical references stay as they are), is independent, never overwrites a team and never touches Collection. “Open in Team Builder” selects it. Closed links use the same generic closed page.
 - **Checks:** `pnpm test` (`tests/team-sharing-copy.test.ts`) and `pnpm test:sharing-copy` (disposable Neon database: copy, identical replay, revoke, expiry, capacity, isolation, concurrent revoke and import).
 - **Known limits:** a reload while a Cloud copy is unresolved loses the held command, so check Cloud teams before copying again. Cloud copies are one team at a time.
+
+### Cloud copy retention and limits
+
+An unconfirmed Cloud copy is kept in this tab's session storage so a reload can replay the same command, never a new one. It holds the account, a one-way fingerprint of the link (no token), the recovery generation and the command ID. At most 8 records are kept, each for up to 7 days (the command window), and a record is dropped once the copy is confirmed or the visitor chooses to check Cloud teams. Submitting looks up a retained command itself before creating one, so it does not depend on the dialog's restoration finishing first.
+
+Limits: session storage is per tab, so a closed tab, another tab or a browser that blocks storage cannot recover the command. In that case the visitor is directed to Cloud teams to check before copying again. Nothing is ever sent automatically after a reload or sign-in.

@@ -172,14 +172,27 @@ export type CopyAttempt =
  * Brings back, after a reload, the command an earlier attempt left unconfirmed. It restores the command only; it
  * never sends it. A record for another account, another link or an expired window is ignored.
  */
+/** A command held in memory counts only for the same account and the same link. */
+function holds(ctx: CopyContext, held: HeldCopy | null): held is HeldCopy {
+  const operation = held?.command.operation;
+  return (
+    !!held &&
+    held.account === ctx.account &&
+    operation?.kind === "import-share" &&
+    operation.token === ctx.token
+  );
+}
+
 export async function restoreHeldCopy(ctx: CopyContext): Promise<boolean> {
-  if (ctx.held.current?.account === ctx.account) return true;
+  if (holds(ctx, ctx.held.current)) return true;
   const fingerprint = await linkFingerprint(ctx.token);
   const stored = readHeldCopy(ctx.storage, {
     account: ctx.account,
     fingerprint,
   });
   if (!stored) return false;
+  // Another path may have filled the slot while storage was being read; an existing command is never replaced.
+  if (holds(ctx, ctx.held.current)) return true;
   ctx.held.current = {
     account: ctx.account,
     unresolved: true,
@@ -199,14 +212,20 @@ export async function runCloudCopy(ctx: CopyContext): Promise<CopyAttempt> {
     account: ctx.account,
     fingerprint: await linkFingerprint(ctx.token),
   };
-  let held = ctx.held.current;
-  if (held && held.account !== ctx.account) held = ctx.held.current = null;
+  if (ctx.held.current && !holds(ctx, ctx.held.current))
+    ctx.held.current = null;
+  let held: HeldCopy | null = null;
   try {
+    // A retained command for this account and link is looked up first, so submitting before the dialog's own
+    // restoration has finished still replays it instead of creating a second identity.
+    await restoreHeldCopy(ctx);
+    held = ctx.held.current;
     if (!held) {
       const generation = await (ctx.readGeneration ?? readCloudGeneration)(
         ctx.account,
       );
-      held = ctx.held.current = newCopyCommand(
+      // Re-checked after the wait: a concurrent restore or submit may have set the command meanwhile.
+      held = ctx.held.current ??= newCopyCommand(
         ctx.account,
         generation,
         ctx.token,
