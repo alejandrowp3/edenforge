@@ -78,7 +78,7 @@ export function PortraitArt({
       )}
       style={{
         background: staged ? undefined : crestBackground(element),
-        filter: dim ? "grayscale(.9) brightness(.9)" : undefined,
+        filter: dim ? "grayscale(.85) brightness(.96)" : undefined,
         ...style,
       }}
     >
@@ -151,7 +151,7 @@ export function PortraitArt({
           )}
           style={{
             objectPosition: `50% ${objectY}%`,
-            opacity: dim ? 0.72 : 1,
+            opacity: dim ? 0.86 : 1,
           }}
         />
       )}
@@ -298,7 +298,7 @@ export function ArtworkStage({
             className="absolute inset-0 size-full object-contain object-[50%_60%] p-[6%] drop-shadow-[0_10px_18px_rgba(0,0,0,.25)] transition-[filter,opacity] duration-slow"
             style={{
               viewTransitionName: sharedName,
-              opacity: dim ? 0.72 : 1,
+              opacity: dim ? 0.86 : 1,
             }}
           />
         </>
