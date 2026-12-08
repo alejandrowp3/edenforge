@@ -159,7 +159,7 @@ export function Lineup({
       aria-hidden="true"
       className={cn(
         "relative mx-auto flex w-full max-w-[1000px] items-end justify-center",
-        compact ? "h-[150px]" : "h-[250px] md:h-[360px]",
+        compact ? "h-[180px]" : "h-[250px] md:h-[360px]",
       )}
     >
       <svg

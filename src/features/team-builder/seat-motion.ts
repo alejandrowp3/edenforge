@@ -65,7 +65,7 @@ export function useSeatMotion(teamId: string) {
       );
     }
     const source = placed.from;
-    if (fresh.length === 1 && source && Date.now() - source.at < 4000) {
+    if (fresh.length === 1 && source && Date.now() - source.at < 15000) {
       const seat = fresh[0];
       placed.from = null;
       const to = seat.getBoundingClientRect();
