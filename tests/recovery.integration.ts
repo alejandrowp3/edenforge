@@ -111,6 +111,26 @@ test(
     process.env.NEON_AUTH_COOKIE_SECRET ??= "recovery-test-signing-secret";
     const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
     t.after(close);
+    // This is the historical v1 test, never a current-schema recovery tool.
+    const endpoint = new URL(target!);
+    assert.ok(endpoint.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    assert.match(endpoint.pathname, /^\/edenforge_historical_[a-f0-9]+$/);
+    const journal = await db.execute(
+      sql`select count(*)::int as n from edenforge_migrations.__drizzle_migrations`,
+    );
+    assert.equal(
+      Number(journal.rows[0].n),
+      5,
+      "v1 recovery requires migrations through 0004",
+    );
+    const relation = await db.execute(
+      sql`select relkind from pg_class where oid = 'edenforge.deleted_accounts'::regclass`,
+    );
+    assert.equal(
+      relation.rows[0].relkind,
+      "r",
+      "v1 requires the historical deletion table",
+    );
     const empty = () =>
       db.execute(
         sql`truncate edenforge.collection_forms, edenforge.identity_progress, edenforge.collection_revisions, edenforge.collection_shares, edenforge.deleted_accounts`,
