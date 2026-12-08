@@ -1,73 +1,134 @@
-# EdenForge 2.0 — Production release runbook and preflight
+# EdenForge 2.0 — Production release runbook
 
-Status: preflight completed 2026-12-08 against approved baseline `b0cf78a3ebc114394a700262e18cc399812f009f`. Nothing in this document has been executed on Production. Every step below needs the owner's explicit authorization for the Production stage. Discord stays deferred (`NEON_AUTH_DISCORD_ENABLED=false`).
+Application SHA approved for release: `b0cf78a3ebc114394a700262e18cc399812f009f`. Status 2026-12-08: preflight and rollback-compatibility evidence complete; **nothing has been executed on Production**. Every step in section 4 needs the owner's explicit authorization. Release decisions: in-place migration, existing Production database preserved, Team Sharing enabled after the smoke tests, Discord disabled, artwork publication a separate decision (section 7).
 
-## 1. Preflight facts (read-only, 2026-12-08)
+## 1. Facts (read-only, 2026-12-08)
 
-| Item                   | Observed                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authoritative source   | Neon project `icy-silence-96249265`, branch `production` (`br-nameless-lake-bb4tcjua`), endpoint `ep-winter-silence-bbjm78g3`, database `neondb`                                                                                                                                                                                                                                                                           |
-| Migration journal      | 10 applied (0000–0009). Repo journal has 13 (0010 `team_sharing_foundation`, 0011 `team_sharing_primitives`, 0012 `team_sharing_recovery_v3` pending). No Team Sharing tables exist yet                                                                                                                                                                                                                                    |
-| Control state          | `cloud_team_control` is `ready`, with a source id and a generation. Production data: 1 account, 1 owned form, 6 collection links, 0 teams, 5 team-deletion markers, 332 forms, 217 identities                                                                                                                                                                                                                              |
-| Pending migrations     | Additive: 3 new tables, a write-guard trigger, constraint/policy replacement on the new Team Sharing tables only. No data deletion, no change to player rows                                                                                                                                                                                                                                                               |
-| Production environment | `NEON_AUTH_BASE_URL/COOKIE_SECRET/APP_ORIGIN`, `EDENFORGE_DATABASE_URL`, `NEON_AUTH_DISCORD_ENABLED`, `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT` exist. **Absent: `EDENFORGE_TEAM_SHARING_DEVELOPMENT`, `EDENFORGE_TEAM_SHARE_KEYRING`**                                                                                                                                                                                          |
-| Consequence            | Deploying 2.0 keeps Team Sharing closed (all its entry points are gated by the flag and the keyring). Cloud Teams is already enabled in the current Production build                                                                                                                                                                                                                                                       |
-| Google OAuth           | Production Neon Auth has the dedicated Google client; localhost trust and email/password are off; trusted origin is only `https://edenforge.vercel.app`. One Google account exists in Production Auth. Completed login evidence: v0.3.5 release record (2026-12-04), see `production-release.md`. No new interactive Google login on the 2.0 Preview is recorded; Production Auth and origin do not change in this release |
-| Rollback deployment    | `dpl_9VL66bFhm1JzswEQXN3td1S6rZeC` (SHA `14e6beb`, PR #9 merge) serves `edenforge.vercel.app`. Its recovery tools equal those of `2c00177`. Main commits since then end CANCELED (Preview-only)                                                                                                                                                                                                                            |
-| Edge rule              | Firewall enabled, 1 active custom rule (resolver rate limit)                                                                                                                                                                                                                                                                                                                                                               |
-| Backups                | Key file present (DPAPI) under `%USERPROFILE%\.edenforge`. The only backup/ledger pair is `prod-20261204T180342Z`, taken before any user existed: **stale, not a usable cut**                                                                                                                                                                                                                                              |
-| Writers                | Routes: `/api/account`, `/api/auth/*`, `/api/collection`, `/api/shares`, `/api/shares/resolve`, `/api/team-shares`, `/api/team-shares/resolve`, `/api/teams`, `/auth/complete`. No cron, drain or queue in `vercel.json`. Operator scripts: `db:*`                                                                                                                                                                         |
+| Item                    | Observed                                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authoritative source    | Neon project `icy-silence-96249265`, branch `production` (`br-nameless-lake-bb4tcjua`), endpoint `ep-winter-silence-bbjm78g3`, database `neondb`                                                                                                             |
+| Journal                 | 10 applied (0000–0009). Pending 0010 `team_sharing_foundation`, 0011 `team_sharing_primitives`, 0012 `team_sharing_recovery_v3`. All additive (new tables, a write guard, constraint and policy changes on the new tables only)                              |
+| Data                    | 1 account, 1 owned form, 6 Collection links, 0 teams, 5 team-deletion markers, control `ready`                                                                                                                                                               |
+| Production variables    | Present: Auth base URL, cookie secret, origin, `EDENFORGE_DATABASE_URL`, `NEON_AUTH_DISCORD_ENABLED`, `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT`. **Absent:** `EDENFORGE_TEAM_SHARING_DEVELOPMENT`, `EDENFORGE_TEAM_SHARE_KEYRING` (Sharing stays closed on deploy) |
+| Google OAuth            | Dedicated Production client; localhost and email/password off; one trusted origin `https://edenforge.vercel.app`; one Google account. Completed login evidence: the v0.3.5 record in `production-release.md`. Unchanged by this release                      |
+| Rollback deployment     | `dpl_9VL66bFhm1JzswEQXN3td1S6rZeC` (`14e6beb`), aliased to `edenforge.vercel.app`                                                                                                                                                                            |
+| Writers                 | `/api/account`, `/api/auth/*`, `/api/collection`, `/api/shares`, `/api/shares/resolve`, `/api/team-shares`, `/api/team-shares/resolve`, `/api/teams`, `/auth/complete`; operator `db:*` scripts. No cron, queue or drain                                     |
+| Existing recovery files | One pair from 2026-12-04, taken before any user existed. Not a usable cut                                                                                                                                                                                    |
+| Tooling constraint      | On the current Production schema and on 0012, `ledger` without a fence is refused (`requires a fenced ledger`). **A ledger can only be produced by fencing, so it must come from an isolated clone, never from the live source**                             |
+| Not readable            | Production flag and origin values are hidden secrets; they are verified by behavior, not decrypted                                                                                                                                                           |
 
-Not verifiable without decrypting secrets (not done): the values of Production flags and `NEON_AUTH_APP_ORIGIN`. Check them by behavior after deploy.
+## 2. Recovery principles
 
-## 2. Two recovery procedures, kept apart
+- **The live Production source is never fenced.** `fence-ledger` is run only on disposable clones. A fenced database cannot reopen; the database enforces it (`A fenced recovery source cannot reopen`, seen in the rollback test). Never reopen one by hand: delete the clone.
+- **Isolated recovery rehearsal** = clone, backup, fenced ledger, restore into a separate target, canonical comparison. **Permanent source retirement** = fencing the live source and repointing the application. This release does only the first.
+- The cut is **authoritative** only while writers stay paused. Pause stays on until the gates in 4.G pass.
+- Credentials and the backup key are used only in the owner's terminal, through `scripts/backup-key.ps1 run`. Nothing is printed, pasted or stored in Git, Vercel or chat. Only digests and counts are recorded.
 
-- **Isolated recovery rehearsal.** Operates only on a clone or branch of the authoritative cut. It may run backup, ledger, `fence-ledger` and restore there. The live source is never fenced. Used before the window and may be repeated.
-- **Permanent source retirement.** `fence-ledger` on the live Production source makes it unreopenable; restore then goes to a new branch and the application and Auth are repointed. It is a disaster or cutover decision, **not part of this release**.
+## 3. Verification definitions
 
-This release is an **in-place migration** (additive, gates closed). The backup taken at the cut is a safety net, not a cutover.
+- **Quiet database** (used before each cut): with the direct owner URL, three samples 20 s apart show no `edenforge_runtime` session in `active` or `idle in transaction`, no held advisory lock, and identical write counters (`pg_stat_user_tables` inserts+updates+deletes summed over the `edenforge` schema). Combined with at least 300 s since the pause was verified (function timeout is 300 s).
+- **Canonical digest** `D(db)`: in one `REPEATABLE READ READ ONLY` transaction, for each table `edenforge.<t>` compute `md5(string_agg(row_to_json(t)::text, E'\n' order by <primary key>))` and the row count. Tables: `collection_forms`, `identity_progress`, `collection_revisions`, `collection_shares` (including `token_digest`, `expires_at`, `revoked_at`), `account_deletions`, `teams` (revision and payload), `team_deletions`, `team_receipts`, `team_receipt_counts`, plus after 0010 `team_shares`, `team_share_receipts`, `team_share_receipt_counts`. Also the journal hashes and the control row (`state`, `generation`, `source_id`). Comparing counts alone is not accepted.
+- **Expected restore differences**, only these: the restored control row (new generation, Cloud Teams disabled). Any other difference aborts, and the list is confirmed on the first clone rehearsal before the window.
 
-## 3. Execution sequence
+## 4. Executable sequence
 
-Steps 0–1 do not touch the live source. Steps 2–9 happen in one authorized window. Commands run in the owner's own terminal; the key and the direct owner URL never go to chat, Git or Vercel.
+Owner terminal, from clean checkouts: `PINNED` = `2c00177` (previous tooling) and `CAND` = `b0cf78a`. Both with `pnpm install --frozen-lockfile`, Node 24, pnpm 10.
 
-0. **Rehearsal on a clone (before the window).** Branch `production` into a disposable child branch. Take a v2 backup and ledger with the pinned `2c00177` tooling, restore into a second disposable branch migrated to 0009, compare counts. On the clone apply 0010–0012 with the candidate checkout, run `pnpm db:seed`, `pnpm db:verify`, then v3 `db:backup`, `db:ledger`, restore. Delete both branches. The clone holds real user data: keep it inside the project and remove it the same day.
-1. **Freeze the candidate.** Exact SHA, clean checkout, Node 24, pnpm 10: `pnpm install --frozen-lockfile`, lint, typecheck, `pnpm test`, `pnpm catalog:verify`, `pnpm build`. Confirm the rollback alias still points at `dpl_9VL66…`.
-2. **Pause writers.** Add a temporary firewall rule denying `POST, PUT, PATCH, DELETE` on `/api/` (the resolver rule stays). Publish. Verify each route above answers the edge denial: `/api/collection`, `/api/teams`, `/api/shares`, `/api/team-shares`, `/api/account`, `/api/shares/resolve`, `/api/team-shares/resolve`. Auth routes under `/api/auth/*` only write Neon Auth tables, not `edenforge`; they are denied by the same rule. Never exercised on Production before: if the rule does not hold, stop.
-3. **Drain.** Wait at least 5 minutes (default function timeout 300 s). With the direct owner URL, confirm no active session of `edenforge_runtime` is writing, and that the control state is `ready`.
-4. **Authoritative cut.** From the pinned `2c00177` checkout: `backup-key.ps1 run` with `pnpm db:backup` and `pnpm db:ledger` into `%USERPROFILE%\.edenforge\backups`. Record row counts, the journal length and the cut time. Store key copy and files separately.
-5. **Isolated restore check.** Restore that pair into a disposable branch migrated to 0009 and seeded. Counts must equal step 4. Delete the branch.
-6. **Migrate.** In the candidate checkout: `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:verify` with both URLs. Required: journal 13, counts equal to step 4, `cloud_team_control` still `ready`, verification passes. Any failure: stop, do not deploy.
-7. **v3 backup.** `pnpm db:backup` and `pnpm db:ledger` with the current tooling. Store beside the v2 pair.
-8. **Deploy** the exact SHA to Production (see decision D5), with the Team Sharing flag and keyring still absent. Verify the deployment id and SHA, then `/`, `/teams`, anonymous `/api/collection` and `/api/teams` (401), and `/api/team-shares/resolve` closed.
-9. **Unpause and smoke test.** Disable and publish the removal of the pause rule. Synthetic account on the Production origin (Google, Secure/HttpOnly cookies): Guest catalog and Guest teams; record a form and reload; create, edit, duplicate and delete a Cloud team; Collection link create, open anonymously, revoke; sign-out invalidates the old token; failed callback ends on `/?auth=error`; console and 5xx clean for 30 minutes. Delete the synthetic account with the documented purge.
+**P. Before the window** (no live effect)
 
-Team Sharing enablement is a **separate approval** after step 9: generate a versioned keyring, set `EDENFORGE_TEAM_SHARE_KEYRING` and `EDENFORGE_TEAM_SHARING_DEVELOPMENT=1` as sensitive Production variables, redeploy, and repeat the sharing smoke (publish, resolve anonymously, revoke, copy). Disabling means removing the flag and redeploying.
+- P1. In `CAND`: lint, typecheck, `pnpm test`, `pnpm catalog:verify`, `pnpm build`. Confirm the rollback alias still serves `dpl_9VL66…`.
+- P2. Confirm a second copy of the backup key in the password manager and the DPAPI file in `%USERPROFILE%\.edenforge`. Choose an independent storage location for encrypted artifacts (see 6).
+- P3. Create the pause rule disabled (`--no-enable`) and review it. Confirm Neon branch quota for two short-lived clones.
 
-## 4. Rollback conditions
+**A. Pause and cut** (authorization needed)
 
-- **Before step 8** (including a failed step 6): nothing is live. Keep additive migrations. Unpause. Do not restore.
-- **After step 8** if a smoke test fails, errors rise, or Collection/Teams reads fail: `vercel rollback` to `dpl_9VL66bFhm1JzswEQXN3td1S6rZeC`, keeping the pause rule on writes until checked. **Known gap:** the rehearsal verified the old runtime's Collection against the migrated schema, but not its Cloud Teams. After rolling back, treat Teams writes as unverified and verify them before unpausing.
-- **Data loss or corruption:** restore the step 4 or step 7 pair, with its ledger, into a fresh branch and repoint application and Auth. That is a source-retirement decision and needs separate owner approval.
+- A1. Enable the temporary firewall rule denying `POST, PUT, PATCH, DELETE` on `/api/`; publish. Test each writer path above from outside: each must return the edge denial, not the application. If any reaches the application, abort and unpause.
+- A2. Quiet database check (3). Wait at least 300 s. Record time.
+- A3. Compute `D0` on the live source. Record digests and journal.
+- A4. Create clone **C1** as a Neon branch of `production` after A2. Compute `D(C1)`; it must equal `D0` entry by entry, including the control row. Compute `D0` again on the live source; it must still equal the first.
 
-## 5. Artwork readiness (no upload done)
+**B. v2 recovery evidence** (from the clone only)
 
-- **Assets:** 332 forms; 325 have thumbnail, card and artwork WebP (975 files, 83,160,648 bytes). Seven forms have none and keep the crest fallback: `asellus, darunis, erina, gustave, mazrika-as, polka, rasz`. The per-file manifest (key, bytes, SHA-256) is in the ignored `research/generated/release/artwork-manifest.json` and stays out of Git.
-- **Permission status (recorded, not assumed):** every one of the 325 records says `Unverified; private local development only`, credit `Another Tier; original rights holder unverified`, sourced from a third-party image CDN. There is **no redistribution approval**. `docs/design-system.md` forbids shipping such art. Publication is blocked until the owner records written permission per rights holder.
-- **Storage plan:** one public Vercel Blob store, keys `<form-id>.webp`, `<form-id>.card.webp`, `<form-id>.artwork.webp`, uploaded without overwrite and with a long `cacheControlMaxAge`. Set `NEXT_PUBLIC_ARTWORK_BASE_URL` to the store origin (HTTPS, no credentials, query or hash). Plan limits must be checked when the store is created.
-- **Catalog mapping:** for each of the 325 forms set `portrait.assetKey = <form id>` and keep `portrait.revision` from the manifest. The URL becomes `<base>/<assetKey>[.card|.artwork].webp?v=<revision>`, so a new revision is a new cache key. The public catalog must carry the real permission and credit text only after permission exists.
-- **Attribution:** show the recorded credit with each portrait; the `credit`, `permission` and `source` fields are the record.
-- **Kill switches:** `NEXT_PUBLIC_ARTWORK_DISABLED=true` and a rebuild hides all artwork. `portrait.disabled` hides a form. Deleting the Blob object revokes access; cached copies may persist.
-- **Exact owner action to authorize publication:** (1) record written redistribution permission and credit wording for the artwork, (2) approve creating the public Blob store, uploading the 975 files listed in the manifest, setting `NEXT_PUBLIC_ARTWORK_BASE_URL`, and shipping the catalog mapping in a reviewed commit.
+- B1. With `PINNED`: `backup` from C1 to a new file, then `fence-ledger` from C1 (exact clone host). C1 is now permanently fenced and disposable.
+- B2. Target **T1**: a new database on the C1 branch, created by the owner, migrated to 0009 and seeded with `PINNED`, with its own control UUID. Restore the pair into T1 with `PINNED`. Compute `D(T1)`; it must equal `D0` except for the expected differences (3). Wrong key and a modified ledger byte must both be refused (run once).
+- B3. Delete T1 and C1. Compute `D0` on the live source again; unchanged.
 
-## 6. Owner decisions
+**C. Migration** (live source, `CAND`, gates closed)
 
-1. Authorize the Production stage and a maintenance window (steps 2–9).
-2. Confirm the in-place migration mode (recommended) rather than source retirement.
-3. Authorize the production clone for rehearsal (step 0) and its same-day deletion.
-4. Approve the temporary write-deny firewall rule and the expected downtime.
-5. Lift the Preview-only restriction for the exact SHA. The mechanism that cancels `main` Production builds is not visible in `vercel.json` or the project settings read; the owner must identify it.
-6. Run steps 4–7 in the owner's terminal with the direct owner URL and the backup key.
-7. Confirm a second copy of the backup key exists in the password manager (`reveal` was documented, not verified).
-8. Decide whether to enable Team Sharing right after step 9 or in a later release.
-9. Decide the artwork path: obtain permission, or ship 2.0 with crest fallbacks.
+- C1. `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:verify` with both URLs. Required: journal 13; pre-existing tables identical to `D0`; new tables empty; control `ready` with the same generation and source id; verification passes. Anything else: abort (4 abort conditions). Migrations are not reverted.
+
+**D. v3 recovery evidence (gate before reopening writes)**
+
+- D1. Create clone **C2** of the migrated live source after a new quiet check; `D(C2)` must equal the post-migration live digest.
+- D2. With `CAND`: `backup`, then `fence-ledger` from C2.
+- D3. Target **T2**: a new database on the C2 branch, migrated to 0012 and seeded. Restore the pair into T2. `D(T2)` must equal the live digest (new tables empty), with only the expected differences. Wrong key and modified ledger refused.
+- D4. Store both pairs (v2 and v3), record SHA-256 of each file, copy to the independent location and compare hashes. Delete T2 and C2.
+
+**G. Gate to continue**: A1–D4 all passed, two copies of every artifact with matching hashes, the key second copy confirmed, live digest still equal to the post-migration record. Otherwise stay paused (section 5).
+
+**E. Deploy** (separate authorization, see 8)
+
+- E1. Staged production deploy of the exact SHA without taking traffic.
+- E2. Verify id, SHA `b0cf78a`, state READY, then read-only checks on the deployment URL with `vercel curl`: `/`, `/teams`, anonymous `/api/collection` and `/api/teams` return 401, `/api/team-shares/resolve` closed.
+- E3. Promote. Writers are still paused; repeat the read-only checks on `edenforge.vercel.app`.
+
+**F. Reopen and smoke**
+
+- F1. Disable the pause rule and publish. Synthetic Google account: Guest catalog and teams; record a form and reload; create, edit, duplicate and delete a Cloud team; Collection link create, anonymous open, revoke; sign-out invalidates the old token; failed callback ends on `/?auth=error`; 30 minutes without console errors or 5xx. Delete the synthetic account with the documented purge.
+- F2. **Enable Team Sharing after F1 passes.** In the owner's terminal generate a versioned keyring (`{"current":1,"keys":{"1":"<32 random bytes, base64url>"}}`); store a copy in the password manager; set `EDENFORGE_TEAM_SHARE_KEYRING` and `EDENFORGE_TEAM_SHARING_DEVELOPMENT=1` as sensitive Production variables; redeploy the same SHA with the same staged procedure (E1–E3). Smoke: publish from Guest and from Cloud, resolve anonymously in a private window, revoke, copy into the library, 404 after revoke. Then repeat B and D steps once with a fresh clone (fenced ledger from the clone) to prove recovery with live Sharing data.
+- F3. Remove temporary rules, restore the Ignored Build Step if it was changed (8), delete any remaining clone, record the final digests and the SHA.
+
+## 5. Abort conditions and rollback actions
+
+| Condition                                                     | Action                                                                                                                                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1 pause not holding, A2 not quiet, `D(C1)` differs from `D0` | Unpause, delete clone, nothing changed                                                                                                                                              |
+| B2 restore differs or accepts a wrong key or modified ledger  | Unpause, delete clones, do not migrate                                                                                                                                              |
+| C1 migration or verification fails                            | Stay paused. Migrations are additive and are not reverted. Investigate on a new clone; unpause only if the verified live digest equals `D0` and the previous deployment still works |
+| D3 restore differs, key copy or independent copy missing      | Stay paused. Do not deploy. Fix evidence first                                                                                                                                      |
+| E2 or E3 fails (id, SHA, read-only checks)                    | Do not promote, or `vercel rollback` to `dpl_9VL66bFhm1JzswEQXN3td1S6rZeC`; keep the pause                                                                                          |
+| F1 or F2 smoke fails, errors rise                             | If caused by Sharing: remove the two Sharing variables and redeploy. Otherwise `vercel rollback` to `dpl_9VL66…` and keep writes allowed (the old runtime is compatible, 6)         |
+| Data corruption, or digests no longer match the record        | Pause, restore the newest verified pair into a new branch with the matching tooling, repoint application and Auth. This is source retirement and needs separate owner approval      |
+
+## 6. Rollback compatibility result and custody
+
+**Previous Cloud Teams runtime on schema 0012 — closed.** `tests/cloud-teams-rollback.integration.ts` ran the approved previous checkout (`2c00177`, same server code as `14e6beb`) against a disposable Development database migrated through 0012, with synthetic data, and passed. Run it with `EDENFORGE_HISTORICAL_CHECKOUT` set to that checkout and the Development env file.
+
+- Old runtime read, create, edit, duplicate, delete and exact-retry all work after 0012; a stale revision is still refused; deletion markers are written.
+- A published Team Sharing link is unaffected by old-runtime edits and by deleting every team (shares are independent snapshots).
+- With the control state `disabled`, `restore-blocked` or `fenced`, the old runtime refuses reads and writes and nothing is written. It refuses through a failed account check rather than the clean 503, which is still fail-closed.
+- Old operator tools (`purge-account`, `backup`) are refused on the migrated schema, so they cannot skip Team Sharing data.
+- A fenced source cannot be reopened.
+
+Conclusion: rollback of the application to `dpl_9VL66…` after 0012 is safe for Collection and Cloud Teams. The old build has no Team Sharing routes, so published links stop resolving while it runs; their rows are retained. Do not run old operator tools while rolled back.
+
+**Custody.** The key never leaves the DPAPI file and one password-manager entry; artifacts are AES-256-GCM files kept apart from it. After each pair: record SHA-256, copy to an independent location (separate account or device from the one holding the key), compare hashes. Retain 30 days, with the pair that proved restoration kept until the next verified pair. A restore proof is a recorded digest comparison, not a file existing.
+
+**Operations after release.** The recovery cadence in `production-release.md` (`db:ledger` daily) no longer works: the new cadence is clone, backup, fenced ledger from the clone, restore check, delete the clone.
+
+## 7. Artwork (no upload; separate decision)
+
+- 332 forms; 325 have thumbnail, card and artwork WebP (975 files, 83,160,648 bytes) in the ignored `research/generated/release/artwork-manifest.json`. Seven forms keep the crest fallback: `asellus, darunis, erina, gustave, mazrika-as, polka, rasz`.
+- Recorded permission for all 325: `Unverified; private local development only`, credit `Another Tier; original rights holder unverified`. No redistribution approval exists. `docs/design-system.md` forbids shipping such art. Publication stays blocked until written permission is recorded.
+- Plan when authorized: public Blob store, keys `<form-id>[.card|.artwork].webp`, no overwrite, long cache; `NEXT_PUBLIC_ARTWORK_BASE_URL`; catalog `portrait.assetKey = <form id>` with the manifest `revision` (URL carries `?v=<revision>`); credit shown with each portrait; kill switches `NEXT_PUBLIC_ARTWORK_DISABLED=true` (global) and `portrait.disabled` (per form).
+
+## 8. Production deployment restriction
+
+**Cause, confirmed** (owner viewed Settings, Build and Deployment, and the project API returns the same): Ignored Build Step, behavior Custom, command `[ "$VERCEL_ENV" != "preview" ]`. Exit 0 skips the build, so every Git deployment with `VERCEL_ENV` other than `preview` ends CANCELED. Preview builds proceed. The setting is **not changed**.
+
+Procedure that keeps the restriction until authorized:
+
+1. **Path A, no setting change (try first).** From a clean checkout of exactly `b0cf78a`: `vercel deploy --prod --skip-domain`. This is a CLI deployment of the project's Production environment that takes no traffic. Whether the Ignored Build Step is evaluated for CLI deployments is not stated in the documentation retrieved, so this is attempted and its result recorded. A CANCELED result changes nothing and serves no traffic. Check id, SHA in the deployment metadata, READY, then `vercel promote` after E2.
+2. **Path B, only if A is canceled and the owner authorizes it.** Replace the command for the window only with
+   `[ "$VERCEL_ENV" != "preview" ] && [ "$VERCEL_GIT_COMMIT_SHA" != "b0cf78a3ebc114394a700262e18cc399812f009f" ]`
+   by `vercel project update edenforge --ignore-command '<command>'`. Every Production Git deployment except that exact SHA is still skipped, and Preview is unaffected. Trigger the build of that SHA (redeploy of the canceled deployment of `b0cf78a`), then verify the deployment SHA.
+3. **Restore.** After the deploy, set the command back to `[ "$VERCEL_ENV" != "preview" ]` and read the project setting back to confirm it matches byte for byte. Do the same after the F2 redeploy.
+4. Do not merge anything to `main` between P1 and the deploy: the approved SHA must remain the head, and later commits are canceled by the restriction anyway.
+
+## 9. What genuinely needs Alejandro
+
+1. Authorize the window, the Production clones, the pause rule and the staged deploy (and Path B only if A fails).
+2. Run A2–D4 in the owner's terminal: direct owner URL, clone URLs and the key stay out of chat.
+3. Confirm the second key copy and choose the independent artifact location.
+4. Provide the Production keyring generation at F2 (owner terminal) and confirm the exact moment to enable Sharing.
+5. Artwork: record permission, or keep the fallbacks (separate decision).
