@@ -328,14 +328,12 @@ export function PortraitTile({
       </span>
     </span>
   );
-  const frame = cn(
-    "relative block w-full overflow-hidden rounded-t-[10.5px] bg-surface p-0 text-left",
-  );
+  const frame = cn("relative block w-full p-0 text-left");
   const unknown = availability === "unknown" && !awakened;
   return (
     <div
       className={cn(
-        "ef-lift relative flex min-w-0 flex-col rounded-xl p-[1.5px] shadow-ef-2",
+        "ef-lift relative flex min-w-0 flex-col rounded-lg p-[1.5px] shadow-ef-2",
         awakened
           ? "bg-[linear-gradient(140deg,#F6E7B4_0%,#C9A55E_26%,#FFF4D2_48%,#B08A42_72%,#EBD28F_100%)] shadow-[0_0_18px_rgba(227,203,143,.55)]"
           : owned
@@ -349,7 +347,7 @@ export function PortraitTile({
         <span
           key={awakenPresses}
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-[7px] rounded-[18px] opacity-0 motion-reduce:hidden"
+          className="pointer-events-none absolute -inset-[7px] rounded-[calc(var(--ef-r-lg)+7px)] opacity-0 motion-reduce:hidden"
           style={{
             boxShadow:
               "0 0 0 2px rgba(227,203,143,.95),0 0 34px rgba(227,203,143,.85)",
@@ -357,83 +355,86 @@ export function PortraitTile({
           }}
         />
       )}
-      {actions.readOnly ? (
-        <div
-          role="img"
-          aria-label={`${label}: ${stateText(owned, awakened)}`}
-          className={frame}
-        >
-          {art}
-        </div>
-      ) : (
-        <button
-          type="button"
-          aria-pressed={owned}
-          aria-label={`Ownership for ${label}`}
-          onClick={(event) => {
-            pressOwn();
-            actions.onToggle(form.id);
-            if (!owned) {
-              const [x, y] = pointOf(event);
-              burst(x, y, bursts.owned);
-            }
-          }}
-          className={cn(
-            frame,
-            "cursor-pointer transition-transform duration-fast active:scale-[0.985]",
-          )}
-        >
-          {art}
-        </button>
-      )}
-      <div className="flex min-w-0 flex-col gap-px rounded-b-[10.5px] border-t border-border bg-surface px-2 pb-[7px] pt-1.5 md:px-2.5">
-        <div className="flex items-center gap-0.5">
+      {/* One clipping container inside the 1.5px frame: radius 12px - 1.5px keeps all four corners concentric. */}
+      <div className="relative flex min-w-0 flex-col overflow-hidden rounded-[calc(var(--ef-r-lg)-1.5px)] bg-surface">
+        {actions.readOnly ? (
+          <div
+            role="img"
+            aria-label={`${label}: ${stateText(owned, awakened)}`}
+            className={frame}
+          >
+            {art}
+          </div>
+        ) : (
           <button
             type="button"
-            aria-label={`Details for ${label}`}
-            data-details-id={form.id}
-            title="Details and progression"
-            onClick={() => actions.onDetails(form)}
-            className="flex min-h-8 min-w-0 flex-1 items-center gap-[3px] text-left font-serif text-[13.5px] leading-[1.1] text-text hover:text-gold-ink md:text-[16px]"
-          >
-            <span className="truncate">{form.name}</span>
-            <ChevronRight
-              size={13}
-              aria-hidden="true"
-              className="shrink-0 opacity-55 max-md:hidden"
-            />
-          </button>
-          {!actions.readOnly &&
-            (availability !== "unavailable" || awakened) && (
-              <TileStar
-                awakened={awakened}
-                unknown={unknown}
-                label={`Stellar Awakening for ${label}`}
-                unconfirmed={availability === "unknown"}
-                onToggle={(event) => {
-                  pressAwaken();
-                  actions.onAwaken(form.id, !awakened);
-                  if (!awakened) {
-                    const [x, y] = pointOf(event);
-                    burst(x, y, bursts.tileStar);
-                  }
-                }}
-              />
+            aria-pressed={owned}
+            aria-label={`Ownership for ${label}`}
+            onClick={(event) => {
+              pressOwn();
+              actions.onToggle(form.id);
+              if (!owned) {
+                const [x, y] = pointOf(event);
+                burst(x, y, bursts.owned);
+              }
+            }}
+            className={cn(
+              frame,
+              "cursor-pointer transition-transform duration-fast active:scale-[0.985] focus-visible:outline-none after:pointer-events-none after:absolute after:inset-[3px] after:z-10 after:rounded-[calc(var(--ef-r-lg)-4.5px)] after:border-2 after:border-transparent focus-visible:after:border-[var(--ef-focus)]",
             )}
-          {actions.readOnly && awakened && (
-            <span className="text-sa" title="Stellar Awakened">
-              <StarGlyph size={18} filled />
-            </span>
-          )}
-        </div>
-        <span className="flex min-w-0 items-center gap-[5px] font-sans text-[11.5px] leading-[1.2] text-text-3 md:text-[12px]">
-          <ElementIcon element={key} size={13} />
-          <span
-            className={cn("truncate", alter && "font-medium text-gold-ink")}
           >
-            {alter ? (form.alias ?? "Alter") : styleLabels[form.style]}
+            {art}
+          </button>
+        )}
+        <div className="flex min-w-0 flex-col gap-px border-t border-border px-2 pb-[7px] pt-1.5 md:px-2.5">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              aria-label={`Details for ${label}`}
+              data-details-id={form.id}
+              title="Details and progression"
+              onClick={() => actions.onDetails(form)}
+              className="flex min-h-8 min-w-0 flex-1 items-center gap-[3px] text-left font-serif text-[13.5px] leading-[1.1] text-text hover:text-gold-ink md:text-[16px]"
+            >
+              <span className="truncate">{form.name}</span>
+              <ChevronRight
+                size={13}
+                aria-hidden="true"
+                className="shrink-0 opacity-55 max-md:hidden"
+              />
+            </button>
+            {!actions.readOnly &&
+              (availability !== "unavailable" || awakened) && (
+                <TileStar
+                  awakened={awakened}
+                  unknown={unknown}
+                  label={`Stellar Awakening for ${label}`}
+                  unconfirmed={availability === "unknown"}
+                  onToggle={(event) => {
+                    pressAwaken();
+                    actions.onAwaken(form.id, !awakened);
+                    if (!awakened) {
+                      const [x, y] = pointOf(event);
+                      burst(x, y, bursts.tileStar);
+                    }
+                  }}
+                />
+              )}
+            {actions.readOnly && awakened && (
+              <span className="text-sa" title="Stellar Awakened">
+                <StarGlyph size={18} filled />
+              </span>
+            )}
+          </div>
+          <span className="flex min-w-0 items-center gap-[5px] font-sans text-[11.5px] leading-[1.2] text-text-3 md:text-[12px]">
+            <ElementIcon element={key} size={13} />
+            <span
+              className={cn("truncate", alter && "font-medium text-gold-ink")}
+            >
+              {alter ? (form.alias ?? "Alter") : styleLabels[form.style]}
+            </span>
           </span>
-        </span>
+        </div>
       </div>
     </div>
   );
