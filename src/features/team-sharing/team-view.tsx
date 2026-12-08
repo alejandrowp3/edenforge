@@ -134,7 +134,11 @@ function Disclosure({
   );
 }
 
-/** The formation as cut-outs standing on the elemental stage; the centre two stand a little taller. */
+/**
+ * The formation as full-length cut-outs standing on the elemental stage, front line first and then the reserves
+ * that are filled. Figures share the width (flex, overlapping a little) so all of them fit at every size; the
+ * centre two stand a little taller. Under reduced motion they only fade in.
+ */
 export function Lineup({
   view,
   catalog,
@@ -147,37 +151,46 @@ export function Lineup({
   /** The short banner used in the share sheet. */
   compact?: boolean;
 }) {
-  const standing = view.front.filter((slot) => slot.form);
+  const standing = [...view.front, ...view.reserve].filter((slot) => slot.form);
   if (standing.length === 0) return <div className="h-14" />;
+  const last = standing.length - 1;
   return (
     <div
       aria-hidden="true"
       className={cn(
-        "relative flex items-end justify-center px-4 pt-4",
-        compact ? "h-[180px] pt-2" : "h-[250px] md:h-[400px] md:pt-6",
+        "relative mx-auto flex w-full max-w-[1000px] items-end justify-center",
+        compact ? "h-[150px]" : "h-[250px] md:h-[360px]",
       )}
     >
       <svg
-        viewBox="0 0 100 50"
+        viewBox="0 0 400 200"
         preserveAspectRatio="xMidYMid slice"
-        className="absolute inset-0 size-full text-white opacity-40"
+        className="absolute inset-0 size-full text-gold opacity-35"
       >
         <circle
-          cx="50"
-          cy="52"
-          r="46"
+          cx="200"
+          cy="120"
+          r="150"
           fill="none"
           stroke="currentColor"
-          strokeWidth=".2"
+          strokeWidth=".5"
         />
         <circle
-          cx="50"
-          cy="52"
-          r="34"
+          cx="200"
+          cy="120"
+          r="118"
           fill="none"
           stroke="currentColor"
-          strokeWidth=".18"
-          strokeDasharray="1 2"
+          strokeWidth=".4"
+          strokeDasharray="1.5 4"
+        />
+        <circle
+          cx="200"
+          cy="120"
+          r="80"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".4"
         />
       </svg>
       {standing.map((slot, index) => (
@@ -186,7 +199,15 @@ export function Lineup({
           slot={slot}
           catalog={catalog}
           index={index}
-          centre={standing.length > 2 && (index === 1 || index === 2)}
+          shift={
+            index === 0 && last > 0
+              ? "-6%"
+              : index === last && last > 0
+                ? "6%"
+                : "0"
+          }
+          scale={index === 1 || index === 2 ? 1 : index < 4 ? 0.9 : 0.82}
+          raised={index === 1 || index === 2}
           reduced={reduced}
           compact={compact}
         />
@@ -200,7 +221,9 @@ function LineupFigure({
   slot,
   catalog,
   index,
-  centre,
+  shift,
+  scale,
+  raised,
   reduced,
   compact,
 }: {
@@ -208,57 +231,60 @@ function LineupFigure({
   compact: boolean;
   catalog: Catalog;
   index: number;
-  centre: boolean;
+  shift: string;
+  scale: number;
+  raised: boolean;
   reduced: boolean;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const form = slot.form!;
   const src = [
-    renditionSource(form, catalog, "artwork"),
+    renditionSource(form, catalog, compact ? "card" : "artwork"),
     renditionSource(form, catalog, "card"),
     renditionSource(form, catalog, "thumbnail"),
   ].find((candidate) => candidate && !failed.includes(candidate));
   return (
-    <motion.span
-      initial={{ opacity: 0, y: reduced ? 0 : 36, scale: 0.94 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        scale: (centre ? 1 : 0.9) * (compact ? 1.05 : 1),
+    <div
+      className="relative h-full min-w-0 flex-[1_1_0] origin-bottom"
+      style={{
+        margin: compact ? "0 -5%" : "0 -4%",
+        zIndex: raised ? 3 : 2,
+        transform: `translateX(${shift}) scale(${scale})`,
       }}
-      transition={
-        reduced
-          ? { duration: 0.14 }
-          : {
-              ...spring.pop,
-              stiffness: 260,
-              damping: 22,
-              delay: 0.1 + index * 0.09,
-            }
-      }
-      className={cn(
-        "relative block aspect-square h-full origin-bottom",
-        compact ? "-mx-11" : "-mx-7 md:-mx-[84px]",
-      )}
-      style={{ zIndex: centre ? 3 : 2 }}
     >
-      {src ? (
-        <Image
-          src={src}
-          unoptimized
-          width={480}
-          height={640}
-          alt=""
-          decoding="async"
-          onError={() => setFailed((list) => [...list, src])}
-          className="size-full object-contain object-bottom drop-shadow-[0_10px_16px_rgba(0,0,0,.28)]"
-        />
-      ) : (
-        <span className="absolute bottom-[8%] left-1/2 grid aspect-square w-[46%] -translate-x-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(40px,7vw,84px)] leading-none text-[#FFFDF8]">
-          {form.name.charAt(0).toLocaleUpperCase("en")}
-        </span>
-      )}
-    </motion.span>
+      <motion.div
+        className="absolute inset-0"
+        initial={{ opacity: 0, y: reduced ? 0 : 28, scale: reduced ? 1 : 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={
+          reduced
+            ? { duration: 0.16 }
+            : {
+                ...spring.pop,
+                stiffness: 260,
+                damping: 22,
+                delay: index * 0.07,
+              }
+        }
+      >
+        {src ? (
+          <Image
+            src={src}
+            unoptimized
+            width={480}
+            height={640}
+            alt=""
+            decoding="async"
+            onError={() => setFailed((list) => [...list, src])}
+            className="absolute inset-x-0 bottom-0 h-[94%] w-full object-contain object-bottom drop-shadow-[0_10px_18px_rgba(6,12,24,.25)]"
+          />
+        ) : (
+          <span className="absolute bottom-[16%] left-1/2 grid aspect-square w-[56%] -translate-x-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(28px,5vw,48px)] leading-none text-[#FFFDF8]">
+            {form.name.charAt(0).toLocaleUpperCase("en")}
+          </span>
+        )}
+      </motion.div>
+    </div>
   );
 }
 

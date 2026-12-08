@@ -8,19 +8,17 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
-import { burst, centreOf, pop, reducedMotion } from "../../lib/fx";
+import { burst, centreOf, pop, reducedMotion, spring } from "../../lib/fx";
 import {
   keepPreviousData,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { AlertTriangle, Check, Info, Link2, Lock, Share } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
-import { duration, ease } from "../../lib/motion";
 import type { Catalog } from "../catalog/schema";
 import { useAccountSession } from "../account/account";
 import type { GuestTeamEntry } from "../team-builder/library";
@@ -181,12 +179,24 @@ function Steps({ signedIn }: { signedIn: boolean }) {
 }
 
 function Stamp() {
-  const reduced = useReducedMotion() ?? false;
   const ref = useRef<HTMLSpanElement>(null);
-  // Once published the card settles under the stamp and a handful of gold stars fly off it, one time only.
+  // The stamp lands with a spring, the card settles under it and gold stars fly off, one time only.
   useEffect(() => {
-    if (reducedMotion()) return;
-    const card = ref.current?.parentElement;
+    const stamp = ref.current;
+    if (!stamp) return;
+    if (reducedMotion()) {
+      stamp.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+      return;
+    }
+    const feel = spring(460, 17);
+    stamp.animate(
+      [
+        { transform: "rotate(-14deg) scale(2)", opacity: 0 },
+        { transform: "rotate(-7deg) scale(1)", opacity: 1 },
+      ],
+      { duration: feel.duration, easing: feel.easing },
+    );
+    const card = stamp.parentElement;
     const timers = [
       window.setTimeout(
         () =>
@@ -201,7 +211,7 @@ function Stamp() {
         140,
       ),
       window.setTimeout(() => {
-        const [x, y] = centreOf(ref.current);
+        const [x, y] = centreOf(stamp);
         burst(x, y, {
           n: 14,
           colors: ["#F3DE9F", "#C9A55E", "#FFF6DA", "#7FC6C9"],
@@ -209,29 +219,18 @@ function Stamp() {
           size: 9,
           star: true,
         });
-      }, 300),
+      }, 150),
     ];
     return () => timers.forEach(window.clearTimeout);
   }, []);
   return (
-    <motion.span
+    <span
       ref={ref}
       aria-hidden="true"
-      initial={{
-        opacity: 0,
-        rotate: reduced ? -4 : -8,
-        scale: reduced ? 1 : 1.4,
-      }}
-      animate={{ opacity: 1, rotate: -4, scale: 1 }}
-      transition={
-        reduced
-          ? { duration: duration.fast }
-          : { duration: duration.slower, ease: ease.emphasized }
-      }
-      className="absolute right-3 top-3 rounded-md border-[1.5px] border-success px-2.5 py-1 font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-success"
+      className="absolute right-3.5 top-3.5 z-[2] -rotate-[7deg] rounded-[5px] border-2 border-owned bg-plate px-3.5 py-[7px] font-serif text-[18px] uppercase tracking-[0.2em] text-owned-ink shadow-[0_6px_18px_rgba(0,0,0,.15)]"
     >
       Published
-    </motion.span>
+    </span>
   );
 }
 

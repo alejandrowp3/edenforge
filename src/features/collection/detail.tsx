@@ -92,6 +92,7 @@ export function CharacterDetail({
   portraitOf,
   actions,
   position,
+  canStep,
   backLabel,
   onBack,
   onStep,
@@ -104,6 +105,7 @@ export function CharacterDetail({
   portraitOf: (form: Form, variant: "thumbnail" | "artwork") => string | null;
   actions: FormActions;
   position: string;
+  canStep: boolean;
   backLabel: string;
   onBack: () => void;
   onStep: (direction: 1 | -1) => void;
@@ -184,13 +186,13 @@ export function CharacterDetail({
         stage?.querySelector('[data-fx="art"]') ?? stage,
       );
       burst(cx, cy, {
-        n: 14,
+        n: 9,
         colors: ["#F3DE9F", "#C9A55E", "#FFF6DA", "#E3CB8F"],
         dist: 130,
         size: 10,
         star: true,
       });
-      burst(x, y, { n: 8, colors: ["#F3DE9F", "#C9A55E"], dist: 30, size: 5 });
+      burst(x, y, { n: 5, colors: ["#F3DE9F", "#C9A55E"], dist: 30, size: 5 });
     });
   }
 
@@ -206,8 +208,8 @@ export function CharacterDetail({
         )
           return;
         if (event.key === "Escape") onBack();
-        if (event.key === "ArrowLeft") onStep(-1);
-        if (event.key === "ArrowRight") onStep(1);
+        if (canStep && event.key === "ArrowLeft") onStep(-1);
+        if (canStep && event.key === "ArrowRight") onStep(1);
       }}
       className="ef-canvas fixed inset-x-0 top-[calc(56px+var(--ef-safe-top))] bottom-[calc(62px+var(--ef-safe-bottom))] z-30 overflow-y-auto overflow-x-hidden lg:inset-y-0 lg:left-[232px]"
     >
@@ -236,29 +238,30 @@ export function CharacterDetail({
                 {backLabel}
               </button>
               <span className="flex-1" />
-              {(["Previous form", "Next form"] as const).map((text, index) => (
-                <button
-                  key={text}
-                  type="button"
-                  aria-label={text}
-                  onClick={() => onStep(index === 0 ? -1 : 1)}
-                  className="grid size-10 place-items-center rounded-full bg-plate text-text shadow-ef-1"
-                >
-                  {index === 0 ? (
-                    <ChevronLeft
-                      size={18}
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronRight
-                      size={18}
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              ))}
+              {canStep &&
+                (["Previous form", "Next form"] as const).map((text, index) => (
+                  <button
+                    key={text}
+                    type="button"
+                    aria-label={text}
+                    onClick={() => onStep(index === 0 ? -1 : 1)}
+                    className="grid size-10 place-items-center rounded-full bg-plate text-text shadow-ef-1"
+                  >
+                    {index === 0 ? (
+                      <ChevronLeft
+                        size={18}
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ChevronRight
+                        size={18}
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                ))}
             </div>
             <div className="absolute bottom-6 left-6 z-[2] flex gap-1.5">
               {form.style !== "NS" && (

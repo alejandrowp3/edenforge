@@ -12,13 +12,32 @@ export const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let layer: HTMLElement | null = null;
+let layerTop: Element | null = null;
+let alive = 0;
+
+/**
+ * One fixed, click-through layer for every effect. It is a manual popover so it sits in the top layer: a modal
+ * dialog (the Share sheet) would otherwise cover particles appended to the page. It is shown again whenever a
+ * different modal dialog is on top, so effects stay above whatever the player is looking at.
+ */
 function fxLayer() {
-  if (layer?.isConnected) return layer;
-  layer = document.createElement("div");
-  layer.setAttribute("aria-hidden", "true");
-  layer.style.cssText =
-    "position:fixed;inset:0;pointer-events:none;z-index:90;overflow:hidden";
-  document.body.appendChild(layer);
+  const top = document.querySelector("dialog:modal");
+  if (layer?.isConnected && layerTop === top) return layer;
+  if (!layer?.isConnected) {
+    layer = document.createElement("div");
+    layer.setAttribute("aria-hidden", "true");
+    layer.popover = "manual";
+    layer.style.cssText =
+      "position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:transparent;overflow:hidden;pointer-events:none;color:inherit";
+    document.body.appendChild(layer);
+  }
+  layerTop = top;
+  try {
+    if (layer.matches(":popover-open")) layer.hidePopover();
+    layer.showPopover();
+  } catch {
+    layer.style.zIndex = "2147483000";
+  }
   return layer;
 }
 
@@ -58,7 +77,9 @@ export function burst(
 ) {
   if (reducedMotion()) return;
   const host = fxLayer();
-  const n = Math.min(options.n ?? 12, maxParticles);
+  // At most 14 temporary particles exist at once, however many interactions overlap.
+  const n = Math.min(options.n ?? 12, maxParticles - alive);
+  if (n <= 0) return;
   const colors = options.colors ?? ["#E3CB8F"];
   const dist = options.dist ?? 46;
   const size = options.size ?? 6;
@@ -72,6 +93,7 @@ export function burst(
         : "border-radius:50%;"
     }`;
     host.appendChild(dot);
+    alive += 1;
     const run = dot.animate(
       [
         { transform: "translate(0,0) scale(1)", opacity: 1 },
@@ -85,7 +107,12 @@ export function burst(
         easing: "cubic-bezier(.15,.7,.3,1)",
       },
     );
-    run.onfinish = () => dot.remove();
+    const done = () => {
+      dot.remove();
+      alive -= 1;
+    };
+    run.onfinish = done;
+    run.oncancel = done;
   }
 }
 

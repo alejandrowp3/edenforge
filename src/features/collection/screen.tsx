@@ -189,6 +189,11 @@ export function CollectionScreen({
   >(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [details, setDetails] = useState<Form | null>(null);
+  // Where the detail was opened from, and the forms that were shown then: previous/next stay inside that list.
+  const [trail, setTrail] = useState<{ origin: string; ids: string[] } | null>(
+    null,
+  );
+  const shownRef = useRef<Form[]>([]);
   const [replacement, setReplacement] = useState<{
     collection: Collection | "empty";
     file: string;
@@ -473,14 +478,19 @@ export function CollectionScreen({
   const openDetails = useCallback((form: Form) => {
     const tile = tileArt(form.id);
     if (tile) tile.style.viewTransitionName = "ef-art";
+    const shown = shownRef.current;
+    const ids = shown.some((item) => item.id === form.id)
+      ? shown.map((item) => item.id)
+      : [form.id];
     void transition(() => {
       if (tile) tile.style.viewTransitionName = "";
+      setTrail({ origin: form.id, ids });
       setDetails(form);
     }).then(() => {
       if (tile) tile.style.viewTransitionName = "";
     });
   }, []);
-  const closeDetails = useCallback((form: Form) => {
+  const closeDetails = useCallback((form: Form, origin: string) => {
     void transition(() => {
       flushSync(() => setDetails(null));
       const tile = tileArt(form.id);
@@ -488,11 +498,12 @@ export function CollectionScreen({
     }).then(() => {
       const tile = tileArt(form.id);
       if (tile) tile.style.viewTransitionName = "";
-      document
-        .querySelector<HTMLElement>(
-          `[data-details-id="${CSS.escape(form.id)}"]`,
-        )
-        ?.focus({ preventScroll: true });
+      // Focus goes back to the control that opened the detail, wherever the player browsed meanwhile.
+      const target = (id: string) =>
+        document.querySelector<HTMLElement>(
+          `[data-details-id="${CSS.escape(id)}"]`,
+        );
+      (target(origin) ?? target(form.id))?.focus({ preventScroll: true });
     });
   }, []);
   const actions = useMemo<FormActions>(
@@ -505,6 +516,9 @@ export function CollectionScreen({
       ordered.flatMap((identity) => visibleByIdentity.get(identity.id) ?? []),
     [ordered, visibleByIdentity],
   );
+  useEffect(() => {
+    shownRef.current = navList;
+  }, [navList]);
   const onExpand = useCallback(
     (id: string) =>
       setExpanded((set) => {
@@ -1144,19 +1158,26 @@ export function CollectionScreen({
                 : "Shared view"
           }
           position={(() => {
-            const list = navList.some((form) => form.id === details.id)
-              ? navList
-              : forms;
-            return `${list.findIndex((form) => form.id === details.id) + 1} of ${list.length}`;
+            const ids = trail?.ids ?? [];
+            const at = ids.indexOf(details.id);
+            return at < 0 ? "" : `${at + 1} of ${ids.length}`;
           })()}
-          onBack={() => closeDetails(details)}
+          canStep={
+            (trail?.ids.length ?? 0) > 1 &&
+            (trail?.ids.includes(details.id) ?? false)
+          }
+          onBack={() => closeDetails(details, trail?.origin ?? details.id)}
           onStep={(direction) => {
-            const list = navList.some((form) => form.id === details.id)
-              ? navList
-              : forms;
-            const at = list.findIndex((form) => form.id === details.id);
-            const next = list[(at + direction + list.length) % list.length];
-            void transition(() => setDetails(next));
+            const ids = trail?.ids ?? [];
+            const at = ids.indexOf(details.id);
+            if (at < 0 || ids.length < 2) return;
+            const next =
+              forms[
+                catalogIndex.get(
+                  ids[(at + direction + ids.length) % ids.length],
+                ) ?? -1
+              ];
+            if (next) void transition(() => setDetails(next));
           }}
           onPick={(form) => void transition(() => setDetails(form))}
           record={
