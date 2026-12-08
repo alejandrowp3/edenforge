@@ -15,15 +15,11 @@ import { InlineNotice } from "../../components/ui/feedback";
 import {
   ElementLabel,
   WeaponIcon,
-  elementKey,
-  elementLabels,
   titleCase,
   weaponName,
 } from "../../components/icons";
-import { ArtworkStage } from "../../components/codex/portrait";
 import {
   mirrorUrl,
-  styleLabels,
   type Catalog,
   type Form,
 } from "../catalog/schema";
@@ -59,8 +55,6 @@ export function ProgressRecord({
   shared?: boolean;
   sharedPrivacy?: SharePrivacy;
 }) {
-  const name =
-    form.alias && form.style.startsWith("AC") ? form.alias : form.name;
   const pointLabel = form.lightShadow
     ? titleCase(form.lightShadow) + " points"
     : "Light / Shadow points";

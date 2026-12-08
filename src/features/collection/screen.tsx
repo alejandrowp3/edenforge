@@ -45,7 +45,7 @@ import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
-import { portraitSource, type ArtworkVariant } from "../catalog/portrait";
+import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
   identityLookup,
@@ -232,14 +232,9 @@ export function CollectionScreen({
       ),
     [forms],
   );
-  // Only the local catalog ships card and artwork renditions; everything else keeps the thumbnail.
   const portraitFor = useCallback(
     (form: Form, variant: ArtworkVariant = "thumbnail") =>
-      portraitSource(
-        form,
-        catalog,
-        catalog.scope === "local" ? variant : "thumbnail",
-      ),
+      renditionSource(form, catalog, variant),
     [catalog],
   );
 
@@ -1044,6 +1039,7 @@ export function CollectionScreen({
                             form={form}
                             progress={progressFor(collection, form.id)}
                             portraitSrc={portraitFor(form, "card")}
+                            fallbackSrc={portraitFor(form)}
                             actions={actions}
                           />
                         </li>

@@ -80,7 +80,16 @@ export function FrontSeat(props: SeatProps) {
     props;
   const slot = team.slots[position];
   return (
-    <li className="min-w-0">
+    <li className="relative min-w-0" data-flip={form?.id}>
+      <span
+        data-fx="halo"
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-[7px] z-[1] rounded-[18px] opacity-0"
+        style={{
+          boxShadow:
+            "0 0 0 2px rgba(227,203,143,.95),0 0 34px rgba(227,203,143,.85)",
+        }}
+      />
       <button
         type="button"
         id={`seat-${position}`}
@@ -89,9 +98,9 @@ export function FrontSeat(props: SeatProps) {
         aria-keyshortcuts={String(position + 1)}
         onClick={() => onSelect(position)}
         className={cn(
-          "group flex size-full min-w-0 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-slow ease-out motion-reduce:transition-none",
+          "group relative flex size-full min-w-0 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-pop)] motion-reduce:transition-none",
           selected
-            ? "-translate-y-1.5 border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border),var(--ef-shadow-3)] motion-reduce:translate-y-0"
+            ? "-translate-y-1.5 border-transparent shadow-[0_0_0_2px_var(--ef-canvas),0_0_0_4px_var(--ef-text)] motion-reduce:translate-y-0"
             : "border-border-deco hover:border-border-control",
         )}
       >
@@ -101,6 +110,7 @@ export function FrontSeat(props: SeatProps) {
               name={form.name}
               element={elementOf(form)}
               src={renditionSource(form, catalog, "card")}
+              fallbackSrc={renditionSource(form, catalog, "thumbnail")}
               stage
               initialSize={44}
               glyphSize={16}

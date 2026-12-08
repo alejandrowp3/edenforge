@@ -32,6 +32,7 @@ export function PortraitArt({
   name,
   element,
   src,
+  fallbackSrc,
   initialSize,
   glyphSize,
   glyphPosition = "bottom",
@@ -45,6 +46,8 @@ export function PortraitArt({
   name: string;
   element?: string;
   src?: string | null;
+  /** Used when the large rendition is missing, so a form never loses its art to a missing file. */
+  fallbackSrc?: string | null;
   initialSize: number;
   glyphSize: number;
   glyphPosition?: "bottom" | "middle";
@@ -57,9 +60,12 @@ export function PortraitArt({
   className?: string;
   style?: CSSProperties;
 }) {
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const key = elementKey(element);
-  const showImage = Boolean(src) && src !== failed;
+  const shown = [src, fallbackSrc].find(
+    (candidate) => candidate && !failed.includes(candidate),
+  );
+  const showImage = Boolean(shown);
   const staged = stage && showImage;
   return (
     <span
@@ -131,14 +137,14 @@ export function PortraitArt({
       />
       {showImage && (
         <Image
-          src={src!}
+          src={shown!}
           unoptimized
           width={160}
           height={160}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(src!)}
+          onError={() => setFailed((list) => [...list, shown!])}
           className={cn(
             "absolute inset-0 size-full object-cover",
             staged && "origin-[50%_40%] scale-[1.1]",
@@ -165,6 +171,7 @@ export function ArtworkStage({
   name,
   element,
   src,
+  fallbackSrc,
   dim = false,
   awakened = false,
   sharedName,
@@ -174,6 +181,7 @@ export function ArtworkStage({
   name: string;
   element?: string;
   src?: string | null;
+  fallbackSrc?: string | null;
   dim?: boolean;
   /** Stellar Awakened: the inner frame turns gold. */
   awakened?: boolean;
@@ -182,9 +190,12 @@ export function ArtworkStage({
   className?: string;
   children?: React.ReactNode;
 }) {
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const key = elementKey(element);
-  const showImage = Boolean(src) && src !== failed;
+  const shown = [src, fallbackSrc].find(
+    (candidate) => candidate && !failed.includes(candidate),
+  );
+  const showImage = Boolean(shown);
   return (
     <div
       data-el={key}
@@ -273,13 +284,13 @@ export function ArtworkStage({
             className="absolute bottom-[7%] left-1/2 h-[5%] w-[56%] -translate-x-1/2 rounded-[50%] bg-black/30 blur-md"
           />
           <Image
-            src={src!}
+            src={shown!}
             unoptimized
             width={960}
             height={960}
             alt=""
             decoding="async"
-            onError={() => setFailed(src!)}
+            onError={() => setFailed((list) => [...list, shown!])}
             data-fx="art"
             className="absolute inset-0 size-full object-contain object-[50%_60%] p-[6%] drop-shadow-[0_10px_18px_rgba(0,0,0,.25)] transition-[filter,opacity] duration-slow"
             style={{

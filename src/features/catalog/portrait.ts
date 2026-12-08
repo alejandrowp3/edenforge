@@ -45,15 +45,15 @@ export function portraitSource(
   }
 }
 
-/** Card and artwork renditions exist only in the local catalog; every other catalog keeps its thumbnail. */
+/**
+ * Card and artwork renditions exist for the local catalog and for any form with a published asset key (the
+ * provider serves every rendition under the same key). Other catalogs keep the thumbnail.
+ */
 export function renditionSource(
   form: Form,
   catalog: Catalog,
   variant: ArtworkVariant,
 ) {
-  return portraitSource(
-    form,
-    catalog,
-    catalog.scope === "local" ? variant : "thumbnail",
-  );
+  const sized = catalog.scope === "local" || Boolean(form.portrait?.assetKey);
+  return portraitSource(form, catalog, sized ? variant : "thumbnail");
 }

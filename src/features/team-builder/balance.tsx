@@ -37,7 +37,9 @@ export function ElementBalance({
             style={{
               flex: n,
               background: `var(--ef-el-${key}-fill)`,
-              transition: "flex 420ms var(--ef-ease-out)",
+              transition: "flex 560ms var(--ef-spring)",
+              transformOrigin: "left",
+              animation: "ef-grow 520ms var(--ef-spring) both",
             }}
           />
         ))}

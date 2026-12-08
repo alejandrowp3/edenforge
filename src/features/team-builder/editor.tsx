@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { rememberPickSource, useSeatMotion } from "./seat-motion";
 import { Copy, Pencil, Share, Trash2, Undo2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
@@ -337,6 +338,7 @@ export function TeamEditor({
   }
 
   function pick(position: Position, form: Form) {
+    rememberPickSource(form.id);
     const snap = snapshot();
     const label = positionLabels[position];
     const title = formTitle(form);
@@ -847,6 +849,7 @@ export function TeamEditor({
       : null;
 
   const warnings = issues;
+  useSeatMotion(team.id);
   const seatProps = (position: Position) => ({
     position,
     team,
@@ -1066,7 +1069,7 @@ export function TeamEditor({
               ref={consoleRef}
               tabIndex={-1}
               aria-label={`${consoleEyebrow} editor`}
-              className="rounded-lg border border-border bg-raised p-4 outline-none md:p-5"
+              className="rounded-lg border border-border bg-raised p-4 outline-none [animation:ef-rise_480ms_cubic-bezier(.2,.8,.2,1)_both] motion-reduce:animate-none md:p-5"
             >
               {consoleBody}
             </section>

@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { PathIcon, elementKey, elementLabels } from "../../components/icons";
+import { PathIcon, elementLabels } from "../../components/icons";
 import { elementPaths } from "../../components/icon-paths";
-import { elementOf } from "../../components/codex/forms";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
 import { elementOrder } from "./filters";
@@ -20,8 +19,8 @@ const ink: Record<string, string> = {
 };
 
 /**
- * Elemental medals: a progress ring per element that doubles as the element filter. The count uses each form's
- * primary element, the same one the tiles and the Team Builder use, and ignores every other filter.
+ * Elemental medals: a progress ring per element that doubles as the element filter. A form counts toward every
+ * element it has, exactly as the filter matches it, and the counts ignore every other filter.
  */
 export function ElementMedals({
   forms,
@@ -38,8 +37,8 @@ export function ElementMedals({
     () =>
       elementOrder
         .map((key) => {
-          const list = forms.filter(
-            (form) => elementKey(elementOf(form)) === key,
+          const list = forms.filter((form) =>
+            (form.elements as readonly string[]).includes(key),
           );
           return {
             key,

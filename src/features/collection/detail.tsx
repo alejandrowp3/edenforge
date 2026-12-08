@@ -219,6 +219,7 @@ export function CharacterDetail({
             name={form.name}
             element={element}
             src={portraitOf(form, "artwork")}
+            fallbackSrc={portraitOf(form, "thumbnail")}
             dim={!owned}
             awakened={awakened}
             sharedName="ef-art"

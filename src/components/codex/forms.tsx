@@ -228,11 +228,13 @@ export function PortraitTile({
   form,
   progress,
   portraitSrc,
+  fallbackSrc,
   actions,
 }: {
   form: Form;
   progress?: FormProgress;
   portraitSrc: string | null;
+  fallbackSrc?: string | null;
   actions: FormActions;
 }) {
   const owned = progress?.owned ?? false;
@@ -254,6 +256,7 @@ export function PortraitTile({
         name={form.name}
         element={element}
         src={portraitSrc}
+        fallbackSrc={fallbackSrc}
         stage
         initialSize={38}
         glyphSize={18}

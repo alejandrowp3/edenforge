@@ -23,9 +23,11 @@ function fxLayer() {
 }
 
 /** Viewport point of an interaction; keyboard activation falls back to the centre of the control. */
-export function pointOf(
-  event: { clientX: number; clientY: number; currentTarget: EventTarget | null },
-): [number, number] {
+export function pointOf(event: {
+  clientX: number;
+  clientY: number;
+  currentTarget: EventTarget | null;
+}): [number, number] {
   if (event.clientX || event.clientY) return [event.clientX, event.clientY];
   const target = event.currentTarget;
   if (target instanceof HTMLElement) {
@@ -35,7 +37,9 @@ export function pointOf(
   return [0, 0];
 }
 
-export function centreOf(element: Element | null | undefined): [number, number] {
+export function centreOf(
+  element: Element | null | undefined,
+): [number, number] {
   if (!element) return [0, 0];
   const box = element.getBoundingClientRect();
   return [box.left + box.width / 2, box.top + box.height / 2];
@@ -76,7 +80,10 @@ export function burst(
           opacity: 0,
         },
       ],
-      { duration: 560 + Math.random() * 240, easing: "cubic-bezier(.15,.7,.3,1)" },
+      {
+        duration: 560 + Math.random() * 240,
+        easing: "cubic-bezier(.15,.7,.3,1)",
+      },
     );
     run.onfinish = () => dot.remove();
   }
@@ -117,10 +124,12 @@ export function spring(k = 300, d = 24) {
     return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
   };
   let settle = 0;
-  for (let t = 0; t < 4; t += 1 / 120) if (Math.abs(1 - x(t)) > 0.002) settle = t;
+  for (let t = 0; t < 4; t += 1 / 120)
+    if (Math.abs(1 - x(t)) > 0.002) settle = t;
   settle = Math.max(settle, 0.12);
-  const points = Array.from({ length: 45 }, (_, i) =>
-    +x((settle * i) / 44).toFixed(4),
+  const points = Array.from(
+    { length: 45 },
+    (_, i) => +x((settle * i) / 44).toFixed(4),
   );
   points[44] = 1;
   const value = {
