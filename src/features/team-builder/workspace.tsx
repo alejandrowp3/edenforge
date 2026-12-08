@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useId,
   useMemo,
   useState,
@@ -18,6 +19,7 @@ import {
   readShareReturn,
   shareReturnKey,
 } from "../team-sharing/device-source";
+import { clearOpenTeam, readOpenTeam } from "../team-sharing/copy-return";
 import { PublishedLinks } from "../team-sharing/published-links";
 import { ShareSheet } from "../team-sharing/share-sheet";
 import { readOnlyReason, useCloudWorkspace } from "./cloud-workspace";
@@ -694,9 +696,13 @@ function SignedInWorkspace({
   sharing: boolean;
 }) {
   // A player returning from signing in to share a device team lands on that device library.
+  // A team just copied from a shared link opens in the library it was copied to; the handoff is used once.
   const [device, setDevice] = useState(
-    () => sharing && readShareReturn(window.sessionStorage) !== null,
+    () =>
+      (sharing && readShareReturn(window.sessionStorage) !== null) ||
+      readOpenTeam(window.sessionStorage, account)?.destination === "device",
   );
+  useEffect(() => clearOpenTeam(window.sessionStorage), []);
   const [copyOpen, setCopyOpen] = useState(false);
   const cloud = useCloudWorkspace(account, !device);
   const tabs = (

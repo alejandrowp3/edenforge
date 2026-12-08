@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
+import { shareTokenPattern } from "../team-sharing/api.ts";
 import { maxGuestTeams } from "./library.ts";
 import {
   assignmentSchema,
@@ -107,6 +108,11 @@ const operation = z.discriminatedUnion("kind", [
     kind: z.literal("duplicate"),
     ...current,
     name: name.optional(),
+  }),
+  // A shared team resolved again on the server inside the command's own transaction.
+  z.strictObject({
+    kind: z.literal("import-share"),
+    token: z.string().regex(shareTokenPattern),
   }),
   z.strictObject({
     kind: z.literal("copy-guest"),

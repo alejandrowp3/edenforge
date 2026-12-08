@@ -22,6 +22,7 @@ import {
 } from "./library";
 import { teamSchema } from "./model";
 import type { TeamResult } from "./runtime";
+import { readOpenTeam } from "../team-sharing/copy-return";
 
 const entrySchema = z.strictObject({
   revision: z.number().int().positive(),
@@ -233,7 +234,15 @@ const isSessionFailure = (error: unknown) =>
 export function useCloudWorkspace(account: string, enabled: boolean) {
   const client = useQueryClient();
   const { expire, trackSave, confirmReconciled } = useAccountSession();
-  const [selected, setSelected] = useState<string | null>(null);
+  // A team just copied from a shared link opens first; it still has to exist in the library to be shown.
+  const [selected, setSelected] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : (() => {
+          const open = readOpenTeam(window.sessionStorage, account);
+          return open?.destination === "cloud" ? open.teamId : null;
+        })(),
+  );
   const online = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -371,12 +380,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       );
       if (live) setSelected(live.teamId);
     }
-    if (
-      before &&
-      after &&
-      edit &&
-      after.revision === before.revision + 1
-    )
+    if (before && after && edit && after.revision === before.revision + 1)
       return {
         state: "verified" as const,
         committed: {

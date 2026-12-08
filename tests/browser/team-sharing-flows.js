@@ -89,7 +89,7 @@ async (opener) => {
     const html = await visitor.content()
     for (const hidden of ["team-device-publish", "lib-1", '"a1"']) ok(!html.includes(hidden), "internal id absent from public page: " + hidden)
     ok(!requests.some((r) => r.includes("#s=") || /\/t\?/.test(r)), "token never sent as a URL")
-    ok(await visitor.getByRole("button", { name: "Copy to my teams" }).isDisabled(), "Copy to my teams is not an active action (Increment C)")
+    ok(await visitor.getByRole("button", { name: "Copy to my teams" }).isEnabled(), "Copy to my teams opens the copy dialog (Increment C)")
     await visitor.getByRole("button", { name: "Hide notes" }).click()
     ok((await visitor.locator("body").innerText()).includes("Buff on turn 1 <b>not markup</b>.") === false, "notes collapse")
     await visitor.getByRole("button", { name: "Show notes" }).click()

@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
+import { readCopyReturn } from "../team-sharing/copy-return";
 import { readShareReturn } from "../team-sharing/device-source";
 
 const auth = createAuthClient();
@@ -221,6 +222,11 @@ export function AccountProvider({
       window.history.replaceState(window.history.state, "", url);
       // Sign-in always returns to the start page. A player who left from Share team goes back to review it.
       if (readShareReturn(window.sessionStorage)) router.replace("/teams");
+      else {
+        // Back to the shared team being copied. Nothing is copied by signing in.
+        const copying = readCopyReturn(window.sessionStorage);
+        if (copying) router.replace(`/t#s=${copying}`);
+      }
     }
     const onStorage = (event: StorageEvent) => {
       if (event.key !== sessionSignal) return;
