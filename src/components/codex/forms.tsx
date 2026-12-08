@@ -167,6 +167,7 @@ export function FormCard({
         <button
           type="button"
           aria-label={`Details for ${label}`}
+          data-details-id={form.id}
           onClick={() => actions.onDetails(form)}
           className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
         >
@@ -245,7 +246,10 @@ export function PortraitTile({
   const [ownPresses, pressOwn] = usePress();
   const [awakenPresses, pressAwaken] = usePress();
   const art = (
-    <span className="relative block aspect-[4/5] w-full bg-transparent">
+    <span
+      data-art={form.id}
+      className="relative block aspect-[4/5] w-full bg-transparent"
+    >
       <PortraitArt
         name={form.name}
         element={element}
@@ -377,6 +381,7 @@ export function PortraitTile({
           <button
             type="button"
             aria-label={`Details for ${label}`}
+            data-details-id={form.id}
             title="Details and progression"
             onClick={() => actions.onDetails(form)}
             className="flex min-h-8 min-w-0 flex-1 items-center gap-[3px] text-left font-serif text-[13.5px] leading-[1.1] text-text hover:text-gold-ink md:text-[16px]"

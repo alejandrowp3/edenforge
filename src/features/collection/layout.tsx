@@ -18,7 +18,7 @@ export function recordGrid(density: "compact" | "comfortable") {
 }
 
 export const portraitGrid =
-  "m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(100px,1fr))] md:gap-3 md:[grid-template-columns:repeat(auto-fill,minmax(132px,1fr))]";
+  "m-0 grid list-none grid-cols-3 gap-2.5 p-0 md:gap-[18px] md:[grid-template-columns:repeat(auto-fill,minmax(164px,1fr))]";
 
 export const collectionFrame =
   "flex min-h-full w-full items-start justify-center";
@@ -27,15 +27,18 @@ export const collectionContent =
 
 export function CollectionFilterPanel({
   loading = false,
+  inert = false,
   children,
 }: {
   loading?: boolean;
+  inert?: boolean;
   children: ReactNode;
 }) {
   return (
     <aside
       aria-label={loading ? undefined : "Filter and sort"}
       aria-hidden={loading || undefined}
+      inert={inert || undefined}
       className="sticky top-3 ml-8 mt-5 hidden max-h-[calc(100dvh-24px)] w-[264px] flex-none flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-5 xl:flex"
     >
       {children}

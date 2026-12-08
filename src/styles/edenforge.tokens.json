@@ -8,27 +8,27 @@
   "color": {
     "canvas": {
       "light": "#F3EDDF",
-      "dark": "#172A44",
+      "dark": "#0F1C32",
       "usage": "App background"
     },
     "sunken": {
       "light": "#EAE1CD",
-      "dark": "#12223A",
+      "dark": "#0B1628",
       "usage": "Sidebar, app bar, bottom nav, sticky toolbar"
     },
     "surface": {
       "light": "#FBF7EE",
-      "dark": "#1F3450",
+      "dark": "#172A45",
       "usage": "Cards, records, inputs"
     },
     "raised": {
       "light": "#FFFDF8",
-      "dark": "#284062",
+      "dark": "#20385A",
       "usage": "Dialogs, sheets, popovers, menus"
     },
     "secondary": {
       "light": "#EFE6D3",
-      "dark": "#1B2F4A",
+      "dark": "#14253E",
       "usage": "Wells, segmented track, hover fill"
     },
     "text": {
@@ -48,7 +48,7 @@
     },
     "border": {
       "light": "#DCCFB3",
-      "dark": "#33496A",
+      "dark": "#2B4366",
       "usage": "Dividers, card borders (decorative, not a control boundary)"
     },
     "border-control": {
@@ -218,7 +218,7 @@
     },
     "plate": {
       "light": "rgba(251,247,238,0.94)",
-      "dark": "rgba(18,34,58,0.92)",
+      "dark": "rgba(13,25,44,0.94)",
       "usage": "Name plate over portrait art"
     },
     "skeleton": {

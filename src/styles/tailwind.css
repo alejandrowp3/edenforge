@@ -299,3 +299,66 @@
     transform: translate(var(--bx), var(--by)) scale(0.2);
   }
 }
+
+/* Canvas lighting from the approved 2.0 prototype: a soft top light and, in the dark theme, a sparse star field. */
+.ef-canvas {
+  background:
+    radial-gradient(120% 70% at 50% -20%, rgba(255, 253, 246, 0.9), transparent 60%),
+    radial-gradient(1px 1px at 20% 30%, rgba(118, 93, 48, 0.1), transparent 70%),
+    radial-gradient(1px 1px at 70% 60%, rgba(118, 93, 48, 0.08), transparent 70%),
+    var(--ef-canvas);
+}
+.dark .ef-canvas {
+  background:
+    radial-gradient(1px 1px at 12% 18%, rgba(241, 234, 219, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 68% 8%, rgba(241, 234, 219, 0.4), transparent 60%),
+    radial-gradient(1.5px 1.5px at 84% 42%, rgba(227, 203, 143, 0.45), transparent 60%),
+    radial-gradient(1px 1px at 32% 64%, rgba(241, 234, 219, 0.35), transparent 60%),
+    radial-gradient(1px 1px at 52% 88%, rgba(241, 234, 219, 0.3), transparent 60%),
+    radial-gradient(120% 60% at 50% -10%, rgba(80, 120, 190, 0.22), transparent 60%),
+    var(--ef-canvas);
+}
+
+/* View Transitions: cross-fade between screens and glide shared elements (approved motion table, rows 3, 6-8). */
+::view-transition-group(*) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(root) {
+  animation: 220ms ease both ef-vt-out;
+}
+::view-transition-new(root) {
+  animation: 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both ef-vt-in;
+}
+@keyframes ef-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ef-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ef-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+  }
+}

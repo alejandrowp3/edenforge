@@ -211,7 +211,7 @@ export function AppShell({
       >
         {skipLabel[current]}
       </JumpLink>
-      <div className="relative flex h-dvh overflow-hidden bg-canvas text-text">
+      <div className="relative flex h-dvh overflow-hidden ef-canvas text-text">
         <aside
           aria-label="Primary"
           className="hidden w-[232px] flex-none flex-col gap-7 overflow-y-auto border-r border-border bg-sunken px-3.5 pb-[18px] pt-[22px] lg:flex"

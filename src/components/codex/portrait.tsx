@@ -166,6 +166,8 @@ export function ArtworkStage({
   element,
   src,
   dim = false,
+  awakened = false,
+  sharedName,
   className,
   children,
 }: {
@@ -173,6 +175,10 @@ export function ArtworkStage({
   element?: string;
   src?: string | null;
   dim?: boolean;
+  /** Stellar Awakened: the inner frame turns gold. */
+  awakened?: boolean;
+  /** CSS view-transition-name for the portrait, so it can glide between a tile and this stage. */
+  sharedName?: string;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -222,9 +228,44 @@ export function ArtworkStage({
         />
       </svg>
       <span
+        data-fx="shine"
         aria-hidden="true"
-        className="absolute inset-3 border border-[color-mix(in_oklab,var(--ef-gold)_60%,transparent)]"
+        className="pointer-events-none absolute -inset-y-[10%] -left-[20%] z-[1] w-[70%] -translate-x-[200%] mix-blend-screen"
+        style={{
+          background:
+            "linear-gradient(100deg,transparent 20%,rgba(255,240,200,.7) 50%,transparent 80%)",
+        }}
       />
+      <span
+        data-fx="halo"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-3.5 z-[1] opacity-0"
+        style={{
+          boxShadow:
+            "inset 0 0 0 2px rgba(227,203,143,.9),inset 0 0 60px rgba(227,203,143,.6)",
+        }}
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute inset-3.5 border transition-[border-color] duration-slow",
+          awakened
+            ? "border-[var(--ef-sa)]"
+            : "border-[color-mix(in_oklab,var(--ef-gold)_60%,transparent)]",
+        )}
+      />
+      {[
+        "left-2.5 top-2.5",
+        "right-2.5 top-2.5",
+        "left-2.5 bottom-2.5",
+        "right-2.5 bottom-2.5",
+      ].map((corner) => (
+        <span
+          key={corner}
+          aria-hidden="true"
+          className={cn("absolute size-[9px] rotate-45 bg-gold", corner)}
+        />
+      ))}
       {showImage ? (
         <>
           <span
@@ -239,8 +280,10 @@ export function ArtworkStage({
             alt=""
             decoding="async"
             onError={() => setFailed(src!)}
+            data-fx="art"
             className="absolute inset-0 size-full object-contain object-[50%_60%] p-[6%] drop-shadow-[0_10px_18px_rgba(0,0,0,.25)] transition-[filter,opacity] duration-slow"
             style={{
+              viewTransitionName: sharedName,
               filter: dim ? "grayscale(.9) brightness(.9)" : undefined,
               opacity: dim ? 0.72 : 1,
             }}
@@ -249,6 +292,7 @@ export function ArtworkStage({
       ) : (
         <span
           aria-hidden="true"
+          style={{ viewTransitionName: sharedName }}
           className="absolute left-1/2 top-[44%] grid aspect-square w-[46%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(48px,9vw,96px)] leading-none text-[#FFFDF8] shadow-[inset_0_0_0_4px_rgba(255,255,255,.18),0_6px_18px_rgba(0,0,0,.18)]"
         >
           {name.charAt(0).toLocaleUpperCase("en")}

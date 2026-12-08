@@ -63,7 +63,7 @@ import {
 import {
   Credits,
   ImportExportDialog,
-  ProgressDialog,
+  ProgressRecord,
   ReplaceDialog,
   ShareDialog,
 } from "./dialogs";
@@ -96,6 +96,9 @@ import {
 } from "./layout";
 import { awakeningStats } from "./stats";
 import { ElementMedals } from "./medals";
+import { CharacterDetail } from "./detail";
+import { flushSync } from "react-dom";
+import { transition } from "../../lib/fx";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
@@ -465,9 +468,43 @@ export function CollectionScreen({
     },
     [awaken, announce, nameOf],
   );
+  // The portrait glides between its tile and the detail stage. Only the tile involved carries the shared name.
+  const tileArt = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-art="${CSS.escape(id)}"]`);
+  const openDetails = useCallback((form: Form) => {
+    const tile = tileArt(form.id);
+    if (tile) tile.style.viewTransitionName = "ef-art";
+    void transition(() => {
+      if (tile) tile.style.viewTransitionName = "";
+      setDetails(form);
+    }).then(() => {
+      if (tile) tile.style.viewTransitionName = "";
+    });
+  }, []);
+  const closeDetails = useCallback((form: Form) => {
+    void transition(() => {
+      flushSync(() => setDetails(null));
+      const tile = tileArt(form.id);
+      if (tile) tile.style.viewTransitionName = "ef-art";
+    }).then(() => {
+      const tile = tileArt(form.id);
+      if (tile) tile.style.viewTransitionName = "";
+      document
+        .querySelector<HTMLElement>(
+          `[data-details-id="${CSS.escape(form.id)}"]`,
+        )
+        ?.focus({ preventScroll: true });
+    });
+  }, []);
   const actions = useMemo<FormActions>(
-    () => ({ readOnly, onToggle, onAwaken, onDetails: setDetails }),
-    [readOnly, onToggle, onAwaken],
+    () => ({ readOnly, onToggle, onAwaken, onDetails: openDetails }),
+    [readOnly, onToggle, onAwaken, openDetails],
+  );
+  // Previous and next follow the forms currently shown, in the order they are shown.
+  const navList = useMemo(
+    () =>
+      ordered.flatMap((identity) => visibleByIdentity.get(identity.id) ?? []),
+    [ordered, visibleByIdentity],
   );
   const onExpand = useCallback(
     (id: string) =>
@@ -628,14 +665,14 @@ export function CollectionScreen({
   return (
     <div className={collectionFrame}>
       {inlineFilters && (
-        <CollectionFilterPanel>
+        <CollectionFilterPanel inert={details !== null}>
           <span className="font-sans text-[17px] font-semibold">
             Filter &amp; sort
           </span>
           {filterBody(false)}
         </CollectionFilterPanel>
       )}
-      <div className={collectionContent}>
+      <div className={collectionContent} inert={details ? true : undefined}>
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -1089,29 +1126,62 @@ export function CollectionScreen({
           />
         ))}
       {details && (
-        <ProgressDialog
-          key={details.id}
+        <CharacterDetail
+          key="detail"
           form={details}
-          portraitSrc={portraitFor(details, "artwork")}
-          progress={progressFor(collection, details.id)}
-          points={pointsFor(collection, details.identityId)}
-          shared={variant === "shared"}
-          sharedPrivacy={sharedPrivacy}
-          onClose={() => setDetails(null)}
-          onSave={
-            update
-              ? (patch, value) => {
-                  const change = update(
-                    details.id,
-                    details.identityId,
-                    patch,
-                    value,
-                  );
-                  if (confirmedCollection && !change) return;
-                  setDetails(null);
-                  announce("Progression updated.", change);
-                }
-              : undefined
+          siblings={
+            identities.find((identity) => identity.id === details.identityId)
+              ?.forms ?? [details]
+          }
+          progressOf={(id) => progressFor(collection, id)}
+          portraitOf={(form, variant) => portraitFor(form, variant)}
+          actions={actions}
+          backLabel={
+            variant === "mine"
+              ? "My Collection"
+              : variant === "preview"
+                ? "Preview"
+                : "Shared view"
+          }
+          position={(() => {
+            const list = navList.some((form) => form.id === details.id)
+              ? navList
+              : forms;
+            return `${list.findIndex((form) => form.id === details.id) + 1} of ${list.length}`;
+          })()}
+          onBack={() => closeDetails(details)}
+          onStep={(direction) => {
+            const list = navList.some((form) => form.id === details.id)
+              ? navList
+              : forms;
+            const at = list.findIndex((form) => form.id === details.id);
+            const next = list[(at + direction + list.length) % list.length];
+            void transition(() => setDetails(next));
+          }}
+          onPick={(form) => void transition(() => setDetails(form))}
+          record={
+            <ProgressRecord
+              key={details.id}
+              form={details}
+              progress={progressFor(collection, details.id)}
+              points={pointsFor(collection, details.identityId)}
+              shared={variant === "shared"}
+              sharedPrivacy={sharedPrivacy}
+              onSave={
+                update
+                  ? (patch, value) => {
+                      const change = update(
+                        details.id,
+                        details.identityId,
+                        patch,
+                        value,
+                      );
+                      if (confirmedCollection && !change) return;
+                      announce("Progression updated.", change);
+                    }
+                  : undefined
+              }
+            />
           }
         />
       )}

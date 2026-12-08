@@ -43,25 +43,21 @@ function Facts({ children }: { children: ReactNode }) {
   );
 }
 
-export function ProgressDialog({
+/** The progression record of one form: catalog facts and the player's own rarity, points and awakening. */
+export function ProgressRecord({
   form,
   progress,
   points,
-  onClose,
   onSave,
   shared = false,
   sharedPrivacy,
-  portraitSrc,
 }: {
   form: Form;
   progress?: FormProgress;
   points?: number;
-  onClose: () => void;
   onSave?: (patch: Partial<FormProgress>, points: number | undefined) => void;
   shared?: boolean;
   sharedPrivacy?: SharePrivacy;
-  /** Large artwork for the presentation beside the record. */
-  portraitSrc?: string | null;
 }) {
   const name =
     form.alias && form.style.startsWith("AC") ? form.alias : form.name;
@@ -101,36 +97,7 @@ export function ProgressDialog({
   }
 
   return (
-    <Dialog
-      title={name}
-      eyebrow={`${elementLabels[elementKey(form.elements.find((value) => value !== "none") ?? form.elements[0])]} · ${styleLabels[form.style]}`}
-      onClose={onClose}
-      serif
-      hero={
-        <ArtworkStage
-          name={form.name}
-          element={
-            form.elements.find((value) => value !== "none") ?? form.elements[0]
-          }
-          src={portraitSrc}
-          dim={!progress?.owned}
-          className="absolute inset-0"
-        >
-          {form.rarities && (
-            <span className="absolute bottom-5 left-5 inline-flex h-[26px] items-center rounded-full bg-plate px-2.5 font-sans text-[12.5px] font-semibold tabular-nums text-gold-ink">
-              {form.rarities.length > 1
-                ? `${Math.min(...form.rarities)}★ to ${Math.max(...form.rarities)}★`
-                : `${form.rarities[0]}★`}
-            </span>
-          )}
-        </ArtworkStage>
-      }
-    >
-      {form.alias && form.alias !== name && (
-        <p className="-mt-2 font-sans text-label font-semibold text-gold-ink">
-          {form.alias}
-        </p>
-      )}
+    <>
       <Facts>
         {form.elements.length > 0 && (
           <>
@@ -291,7 +258,7 @@ export function ProgressDialog({
           )}
         </>
       )}
-    </Dialog>
+    </>
   );
 }
 

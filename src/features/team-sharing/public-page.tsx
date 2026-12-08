@@ -85,7 +85,7 @@ function Header({ action }: { action?: boolean }) {
 
 function Unavailable() {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="grid flex-1 place-items-center px-5 py-8">
         <div className="flex max-w-[440px] flex-col items-center gap-3.5 text-center">
@@ -124,7 +124,7 @@ function Unavailable() {
 
 function Pending({ children }: { children: string }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 md:px-6">
         <p role="status" className="font-sans text-[14px] text-text-2">
@@ -146,7 +146,7 @@ function Pending({ children }: { children: string }) {
 
 function Problem({ children, retry }: { children: string; retry: () => void }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-8">
         <InlineNotice
@@ -294,7 +294,7 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
     transition: t(reduced).dialogIn,
   };
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header action />
       <div
         data-el={view.dominantElement}
