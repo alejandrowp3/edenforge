@@ -7,28 +7,28 @@
   },
   "color": {
     "canvas": {
-      "light": "#F3EDDF",
-      "dark": "#172A44",
+      "light": "#F1EADB",
+      "dark": "#0F1C32",
       "usage": "App background"
     },
     "sunken": {
       "light": "#EAE1CD",
-      "dark": "#12223A",
+      "dark": "#0B1628",
       "usage": "Sidebar, app bar, bottom nav, sticky toolbar"
     },
     "surface": {
       "light": "#FBF7EE",
-      "dark": "#1F3450",
+      "dark": "#172A45",
       "usage": "Cards, records, inputs"
     },
     "raised": {
       "light": "#FFFDF8",
-      "dark": "#284062",
+      "dark": "#20385A",
       "usage": "Dialogs, sheets, popovers, menus"
     },
     "secondary": {
       "light": "#EFE6D3",
-      "dark": "#1B2F4A",
+      "dark": "#14253E",
       "usage": "Wells, segmented track, hover fill"
     },
     "text": {
@@ -48,7 +48,7 @@
     },
     "border": {
       "light": "#DCCFB3",
-      "dark": "#33496A",
+      "dark": "#2B4366",
       "usage": "Dividers, card borders (decorative, not a control boundary)"
     },
     "border-control": {
@@ -217,8 +217,8 @@
       "usage": "Modal / sheet scrim"
     },
     "plate": {
-      "light": "rgba(251,247,238,0.94)",
-      "dark": "rgba(18,34,58,0.92)",
+      "light": "rgba(255,252,244,0.96)",
+      "dark": "rgba(13,25,44,0.94)",
       "usage": "Name plate over portrait art"
     },
     "skeleton": {
@@ -524,6 +524,89 @@
         "stiffness": 520,
         "damping": 18,
         "mass": 0.7
+      }
+    },
+    "curve": {
+      "settle": {
+        "stiffness": 260,
+        "damping": 24,
+        "use": "Layout glides: seats, tiles, balance bar"
+      },
+      "lift": {
+        "stiffness": 420,
+        "damping": 16,
+        "use": "Selection lift and landing"
+      },
+      "seal": {
+        "stiffness": 560,
+        "damping": 13,
+        "use": "Ownership seal"
+      },
+      "star": {
+        "stiffness": 420,
+        "damping": 9,
+        "use": "Stellar Awakening star"
+      },
+      "stamp": {
+        "stiffness": 460,
+        "damping": 17,
+        "use": "Publication stamp"
+      },
+      "copy": {
+        "stiffness": 600,
+        "damping": 18,
+        "use": "Copy link feedback"
+      }
+    },
+    "fx": {
+      "maxParticles": 14,
+      "burst": {
+        "owned": {
+          "n": 9,
+          "colors": ["#2F6F72", "#7FC6C9", "#C9A55E"],
+          "dist": 44,
+          "size": 5
+        },
+        "awaken": {
+          "n": 9,
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA", "#E3CB8F"],
+          "dist": 130,
+          "size": 10,
+          "star": true
+        },
+        "awakenTap": {
+          "n": 5,
+          "colors": ["#F3DE9F", "#C9A55E"],
+          "dist": 30,
+          "size": 5
+        },
+        "tileStar": {
+          "n": 12,
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA"],
+          "dist": 54,
+          "size": 8,
+          "star": true
+        },
+        "seat": {
+          "n": 10,
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA"],
+          "dist": 70,
+          "size": 6
+        },
+        "publish": {
+          "n": 14,
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA", "#7FC6C9"],
+          "dist": 90,
+          "size": 9,
+          "star": true
+        }
+      },
+      "duration": {
+        "shine": 900,
+        "halo": 1000,
+        "seatHalo": 800,
+        "ring": 620,
+        "settle": 260
       }
     }
   },

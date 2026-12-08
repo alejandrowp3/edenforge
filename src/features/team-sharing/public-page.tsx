@@ -19,7 +19,7 @@ import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { readShareToken, resolvedTeamSchema, type ResolvedTeam } from "./api";
 import { expiryLine } from "./format";
-import { PublicSections } from "./team-view";
+import { Lineup, PublicSections } from "./team-view";
 import { buildTeamView } from "./view";
 
 const subscribe = (notify: () => void) => {
@@ -83,7 +83,7 @@ function Header({ action }: { action?: boolean }) {
 
 function Unavailable() {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="grid flex-1 place-items-center px-5 py-8">
         <div className="flex max-w-[440px] flex-col items-center gap-3.5 text-center">
@@ -122,7 +122,7 @@ function Unavailable() {
 
 function Pending({ children }: { children: string }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 md:px-6">
         <p role="status" className="font-sans text-[14px] text-text-2">
@@ -144,7 +144,7 @@ function Pending({ children }: { children: string }) {
 
 function Problem({ children, retry }: { children: string; retry: () => void }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header />
       <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-8">
         <InlineNotice
@@ -220,19 +220,17 @@ function Loaded({ share, catalog }: { share: ResolvedTeam; catalog: Catalog }) {
     animate: { opacity: 1, y: 0 },
     transition: t(reduced).dialogIn,
   };
-  const tint = view.dominantElement
-    ? `radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--ef-el-${view.dominantElement}-fill) 22%, transparent), transparent 70%)`
-    : undefined;
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col ef-canvas text-text">
       <Header action />
       <div
-        className="hidden border-b border-border md:block"
-        style={{ background: tint }}
+        data-el={view.dominantElement}
+        className="ef-stage relative isolate overflow-hidden border-b border-border"
       >
+        <Lineup view={view} catalog={catalog} reduced={reduced} />
         <motion.div
           {...rise}
-          className="mx-auto flex max-w-[1080px] flex-col items-center gap-2.5 px-6 pb-9 pt-11 text-center"
+          className="relative -mt-9 hidden flex-col items-center gap-2.5 px-6 pb-9 pt-2 text-center md:flex"
         >
           {view.purpose && (
             <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink [overflow-wrap:anywhere]">

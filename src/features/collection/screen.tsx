@@ -45,7 +45,7 @@ import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
-import { portraitSource } from "../catalog/portrait";
+import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
   identityLookup,
@@ -63,7 +63,7 @@ import {
 import {
   Credits,
   ImportExportDialog,
-  ProgressDialog,
+  ProgressRecord,
   ReplaceDialog,
   ShareDialog,
 } from "./dialogs";
@@ -95,6 +95,11 @@ import {
   type CollectionVariant,
 } from "./layout";
 import { awakeningStats } from "./stats";
+import { ElementMedals } from "./medals";
+import { CharacterDetail } from "./detail";
+import { useGridFlip } from "./grid-motion";
+import { flushSync } from "react-dom";
+import { transition } from "../../lib/fx";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
@@ -184,6 +189,11 @@ export function CollectionScreen({
   >(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [details, setDetails] = useState<Form | null>(null);
+  // Where the detail was opened from, and the forms that were shown then: previous/next stay inside that list.
+  const [trail, setTrail] = useState<{ origin: string; ids: string[] } | null>(
+    null,
+  );
+  const shownRef = useRef<Form[]>([]);
   const [replacement, setReplacement] = useState<{
     collection: Collection | "empty";
     file: string;
@@ -229,8 +239,14 @@ export function CollectionScreen({
     [forms],
   );
   const portraitFor = useCallback(
-    (form: Form) => portraitSource(form, catalog),
+    (form: Form, variant: ArtworkVariant = "thumbnail") =>
+      renditionSource(form, catalog, variant),
     [catalog],
+  );
+
+  const ownedId = useCallback(
+    (id: string) => collection.forms[id]?.owned === true,
+    [collection.forms],
   );
 
   // Statistics come from the real catalog and the player's recorded progression.
@@ -319,6 +335,9 @@ export function CollectionScreen({
     collection.forms,
     catalogIndex,
   ]);
+  useGridFlip(
+    `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,
+  );
   const byName = filters.sort === "name";
   const sections = useMemo(
     () =>
@@ -453,10 +472,53 @@ export function CollectionScreen({
     },
     [awaken, announce, nameOf],
   );
+  // The portrait glides between its tile and the detail stage. Only the tile involved carries the shared name.
+  const tileArt = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-art="${CSS.escape(id)}"]`);
+  const openDetails = useCallback((form: Form) => {
+    const tile = tileArt(form.id);
+    if (tile) tile.style.viewTransitionName = "ef-art";
+    const shown = shownRef.current;
+    const ids = shown.some((item) => item.id === form.id)
+      ? shown.map((item) => item.id)
+      : [form.id];
+    void transition(() => {
+      if (tile) tile.style.viewTransitionName = "";
+      setTrail({ origin: form.id, ids });
+      setDetails(form);
+    }).then(() => {
+      if (tile) tile.style.viewTransitionName = "";
+    });
+  }, []);
+  const closeDetails = useCallback((form: Form, origin: string) => {
+    void transition(() => {
+      flushSync(() => setDetails(null));
+      const tile = tileArt(form.id);
+      if (tile) tile.style.viewTransitionName = "ef-art";
+    }).then(() => {
+      const tile = tileArt(form.id);
+      if (tile) tile.style.viewTransitionName = "";
+      // Focus goes back to the control that opened the detail, wherever the player browsed meanwhile.
+      const target = (id: string) =>
+        document.querySelector<HTMLElement>(
+          `[data-details-id="${CSS.escape(id)}"]`,
+        );
+      (target(origin) ?? target(form.id))?.focus({ preventScroll: true });
+    });
+  }, []);
   const actions = useMemo<FormActions>(
-    () => ({ readOnly, onToggle, onAwaken, onDetails: setDetails }),
-    [readOnly, onToggle, onAwaken],
+    () => ({ readOnly, onToggle, onAwaken, onDetails: openDetails }),
+    [readOnly, onToggle, onAwaken, openDetails],
   );
+  // Previous and next follow the forms currently shown, in the order they are shown.
+  const navList = useMemo(
+    () =>
+      ordered.flatMap((identity) => visibleByIdentity.get(identity.id) ?? []),
+    [ordered, visibleByIdentity],
+  );
+  useEffect(() => {
+    shownRef.current = navList;
+  }, [navList]);
   const onExpand = useCallback(
     (id: string) =>
       setExpanded((set) => {
@@ -616,14 +678,14 @@ export function CollectionScreen({
   return (
     <div className={collectionFrame}>
       {inlineFilters && (
-        <CollectionFilterPanel>
+        <CollectionFilterPanel inert={details !== null}>
           <span className="font-sans text-[17px] font-semibold">
             Filter &amp; sort
           </span>
           {filterBody(false)}
         </CollectionFilterPanel>
       )}
-      <div className={collectionContent}>
+      <div className={collectionContent} inert={details ? true : undefined}>
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -782,6 +844,19 @@ export function CollectionScreen({
             <Button onClick={() => setSheet("io")}>Import a backup</Button>
           </section>
         )}
+
+        <ElementMedals
+          forms={forms}
+          owned={ownedId}
+          selected={filters.elements}
+          onToggle={(element) =>
+            patchFilters({
+              elements: filters.elements.includes(element)
+                ? filters.elements.filter((value) => value !== element)
+                : [...filters.elements, element],
+            })
+          }
+        />
 
         <div
           role="search"
@@ -947,6 +1022,9 @@ export function CollectionScreen({
                           portraitSrc={portraitFor(
                             identity.forms.find((form) => form.portrait) ??
                               identity.forms[0],
+                            effectiveDensity === "comfortable"
+                              ? "card"
+                              : "thumbnail",
                           )}
                           actions={actions}
                         />
@@ -978,7 +1056,8 @@ export function CollectionScreen({
                           <PortraitTile
                             form={form}
                             progress={progressFor(collection, form.id)}
-                            portraitSrc={portraitFor(form)}
+                            portraitSrc={portraitFor(form, "card")}
+                            fallbackSrc={portraitFor(form)}
                             actions={actions}
                           />
                         </li>
@@ -1061,28 +1140,69 @@ export function CollectionScreen({
           />
         ))}
       {details && (
-        <ProgressDialog
-          key={details.id}
+        <CharacterDetail
+          key="detail"
           form={details}
-          progress={progressFor(collection, details.id)}
-          points={pointsFor(collection, details.identityId)}
-          shared={variant === "shared"}
-          sharedPrivacy={sharedPrivacy}
-          onClose={() => setDetails(null)}
-          onSave={
-            update
-              ? (patch, value) => {
-                  const change = update(
-                    details.id,
-                    details.identityId,
-                    patch,
-                    value,
-                  );
-                  if (confirmedCollection && !change) return;
-                  setDetails(null);
-                  announce("Progression updated.", change);
-                }
-              : undefined
+          siblings={
+            identities.find((identity) => identity.id === details.identityId)
+              ?.forms ?? [details]
+          }
+          progressOf={(id) => progressFor(collection, id)}
+          portraitOf={(form, variant) => portraitFor(form, variant)}
+          actions={actions}
+          backLabel={
+            variant === "mine"
+              ? "My Collection"
+              : variant === "preview"
+                ? "Preview"
+                : "Shared view"
+          }
+          position={(() => {
+            const ids = trail?.ids ?? [];
+            const at = ids.indexOf(details.id);
+            return at < 0 ? "" : `${at + 1} of ${ids.length}`;
+          })()}
+          canStep={
+            (trail?.ids.length ?? 0) > 1 &&
+            (trail?.ids.includes(details.id) ?? false)
+          }
+          onBack={() => closeDetails(details, trail?.origin ?? details.id)}
+          onStep={(direction) => {
+            const ids = trail?.ids ?? [];
+            const at = ids.indexOf(details.id);
+            if (at < 0 || ids.length < 2) return;
+            const next =
+              forms[
+                catalogIndex.get(
+                  ids[(at + direction + ids.length) % ids.length],
+                ) ?? -1
+              ];
+            if (next) void transition(() => setDetails(next));
+          }}
+          onPick={(form) => void transition(() => setDetails(form))}
+          record={
+            <ProgressRecord
+              key={details.id}
+              form={details}
+              progress={progressFor(collection, details.id)}
+              points={pointsFor(collection, details.identityId)}
+              shared={variant === "shared"}
+              sharedPrivacy={sharedPrivacy}
+              onSave={
+                update
+                  ? (patch, value) => {
+                      const change = update(
+                        details.id,
+                        details.identityId,
+                        patch,
+                        value,
+                      );
+                      if (confirmedCollection && !change) return;
+                      announce("Progression updated.", change);
+                    }
+                  : undefined
+              }
+            />
           }
         />
       )}

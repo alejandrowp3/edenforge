@@ -112,52 +112,114 @@ export function SeatConsole(props: SeatConsoleProps) {
   const unknownForm = assignment && !form;
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <ConsoleHeader
-        eyebrow={label}
-        title={
-          assignment
-            ? form
-              ? formTitle(form)
-              : "Unavailable form"
-            : "Empty position"
-        }
-        onClose={props.onClose}
-        bare={props.bare}
-      >
-        {form && (
-          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-[13px] text-text-2">
-            <span>{styleLabels[form.style]}</span>
-            {form.elements.length > 0 ? (
-              form.elements.map((element, index) => (
-                <ElementLabel
-                  key={`${element}${index}`}
-                  element={element}
-                  size={13}
-                />
-              ))
-            ) : (
-              <span>No element recorded</span>
-            )}
-            <span className="inline-flex items-center gap-1.5">
-              <WeaponIcon weapon={form.weapon} size={13} />
-              {form.weapon ? weaponName(form.weapon) : "No weapon recorded"}
-            </span>
-            <OwnershipMark ownership={props.ownership} />
-          </p>
-        )}
-        {unknownForm && (
-          <p className="mt-1 font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
-            Reference: {assignment.formId}. This form is not in this catalog
-            version, so its details are unknown. Replace or remove it.
-          </p>
-        )}
-        {!assignment && (
-          <p className="mt-1 font-sans text-[13px] text-text-2">
-            Optional. Choose a traveller, or set the intent for this position.
-          </p>
-        )}
-      </ConsoleHeader>
+    <div className="@container flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-3 @[640px]:flex-row @[640px]:items-start @[640px]:justify-between @[640px]:gap-4">
+        <ConsoleHeader
+          eyebrow={label}
+          title={
+            assignment
+              ? form
+                ? formTitle(form)
+                : "Unavailable form"
+              : "Empty position"
+          }
+          onClose={props.onClose}
+          bare={props.bare}
+        >
+          {form && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-[13px] text-text-2">
+              <span>{styleLabels[form.style]}</span>
+              {form.elements.length > 0 ? (
+                form.elements.map((element, index) => (
+                  <ElementLabel
+                    key={`${element}${index}`}
+                    element={element}
+                    size={13}
+                  />
+                ))
+              ) : (
+                <span>No element recorded</span>
+              )}
+              <span className="inline-flex items-center gap-1.5">
+                <WeaponIcon weapon={form.weapon} size={13} />
+                {form.weapon ? weaponName(form.weapon) : "No weapon recorded"}
+              </span>
+              <OwnershipMark ownership={props.ownership} />
+            </p>
+          )}
+          {unknownForm && (
+            <p className="mt-1 font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
+              Reference: {assignment.formId}. This form is not in this catalog
+              version, so its details are unknown. Replace or remove it.
+            </p>
+          )}
+          {!assignment && (
+            <p className="mt-1 font-sans text-[13px] text-text-2">
+              Optional. Choose a traveller, or set the intent for this position.
+            </p>
+          )}
+        </ConsoleHeader>
+        <div className="flex flex-wrap gap-2 @[640px]:flex-none @[640px]:justify-end">
+          <Button
+            className="h-10 px-3 text-[14px]"
+            variant={assignment ? "secondary" : "primary"}
+            disabled={!writable}
+            onClick={props.onChoose}
+            icon={<Users size={16} aria-hidden="true" />}
+          >
+            {assignment ? "Replace" : "Choose a traveller"}
+          </Button>
+          {assignment && (
+            <>
+              <Button
+                className="h-10 px-3 text-[14px]"
+                aria-expanded={moving}
+                aria-controls={`moves-${position}`}
+                disabled={!writable}
+                onClick={() => setMoving((open) => !open)}
+                icon={<ArrowRightLeft size={16} aria-hidden="true" />}
+              >
+                Move to…
+              </Button>
+              <Button
+                className="h-10 px-3 text-[14px]"
+                disabled={!writable || position === 0}
+                onClick={() => props.onReorder((position - 1) as Position)}
+                icon={<ArrowLeft size={16} aria-hidden="true" />}
+                aria-label={
+                  position === 0
+                    ? "Earlier (already first)"
+                    : `Earlier, to ${positionLabels[position - 1]}`
+                }
+              >
+                Earlier
+              </Button>
+              <Button
+                className="h-10 px-3 text-[14px]"
+                disabled={!writable || position === 5}
+                onClick={() => props.onReorder((position + 1) as Position)}
+                icon={<ArrowRight size={16} aria-hidden="true" />}
+                aria-label={
+                  position === 5
+                    ? "Later (already last)"
+                    : `Later, to ${positionLabels[position + 1]}`
+                }
+              >
+                Later
+              </Button>
+              <Button
+                className="h-10 px-3 text-[14px]"
+                variant="tertiary"
+                disabled={!writable}
+                onClick={props.onRemove}
+                icon={<Trash2 size={16} aria-hidden="true" />}
+              >
+                Remove
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
 
       {form && siblings.length > 1 && (
         <section aria-labelledby={`lanes-${position}`}>
@@ -230,62 +292,6 @@ export function SeatConsole(props: SeatConsoleProps) {
           onCommit={props.onNote}
         />
       )}
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant={assignment ? "secondary" : "primary"}
-          disabled={!writable}
-          onClick={props.onChoose}
-          icon={<Users size={16} aria-hidden="true" />}
-        >
-          {assignment ? "Replace" : "Choose a traveller"}
-        </Button>
-        {assignment && (
-          <>
-            <Button
-              aria-expanded={moving}
-              aria-controls={`moves-${position}`}
-              disabled={!writable}
-              onClick={() => setMoving((open) => !open)}
-              icon={<ArrowRightLeft size={16} aria-hidden="true" />}
-            >
-              Move to…
-            </Button>
-            <Button
-              disabled={!writable || position === 0}
-              onClick={() => props.onReorder((position - 1) as Position)}
-              icon={<ArrowLeft size={16} aria-hidden="true" />}
-              aria-label={
-                position === 0
-                  ? "Earlier (already first)"
-                  : `Earlier, to ${positionLabels[position - 1]}`
-              }
-            >
-              Earlier
-            </Button>
-            <Button
-              disabled={!writable || position === 5}
-              onClick={() => props.onReorder((position + 1) as Position)}
-              icon={<ArrowRight size={16} aria-hidden="true" />}
-              aria-label={
-                position === 5
-                  ? "Later (already last)"
-                  : `Later, to ${positionLabels[position + 1]}`
-              }
-            >
-              Later
-            </Button>
-            <Button
-              variant="tertiary"
-              disabled={!writable}
-              onClick={props.onRemove}
-              icon={<Trash2 size={16} aria-hidden="true" />}
-            >
-              Remove
-            </Button>
-          </>
-        )}
-      </div>
 
       {assignment && moving && (
         <div id={`moves-${position}`} className="flex flex-col gap-1.5">

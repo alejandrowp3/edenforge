@@ -1,6 +1,10 @@
-# EdenForge Design System v1.0 (The Traveller's Codex)
+# EdenForge Design System v2.0 (The Traveller's Codex)
 
 Approved identity: parchment (light) and night-navy (dark) surfaces, gold as ornament and hairline only, teal for ownership, antique-gold stars for Stellar Awakening. The React components and semantic tokens are the source of truth for new work. Do not restart the design or copy the Claude Design prototype runtime.
+
+## What 2.0 adds
+
+The approved Visual Experience 2.0 evolves v1 in place: elemental **stages** (`.ef-stage`, `.ef-band`, `data-el`) behind transparent cut-outs, gilded frames for Stellar Awakened forms, the top-lit **canvas** (`.ef-canvas`: parchment glow in light, star field in dark), the full-screen Character Detail, medals, the formation band with elemental balance, and one motion layer. Dark surfaces use canvas #0F1C32, sunken #0B1628, surface #172A45, raised #20385A, secondary #14253E.
 
 ## Tokens
 
@@ -47,7 +51,9 @@ Stable form and identity IDs; Alter identities are separate records. Awakening e
 
 ## Motion
 
-`src/lib/motion.ts` mirrors the token durations (80/140/200/280/380ms), easings and springs. CSS handles color and state; motion/react handles dialogs, sheets, toasts and confirmations. Transform and opacity only, nothing per-card; reduced motion removes movement and keeps short fades.
+`src/lib/motion.ts` mirrors the token durations (80/140/200/280/380ms), easings and springs for motion/react (dialogs, sheets, toasts, the navigation marker and the public lineup). CSS handles color and state.
+
+**Effects (2.0)** live in `src/lib/fx.ts` and are driven by `motion.curve` and `motion.fx` in `edenforge.tokens.json`: named springs (`settle`, `lift`, `seal`, `star`, `stamp`, `copy`) become `--ef-spring-<name>` / `-d` `linear()` easings in `tokens.css` and `curve("name")` at runtime (same function, `src/lib/spring.ts`); particle presets (`bursts.owned`, `awaken`, `tileStar`, `seat`, `publish`) and durations are generated into `src/lib/fx-tokens.ts`. Run `pnpm tokens:build` after editing them; a test keeps both in step and checks the 14 particle budget. Rules: transform and opacity only; never looping; particles are created on demand, capped at 14 alive at once and removed when finished; the effect layer is a top-layer popover so it shows over native modal dialogs; View Transitions (`transition()`) carry theme changes, the shared portrait between a tile and its detail, and are skipped when unsupported. Tiles, seats and the grid glide with FLIP (`grid-motion.ts`, `seat-motion.ts`) measured only for what is visible. Under `prefers-reduced-motion` movement, scale and particles are removed and state changes use short fades.
 
 ## Artwork
 

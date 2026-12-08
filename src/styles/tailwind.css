@@ -189,3 +189,226 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* EdenForge 2.0 elemental stage. The character art is a cut-out; the stage supplies the colour. Each element
+   carries one hue and chroma (the approved prototype values) and both themes derive from them. */
+.ef-stage,
+.ef-band {
+  --h: 255;
+  --c: 0.025;
+}
+:is(.ef-stage, .ef-band)[data-el="fire"] {
+  --h: 36;
+  --c: 0.17;
+}
+:is(.ef-stage, .ef-band)[data-el="water"] {
+  --h: 248;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="earth"] {
+  --h: 62;
+  --c: 0.13;
+}
+:is(.ef-stage, .ef-band)[data-el="wind"] {
+  --h: 150;
+  --c: 0.13;
+}
+:is(.ef-stage, .ef-band)[data-el="thunder"] {
+  --h: 95;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="shade"] {
+  --h: 305;
+  --c: 0.14;
+}
+:is(.ef-stage, .ef-band)[data-el="crystal"] {
+  --h: 352;
+  --c: 0.13;
+}
+.ef-stage {
+  background: radial-gradient(
+    78% 58% at 50% 36%,
+    oklch(0.95 calc(var(--c) * 0.3) var(--h)) 0%,
+    oklch(0.82 calc(var(--c) * 0.75) calc(var(--h) + 8)) 44%,
+    oklch(0.62 calc(var(--c) * 0.95) calc(var(--h) + 18)) 100%
+  );
+}
+.dark .ef-stage {
+  background: radial-gradient(
+    78% 58% at 50% 36%,
+    oklch(0.64 var(--c) var(--h)) 0%,
+    oklch(0.44 calc(var(--c) * 0.85) calc(var(--h) + 10)) 46%,
+    oklch(0.25 calc(var(--c) * 0.55) calc(var(--h) + 22)) 100%
+  );
+}
+.ef-band {
+  background: linear-gradient(
+    180deg,
+    oklch(0.9 calc(var(--c) * 0.45) var(--h)),
+    oklch(0.95 calc(var(--c) * 0.15) var(--h))
+  );
+}
+.dark .ef-band {
+  background: linear-gradient(
+    180deg,
+    oklch(0.32 calc(var(--c) * 0.6) var(--h)),
+    oklch(0.2 calc(var(--c) * 0.35) calc(var(--h) + 20))
+  );
+}
+/* Hover lift is a transform on the card only; it never animates layout. */
+@media (hover: hover) and (pointer: fine) {
+  .ef-lift {
+    transition:
+      transform 420ms var(--ef-ease-out),
+      box-shadow 240ms var(--ef-ease-standard);
+  }
+  .ef-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--ef-shadow-3);
+  }
+}
+@keyframes ef-shine {
+  from {
+    transform: translateX(-200%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+@keyframes ef-halo {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@keyframes ef-burst {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--bx), var(--by)) scale(0.2);
+  }
+}
+
+/* Canvas lighting from the approved 2.0 prototype: a soft top light and, in the dark theme, a sparse star field. */
+.ef-canvas {
+  background:
+    radial-gradient(
+      120% 70% at 50% -20%,
+      rgba(255, 253, 246, 0.9),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 20% 30%,
+      rgba(118, 93, 48, 0.1),
+      transparent 70%
+    ),
+    radial-gradient(
+      1px 1px at 70% 60%,
+      rgba(118, 93, 48, 0.08),
+      transparent 70%
+    ),
+    var(--ef-canvas);
+}
+.dark .ef-canvas {
+  background:
+    radial-gradient(
+      1px 1px at 12% 18%,
+      rgba(241, 234, 219, 0.55),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 68% 8%,
+      rgba(241, 234, 219, 0.4),
+      transparent 60%
+    ),
+    radial-gradient(
+      1.5px 1.5px at 84% 42%,
+      rgba(227, 203, 143, 0.45),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 32% 64%,
+      rgba(241, 234, 219, 0.35),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 52% 88%,
+      rgba(241, 234, 219, 0.3),
+      transparent 60%
+    ),
+    radial-gradient(
+      120% 60% at 50% -10%,
+      rgba(80, 120, 190, 0.22),
+      transparent 60%
+    ),
+    var(--ef-canvas);
+}
+
+/* View Transitions: cross-fade between screens and glide shared elements (approved motion table, rows 3, 6-8). */
+::view-transition-group(*) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(root) {
+  animation: 220ms ease both ef-vt-out;
+}
+::view-transition-new(root) {
+  animation: 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both ef-vt-in;
+}
+@keyframes ef-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ef-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ef-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+  }
+}
+
+@keyframes ef-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="ef-grow"] {
+    animation: none !important;
+  }
+}

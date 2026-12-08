@@ -18,12 +18,7 @@ import {
   titleCase,
   weaponName,
 } from "../../components/icons";
-import {
-  mirrorUrl,
-  styleLabels,
-  type Catalog,
-  type Form,
-} from "../catalog/schema";
+import { mirrorUrl, type Catalog, type Form } from "../catalog/schema";
 import { type Collection, type FormProgress } from "./model";
 import { encodeShare, publishShareLink } from "./share";
 import { count } from "../../lib/plural";
@@ -40,11 +35,11 @@ function Facts({ children }: { children: ReactNode }) {
   );
 }
 
-export function ProgressDialog({
+/** The progression record of one form: catalog facts and the player's own rarity, points and awakening. */
+export function ProgressRecord({
   form,
   progress,
   points,
-  onClose,
   onSave,
   shared = false,
   sharedPrivacy,
@@ -52,13 +47,10 @@ export function ProgressDialog({
   form: Form;
   progress?: FormProgress;
   points?: number;
-  onClose: () => void;
   onSave?: (patch: Partial<FormProgress>, points: number | undefined) => void;
   shared?: boolean;
   sharedPrivacy?: SharePrivacy;
 }) {
-  const name =
-    form.alias && form.style.startsWith("AC") ? form.alias : form.name;
   const pointLabel = form.lightShadow
     ? titleCase(form.lightShadow) + " points"
     : "Light / Shadow points";
@@ -95,11 +87,7 @@ export function ProgressDialog({
   }
 
   return (
-    <Dialog title={name} onClose={onClose} serif>
-      <p className="font-sans text-label font-semibold text-gold-ink">
-        {styleLabels[form.style]}
-        {form.alias && form.alias !== name ? ` · ${form.alias}` : ""}
-      </p>
+    <>
       <Facts>
         {form.elements.length > 0 && (
           <>
@@ -260,7 +248,7 @@ export function ProgressDialog({
           )}
         </>
       )}
-    </Dialog>
+    </>
   );
 }
 

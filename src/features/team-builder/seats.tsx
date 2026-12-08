@@ -7,7 +7,9 @@ import { cn } from "../../lib/cn";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
 import { positionLabels, positionNumerals, sidekickLabels } from "./picks";
-import { elementOf, formTitle, ownershipText, portraitSource } from "./present";
+import { elementOf, formTitle, ownershipText } from "./present";
+import { renditionSource } from "../catalog/portrait";
+import { ElementIcon } from "../../components/icons";
 import type {
   Position,
   SidekickPosition,
@@ -78,7 +80,16 @@ export function FrontSeat(props: SeatProps) {
     props;
   const slot = team.slots[position];
   return (
-    <li className="min-w-0">
+    <li className="relative flex min-w-0 flex-col" data-flip={form?.id}>
+      <span
+        data-fx="halo"
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-[7px] z-[1] rounded-[18px] opacity-0"
+        style={{
+          boxShadow:
+            "0 0 0 2px rgba(227,203,143,.95),0 0 34px rgba(227,203,143,.85)",
+        }}
+      />
       <button
         type="button"
         id={`seat-${position}`}
@@ -87,10 +98,10 @@ export function FrontSeat(props: SeatProps) {
         aria-keyshortcuts={String(position + 1)}
         onClick={() => onSelect(position)}
         className={cn(
-          "group flex size-full min-w-0 flex-col overflow-hidden rounded-md border bg-raised text-left transition-[border-color,box-shadow] duration-fast",
+          "group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-lift)] motion-reduce:transition-none",
           selected
-            ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border hover:border-border-control",
+            ? "-translate-y-1.5 border-transparent shadow-[0_0_0_2px_var(--ef-canvas),0_0_0_4px_var(--ef-text)]! motion-reduce:translate-y-0"
+            : "border-border-deco hover:border-border-control",
         )}
       >
         <span className="relative block">
@@ -98,17 +109,20 @@ export function FrontSeat(props: SeatProps) {
             <PortraitArt
               name={form.name}
               element={elementOf(form)}
-              src={portraitSource(form, catalog)}
+              src={renditionSource(form, catalog, "card")}
+              fallbackSrc={renditionSource(form, catalog, "thumbnail")}
+              stage
               initialSize={44}
               glyphSize={16}
-              className="aspect-[4/5] rounded-none md:aspect-[5/4]"
-              objectY={15}
+              frameOpacity={0}
+              className="aspect-[4/5] rounded-none"
+              objectY={36}
             />
           ) : (
             <span
               aria-hidden="true"
               className={cn(
-                "grid aspect-[4/5] w-full place-items-center border-b border-dashed border-border-control bg-sunken text-text-3 md:aspect-[5/4]",
+                "grid aspect-[4/5] w-full place-items-center border-b border-dashed border-border-control bg-sunken text-text-3",
               )}
             >
               <Plus size={28} strokeWidth={1.5} />
@@ -116,18 +130,26 @@ export function FrontSeat(props: SeatProps) {
           )}
           <span
             aria-hidden="true"
-            className="absolute left-1.5 top-1.5 rounded-[3px] bg-plate px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none text-text"
+            className="absolute left-2 top-2 grid min-w-7 place-items-center rounded-md bg-raised px-1.5 py-1 font-serif text-[14px] leading-none text-text shadow-[0_1px_4px_rgba(0,0,0,.18)] md:min-w-9 md:text-[17px]"
           >
             {positionNumerals[position]}
           </span>
           {form && (
-            <span className="absolute right-1.5 top-1.5 hidden md:block">
+            <span
+              aria-hidden="true"
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-plate md:size-[30px]"
+            >
+              <ElementIcon element={elementOf(form)} size={16} />
+            </span>
+          )}
+          {form && form.style !== "NS" && (
+            <span className="absolute bottom-2 left-2 hidden md:block">
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
             </span>
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 pb-2 pt-1.5">
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-name-md">
+          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-[19px]">
             {visibleName(props) ?? "Empty"}
           </span>
           {form?.alias && (
@@ -136,18 +158,21 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {form && (
-            <span className="md:hidden">
-              <StyleBadge style={form.style} label={styleLabels[form.style]} />
+            <span className="font-sans text-[12.5px] leading-tight text-text-2">
+              {styleLabels[form.style]}
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
-          {slot.intent && (
-            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
-              {slot.intent}
-            </span>
-          )}
         </span>
       </button>
+      <span
+        className={cn(
+          "mt-2 block px-1 text-center font-sans text-[11.5px] font-semibold uppercase leading-tight tracking-[0.16em] [overflow-wrap:anywhere]",
+          slot.intent ? "text-gold-ink" : "text-text-3",
+        )}
+      >
+        {slot.intent || "No intent"}
+      </span>
     </li>
   );
 }
@@ -170,20 +195,22 @@ export function ReserveSeat(props: SeatProps) {
           "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border hover:border-border-control",
-          !slot.assignment && "border-dashed",
+            : "hover:border-text-3",
+          "border-dashed border-border-control",
         )}
       >
-        <span className="block w-11 shrink-0">
+        <span className="block w-[52px] shrink-0">
           {form ? (
             <PortraitArt
               name={form.name}
               element={elementOf(form)}
-              src={portraitSource(form, catalog)}
+              src={renditionSource(form, catalog, "thumbnail")}
+              stage
               initialSize={20}
               glyphSize={10}
               glyphPosition="middle"
-              objectY={15}
+              frameOpacity={0}
+              objectY={30}
             />
           ) : (
             <span
@@ -196,10 +223,9 @@ export function ReserveSeat(props: SeatProps) {
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
-            {positionNumerals[position]} ·{" "}
-            {form ? styleLabels[form.style] : "Empty"}
+            {positionNumerals[position]} · {slot.intent || "No intent"}
           </span>
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {visibleName(props) ?? "Add a traveller"}
           </span>
           {form?.alias && (
@@ -208,11 +234,6 @@ export function ReserveSeat(props: SeatProps) {
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
-          {slot.intent && (
-            <span className="font-sans text-[12.5px] leading-tight text-text-2 [overflow-wrap:anywhere]">
-              {slot.intent}
-            </span>
-          )}
         </span>
       </button>
     </li>
@@ -241,24 +262,26 @@ export function SidekickSeat({
         aria-label={`${sidekickLabels[position]}: ${name ?? "not set"}. ${sidekickStatus(reference)}.`}
         onClick={() => onSelect(position)}
         className={cn(
-          "flex size-full min-h-[72px] min-w-0 items-center gap-2.5 rounded-md border bg-raised p-2 text-left transition-[border-color,box-shadow] duration-fast",
+          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-full border border-transparent py-1 pl-1 pr-4 text-left transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
-            : "border-border-deco/60 hover:border-border-deco",
-          !reference && "border-dashed",
+            : "hover:bg-secondary/60",
         )}
       >
         <span
           aria-hidden="true"
-          className="grid size-11 shrink-0 place-items-center rounded-full border border-border-deco bg-sunken font-serif text-[18px] text-gold-ink"
+          className={cn(
+            "grid size-[60px] shrink-0 place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
+            !reference && "border-dashed",
+          )}
         >
           {name ? name.charAt(0).toLocaleUpperCase("en") : <Plus size={16} />}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
+          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-text-3">
             {position === "main" ? "Main" : "Sub"}
           </span>
-          <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere]">
+          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {name ?? "Choose a Sidekick"}
           </span>
           {reference && (

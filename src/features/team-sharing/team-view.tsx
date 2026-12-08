@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, Plus } from "lucide-react";
+import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import { PortraitArt } from "../../components/codex/portrait";
 import { ElementIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
-import { t } from "../../lib/motion";
+import { spring, t } from "../../lib/motion";
 import type { Catalog } from "../catalog/schema";
-import { elementOf, portraitSource } from "../team-builder/present";
+import { elementOf } from "../team-builder/present";
+import { renditionSource } from "../catalog/portrait";
 import type { SidekickView, SlotView, TeamView } from "./view";
 
 /** Plain text only: React escapes every string and nothing here is interpreted as markup or a link. */
@@ -45,12 +47,15 @@ function Crest({
     <PortraitArt
       name={slot.form.name}
       element={elementOf(slot.form)}
-      src={portraitSource(slot.form, catalog)}
+      src={renditionSource(slot.form, catalog, "card")}
+      fallbackSrc={renditionSource(slot.form, catalog, "thumbnail")}
+      stage
       initialSize={initialSize}
       glyphSize={glyphSize}
       glyphPosition={glyphPosition}
+      frameOpacity={0}
       className={className}
-      objectY={15}
+      objectY={36}
     />
   );
 }
@@ -130,6 +135,163 @@ function Disclosure({
 }
 
 /**
+ * The formation as full-length cut-outs standing on the elemental stage, front line first and then the reserves
+ * that are filled. Figures share the width (flex, overlapping a little) so all of them fit at every size; the
+ * centre two stand a little taller. Under reduced motion they only fade in.
+ */
+export function Lineup({
+  view,
+  catalog,
+  reduced,
+  compact = false,
+}: {
+  view: TeamView;
+  catalog: Catalog;
+  reduced: boolean;
+  /** The short banner used in the share sheet. */
+  compact?: boolean;
+}) {
+  const standing = [...view.front, ...view.reserve].filter((slot) => slot.form);
+  if (standing.length === 0) return <div className="h-14" />;
+  const last = standing.length - 1;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "relative mx-auto flex w-full max-w-[1000px] items-end justify-center",
+        compact ? "h-[180px]" : "h-[250px] md:h-[360px]",
+      )}
+    >
+      <svg
+        viewBox="0 0 400 200"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 size-full text-gold opacity-35"
+      >
+        <circle
+          cx="200"
+          cy="120"
+          r="150"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".5"
+        />
+        <circle
+          cx="200"
+          cy="120"
+          r="118"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".4"
+          strokeDasharray="1.5 4"
+        />
+        <circle
+          cx="200"
+          cy="120"
+          r="80"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".4"
+        />
+      </svg>
+      {standing.map((slot, index) => (
+        <LineupFigure
+          key={slot.position}
+          slot={slot}
+          catalog={catalog}
+          index={index}
+          shift={
+            index === 0 && last > 0
+              ? "-6%"
+              : index === last && last > 0
+                ? "6%"
+                : "0"
+          }
+          scale={index === 1 || index === 2 ? 1 : index < 4 ? 0.9 : 0.82}
+          raised={index === 1 || index === 2}
+          reduced={reduced}
+          compact={compact}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One standing figure. A missing or failing rendition falls back to the next size, then to the crest. */
+function LineupFigure({
+  slot,
+  catalog,
+  index,
+  shift,
+  scale,
+  raised,
+  reduced,
+  compact,
+}: {
+  slot: SlotView;
+  compact: boolean;
+  catalog: Catalog;
+  index: number;
+  shift: string;
+  scale: number;
+  raised: boolean;
+  reduced: boolean;
+}) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const form = slot.form!;
+  const src = [
+    renditionSource(form, catalog, compact ? "card" : "artwork"),
+    renditionSource(form, catalog, "card"),
+    renditionSource(form, catalog, "thumbnail"),
+  ].find((candidate) => candidate && !failed.includes(candidate));
+  return (
+    <div
+      className="relative h-full min-w-0 flex-[1_1_0] origin-bottom"
+      style={{
+        margin: compact ? "0 -5%" : "0 -4%",
+        zIndex: raised ? 3 : 2,
+        transform: `translateX(${shift}) scale(${scale})`,
+      }}
+    >
+      <motion.div
+        className="absolute inset-0"
+        initial={{ opacity: 0, y: reduced ? 0 : 28, scale: reduced ? 1 : 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={
+          reduced
+            ? { duration: 0.16 }
+            : {
+                ...spring.pop,
+                stiffness: 260,
+                damping: 22,
+                delay: index * 0.07,
+              }
+        }
+      >
+        {src ? (
+          <Image
+            src={src}
+            unoptimized
+            width={480}
+            height={640}
+            alt=""
+            decoding="async"
+            onError={() => setFailed((list) => [...list, src])}
+            className={cn(
+              "absolute bottom-0 left-1/2 h-[94%] -translate-x-1/2 object-contain object-bottom drop-shadow-[0_10px_18px_rgba(6,12,24,.25)]",
+              compact ? "w-[135%] max-w-none" : "w-[150%] max-w-none",
+            )}
+          />
+        ) : (
+          <span className="absolute bottom-[16%] left-1/2 grid aspect-square w-[56%] -translate-x-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(28px,5vw,48px)] leading-none text-[#FFFDF8]">
+            {form.name.charAt(0).toLocaleUpperCase("en")}
+          </span>
+        )}
+      </motion.div>
+    </div>
+  );
+}
+
+/**
  * Compact public layout inside the Share team sheet. It renders the exact projection the visitor will see,
  * so the review is of the public content itself and not of a summary of it.
  */
@@ -148,6 +310,7 @@ export function PreviewCard({
   stamp?: ReactNode;
 }) {
   const detailId = useId();
+  const reduced = useReducedMotion() ?? false;
   const notes = [...view.front, ...view.reserve].filter((slot) => slot.note);
   const hasDetail = notes.length > 0 || view.strategy.length > 0;
   return (
@@ -156,7 +319,13 @@ export function PreviewCard({
       className="relative flex flex-col gap-3 rounded-lg border border-border bg-surface p-3.5 shadow-ef-1"
     >
       {stamp}
-      <div className="flex flex-col gap-0.5 pr-24">
+      <div
+        data-el={view.dominantElement}
+        className="ef-stage -mx-3.5 -mt-3.5 overflow-hidden rounded-t-lg"
+      >
+        <Lineup view={view} catalog={catalog} reduced={reduced} compact />
+      </div>
+      <div className="flex flex-col gap-0.5">
         {view.purpose && (
           <p
             className={cn(
@@ -366,7 +535,7 @@ function FrontTile({
           catalog={catalog}
           initialSize={34}
           glyphSize={0}
-          className="aspect-[5/4] rounded-none"
+          className="aspect-[4/5] rounded-none"
         />
         <span
           aria-hidden="true"
@@ -393,7 +562,7 @@ function FrontTile({
         )}
         <span
           className={cn(
-            "font-serif text-[16.5px] leading-[1.15]",
+            "font-serif text-[17px] leading-[1.15] md:text-[19px]",
             slot.historical && "text-text-2",
             wrap,
           )}
