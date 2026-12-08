@@ -1,10 +1,16 @@
 // Read-only post-migration verification. Needs EDENFORGE_MIGRATION_DATABASE_URL (direct, owner)
 // and EDENFORGE_DATABASE_URL (pooled, runtime role). Writes nothing.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/connection.ts";
 import { cloudAccountTables } from "../src/server/db/account-lifecycle.ts";
 
+const journalEntries = (
+  JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8")) as {
+    entries: unknown[];
+  }
+).entries.length;
 const owner = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
 const runtime = openDatabase("EDENFORGE_DATABASE_URL");
 const rows = async (db: typeof owner.db, query: ReturnType<typeof sql>) =>
@@ -23,7 +29,8 @@ try {
       (select count(*) from edenforge.character_identities)::int identities,
       to_regclass('edenforge.cloud_team_control') is not null as cloud_teams`,
   );
-  assert.equal(state.migrations, state.cloud_teams ? 10 : 5);
+  // The applied journal must match this checkout exactly, so the check follows every migration.
+  assert.equal(state.migrations, journalEntries);
   assert.ok(Number(state.forms) >= 322);
   assert.ok(Number(state.identities) >= 211);
   tables.push(state.cloud_teams ? "account_deletions" : "deleted_accounts");
