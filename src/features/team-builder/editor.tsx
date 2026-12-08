@@ -8,7 +8,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { rememberPickSource, useSeatMotion } from "./seat-motion";
+import {
+  clearPickSource,
+  rememberPickSource,
+  useSeatMotion,
+} from "./seat-motion";
 import { Copy, Pencil, Share, Trash2, Undo2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
@@ -333,12 +337,13 @@ export function TeamEditor({
   ) {
     const edit = editForPick(snap.team, position, form.id, outcome, forms);
     if (!edit) return;
+    rememberPickSource(form.id);
     const result = await run(edit, { snap, message, undoable: true });
     if (result.status === "saved") finishPlacement(position);
+    else clearPickSource();
   }
 
   function pick(position: Position, form: Form) {
-    rememberPickSource(form.id);
     const snap = snapshot();
     const label = positionLabels[position];
     const title = formTitle(form);

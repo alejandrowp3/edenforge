@@ -11,16 +11,19 @@ import {
 
 type Rects = { team: string; rects: Map<string, DOMRect> };
 const memory: { current: Rects | null } = { current: null };
-const placed: { from: { id: string; rect: DOMRect; at: number } | null } = {
+const placed: { from: { id: string; rect: DOMRect } | null } = {
   from: null,
 };
 
 /** Remembers where a picked character sat in the roster so it can fly from there to its seat. */
 export function rememberPickSource(id: string) {
   const row = document.querySelector(`[data-form-id="${CSS.escape(id)}"]`);
-  placed.from = row
-    ? { id, rect: row.getBoundingClientRect(), at: Date.now() }
-    : null;
+  placed.from = row ? { id, rect: row.getBoundingClientRect() } : null;
+}
+
+/** Drops the remembered source when a placement did not complete, so no stale landing can play. */
+export function clearPickSource() {
+  placed.from = null;
 }
 
 /** Seats glide to their new position (FLIP) and a character placed from the picker lands with a halo. */
@@ -65,7 +68,8 @@ export function useSeatMotion(teamId: string) {
       );
     }
     const source = placed.from;
-    if (fresh.length === 1 && source && Date.now() - source.at < 15000) {
+    // The landing belongs to the confirmed placement of exactly this form, never to elapsed time.
+    if (fresh.length === 1 && source && fresh[0].dataset.flip === source.id) {
       const seat = fresh[0];
       placed.from = null;
       const to = seat.getBoundingClientRect();
