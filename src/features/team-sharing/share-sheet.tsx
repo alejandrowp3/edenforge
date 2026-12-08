@@ -8,7 +8,15 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
-import { burst, centreOf, pop, reducedMotion, spring } from "../../lib/fx";
+import {
+  burst,
+  bursts,
+  centreOf,
+  pop,
+  reducedMotion,
+  curve,
+  tune,
+} from "../../lib/fx";
 import {
   keepPreviousData,
   useQuery,
@@ -188,7 +196,7 @@ function Stamp() {
       stamp.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
       return;
     }
-    const feel = spring(460, 17);
+    const feel = curve("stamp");
     stamp.animate(
       [
         { transform: "rotate(-14deg) scale(2)", opacity: 0 },
@@ -212,13 +220,7 @@ function Stamp() {
       ),
       window.setTimeout(() => {
         const [x, y] = centreOf(stamp);
-        burst(x, y, {
-          n: 14,
-          colors: ["#F3DE9F", "#C9A55E", "#FFF6DA", "#7FC6C9"],
-          dist: 90,
-          size: 9,
-          star: true,
-        });
+        burst(x, y, bursts.publish);
       }, 150),
     ];
     return () => timers.forEach(window.clearTimeout);
@@ -443,7 +445,7 @@ export function ShareSheet({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      pop(copyButton.current, [600, 18]);
+      pop(copyButton.current, tune("copy"));
       setMessage("Copied. Paste it in Discord, Reddit or a chat.");
     } catch {
       setCopied(false);
@@ -653,7 +655,7 @@ export function ShareSheet({
         )}
         {done && (
           <div className="flex flex-col gap-2.5">
-            <div className="flex min-h-12 items-center gap-2 rounded-full border border-border-control bg-raised py-1 pl-3.5 pr-1 [animation:ef-rise_520ms_var(--ef-spring)_220ms_both] motion-reduce:animate-none">
+            <div className="flex min-h-12 items-center gap-2 rounded-full border border-border-control bg-raised py-1 pl-3.5 pr-1 [animation:ef-rise_520ms_var(--ef-spring-settle)_220ms_both] motion-reduce:animate-none">
               <Check
                 size={16}
                 strokeWidth={2.2}

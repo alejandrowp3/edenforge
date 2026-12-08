@@ -22,6 +22,8 @@ import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
 import {
   burst,
+  bursts,
+  curve,
   centreOf,
   play,
   pointOf,
@@ -29,7 +31,7 @@ import {
   reducedMotion,
   ring,
   settle,
-  spring,
+  tune,
 } from "../../lib/fx";
 import { styleLabels, type Form } from "../catalog/schema";
 import type { FormProgress } from "./model";
@@ -135,19 +137,14 @@ export function CharacterDetail({
     requestAnimationFrame(() => {
       pop(
         root.current?.querySelector('[data-seal="own"]'),
-        now ? [560, 13] : [600, 30],
+        now ? tune("seal") : [600, 30],
       );
       if (!now) return;
       ring(x, y, "var(--ef-owned)", 110);
-      burst(x, y, {
-        n: 9,
-        colors: ["#2F6F72", "#7FC6C9", "#C9A55E"],
-        dist: 44,
-        size: 5,
-      });
+      burst(x, y, bursts.owned);
       const art = root.current?.querySelector('[data-fx="art"]');
       if (art && !reducedMotion()) {
-        const s = spring(380, 16);
+        const s = curve("lift");
         art.animate(
           [
             { transform: "scale(1.02) translateY(6px)" },
@@ -165,7 +162,7 @@ export function CharacterDetail({
     const star = event.currentTarget.querySelector("svg");
     actions.onAwaken(form.id, now);
     requestAnimationFrame(() => {
-      pop(star, now ? [420, 9] : [600, 30]);
+      pop(star, now ? tune("star") : [600, 30]);
       if (!now) return;
       const stage = root.current?.querySelector("[data-stage]");
       play(
@@ -185,14 +182,8 @@ export function CharacterDetail({
       const [cx, cy] = centreOf(
         stage?.querySelector('[data-fx="art"]') ?? stage,
       );
-      burst(cx, cy, {
-        n: 9,
-        colors: ["#F3DE9F", "#C9A55E", "#FFF6DA", "#E3CB8F"],
-        dist: 130,
-        size: 10,
-        star: true,
-      });
-      burst(x, y, { n: 5, colors: ["#F3DE9F", "#C9A55E"], dist: 30, size: 5 });
+      burst(cx, cy, bursts.awaken);
+      burst(x, y, bursts.awakenTap);
     });
   }
 

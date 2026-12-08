@@ -2,6 +2,7 @@
 // Run `pnpm tokens:build` after editing the JSON. A test fails when the files drift apart.
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { springCurve } from "../src/lib/spring.ts";
 
 type Pair = { light: string; dark: string };
 type Tokens = {
@@ -13,6 +14,8 @@ type Tokens = {
   motion: {
     duration: Record<string, number>;
     easing: Record<string, string>;
+    curve: Record<string, { stiffness: number; damping: number }>;
+    fx: unknown;
   };
   bevel: number;
   disabledOpacity: number;
@@ -22,6 +25,7 @@ type Tokens = {
 export const tokensPath = "src/styles/edenforge.tokens.json";
 export const cssPath = "src/styles/tokens.css";
 export const themePath = "src/styles/theme.css";
+export const fxPath = "src/lib/fx-tokens.ts";
 
 export function buildTokensCss(t: Tokens) {
   const row = (name: string, value: string | number) =>
@@ -54,6 +58,11 @@ export function buildTokensCss(t: Tokens) {
     base += row(`dur-${name}`, `${ms}ms`);
   for (const [name, curve] of Object.entries(t.motion.easing))
     base += row(`ease-${name}`, curve);
+  for (const [name, c] of Object.entries(t.motion.curve)) {
+    const spring = springCurve(c.stiffness, c.damping);
+    base += row(`spring-${name}`, spring.easing);
+    base += row(`spring-${name}-d`, `${spring.duration}ms`);
+  }
   base += row("disabled-opacity", t.disabledOpacity);
   base += row("touch", `${t.touch.min}px`);
   base += row("safe-bottom", "env(safe-area-inset-bottom, 0px)");
@@ -95,9 +104,17 @@ ${css}}
 `;
 }
 
+/** Effect presets (particles, durations) for src/lib/fx.ts, generated so colours and limits live only in the JSON. */
+export function buildFxTokens(t: Tokens) {
+  return `// GENERATED from edenforge.tokens.json by scripts/tokens.ts. Do not edit by hand.
+export const fxTokens = ${JSON.stringify({ ...(t.motion.fx as object), curve: t.motion.curve }, null, 2)} as const;
+`;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const tokens = JSON.parse(readFileSync(tokensPath, "utf8")) as Tokens;
   writeFileSync(cssPath, buildTokensCss(tokens));
   writeFileSync(themePath, buildThemeCss(tokens));
+  writeFileSync(fxPath, buildFxTokens(tokens));
   console.log("Wrote " + cssPath + " and " + themePath);
 }

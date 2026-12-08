@@ -1,11 +1,12 @@
 import { useLayoutEffect } from "react";
 import {
   burst,
+  bursts,
   centreOf,
+  curve,
   play,
   reducedMotion,
   settle,
-  spring,
 } from "../../lib/fx";
 
 type Rects = { team: string; rects: Map<string, DOMRect> };
@@ -57,7 +58,7 @@ export function useSeatMotion(teamId: string) {
       const dx = from.left - to.left;
       const dy = from.top - to.top;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      const feel = spring(380, 28);
+      const feel = curve("settle");
       seat.animate(
         [{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }],
         { duration: feel.duration, easing: feel.easing },
@@ -70,7 +71,7 @@ export function useSeatMotion(teamId: string) {
       const to = seat.getBoundingClientRect();
       const dx = source.rect.left - to.left;
       const dy = source.rect.top - to.top;
-      const feel = spring(300, 22);
+      const feel = curve("lift");
       seat.animate(
         [
           {
@@ -89,12 +90,7 @@ export function useSeatMotion(teamId: string) {
           { duration: 800 },
         );
         const [x, y] = centreOf(seat);
-        burst(x, y - 20, {
-          n: 10,
-          colors: ["#F3DE9F", "#C9A55E", "#FFF6DA"],
-          dist: 70,
-          size: 6,
-        });
+        burst(x, y - 20, bursts.seat);
       }, feel.duration * 0.55);
     }
   });

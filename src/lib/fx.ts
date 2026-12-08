@@ -1,11 +1,24 @@
 import { flushSync } from "react-dom";
+import { fxTokens } from "./fx-tokens.ts";
+import { springCurve } from "./spring.ts";
 
 /**
  * Short, one-shot visual effects from the approved 2.0 motion table. Everything here is created on demand,
  * animates transform and opacity only, removes itself when finished and never loops. Particles are capped
  * at 14 per interaction, and nothing runs under prefers-reduced-motion.
  */
-export const maxParticles = 14;
+/** Particle presets from the design tokens, e.g. burst(x, y, bursts.owned). */
+export const bursts = fxTokens.burst;
+export const fxTime = fxTokens.duration;
+/** Named springs from the design tokens: curve("stamp"), curve("lift")… */
+export const curve = (name: keyof typeof fxTokens.curve) =>
+  spring(fxTokens.curve[name].stiffness, fxTokens.curve[name].damping);
+/** [stiffness, damping] of a named spring, for pop(). */
+export const tune = (name: keyof typeof fxTokens.curve): [number, number] => [
+  fxTokens.curve[name].stiffness,
+  fxTokens.curve[name].damping,
+];
+export const maxParticles = fxTokens.maxParticles;
 
 export const reducedMotion = () =>
   typeof window !== "undefined" &&
@@ -69,7 +82,7 @@ export function burst(
   y: number,
   options: {
     n?: number;
-    colors?: string[];
+    colors?: readonly string[];
     dist?: number;
     size?: number;
     star?: boolean;
@@ -135,36 +148,12 @@ export function ring(x: number, y: number, color: string, size = 90) {
 const springCache = new Map<string, { easing: string; duration: number }>();
 export function spring(k = 300, d = 24) {
   const key = `${k}/${d}`;
-  const hit = springCache.get(key);
-  if (hit) return hit;
-  const w0 = Math.sqrt(k);
-  const z = d / (2 * Math.sqrt(k));
-  const x = (t: number) => {
-    if (z < 1) {
-      const wd = w0 * Math.sqrt(1 - z * z);
-      return (
-        1 -
-        Math.exp(-z * w0 * t) *
-          (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t))
-      );
-    }
-    return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
-  };
-  let settle = 0;
-  for (let t = 0; t < 4; t += 1 / 120)
-    if (Math.abs(1 - x(t)) > 0.002) settle = t;
-  settle = Math.max(settle, 0.12);
-  const points = Array.from(
-    { length: 45 },
-    (_, i) => +x((settle * i) / 44).toFixed(4),
-  );
-  points[44] = 1;
-  const value = {
-    easing: `linear(${points.join(",")})`,
-    duration: Math.round(settle * 1000),
-  };
-  springCache.set(key, value);
-  return value;
+  let hit = springCache.get(key);
+  if (!hit) {
+    hit = springCurve(k, d);
+    springCache.set(key, hit);
+  }
+  return hit;
 }
 
 export function pop(

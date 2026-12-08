@@ -1,6 +1,6 @@
 "use client";
 
-import { burst, pointOf } from "../../lib/fx";
+import { burst, bursts, pointOf } from "../../lib/fx";
 
 import { ChevronRight, Info } from "lucide-react";
 import { cn } from "../../lib/cn";
@@ -375,12 +375,7 @@ export function PortraitTile({
             actions.onToggle(form.id);
             if (!owned) {
               const [x, y] = pointOf(event);
-              burst(x, y, {
-                n: 9,
-                colors: ["#2F6F72", "#7FC6C9", "#C9A55E"],
-                dist: 44,
-                size: 5,
-              });
+              burst(x, y, bursts.owned);
             }
           }}
           className={cn(
@@ -420,13 +415,7 @@ export function PortraitTile({
                   actions.onAwaken(form.id, !awakened);
                   if (!awakened) {
                     const [x, y] = pointOf(event);
-                    burst(x, y, {
-                      n: 12,
-                      colors: ["#F3DE9F", "#C9A55E", "#FFF6DA"],
-                      dist: 54,
-                      size: 8,
-                      star: true,
-                    });
+                    burst(x, y, bursts.tileStar);
                   }
                 }}
               />

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildFxTokens, fxPath } from "../scripts/tokens.ts";
 import { readFileSync } from "node:fs";
 import { createCollectionStore } from "../src/features/collection/store.ts";
 import { progressFor } from "../src/features/collection/model.ts";
@@ -120,6 +121,22 @@ test("design tokens: generated CSS matches the authoritative JSON", () => {
   const css = readFileSync(cssPath, "utf8");
   assert.match(css, /\.dark \{/);
   assert.ok(css.includes(`--ef-canvas: ${tokens.color.canvas.dark};`));
+});
+
+test("design tokens 2.0: effect presets and spring curves are generated and bounded", () => {
+  const tokens = JSON.parse(readFileSync(tokensPath, "utf8"));
+  assert.equal(readFileSync(fxPath, "utf8"), buildFxTokens(tokens), "run pnpm tokens:build");
+  const { maxParticles, burst, curve } = tokens.motion.fx
+    ? { ...tokens.motion.fx, curve: tokens.motion.curve }
+    : ({} as never);
+  assert.equal(maxParticles, 14);
+  for (const [name, preset] of Object.entries<{ n: number }>(burst))
+    assert.ok(preset.n <= maxParticles, `${name} stays within the particle budget`);
+  const css = readFileSync(cssPath, "utf8");
+  for (const name of Object.keys(curve)) {
+    assert.ok(css.includes(`--ef-spring-${name}: linear(`), `spring ${name} is in tokens.css`);
+    assert.ok(css.includes(`--ef-spring-${name}-d:`));
+  }
 });
 
 test("every catalog identity groups its forms, with Alter identities kept separate", () => {
