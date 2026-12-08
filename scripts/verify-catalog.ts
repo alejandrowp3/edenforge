@@ -114,7 +114,10 @@ for (const old of previous.forms) {
       `Unknown Stellar eligibility became false: ${old.id}`,
     );
   }
-  if (JSON.stringify(old) !== JSON.stringify(current))
+  // Artwork mappings are recorded in the publication decision, not as catalog corrections.
+  const { portrait: _before, ...before } = old;
+  const { portrait: _after, ...after } = current;
+  if (JSON.stringify(before) !== JSON.stringify(after))
     actualCorrections.push(old.id);
 }
 assert.deepEqual(
@@ -126,6 +129,22 @@ assert.deepEqual(
   additions.map(({ id }) => id).sort(),
   manifest.characters.additions.map(({ id }) => id).sort(),
 );
+for (const form of catalog.forms) {
+  if (!form.portrait) continue;
+  assert.equal(
+    form.portrait.assetKey,
+    form.id,
+    "Asset key differs from form ID",
+  );
+  assert.ok(
+    form.portrait.permission.startsWith("Owner-authorized publication"),
+    "Published artwork lacks the recorded publication decision: " + form.id,
+  );
+  assert.ok(
+    form.portrait.credit.includes("original rights holder unverified"),
+    "Published artwork must not claim third-party rights: " + form.id,
+  );
+}
 for (const { id, field } of manifest.characters.unresolved) {
   if (field === "form") {
     assert.ok(!byId.has(id), `Unresolved form included: ${id}`);
