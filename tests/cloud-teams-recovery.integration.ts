@@ -37,6 +37,14 @@ test(
   "rehearse fenced Cloud recovery and explicit pre-feature restore in disposable development databases",
   { timeout: 240_000 },
   async () => {
+    const journal = JSON.parse(
+      await readFile("drizzle/meta/_journal.json", "utf8"),
+    );
+    assert.equal(
+      journal.entries.at(-1).idx,
+      9,
+      "v2 recovery requires the historical runtime and migrations through 0009",
+    );
     const owner = new URL(
       process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
     );

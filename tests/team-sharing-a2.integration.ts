@@ -228,9 +228,25 @@ test(
         ).rows,
       );
       assert.ok(!data.includes(a.token!));
+      const databaseNow = async () =>
+        Number(
+          (
+            await admin!.db.execute(
+              sql`select floor(extract(epoch from clock_timestamp())*1000) as now`,
+            )
+          ).rows[0].now,
+        );
+      const waitForExpiry = async (deadline: number) => {
+        const timeout = performance.now() + 30000;
+        while ((await databaseNow()) < deadline) {
+          if (performance.now() >= timeout)
+            throw new Error("database clock did not reach deadline");
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      };
       // A command that expires while blocked on its command lock is rejected after lock acquisition.
       const waitAccount = "synthetic-expiring";
-      const issued = Date.now() - 7 * 24 * 60 * 60 * 1000 + 5000;
+      const issued = (await databaseNow()) - 7 * 24 * 60 * 60 * 1000 + 12000;
       const stamp = issued.toString(16).padStart(12, "0");
       const expiringId =
         stamp.slice(0, 8) +
@@ -258,12 +274,16 @@ test(
       const blocked = session(waitAccount, (tx, id) =>
         mutateTeamShare(tx, id, { ...command, commandId: expiringId }, ring),
       ).then(
-        () => false,
-        () => true,
+        () => "unexpected-success",
+        (error: unknown) =>
+          error instanceof Error && "code" in error
+            ? error.code
+            : "unexpected-error",
       );
       try {
         let observed = false;
-        while (Date.now() < issued + 7 * 24 * 60 * 60 * 1000 - 200) {
+        const waitLimit = performance.now() + 10000;
+        while (performance.now() < waitLimit) {
           const row = (
             await admin.db.execute(
               sql`select exists(select 1 from pg_locks where database=(select oid from pg_database where datname=current_database()) and locktype='advisory' and not granted) as waiting`,
@@ -279,19 +299,12 @@ test(
           true,
           "command must wait on the held advisory lock",
         );
-        for (;;) {
-          const row = (
-            await admin.db.execute(
-              sql`select floor(extract(epoch from clock_timestamp())*1000) as now`,
-            )
-          ).rows[0];
-          if (Number(row.now) >= issued + 7 * 24 * 60 * 60 * 1000) break;
-        }
+        await waitForExpiry(issued + 7 * 24 * 60 * 60 * 1000);
       } finally {
         releaseLock();
         await holder;
       }
-      assert.equal(await blocked, true);
+      assert.equal(await blocked, "command-outside-window");
       assert.equal(
         Number(
           (
@@ -788,7 +801,7 @@ test(
       for (const cleanupFirst of [false, true]) {
         const raceAccount =
           "synthetic-cleanup-" + (cleanupFirst ? "first" : "last");
-        const issued = Date.now() - 7 * 24 * 60 * 60 * 1000 + 12000;
+        const issued = (await databaseNow()) - 7 * 24 * 60 * 60 * 1000 + 12000;
         const stamp = issued.toString(16).padStart(12, "0");
         const expiringCommand = {
           ...command,
@@ -822,8 +835,11 @@ test(
           session(raceAccount, (tx, id) =>
             mutateTeamShare(tx, id, expiringCommand, ring),
           ).then(
-            () => false,
-            () => true,
+            () => "unexpected-success",
+            (error: unknown) =>
+              error instanceof Error && "code" in error
+                ? error.code
+                : "unexpected-error",
           );
         const cleanup = () =>
           session(raceAccount, (tx, id) =>
@@ -842,20 +858,13 @@ test(
             cleaned = cleanup();
           }
           await waitForWaiters(2);
-          for (;;) {
-            const row = (
-              await admin.db.execute(
-                sql`select floor(extract(epoch from clock_timestamp())*1000) as now`,
-              )
-            ).rows[0];
-            if (Number(row.now) >= issued + 7 * 24 * 60 * 60 * 1000) break;
-          }
+          await waitForExpiry(issued + 7 * 24 * 60 * 60 * 1000);
         } finally {
           release();
           await holder;
         }
         const [rejected] = await Promise.all([retried!, cleaned!]);
-        assert.equal(rejected, true);
+        assert.equal(rejected, "command-outside-window");
         assert.equal(
           Number(
             (
