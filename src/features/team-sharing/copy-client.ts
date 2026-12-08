@@ -2,6 +2,12 @@ import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newShareCommandId } from "./api.ts";
+import {
+  clearHeldCopy,
+  linkFingerprint,
+  readHeldCopy,
+  rememberHeldCopy,
+} from "./copy-return.ts";
 
 export class CopyError extends Error {
   /** The server may have committed the copy even though no confirmation arrived. */
@@ -37,6 +43,10 @@ export const copyErrorFallback =
   "Copying isn't available right now. Try again in a moment.";
 export const uncertainMessage =
   "We couldn't confirm the copy. Try again: it can't create a second copy.";
+export const restoredMessage =
+  "An earlier attempt to copy this team wasn't confirmed. Try again to confirm it: it can't create a second copy.";
+export const reconcileMessage =
+  "We still can't tell whether the earlier copy was saved. Check Cloud teams before copying again, so you don't end up with two.";
 
 const generationSchema = z.object({ generation: z.uuid() });
 const acknowledgmentSchema = z.object({
@@ -83,6 +93,8 @@ function errorCode(payload: unknown) {
 export type HeldCopy = {
   account: string;
   command: TeamCommand;
+  /** An earlier attempt of this command ended with an unknown outcome. */
+  unresolved: boolean;
 };
 
 export function newCopyCommand(
@@ -92,6 +104,7 @@ export function newCopyCommand(
 ): HeldCopy {
   return {
     account,
+    unresolved: false,
     command: {
       generation,
       commandId: newShareCommandId(),
@@ -134,4 +147,99 @@ export async function sendCloudCopy(
   )
     throw new CopyError("unavailable", 502, true);
   return { teamId: parsed.data.teams[0].teamId };
+}
+
+type Slot = { current: HeldCopy | null };
+type Storage3 = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type CopyContext = {
+  account: string;
+  token: string;
+  storage: Storage3;
+  held: Slot;
+  readGeneration?: typeof readCloudGeneration;
+  send?: typeof sendCloudCopy;
+};
+export type CopyAttempt =
+  | { kind: "copied"; teamId: string }
+  /** The outcome is unknown. The same command stays held and may be replayed. */
+  | { kind: "uncertain" }
+  /** A refusal that cannot show an earlier unknown attempt did not commit: check Cloud teams first. */
+  | { kind: "reconcile"; error: CopyError }
+  /** A first attempt was refused outright, so nothing was stored. */
+  | { kind: "refused"; error: CopyError };
+
+/**
+ * Brings back, after a reload, the command an earlier attempt left unconfirmed. It restores the command only; it
+ * never sends it. A record for another account, another link or an expired window is ignored.
+ */
+export async function restoreHeldCopy(ctx: CopyContext): Promise<boolean> {
+  if (ctx.held.current?.account === ctx.account) return true;
+  const fingerprint = await linkFingerprint(ctx.token);
+  const stored = readHeldCopy(ctx.storage, {
+    account: ctx.account,
+    fingerprint,
+  });
+  if (!stored) return false;
+  ctx.held.current = {
+    account: ctx.account,
+    unresolved: true,
+    command: {
+      generation: stored.generation,
+      commandId: stored.commandId,
+      operation: { kind: "import-share", token: ctx.token },
+    },
+  };
+  return true;
+}
+
+/** Sends the held command, or builds one first. Exactly one command identity exists per account and link. */
+export async function runCloudCopy(ctx: CopyContext): Promise<CopyAttempt> {
+  const send = ctx.send ?? sendCloudCopy;
+  const key = {
+    account: ctx.account,
+    fingerprint: await linkFingerprint(ctx.token),
+  };
+  let held = ctx.held.current;
+  if (held && held.account !== ctx.account) held = ctx.held.current = null;
+  try {
+    if (!held) {
+      const generation = await (ctx.readGeneration ?? readCloudGeneration)(
+        ctx.account,
+      );
+      held = ctx.held.current = newCopyCommand(
+        ctx.account,
+        generation,
+        ctx.token,
+      );
+    }
+    // Recorded before sending: a reload mid-request must still find the command that may have committed.
+    rememberHeldCopy(ctx.storage, {
+      ...key,
+      generation: held.command.generation,
+      commandId: held.command.commandId,
+    });
+    const { teamId } = await send(held);
+    ctx.held.current = null;
+    clearHeldCopy(ctx.storage, key);
+    return { kind: "copied", teamId };
+  } catch (error) {
+    if (!(error instanceof CopyError)) throw error;
+    if (error.uncertain) {
+      if (held) ctx.held.current = { ...held, unresolved: true };
+      return { kind: "uncertain" };
+    }
+    if (held?.unresolved) return { kind: "reconcile", error };
+    ctx.held.current = null;
+    clearHeldCopy(ctx.storage, key);
+    return { kind: "refused", error };
+  }
+}
+
+/** The visitor chose to check Cloud teams: the unconfirmed command is dropped so a later copy starts fresh. */
+export async function acknowledgeReconcile(ctx: CopyContext) {
+  ctx.held.current = null;
+  clearHeldCopy(ctx.storage, {
+    account: ctx.account,
+    fingerprint: await linkFingerprint(ctx.token),
+  });
 }

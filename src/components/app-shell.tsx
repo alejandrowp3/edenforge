@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { reducedMotion, transition } from "../lib/fx";
 import { useTheme } from "next-themes";
@@ -110,6 +110,13 @@ export function AppShell({
   const [visitedCollection, setVisitedCollection] = useState(!onTeamsRoute);
   if (!onTeamsRoute && !visitedCollection) setVisitedCollection(true);
   const [screen, setScreen] = useState<Screen>("collection");
+  // Entering Team Builder resets the Collection-side screen. Done as the route actually changes, never on
+  // click, so the previous screen is not swapped for Collection while the destination is still loading.
+  const [seenPath, setSeenPath] = useState(onTeamsRoute);
+  if (seenPath !== onTeamsRoute) {
+    setSeenPath(onTeamsRoute);
+    if (onTeamsRoute) setScreen("collection");
+  }
   const [saveIssue, setSaveIssue] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{
     account: string;
@@ -173,25 +180,37 @@ export function AppShell({
     }
     setScreen(next);
     if (onTeamsRoute) router.push("/");
-    document
-      .querySelector<HTMLElement>("[data-scroller]")
-      ?.scrollTo({ top: 0 });
+    // The scroll reset belongs to the screen change below. Only a repeat tap on the active screen resets it now.
+    if (next === current)
+      document
+        .querySelector<HTMLElement>("[data-scroller]")
+        ?.scrollTo({ top: 0 });
   };
-  // Screens fade in as the destination changes; the first paint stays still.
+  // One transition per destination change, started before the new screen is first painted so it never shows
+  // at full opacity first. A newer change replaces a running one, so rapid navigation cannot queue animations.
   const firstScreen = useRef(true);
-  useEffect(() => {
+  const entrance = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
     if (firstScreen.current) {
       firstScreen.current = false;
       return;
     }
-    if (reducedMotion()) return;
-    document.querySelector<HTMLElement>("[data-scroller]")?.animate(
+    entrance.current?.cancel();
+    entrance.current = null;
+    const scroller = document.querySelector<HTMLElement>("[data-scroller]");
+    scroller?.scrollTo({ top: 0 });
+    if (reducedMotion() || !scroller) return;
+    const animation = scroller.animate(
       [
         { opacity: 0, transform: "translateY(8px)" },
         { opacity: 1, transform: "none" },
       ],
       { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" },
     );
+    entrance.current = animation;
+    animation.onfinish = animation.oncancel = () => {
+      if (entrance.current === animation) entrance.current = null;
+    };
   }, [current]);
   const dark = mounted && resolvedTheme === "dark";
   const themeOptions = [
@@ -215,11 +234,6 @@ export function AppShell({
           if (item.key === "collection" && !onTeamsRoute && !hostedOnly) {
             event.preventDefault();
             go("collection");
-          } else {
-            setScreen("collection");
-            document
-              .querySelector<HTMLElement>("[data-scroller]")
-              ?.scrollTo({ top: 0 });
           }
         }}
         className={className}

@@ -238,7 +238,10 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
   const [selected, setSelected] = useState<string | null>(() =>
     typeof window === "undefined"
       ? null
-      : readOpenTeam(window.sessionStorage, account),
+      : (() => {
+          const open = readOpenTeam(window.sessionStorage, account);
+          return open?.destination === "cloud" ? open.teamId : null;
+        })(),
   );
   const online = useSyncExternalStore(
     subscribeOnline,

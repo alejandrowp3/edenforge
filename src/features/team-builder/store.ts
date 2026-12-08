@@ -26,10 +26,12 @@ type Result = {
   committed?: Committed;
   /** The team an import created, so the caller can open it. */
   importedId?: string;
+  /** Why a shared team could not be fetched inside the lock, so the caller can tell a closed link from a failure. */
+  cause?: unknown;
 };
 class CapacityError extends Error {}
 type Recovery = { kind: "start-over" } | { kind: "restore"; backup: string };
-type Lock = (write: () => Result) => Promise<Result>;
+type Lock = (write: () => Result | Promise<Result>) => Promise<Result>;
 
 type GuestTeamState = {
   library: GuestTeamLibrary | null;
@@ -42,7 +44,7 @@ type GuestTeamState = {
   duplicate: (expected: TeamVersion, name?: string) => Promise<Result>;
   edit: (expected: TeamVersion, edit: GuestTeamEdit) => Promise<Result>;
   /** Adds an independent copy of a shared team and selects it. Never touches an existing team. */
-  importShared: (projection: PublicTeam) => Promise<Result>;
+  importShared: (fetchFresh: () => Promise<PublicTeam>) => Promise<Result>;
   delete: (expected: TeamVersion) => Promise<Result>;
   select: (libraryId: string, teamId: string) => Promise<Result>;
   recover: (token: number, recovery: Recovery) => Promise<Result>;
@@ -56,7 +58,9 @@ function browserChanges(refresh: () => void) {
   return () => window.removeEventListener("storage", onStorage);
 }
 
-async function browserLock(write: () => Result): Promise<Result> {
+async function browserLock(
+  write: () => Result | Promise<Result>,
+): Promise<Result> {
   if (!navigator.locks) {
     return {
       status: "unavailable",
@@ -155,7 +159,9 @@ export function createGuestTeamStore({
     return { status: "saved" };
   }
 
-  async function locked(change: () => Result): Promise<Result> {
+  async function locked(
+    change: () => Result | Promise<Result>,
+  ): Promise<Result> {
     try {
       const result = await withLock(change);
       if (result.status === "unavailable" && result.message) {
@@ -257,25 +263,44 @@ export function createGuestTeamStore({
           selectedId: team.id,
         };
       }),
-    importShared: async (projection) => {
-      let importedId: string | undefined;
-      const result = await update((saved) => {
-        const library = saved ?? emptyLibrary();
+    importShared: async (fetchFresh) => {
+      if (store.getState().status === "loading")
+        return failure(
+          "unavailable",
+          "Open the saved guest team library before editing.",
+        );
+      return locked(async () => {
+        // The link is checked once the lock is held, immediately before the local write. A copy that is
+        // written stays valid if the link is revoked afterwards; the two are not atomic.
+        let projection: PublicTeam;
+        try {
+          projection = await fetchFresh();
+        } catch (cause) {
+          return { status: "unavailable", cause };
+        }
+        const saved = read();
+        if (!saved) return { status: "unavailable" };
+        const library = saved.library ?? emptyLibrary();
         if (library.teams.length >= maxGuestTeams)
-          throw new CapacityError(
+          return failure(
+            "capacity",
             "This device holds up to 50 teams. Delete a team before adding another.",
           );
-        const team = copyPublicTeam(projection, makeId);
-        importedId = team.id;
-        return {
+        let team: Team;
+        try {
+          team = copyPublicTeam(projection, makeId);
+        } catch {
+          return failure("invalid", "This shared team can't be copied.");
+        }
+        const result = write(saved.storage, {
           ...library,
           teams: [...library.teams, { team, revision: 1 }],
           selectedId: team.id,
-        };
+        });
+        return result.status === "saved"
+          ? { ...result, importedId: team.id }
+          : result;
       });
-      return result.status === "saved" && importedId
-        ? { ...result, importedId }
-        : result;
     },
     edit: async (expected, edit) => {
       let committed: Committed | undefined;

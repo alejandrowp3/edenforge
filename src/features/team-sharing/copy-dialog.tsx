@@ -19,11 +19,13 @@ import { useAccountSession } from "../account/account";
 import { cloudTeamsKey } from "../team-builder/cloud-key";
 import { createGuestTeamStore } from "../team-builder/store";
 import {
-  CopyError,
-  newCopyCommand,
-  readCloudGeneration,
-  sendCloudCopy,
+  acknowledgeReconcile,
+  reconcileMessage,
+  restoredMessage,
+  restoreHeldCopy,
+  runCloudCopy,
   uncertainMessage,
+  type CopyContext,
   type HeldCopy,
 } from "./copy-client";
 import { rememberCopyReturn, rememberOpenTeam } from "./copy-return";
@@ -34,7 +36,8 @@ type Destination = "cloud" | "device";
 type Phase =
   | { kind: "choose"; problem?: string }
   | { kind: "working" }
-  | { kind: "uncertain" }
+  | { kind: "uncertain"; restored?: boolean }
+  | { kind: "reconcile" }
   | { kind: "done"; destination: Destination };
 
 function Seal() {
@@ -189,20 +192,47 @@ export function CopyDialog({
     );
   }
 
-  async function copy() {
-    if (!destination || busy) return;
+  const context = (): CopyContext | null =>
+    account
+      ? {
+          account: account.id,
+          token,
+          storage: window.sessionStorage,
+          held: heldRef,
+        }
+      : null;
+
+  // After a reload the unconfirmed command is brought back and offered. It is never sent until the visitor asks.
+  const accountId = account?.id;
+  useEffect(() => {
+    if (!accountId || heldRef.current?.account === accountId) return;
+    let live = true;
+    void restoreHeldCopy({
+      account: accountId,
+      token,
+      storage: window.sessionStorage,
+      held: heldRef,
+    }).then((found) => {
+      if (live && found)
+        setPhase((now) =>
+          now.kind === "choose" ? { kind: "uncertain", restored: true } : now,
+        );
+    });
+    return () => {
+      live = false;
+    };
+  }, [accountId, heldRef, token]);
+
+  async function copy(retry = false) {
+    // A held command is always a Cloud copy, so a retry after a reload needs no fresh choice.
+    const target = retry ? "cloud" : destination;
+    if (!target || busy) return;
     setPhase({ kind: "working" });
     try {
-      if (destination === "device") await copyToDevice();
+      if (target === "device") await copyToDevice();
       else await copyToCloud();
     } catch (error) {
       if (error instanceof Closed) return onUnavailable();
-      if (error instanceof CopyError && error.status === 404)
-        return onUnavailable();
-      if (error instanceof CopyError && error.uncertain) {
-        return setPhase({ kind: "uncertain" });
-      }
-      if (error instanceof CopyError) heldRef.current = null;
       setPhase({
         kind: "choose",
         problem:
@@ -218,32 +248,55 @@ export function CopyDialog({
   }
 
   async function copyToDevice() {
-    // The link is resolved again immediately before the local write. A copy already made is independent.
-    const fresh = await resolveShare(token, new AbortController().signal);
+    // The link is checked again inside the Guest library lock, right before the local write, so a long wait
+    // for the lock cannot copy a link that was revoked meanwhile. A copy already made is independent.
     const store = createGuestTeamStore();
     store.getState().hydrate();
-    const result = await store.getState().importShared(fresh.projection);
-    if (result.status !== "saved")
+    const result = await store
+      .getState()
+      .importShared(
+        async () =>
+          (await resolveShare(token, AbortSignal.timeout(8_000))).projection,
+      );
+    if (result.cause) throw result.cause;
+    if (result.status !== "saved" || !result.importedId)
       throw new Error(
         result.message ??
           store.getState().issue ??
           "This device couldn't save the team. Nothing was changed.",
       );
+    if (account)
+      rememberOpenTeam(window.sessionStorage, account.id, {
+        teamId: result.importedId,
+        destination: "device",
+      });
     setPhase({ kind: "done", destination: "device" });
   }
 
   async function copyToCloud() {
-    if (!account) throw new Error("Sign in to copy to your account.");
-    let command = heldRef.current;
-    if (!command || command.account !== account.id) {
-      const generation = await readCloudGeneration(account.id);
-      command = heldRef.current = newCopyCommand(account.id, generation, token);
+    const ctx = context();
+    if (!ctx) throw new Error("Sign in to copy to your account.");
+    const attempt = await runCloudCopy(ctx);
+    if (attempt.kind === "uncertain") return setPhase({ kind: "uncertain" });
+    if (attempt.kind === "reconcile") return setPhase({ kind: "reconcile" });
+    if (attempt.kind === "refused") {
+      // A first attempt refused as closed is the generic closed page; anything else keeps the dialog open.
+      if (attempt.error.status === 404) return onUnavailable();
+      throw attempt.error;
     }
-    const { teamId } = await sendCloudCopy(command);
-    heldRef.current = null;
-    rememberOpenTeam(window.sessionStorage, account.id, teamId);
-    void client.invalidateQueries({ queryKey: cloudTeamsKey(account.id) });
+    rememberOpenTeam(window.sessionStorage, ctx.account, {
+      teamId: attempt.teamId,
+      destination: "cloud",
+    });
+    void client.invalidateQueries({ queryKey: cloudTeamsKey(ctx.account) });
     setPhase({ kind: "done", destination: "cloud" });
+  }
+
+  async function checkCloudTeams() {
+    const ctx = context();
+    if (ctx) await acknowledgeReconcile(ctx);
+    void client.invalidateQueries({ queryKey: cloudTeamsKey(account!.id) });
+    router.push("/teams");
   }
 
   function signIn() {
@@ -276,13 +329,28 @@ export function CopyDialog({
       )}
       {phase.kind === "uncertain" && (
         <>
-          <InlineNotice tone="warning">{uncertainMessage}</InlineNotice>
+          <InlineNotice tone="warning">
+            {phase.restored ? restoredMessage : uncertainMessage}
+          </InlineNotice>
           <div className="flex justify-end gap-2">
             <Button variant="tertiary" onClick={onClose}>
               Close
             </Button>
-            <Button variant="primary" onClick={() => void copy()}>
+            <Button variant="primary" onClick={() => void copy(true)}>
               Try again
+            </Button>
+          </div>
+        </>
+      )}
+      {phase.kind === "reconcile" && (
+        <>
+          <InlineNotice tone="warning">{reconcileMessage}</InlineNotice>
+          <div className="flex justify-end gap-2">
+            <Button variant="tertiary" onClick={onClose}>
+              Close
+            </Button>
+            <Button variant="primary" onClick={() => void checkCloudTeams()}>
+              Check Cloud teams
             </Button>
           </div>
         </>
