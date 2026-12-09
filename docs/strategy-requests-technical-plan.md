@@ -364,6 +364,8 @@ Order of risk validation: P2a then P2b first (compatibility, recovery, token rec
 
 Named constants with tests; byte ceilings that are database checks require a migration to change, so they start generous. M1 snapshot bytes by catalog size; M2 envelope bytes at the maximum shape; M3 p95 resolve/create/edit latency; M4 request and proposal counts in the first rehearsal; M5 per-account write behavior. Current placeholders: title 120, description 2000, constraints 8×120, videos 3, note 200, phases 6, steps 20 per phase and 40 total, alias 40, explanation 4000, proposal JSON 48 KB, snapshot 512 KB, open 5 / retained 30 per owner, 40 active per request, 3 active per contributor per request, expiry 7/30/90, write budget 10 request and 20 proposal per day.
 
+**Measured in S1a (database-independent half of M1 and M2).** M1 and M2 are answered in `docs/strategy-requests-s1a-measurements.md`: the proposal JSON figure above is superseded by the decision record in §21 (49,152 → 98,304 application bytes, 131,072 recommended for storage, provisional); the snapshot ceilings, phase, step, video and text limits are confirmed unchanged. M3, M4 and M5 remain open and are S1b, after P2 is integrated.
+
 ## 16. Open items
 
 **Approved:** the visual design (Alejandro) and the product defaults X1 (no historical awakening view for earlier snapshots), X2 (requester sees up to three previous aliases of one contributor identity), X3 (server-side "saved" marker independent of the saved team's existence).
@@ -373,6 +375,8 @@ Named constants with tests; byte ceilings that are database checks require a mig
 **Technical blocker candidate:** S2. If YouTube refuses embeds without a referrer in a target browser, the release ships external-link-only playback; no product decision is needed, only the recorded outcome.
 
 **Provisional values introduced by this revision, to be measured (not product decisions):** receipt replay window (7 days) and retention (256 per account), the 1-minute clock tolerance of the expiry trigger.
+
+**Open and owned by Codex, before P2b merges (§21):** reconciling the application, database and recovery limits for the proposal payload, and narrowing the permitted control characters in proposal text. Neither is a product decision; both are coordinated changes the S1a PR deliberately did not make.
 
 No other product decision is open.
 
@@ -406,3 +410,48 @@ These add to §3, §6, §9 and §12 and are required evidence for P2a/P2b.
 **Development and tests.** P2a and P2b may be developed, stacked and tested together in Development without deploying P2a first: one branch or stacked PRs may carry both, the migration may be applied to disposable Neon branches and local databases, and the full compatibility matrix of §12 is run there against synthetic data.
 
 **Production.** The ordering of §12 is unchanged and mandatory: the bridge runtime RB (P2a) is deployed to Production and soaked **before** migration `0013` (P2b) is applied to the Production database. Merging P2b to `main` does not apply it; the migration reaches Production only through the staged CLI path after RB is live and the gates pass.
+
+## 21. S1a decision record (D-S1a-1): proposal envelope ceiling
+
+Status: **the application ceiling is decided; the storage ceiling is provisional and must be verified by P2.** Evidence: `docs/strategy-requests-s1a-measurements.md` with raw results under `docs/measurements/strategy-requests-s1a/` (S1a, reviewed at `8c81404`). This record supersedes the "proposal JSON 48 KB" placeholder in §15; every other limit in §15 stands.
+
+**Decision.** Raise the application proposal-envelope ceiling from **49,152 to 98,304 bytes** of compact JSON UTF-8 (`limits.proposalBytes`). **All product-visible field limits are unchanged**: title 120, description 2000, constraints 8×120, explanation 4000, phases 6, steps 20 per phase and 40 total, step text 400, phase title 60, videos 3, note 200.
+
+**Why.** The field limits count UTF-16 code units; the payload check counts the UTF-8 bytes of the serialized JSON. The per-field limits allow 28,400 code units in one envelope, so the same valid shape measures very differently by language and escaping. Measured on the merged P1 schema (`pnpm measure:ceiling`):
+
+| Maximum shape (6 phases, 40 steps, every field saturated) | Compact bytes | ≤ 49,152 | ≤ 98,304 |
+| --------------------------------------------------------- | ------------- | -------- | -------- |
+| Latin / non-repeating English                             | 31,866        | yes      | yes      |
+| Spanish with accents                                      | 34,277        | yes      | yes      |
+| Mixed Japanese, Spanish, emoji                            | 43,775        | yes      | yes      |
+| Quotes, backslashes, newlines and CJK mixed               | 48,528        | yes      | yes      |
+| Emoji only                                                | 60,266        | **no**   | yes      |
+| Quotation marks only                                      | 60,266        | **no**   | yes      |
+| Backslashes only                                          | 60,266        | **no**   | yes      |
+| Japanese only                                             | 88,666        | **no**   | yes      |
+| Permitted C0 control characters only                      | 173,866       | **no**   | **no**   |
+
+98,304 covers every natural-language and escaping case with 9,638 bytes of headroom, and no natural-language payload can reach it. Realistic contributions are far below it: a quick recommendation is 581 bytes, a typical contribution 5,163, a detailed six-phase strategy 10,635.
+
+**Three sizes that must not be confused.**
+
+1. **Compact JSON UTF-8 bytes** — what `checkPayload` measures today. The 98,304 ceiling is in these.
+2. **PostgreSQL `jsonb` text** — what `octet_length(column::text)` or a text-based CHECK would measure. `jsonb_out` writes `": "` and `", "` separators, so it is larger. The overhead is bounded by the _structure_ the schema allows, not by payload size: **at most 627 bytes** for the richest envelope (modelled, and constant across every maximum shape measured).
+3. **Stored `jsonb` binary** — what `pg_column_size` measures. Strings are stored decoded, so escape-heavy payloads _shrink_: the control-character maximum estimates at 0.20× its JSON text, while a minimal-text maximal-structure envelope estimates at 1.93×.
+
+Sizes 2 and 3 are **models computed without a database** and must be confirmed in P2 against a real server before any column check depends on them.
+
+**Recommended storage ceiling: 131,072 bytes, provisional.** The worst `jsonb` text representation of a payload at the application ceiling is 98,304 + 627 = **98,931 bytes**, leaving 32,141 bytes of headroom. P2 must confirm the separator and key-ordering behaviour, measure `pg_column_size` and TOAST behaviour at the ceiling, and state in the migration which of the three sizes the check measures.
+
+**Residual risk: permitted control characters.** P1 accepts every C0 control character except NUL in proposal text (33 of the 34 code points tested). `U+0001` serializes as the six-byte escape `\u0001`, so the maximum shape reaches 173,866 bytes — above both the application ceiling and the proposed storage ceiling. This is not natural-language input; it is a stuffing vector. Two coherent responses:
+
+- **(a) Recommended.** Narrow `hasInvalidText`/`text()` to reject C0 control characters other than tab and newline. The worst case then becomes the all-Japanese 88,666 bytes and both ceilings hold with headroom. This is a **coordinated P1 change owned by Codex**; it was deliberately not made in the S1a PR.
+- **(b)** Accept `payload-too-large` as the only defence, and make it a reachable, explained state in the editor.
+
+**Reconciliation required before P2b merges.** The following must agree, and each must state which of the three sizes it measures: `limits.proposalBytes` in the application; the `0013` column check for the proposal payload; the request-payload check, which currently reuses `limits.snapshotBytes` and should get its own clearly non-binding constant; any API request-body limit; and the recovery and ledger assumptions about maximum row size in §9. A mismatch means a payload the application accepts can be refused by the database or by restore, which is a fail-closed path rather than a validation error.
+
+**Also recorded from S1a.**
+
+- **Indexed snapshot lookup (P5/P7).** `formAvailability` scans `snapshot.forms` linearly: about 8 µs for the last form of a 2,500-form snapshot and 20 µs for a whole six-slot team, but about 20 ms for a view that calls it once per catalog row. Any list or picker view must build a `Map` from `snapshot.forms` once and look up by id.
+- **Limits left unchanged**, with evidence: `snapshotBytes` 512,000 (unreachable; the largest schema-valid snapshot is 335,081 bytes), `snapshotForms` 2,500 (binds only at 7.5× the current catalog), phases, steps and videos (the richest realistic strategy is 22 % of the envelope limit), and every text length limit.
+- **Deferred to S1b**, after P2 is integrated: database read and write latency, concurrent proposal submission, request resolution latency, receipt and quota overhead, storage growth, lock contention, and account deletion and recovery cost. The protocol is §6 of the S1a note.

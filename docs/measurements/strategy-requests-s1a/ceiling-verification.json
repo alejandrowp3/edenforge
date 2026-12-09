@@ -1,0 +1,415 @@
+{
+  "kind": "strategy-requests-s1a-ceiling-verification",
+  "environment": {
+    "recordedAt": "2026-12-09T04:50:41.131Z",
+    "node": "v24.22.1",
+    "v8": "13.6.233.17-node.58",
+    "platform": "win32",
+    "arch": "x64",
+    "os": "Windows_NT 10.0.26300",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "cpuCount": 20,
+    "totalMemoryBytes": 16870293504,
+    "note": "Local developer machine. These are CPU timings of pure functions, not Production request latency."
+  },
+  "proposed": {
+    "currentApplicationBytes": 49152,
+    "proposedApplicationBytes": 98304,
+    "recommendedStorageBytes": 131072
+  },
+  "models": {
+    "jsonbText": "Modelled from jsonb_out: keys ordered by byte length then bytewise, `\": \"` and `\", \"` separators, PostgreSQL escape_json rules. Not verified against a server.",
+    "jsonbBinary": "Rough pg_column_size before TOAST compression: 4-byte header, 4 bytes per key and per value, unescaped UTF-8 string bytes. Estimate only."
+  },
+  "controlCharacters": [
+    {
+      "code": "U+0000",
+      "accepted": false,
+      "serializedAs": "\\u0000",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0001",
+      "accepted": true,
+      "serializedAs": "\\u0001",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0002",
+      "accepted": true,
+      "serializedAs": "\\u0002",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0003",
+      "accepted": true,
+      "serializedAs": "\\u0003",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0004",
+      "accepted": true,
+      "serializedAs": "\\u0004",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0005",
+      "accepted": true,
+      "serializedAs": "\\u0005",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0006",
+      "accepted": true,
+      "serializedAs": "\\u0006",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0007",
+      "accepted": true,
+      "serializedAs": "\\u0007",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0008",
+      "accepted": true,
+      "serializedAs": "\\b",
+      "jsonBytesPerCodeUnit": 2
+    },
+    {
+      "code": "U+0009",
+      "accepted": true,
+      "serializedAs": "\\t",
+      "jsonBytesPerCodeUnit": 2
+    },
+    {
+      "code": "U+000A",
+      "accepted": true,
+      "serializedAs": "\\n",
+      "jsonBytesPerCodeUnit": 2
+    },
+    {
+      "code": "U+000B",
+      "accepted": true,
+      "serializedAs": "\\u000b",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+000C",
+      "accepted": true,
+      "serializedAs": "\\f",
+      "jsonBytesPerCodeUnit": 2
+    },
+    {
+      "code": "U+000D",
+      "accepted": true,
+      "serializedAs": "\\r",
+      "jsonBytesPerCodeUnit": 2
+    },
+    {
+      "code": "U+000E",
+      "accepted": true,
+      "serializedAs": "\\u000e",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+000F",
+      "accepted": true,
+      "serializedAs": "\\u000f",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0010",
+      "accepted": true,
+      "serializedAs": "\\u0010",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0011",
+      "accepted": true,
+      "serializedAs": "\\u0011",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0012",
+      "accepted": true,
+      "serializedAs": "\\u0012",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0013",
+      "accepted": true,
+      "serializedAs": "\\u0013",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0014",
+      "accepted": true,
+      "serializedAs": "\\u0014",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0015",
+      "accepted": true,
+      "serializedAs": "\\u0015",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0016",
+      "accepted": true,
+      "serializedAs": "\\u0016",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0017",
+      "accepted": true,
+      "serializedAs": "\\u0017",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0018",
+      "accepted": true,
+      "serializedAs": "\\u0018",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0019",
+      "accepted": true,
+      "serializedAs": "\\u0019",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001A",
+      "accepted": true,
+      "serializedAs": "\\u001a",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001B",
+      "accepted": true,
+      "serializedAs": "\\u001b",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001C",
+      "accepted": true,
+      "serializedAs": "\\u001c",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001D",
+      "accepted": true,
+      "serializedAs": "\\u001d",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001E",
+      "accepted": true,
+      "serializedAs": "\\u001e",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+001F",
+      "accepted": true,
+      "serializedAs": "\\u001f",
+      "jsonBytesPerCodeUnit": 6
+    },
+    {
+      "code": "U+0020",
+      "accepted": true,
+      "serializedAs": " ",
+      "jsonBytesPerCodeUnit": 1
+    },
+    {
+      "code": "U+007F",
+      "accepted": true,
+      "serializedAs": "",
+      "jsonBytesPerCodeUnit": 1
+    }
+  ],
+  "styleRows": [
+    {
+      "style": "ascii",
+      "compactBytes": 31866,
+      "jsonbTextBytes": 32493,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 35164,
+      "acceptedAtCurrent": true,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 32.42,
+      "percentOfStorage": 24.79
+    },
+    {
+      "style": "varied",
+      "compactBytes": 31866,
+      "jsonbTextBytes": 32493,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 35164,
+      "acceptedAtCurrent": true,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 32.42,
+      "percentOfStorage": 24.79
+    },
+    {
+      "style": "spanish",
+      "compactBytes": 34277,
+      "jsonbTextBytes": 34904,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 37575,
+      "acceptedAtCurrent": true,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 34.87,
+      "percentOfStorage": 26.63
+    },
+    {
+      "style": "japanese",
+      "compactBytes": 88666,
+      "jsonbTextBytes": 89293,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 91964,
+      "acceptedAtCurrent": false,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 90.2,
+      "percentOfStorage": 68.13
+    },
+    {
+      "style": "emoji",
+      "compactBytes": 60266,
+      "jsonbTextBytes": 60893,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 63564,
+      "acceptedAtCurrent": false,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 61.31,
+      "percentOfStorage": 46.46
+    },
+    {
+      "style": "multilingual",
+      "compactBytes": 43775,
+      "jsonbTextBytes": 44402,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 47073,
+      "acceptedAtCurrent": true,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 44.53,
+      "percentOfStorage": 33.88
+    },
+    {
+      "style": "quoteHeavy",
+      "compactBytes": 60266,
+      "jsonbTextBytes": 60893,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 35164,
+      "acceptedAtCurrent": false,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 61.31,
+      "percentOfStorage": 46.46
+    },
+    {
+      "style": "backslashHeavy",
+      "compactBytes": 60266,
+      "jsonbTextBytes": 60893,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 35164,
+      "acceptedAtCurrent": false,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 61.31,
+      "percentOfStorage": 46.46
+    },
+    {
+      "style": "controlHeavy",
+      "compactBytes": 173866,
+      "jsonbTextBytes": 174493,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 35164,
+      "acceptedAtCurrent": false,
+      "acceptedAtProposed": false,
+      "jsonbTextWithinStorage": false,
+      "percentOfProposed": 176.87,
+      "percentOfStorage": 133.13
+    },
+    {
+      "style": "escapedMix",
+      "compactBytes": 48528,
+      "jsonbTextBytes": 49155,
+      "jsonbTextOverhead": 627,
+      "estimatedBinaryBytes": 47370,
+      "acceptedAtCurrent": true,
+      "acceptedAtProposed": true,
+      "jsonbTextWithinStorage": true,
+      "percentOfProposed": 49.37,
+      "percentOfStorage": 37.5
+    }
+  ],
+  "expansion": [
+    {
+      "case": "field maxima, Japanese",
+      "compactBytes": 88666,
+      "jsonbTextBytes": 89293,
+      "textRatio": 1.0071,
+      "estimatedBinaryBytes": 91964,
+      "binaryRatio": 1.0372
+    },
+    {
+      "case": "field maxima, control characters",
+      "compactBytes": 173866,
+      "jsonbTextBytes": 174493,
+      "textRatio": 1.0036,
+      "estimatedBinaryBytes": 35164,
+      "binaryRatio": 0.2022
+    },
+    {
+      "case": "minimal text, maximal structure",
+      "compactBytes": 3528,
+      "jsonbTextBytes": 4155,
+      "textRatio": 1.1777,
+      "estimatedBinaryBytes": 6826,
+      "binaryRatio": 1.9348
+    },
+    {
+      "case": "realistic detailed contribution",
+      "compactBytes": 10635,
+      "jsonbTextBytes": 10960,
+      "textRatio": 1.0306,
+      "estimatedBinaryBytes": 12080,
+      "binaryRatio": 1.1359
+    }
+  ],
+  "verdicts": {
+    "proposedCeilingCoversNaturalLanguage": true,
+    "proposedCeilingCoversQuotesAndBackslashes": true,
+    "proposedCeilingCoversPermittedControlCharacters": false,
+    "stylesStillRejectedAtProposedCeiling": [
+      {
+        "style": "controlHeavy",
+        "compactBytes": 173866
+      }
+    ],
+    "worstPermittedControlCharacter": {
+      "code": "U+0001",
+      "accepted": true,
+      "serializedAs": "\\u0001",
+      "jsonBytesPerCodeUnit": 6
+    },
+    "largestNaturalLanguageEnvelopeBytes": 88666,
+    "largestControlCharacterEnvelopeBytes": 173866,
+    "proposedCeilingReachableByNaturalLanguage": false,
+    "maximumJsonbTextOverheadBytes": 627,
+    "jsonbTextBytesNeededForProposedCeiling": 98931,
+    "storageCeilingCoversProposedApplicationCeiling": true,
+    "storageHeadroomBytes": 32141
+  },
+  "snapshotReference": {
+    "largestSchemaValidSnapshotCompactBytes": 335081,
+    "largestSchemaValidSnapshotJsonbTextBytes": 355090,
+    "snapshotBytesLimit": 512000
+  }
+}
