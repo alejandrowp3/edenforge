@@ -83,6 +83,24 @@ test(
           join("drizzle", e.tag + ".sql"),
           join(temp, e.tag + ".sql"),
         );
+      // This suite is about the previous runtime on schema 0012, so its upgrade
+      // stops there. Migration 0013 deliberately ends that runtime, which the P2
+      // rehearsal proves separately.
+      const schemaThree = join(temp, "s3");
+      const full = JSON.parse(
+        await readFile("drizzle/meta/_journal.json", "utf8"),
+      ) as { entries: { idx: number; tag: string }[] };
+      const through12 = full.entries.filter((e) => e.idx <= 12);
+      await mkdir(join(schemaThree, "meta"), { recursive: true });
+      await writeFile(
+        join(schemaThree, "meta", "_journal.json"),
+        JSON.stringify({ ...full, entries: through12 }),
+      );
+      for (const e of through12)
+        await copyFile(
+          join("drizzle", e.tag + ".sql"),
+          join(schemaThree, e.tag + ".sql"),
+        );
       await root.db.execute(sql`create database ${sql.identifier(name)}`);
       const endpoint = new URL(owner);
       endpoint.pathname = "/" + name;
@@ -138,7 +156,7 @@ test(
       };
       const keep = created0.teams[0];
       await migrate(admin.db, {
-        migrationsFolder: "drizzle",
+        migrationsFolder: schemaThree,
         migrationsSchema: "edenforge_migrations",
       });
 
