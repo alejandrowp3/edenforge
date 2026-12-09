@@ -32,7 +32,9 @@
     "db:restore": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/recovery.ts restore",
     "test:deletion": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/account-deletion.integration.ts",
     "test:sharing-copy": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/team-sharing-copy.integration.ts",
-    "test:recovery": "node --conditions=react-server --test tests/recovery.integration.ts"
+    "test:recovery": "node --conditions=react-server --test tests/recovery.integration.ts",
+    "measure:payloads": "node scripts/measurements/strategy-requests-payloads.ts",
+    "measure:benchmarks": "node scripts/measurements/strategy-requests-benchmarks.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",
