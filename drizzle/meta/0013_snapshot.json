@@ -186,6 +186,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "strategy_cut_sequence": {
+          "name": "strategy_cut_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "strategy_cut_nonce": {
+          "name": "strategy_cut_nonce",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "strategy_cut_issued_at": {
+          "name": "strategy_cut_issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

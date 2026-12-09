@@ -22,6 +22,9 @@ ALTER TABLE edenforge.cloud_team_control_backing
   ADD COLUMN strategy_activation_generation uuid,
   ADD COLUMN strategy_activation_release text,
   ADD COLUMN strategy_rotation_pending boolean NOT NULL DEFAULT false,
+  ADD COLUMN strategy_cut_sequence bigint,
+  ADD COLUMN strategy_cut_nonce uuid,
+  ADD COLUMN strategy_cut_issued_at timestamptz,
   ADD CONSTRAINT strategy_activation_lineage CHECK (
     strategy_requests_activated_at IS NULL OR strategy_lineage_id IS NOT NULL),
   ADD CONSTRAINT strategy_activation_provenance CHECK (
@@ -29,7 +32,13 @@ ALTER TABLE edenforge.cloud_team_control_backing
     AND (strategy_requests_activated_at IS NULL)=(strategy_activation_release IS NULL)
     AND (strategy_activation_release IS NULL OR strategy_activation_release ~ '^[0-9a-f]{40}$')),
   ADD CONSTRAINT strategy_rotation_fence CHECK (NOT strategy_rotation_pending OR
-    (state='restore-blocked' AND strategy_requests_activated_at IS NOT NULL));
+    (state='restore-blocked' AND strategy_requests_activated_at IS NOT NULL)),
+  -- A cut identity is issued at the source before a capture is taken, so the
+  -- three fields only ever move together and a sequence is a positive integer.
+  ADD CONSTRAINT strategy_cut_identity CHECK (
+    (strategy_cut_sequence IS NULL)=(strategy_cut_nonce IS NULL)
+    AND (strategy_cut_sequence IS NULL)=(strategy_cut_issued_at IS NULL)
+    AND (strategy_cut_sequence IS NULL OR strategy_cut_sequence > 0));
 
 CREATE FUNCTION edenforge.keep_strategy_activation() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
@@ -47,6 +56,21 @@ BEGIN
   IF OLD.strategy_rotation_pending AND NOT NEW.strategy_rotation_pending AND
      current_setting('edenforge.restore_v3',true) IS DISTINCT FROM 'on' THEN
     RAISE EXCEPTION 'Finish link rotation before reopening recovery';
+  END IF;
+  -- Cut identity is stamped at capture and only ever moves forward, so an older
+  -- copy of this installation cannot acquire a newer one by being exported
+  -- later. A restore brings the captured identity with it, which is the one
+  -- case where it may be replaced wholesale.
+  IF NEW.strategy_cut_sequence IS DISTINCT FROM OLD.strategy_cut_sequence AND
+     current_setting('edenforge.restore_v3',true) IS DISTINCT FROM 'on' THEN
+    IF OLD.strategy_cut_sequence IS NOT NULL AND
+       (NEW.strategy_cut_sequence IS NULL OR
+        NEW.strategy_cut_sequence <= OLD.strategy_cut_sequence) THEN
+      RAISE EXCEPTION 'Recovery cut identity only moves forward';
+    END IF;
+    IF NEW.state NOT IN ('disabled','ready') THEN
+      RAISE EXCEPTION 'Only an open recovery source can be issued a cut identity';
+    END IF;
   END IF;
   RETURN NEW;
 END $$;

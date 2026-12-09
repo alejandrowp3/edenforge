@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   date,
   foreignKey,
   unique,
@@ -163,6 +164,11 @@ export const cloudTeamControlBacking = edenforge.table(
     }),
     strategyActivationGeneration: uuid("strategy_activation_generation"),
     strategyActivationRelease: text("strategy_activation_release"),
+    strategyCutSequence: bigint("strategy_cut_sequence", { mode: "number" }),
+    strategyCutNonce: uuid("strategy_cut_nonce"),
+    strategyCutIssuedAt: timestamp("strategy_cut_issued_at", {
+      withTimezone: true,
+    }),
     strategyRotationPending: boolean("strategy_rotation_pending")
       .notNull()
       .default(false),

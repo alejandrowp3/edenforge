@@ -7,15 +7,34 @@ import { canonicalJson } from "../team-sharing/crypto.ts";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 
 /**
+ * A cut identity, issued against the live source before a capture is taken.
+ *
+ * The sequence is custody's own counter and the nonce proves the issuance is
+ * the one custody made. Both are written into the source's control row, so a
+ * clone carries the identity of the moment it was captured, in its own data.
+ */
+const issuance = z.strictObject({
+  sequence: z.number().int().positive(),
+  nonce: z.uuid(),
+  issuedAt: z.iso.datetime(),
+  source: z.uuid(),
+  generation: z.uuid(),
+});
+export type RecoveryIssuance = z.infer<typeof issuance>;
+
+/**
  * One verified backup and ledger pair.
  *
- * `cutAt` is the ledger's own `createdAt`, which lives inside the signed body,
- * so it is authenticated cut order rather than registration order. Recording a
- * pair later than another one therefore cannot make it newer than it is: an
- * authentic but forgotten older cut stays older however late it is verified
- * (F24-3a).
+ * Order comes from `sequence`, the identity issued at capture, never from when
+ * the artifacts were generated or verified (F24-3a). Generating a backup and a
+ * ledger from an old clone today therefore produces an old cut: the clone still
+ * carries the sequence it was captured under, and the control row refuses to
+ * take a newer one unless the source is open and the sequence moves forward.
+ * `cutAt` is kept for the record, not for ordering.
  */
 const checkpoint = z.strictObject({
+  sequence: z.number().int().positive(),
+  nonce: z.uuid(),
   cutAt: z.iso.datetime(),
   ledgerDigest: digest,
   backupDigest: digest,
@@ -53,6 +72,9 @@ const payload = z.strictObject({
   /** The durable high-water mark: the newest cut custody has ever verified. */
   latest: checkpoint.nullable(),
   checkpoints: z.array(checkpoint).max(checkpointHistory),
+  /** The highest cut identity ever issued. It only moves forward. */
+  cutSequence: z.number().int().nonnegative(),
+  issued: z.array(issuance).max(checkpointHistory),
 });
 export type RecoveryCustody = z.infer<typeof payload>;
 
@@ -62,8 +84,10 @@ export type ActivationProvenance = {
   activationRelease: string;
 };
 
-/** A pair that has already been verified, with its authenticated cut order. */
+/** A pair that has already been verified, with the cut identity it carries. */
 export type VerifiedCheckpoint = {
+  sequence: number;
+  nonce: string;
   ledgerDigest: string;
   backupDigest: string;
   cutAt: string;
@@ -73,7 +97,7 @@ export type VerifiedCheckpoint = {
 
 const mac = (record: RecoveryCustody, key: Buffer) =>
   createHmac("sha256", key)
-    .update("edenforge-recovery-custody-v3:")
+    .update("edenforge-recovery-custody-v4:")
     .update(canonicalJson(record))
     .digest();
 
@@ -135,7 +159,7 @@ async function replaceRecord(file: string, next: RecoveryCustody, key: Buffer) {
  * superseded checkpoint. A stale lock left by a killed process is reported
  * rather than broken into, so recovery fails closed.
  */
-async function withCustodyLock<T>(file: string, run: () => Promise<T>) {
+export async function withCustodyLock<T>(file: string, run: () => Promise<T>) {
   const lock = file + ".lock";
   const deadline = Date.now() + 10_000;
   for (;;) {
@@ -172,6 +196,8 @@ export async function initializeRecoveryCustody(
       activationRelease: null,
       latest: null,
       checkpoints: [],
+      cutSequence: 0,
+      issued: [],
     }),
     key,
   );
@@ -224,27 +250,62 @@ export const findCheckpoint = (
   custody.checkpoints.find((entry) => entry.ledgerDigest === ledgerDigest) ??
   null;
 
-const cutOrder = (value: string) => {
-  const at = Date.parse(value);
-  if (!Number.isFinite(at)) throw new Error("Checkpoint cut time is unusable");
-  return at;
-};
+/**
+ * Issue the next cut identity.
+ *
+ * This is the first step of taking a cut: custody mints the identity, the
+ * caller writes it into the live source's control row, and only then is the
+ * capture taken. Issuing is the single place a cut's order is decided, so no
+ * later operation on a copy can change it.
+ */
+export async function issueCut(
+  file: string,
+  key: Buffer,
+  origin: { source: string; generation: string },
+) {
+  return withCustodyLock(file, async () => {
+    const current = await readRecoveryCustody(file, key);
+    if (current.source !== origin.source)
+      throw new Error("Cut identity belongs to another recovery lineage");
+    const identity = {
+      sequence: current.cutSequence + 1,
+      nonce: randomUUID(),
+      issuedAt: new Date().toISOString(),
+      source: origin.source,
+      generation: origin.generation,
+    };
+    // The record advances first: a crash before the source is stamped leaves an
+    // identity nothing claims, which is wasted but never ambiguous, while the
+    // reverse order would leave a capture custody cannot recognise.
+    const next = await replaceRecord(
+      file,
+      {
+        ...current,
+        cutSequence: identity.sequence,
+        issued: [...current.issued, identity].slice(-checkpointHistory),
+      },
+      key,
+    );
+    return { identity, custody: next };
+  });
+}
 
 /**
  * Advance the authoritative record, and only after the pair has been verified
  * by the caller.
  *
- * Three things can happen, decided by authenticated cut order and never by the
- * order operations happen to run in:
+ * Order is the issued sequence, so what decides which cut is latest is when the
+ * data was captured, not when the artifacts were produced or verified:
  *
  * - the pair is already known: nothing changes, so an interrupted run is safe
  *   to repeat and re-registering an older cut never promotes it;
- * - the pair is newer than the high-water mark: it becomes the latest;
- * - the pair is older: it is remembered, so an operator can authorize an
+ * - the pair was captured after the high-water mark: it becomes the latest;
+ * - it was captured before: it is remembered, so an operator can authorize an
  *   older-cut restore, but the high-water mark stays where it is.
  *
- * A pair from another lineage, or one whose cut time ties with a different
- * pair, is refused outright: custody never guesses at relative recency.
+ * A pair custody never issued, a second pair exported from a capture that is
+ * already registered, and a pair from another lineage are all refused: custody
+ * never guesses at relative recency.
  */
 export async function recordCheckpoint(
   file: string,
@@ -255,23 +316,36 @@ export async function recordCheckpoint(
     const current = await readRecoveryCustody(file, key);
     if (current.source !== pair.source)
       throw new Error("Checkpoint belongs to another recovery lineage");
-    const at = cutOrder(pair.cutAt);
     const existing = findCheckpoint(current, pair.ledgerDigest);
     if (existing) {
       if (
         existing.backupDigest !== pair.backupDigest ||
+        existing.sequence !== pair.sequence ||
+        existing.nonce !== pair.nonce ||
         existing.cutAt !== pair.cutAt ||
         existing.generation !== pair.generation
       )
         throw new Error("Checkpoint ledger already recorded with another pair");
       return current;
     }
-    const high = current.latest;
-    if (high && at === cutOrder(high.cutAt))
+    if (
+      !current.issued.some(
+        (entry) =>
+          entry.sequence === pair.sequence &&
+          entry.nonce === pair.nonce &&
+          entry.source === pair.source,
+      )
+    )
       throw new Error(
-        "Checkpoint cut time ties with the latest verified checkpoint; refusing to order them",
+        "This cut identity was not issued by the authoritative record",
+      );
+    if (current.checkpoints.some((entry) => entry.sequence === pair.sequence))
+      throw new Error(
+        "That capture is already registered; re-exporting it cannot make it newer",
       );
     const entry = {
+      sequence: pair.sequence,
+      nonce: pair.nonce,
       cutAt: pair.cutAt,
       ledgerDigest: pair.ledgerDigest,
       backupDigest: pair.backupDigest,
@@ -280,15 +354,12 @@ export async function recordCheckpoint(
       verifiedAt: new Date().toISOString(),
     };
     const checkpoints = [...current.checkpoints, entry]
-      .sort(
-        (a, b) =>
-          cutOrder(a.cutAt) - cutOrder(b.cutAt) ||
-          a.ledgerDigest.localeCompare(b.ledgerDigest),
-      )
+      .sort((a, b) => a.sequence - b.sequence)
       .slice(-checkpointHistory);
     // The high-water mark only ever moves forward, so a pair that fell out of
     // the retained window cannot return as the latest by being recorded again.
-    const latest = high && cutOrder(high.cutAt) > at ? high : entry;
+    const high = current.latest;
+    const latest = high && high.sequence > entry.sequence ? high : entry;
     return replaceRecord(file, { ...current, latest, checkpoints }, key);
   });
 }

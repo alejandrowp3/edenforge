@@ -116,16 +116,32 @@ const activationSchema = z.strictObject({
   generation: z.uuid().nullable(),
   release: releaseSha.nullable(),
 });
+/**
+ * The cut identity the source was carrying when this capture was taken (§19.2).
+ * It is issued against the live source before the capture and written into its
+ * control row, so it travels inside the clone's own data: generating artifacts
+ * from an old clone later cannot change it, and the control row refuses a newer
+ * identity unless the source is open and the sequence moves forward.
+ */
+const cutSchema = z
+  .strictObject({
+    sequence: z.number().int().positive(),
+    nonce: z.uuid(),
+    issuedAt: z.iso.datetime(),
+  })
+  .nullable();
 const v4Backup = dumpSchema.extend({
   version: z.literal(4),
   capability: z.literal(4),
   activation: activationSchema,
+  cut: cutSchema,
   strategy: strategyRows,
 });
 const v4Ledger = ledgerSchema.extend({
   version: z.literal(4),
   capability: z.literal(4),
   activation: activationSchema,
+  cut: cutSchema,
   strategy: strategyInventory,
   digest,
 });
@@ -375,6 +391,9 @@ async function selectControl(tx: CollectionTransaction) {
       to_jsonb(b)->>'strategy_activation_generation' as activation_generation,
       to_jsonb(b)->>'strategy_activation_release' as activation_release,
       coalesce((to_jsonb(b)->>'strategy_rotation_pending')::boolean,false) as rotation_pending,
+      (to_jsonb(b)->>'strategy_cut_sequence')::bigint as cut_sequence,
+      to_jsonb(b)->>'strategy_cut_nonce' as cut_nonce,
+      to_jsonb(b)->>'strategy_cut_issued_at' as cut_issued_at,
       pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user
         and current_user=session_user as owner,
       clock_timestamp() as now, current_database() as database
@@ -399,6 +418,14 @@ async function selectControl(tx: CollectionTransaction) {
     activation_generation: z.uuid().nullable().parse(row.activation_generation),
     activation_release: releaseSha.nullable().parse(row.activation_release),
     rotation_pending: row.rotation_pending === true,
+    cut_sequence: z.coerce
+      .number()
+      .int()
+      .positive()
+      .nullable()
+      .parse(row.cut_sequence ?? null),
+    cut_nonce: z.uuid().nullable().parse(row.cut_nonce),
+    cut_issued_at: z.string().nullable().parse(row.cut_issued_at),
     now: row.now,
     database: String(row.database),
   };
@@ -440,6 +467,61 @@ function cutActivation(
     generation: custody.activationGeneration,
     release: custody.activationRelease,
   };
+}
+
+/** The identity the source was carrying when this capture was taken. */
+function cutIdentity(meta: Awaited<ReturnType<typeof selectControl>>) {
+  return meta.cut_sequence === null ||
+    meta.cut_nonce === null ||
+    meta.cut_issued_at === null
+    ? null
+    : {
+        sequence: meta.cut_sequence,
+        nonce: meta.cut_nonce,
+        issuedAt: new Date(String(meta.cut_issued_at)).toISOString(),
+      };
+}
+
+/**
+ * Issue the next cut identity against this source and stamp it on the control
+ * row, in one maintenance transaction.
+ *
+ * This is the first step of the supported capture workflow: issue, then take
+ * the quiet isolated clone, then back up and fence it. The database refuses the
+ * stamp unless the source is open and the sequence moves forward, so a fenced
+ * copy cannot be given a newer identity.
+ */
+export async function issueSharingCut(
+  db: Db,
+  expected: RestoreTarget,
+  issue: (origin: {
+    source: string;
+    generation: string;
+  }) => Promise<{ sequence: number; nonce: string; issuedAt: string }>,
+) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
+    const meta = await setMaintenance(tx);
+    await targetControl(tx, expected);
+    if (meta.capability !== strategyCapability)
+      throw new Error("Cut identities need the capability-4 schema");
+    if (meta.state !== "disabled" && meta.state !== "ready")
+      throw new Error(
+        "Only an open recovery source can be issued a cut identity",
+      );
+    if (meta.rotation_pending)
+      throw new Error("Finish link rotation before issuing a cut identity");
+    const identity = await issue({
+      source: meta.lineage ?? meta.source,
+      generation: meta.generation,
+    });
+    await tx.execute(sql`update edenforge.cloud_team_control_backing
+      set strategy_cut_sequence=${identity.sequence},
+        strategy_cut_nonce=${identity.nonce}::uuid,
+        strategy_cut_issued_at=${identity.issuedAt}::timestamptz
+      where singleton`);
+    return identity;
+  });
 }
 
 async function readStrategy(
@@ -609,6 +691,7 @@ export async function backupSharingDatabase(
       if (meta.capability !== strategyCapability)
         return dumpSchema.parse(common);
       const activation = cutActivation(meta, custody);
+      const cut = cutIdentity(meta);
       const strategy = await readStrategy(
         tx,
         !!activation.activatedAt,
@@ -616,7 +699,7 @@ export async function backupSharingDatabase(
           dump.account_deletions.map((row) => digest.parse(row.account_digest)),
         ),
       );
-      return v4Backup.parse({ ...common, activation, strategy });
+      return v4Backup.parse({ ...common, activation, cut, strategy });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -689,6 +772,7 @@ export async function fenceAndExportSharingLedger(
             return v4Ledger.parse({
               ...common,
               activation,
+              cut: cutIdentity(meta),
               strategy: strategyCutInventory(strategy),
               digest: cutDigest({ ...current, ...strategy }),
             });
@@ -808,6 +892,10 @@ function verifyCutPair(
       canonicalJson(ledger.activation) !== canonicalJson(backup.activation)
     )
       throw new Error("Recovery activation or lineage mismatch");
+    // Both artifacts must name the same capture. A ledger exported later than
+    // its backup still describes the capture the clone was taken at.
+    if (canonicalJson(ledger.cut) !== canonicalJson(backup.cut))
+      throw new Error("Recovery cut identity mismatch");
     verifyStrategyRows(
       backup.strategy,
       !!custody.activatedAt,
@@ -856,6 +944,7 @@ function verifyCutPair(
     version: ledger.version,
     backupDigest: pair.backupDigest,
     ledgerDigest: pair.ledgerDigest,
+    cut: backup.version === 4 ? backup.cut : null,
     cutAt: ledger.createdAt,
     // The lineage, not the database the cut was taken from: a quiet clone has
     // its own source id, while the installation custody speaks for is the one
@@ -881,7 +970,16 @@ export function verifySharingCheckpoint(
   const pair = openPair(artifacts, key);
   if (pair.backup.version !== strategyCapability)
     throw new Error("Only an activated v4 cut can become a checkpoint");
-  return verifyCutPair(pair, custody);
+  const verified = verifyCutPair(pair, custody);
+  if (!verified.cut)
+    throw new Error(
+      "This capture carries no issued cut identity; issue one before taking the cut",
+    );
+  return {
+    ...verified,
+    sequence: verified.cut.sequence,
+    nonce: verified.cut.nonce,
+  };
 }
 
 export async function restoreSharingDatabase(

@@ -430,6 +430,8 @@ test(
             activationRelease: null,
             latest: null,
             checkpoints: [],
+            cutSequence: 0,
+            issued: [],
           }),
         },
       );

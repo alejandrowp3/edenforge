@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   classifyCheckpoint,
   initializeRecoveryCustody,
+  issueCut,
   latestCheckpoint,
   readRecoveryCustody,
   recordActivation,
@@ -28,101 +29,121 @@ async function custodyFile(source: string) {
   return { directory, file };
 }
 
+/** Issue a cut identity the way the capture workflow does, before a capture. */
+async function issue(file: string, source: string) {
+  const { identity } = await issueCut(file, key, {
+    source,
+    generation: randomUUID(),
+  });
+  return identity;
+}
+
+/** The artifacts a capture produces, whenever its operator gets around to it. */
 const cut = (
-  source: string,
+  identity: Awaited<ReturnType<typeof issue>>,
   at: number,
   overrides: Partial<VerifiedCheckpoint> = {},
 ): VerifiedCheckpoint => ({
+  sequence: identity.sequence,
+  nonce: identity.nonce,
   cutAt: new Date(at).toISOString(),
   ledgerDigest: sha256(),
   backupDigest: sha256(),
-  source,
-  generation: randomUUID(),
+  source: identity.source,
+  generation: identity.generation,
   ...overrides,
 });
 
-test("checkpoint authority advances by authenticated cut order, never by registration order", async (t) => {
+test("checkpoint authority advances by capture order, never by export or registration order", async (t) => {
   const source = randomUUID();
   const { directory, file } = await custodyFile(source);
   t.after(() => rm(directory, { recursive: true, force: true }));
   const base = Date.parse("2026-11-01T00:00:00.000Z");
-  const older = cut(source, base);
-  const newer = cut(source, base + 10 * minute);
+  // Clone A is captured first; clone B is captured after it.
+  const a = await issue(file, source);
+  const b = await issue(file, source);
 
-  // 1. An authentic older pair that was never registered cannot become latest
-  //    just by being verified after a newer one.
-  await recordCheckpoint(file, key, newer);
+  // 1. B is exported and registered first. A's artifacts are then generated
+  //    hours later, so they carry the newer generation time — and still lose,
+  //    because order comes from the identity each capture carries.
+  await recordCheckpoint(file, key, cut(b, base + 10 * minute));
+  const older = cut(a, base + 60 * minute);
   const afterOlder = await recordCheckpoint(file, key, older);
-  assert.equal(latestCheckpoint(afterOlder)?.ledgerDigest, newer.ledgerDigest);
+  assert.equal(latestCheckpoint(afterOlder)?.sequence, b.sequence);
   assert.equal(classifyCheckpoint(afterOlder, older).standing, "older");
-  assert.equal(classifyCheckpoint(afterOlder, newer).standing, "latest");
 
-  // 3. Registering a known older pair again is idempotent and does not promote
-  //    it: the record, including its verification stamps, is untouched.
-  const repeated = await recordCheckpoint(file, key, older);
-  assert.deepEqual(repeated, afterOlder);
-  assert.equal(latestCheckpoint(repeated)?.ledgerDigest, newer.ledgerDigest);
+  // 3. Registering the known older pair again is idempotent and does not
+  //    promote it: the record, verification stamps included, is untouched.
+  assert.deepEqual(await recordCheckpoint(file, key, older), afterOlder);
 
-  // A newer pair does advance the authority, and the previous latest becomes
-  // an older cut rather than disappearing.
-  const newest = cut(source, base + 20 * minute);
+  // A capture taken after the latest does advance the authority, and the
+  // previous latest becomes an older cut rather than disappearing.
+  const c = await issue(file, source);
+  const newest = cut(c, base);
   const advanced = await recordCheckpoint(file, key, newest);
-  assert.equal(latestCheckpoint(advanced)?.ledgerDigest, newest.ledgerDigest);
-  assert.equal(classifyCheckpoint(advanced, newer).standing, "older");
+  assert.equal(latestCheckpoint(advanced)?.sequence, c.sequence);
+  assert.equal(classifyCheckpoint(advanced, newest).standing, "latest");
   t.diagnostic(
-    "An older pair verified after a newer one is recorded as older and never promoted",
+    "An older capture exported after a newer one is recorded as older and never promoted",
   );
 });
 
-test("a pair outside the retained history cannot return as the latest checkpoint", async (t) => {
+test("a capture outside the retained history cannot return as the latest checkpoint", async (t) => {
   const source = randomUUID();
   const { directory, file } = await custodyFile(source);
   t.after(() => rm(directory, { recursive: true, force: true }));
   const base = Date.parse("2026-11-01T00:00:00.000Z");
-  const first = cut(source, base);
+  const first = cut(await issue(file, source), base);
   await recordCheckpoint(file, key, first);
   // 2. Fill the window past its 32-entry bound so the first pair is evicted.
   for (let index = 1; index <= 40; index++)
-    await recordCheckpoint(file, key, cut(source, base + index * minute));
+    await recordCheckpoint(
+      file,
+      key,
+      cut(await issue(file, source), base + index * minute),
+    );
   const full = await readRecoveryCustody(file, key);
   assert.equal(full.checkpoints.length, 32);
   assert.equal(classifyCheckpoint(full, first).standing, "unknown");
-  const newest = latestCheckpoint(full)!;
+  const before = await readFile(file, "utf8");
 
-  // Recording it again neither promotes it nor smuggles it back into the
-  // window: it is older than everything retained, so it stays unrecognised and
-  // restoring it keeps failing closed.
-  const returned = await recordCheckpoint(file, key, first);
-  assert.equal(latestCheckpoint(returned)?.ledgerDigest, newest.ledgerDigest);
-  assert.equal(classifyCheckpoint(returned, first).standing, "unknown");
-  assert.equal(returned.checkpoints.length, 32);
-  assert.deepEqual(returned.checkpoints, full.checkpoints);
+  // Beyond the window custody can no longer place the capture at all, so it
+  // fails closed instead of guessing: it is neither promoted nor smuggled back
+  // into the window, and restoring it keeps failing closed.
+  await assert.rejects(
+    recordCheckpoint(file, key, first),
+    /was not issued by the authoritative record/,
+  );
+  assert.equal(await readFile(file, "utf8"), before);
+  assert.equal(classifyCheckpoint(full, first).standing, "unknown");
   t.diagnostic(
-    "An evicted pair cannot be re-registered as latest, and stays unrecognised",
+    "An evicted capture cannot be re-registered, and stays unrecognised",
   );
 });
 
-test("custody refuses foreign, mixed and ambiguous pairs, and a refusal changes nothing", async (t) => {
+test("custody refuses foreign, mixed, re-exported and unissued captures, and a refusal changes nothing", async (t) => {
   const source = randomUUID();
   const { directory, file } = await custodyFile(source);
   t.after(() => rm(directory, { recursive: true, force: true }));
   const base = Date.parse("2026-11-01T00:00:00.000Z");
-  const known = cut(source, base);
+  const identity = await issue(file, source);
+  const known = cut(identity, base);
   await recordCheckpoint(file, key, known);
   const before = await readRecoveryCustody(file, key);
-  const raw = await readFile(file, "utf8");
 
   // 4. Another installation's cut cannot advance this custody record.
+  const foreign = randomUUID();
   await assert.rejects(
-    recordCheckpoint(file, key, cut(randomUUID(), base + minute)),
+    recordCheckpoint(file, key, { ...known, source: foreign }),
+    /another recovery lineage/,
+  );
+  await assert.rejects(
+    issueCut(file, key, { source: foreign, generation: randomUUID() }),
     /another recovery lineage/,
   );
   // 5. The same ledger presented with a different backup is a mixed pair.
   await assert.rejects(
-    recordCheckpoint(file, key, {
-      ...known,
-      backupDigest: sha256(),
-    }),
+    recordCheckpoint(file, key, { ...known, backupDigest: sha256() }),
     /already recorded with another pair/,
   );
   await assert.rejects(
@@ -132,15 +153,27 @@ test("custody refuses foreign, mixed and ambiguous pairs, and a refusal changes 
     }),
     /already recorded with another pair/,
   );
-  // A different pair claiming the same cut time cannot be ordered at all.
+  // 6. Exporting the same capture a second time produces different artifacts
+  //    with the same identity. They describe a capture already accounted for,
+  //    so they are refused rather than ordered against it.
   await assert.rejects(
-    recordCheckpoint(file, key, cut(source, base)),
-    /ties with the latest verified checkpoint/,
+    recordCheckpoint(file, key, cut(identity, base + minute)),
+    /already registered; re-exporting it cannot make it newer/,
   );
-  // An unusable cut time fails closed rather than sorting as zero.
+  // An identity custody never issued is refused, so a fabricated or replayed
+  // stamp cannot buy an ordering.
   await assert.rejects(
     recordCheckpoint(file, key, {
-      ...cut(source, base + minute),
+      ...cut(identity, base + minute),
+      sequence: identity.sequence + 5,
+      nonce: randomUUID(),
+    }),
+    /was not issued by the authoritative record/,
+  );
+  // An unusable cut time fails closed rather than being stored.
+  await assert.rejects(
+    recordCheckpoint(file, key, {
+      ...cut(await issue(file, source), base),
       cutAt: "not-a-time",
     }),
     /Invalid|unusable/,
@@ -156,11 +189,12 @@ test("custody refuses foreign, mixed and ambiguous pairs, and a refusal changes 
     /names another backup/,
   );
 
-  // 6. Every refusal above left the authoritative record exactly as it was.
-  assert.deepEqual(await readRecoveryCustody(file, key), before);
-  assert.equal(await readFile(file, "utf8"), raw);
+  // Every refusal above left the recorded checkpoints exactly as they were.
+  const after = await readRecoveryCustody(file, key);
+  assert.deepEqual(after.checkpoints, before.checkpoints);
+  assert.deepEqual(after.latest, before.latest);
   t.diagnostic(
-    "Foreign, mixed, tied and unusable pairs are refused and leave custody byte for byte unchanged",
+    "Foreign, mixed, re-exported and unissued captures are refused and leave the authority unchanged",
   );
 });
 
@@ -174,8 +208,8 @@ test("concurrent custody updates cannot lose an activation or downgrade the late
     activationRelease: sha1(),
     activatedAt: new Date(base).toISOString(),
   };
-  const newer = cut(source, base + 10 * minute);
-  const older = cut(source, base + minute);
+  const older = cut(await issue(file, source), base + minute);
+  const newer = cut(await issue(file, source), base + 10 * minute);
 
   // 7. Activation and two checkpoints race on one record. Without exclusion the
   //    last writer would discard the others; here every one of them survives

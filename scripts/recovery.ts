@@ -13,6 +13,8 @@ import {
   readRecoveryCustody,
   recordActivation,
   recordCheckpoint,
+  issueCut,
+  withCustodyLock,
 } from "../src/server/db/recovery-custody.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import { verifiedRelease } from "../src/server/db/release-provenance.ts";
@@ -43,6 +45,7 @@ import {
   backupSharingDatabase,
   fenceAndExportSharingLedger,
   hasSharingRecovery,
+  issueSharingCut,
   restoreSharingDatabase,
   verifySharingCheckpoint,
 } from "../src/server/db/sharing-recovery.ts";
@@ -59,7 +62,7 @@ assert.ok(
       "checkpoint",
       "strategy-requests",
     ].includes(action),
-  "Usage: recovery.ts strategy-requests <init-custody|activate|rotate-after-restore> <host> <database> <source-id> | recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | checkpoint <backup> <ledger> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
+  "Usage: recovery.ts strategy-requests <init-custody|activate|cut-issue|rotate-after-restore> <host> <database> <source-id> | recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | checkpoint <backup> <ledger> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
 );
 const key = readKey();
 const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
@@ -109,6 +112,13 @@ try {
             activationRelease: release,
           }),
         );
+      } else if (file === "cut-issue") {
+        // Step one of taking a cut: custody mints the identity and the source
+        // records it, so the capture that follows carries its own order.
+        const identity = await issueSharingCut(db, expected, (origin) =>
+          issueCut(custodyFile, key, origin).then((issued) => issued.identity),
+        );
+        console.log(`Cut identity ${identity.sequence} issued.`);
       } else if (file === "rotate-after-restore")
         await rotateStrategyAfterRestore(
           db,
@@ -146,8 +156,8 @@ try {
       const latest = latestCheckpoint(custody);
       console.log(
         latest?.ledgerDigest === verified.ledgerDigest
-          ? `Cut ${verified.cutAt} is the latest verified checkpoint.`
-          : `Cut ${verified.cutAt} is recorded, and older than the latest verified checkpoint ${latest?.cutAt}.`,
+          ? `Cut ${verified.sequence} is the latest verified checkpoint.`
+          : `Cut ${verified.sequence} is recorded, and older than the latest verified checkpoint ${latest?.sequence}.`,
       );
     } else if (action === "fence-ledger") {
       assert.equal(
@@ -179,15 +189,19 @@ try {
         restoreMode === undefined || restoreMode === "--older-cut",
         "Unknown restore mode",
       );
-      await restoreSharingDatabase(
-        db,
-        { database: targetDb, sourceId },
-        async () => ({
-          encrypted: await readFile(file, "utf8"),
-          signed: await readFile(ledgerFile, "utf8"),
-        }),
-        key,
-        { loadCustody, rotate: restoreMode === "--older-cut" },
+      // Hold the authority for the whole decision: a checkpoint recorded
+      // halfway through would change what "latest" means mid-restore.
+      await withCustodyLock(custodyFile!, () =>
+        restoreSharingDatabase(
+          db,
+          { database: targetDb, sourceId },
+          async () => ({
+            encrypted: await readFile(file, "utf8"),
+            signed: await readFile(ledgerFile, "utf8"),
+          }),
+          key,
+          { loadCustody, rotate: restoreMode === "--older-cut" },
+        ),
       );
       console.log(
         restoreMode === "--older-cut"
