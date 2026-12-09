@@ -51,12 +51,21 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     capacity = "teams-" + randomUUID(),
     purged = "teams-" + randomUUID();
   let ownsDevelopmentGate = false;
+  // Capability 4 asks operator statements to name the procedure they belong
+  // to, so every maintenance write here declares it.
+  const maintain = (statement: Parameters<typeof admin.db.execute>[0]) =>
+    admin.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+      );
+      return tx.execute(statement);
+    });
   t.after(async () => {
     try {
       for (const user of [a, b, capacity, purged])
         await purgeAccount(admin.db, user);
       if (ownsDevelopmentGate)
-        await admin.db.execute(
+        await maintain(
           sql`update edenforge.cloud_team_control set state='disabled' where state='ready'`,
         );
     } finally {
@@ -64,7 +73,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     }
   });
   const [control] = (
-    await admin.db.execute(
+    await maintain(
       sql`update edenforge.cloud_team_control set state='ready' where state='disabled' returning generation`,
     )
   ).rows;
@@ -72,7 +81,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
   ownsDevelopmentGate = true;
   const generation = String(control.generation);
   const [clock] = (
-    await admin.db.execute(
+    await maintain(
       sql`select floor(extract(epoch from clock_timestamp())*1000) as ms`,
     )
   ).rows;
@@ -257,6 +266,9 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     commandId(now() - teamCommandWindowMs - 60_000),
   );
   await admin.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+    );
     await tx.execute(sql`insert into edenforge.team_receipts(user_id,command_id,request_hash,expires_at,result)
       values (${b},${expired.commandId}::uuid,repeat('a',64),clock_timestamp()-interval '1 minute','{}')`);
     await tx.execute(
@@ -265,7 +277,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
   });
   await send(b, command({ kind: "create", name: "Prune expired receipt" }));
   const [pruned] = (
-    await admin.db.execute(
+    await maintain(
       sql`select count(*)::int as remaining from edenforge.team_receipts where user_id=${b} and command_id=${expired.commandId}::uuid`,
     )
   ).rows;
@@ -286,6 +298,9 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
   });
   const blocker = admin.db.transaction(async (tx) => {
     await tx.execute(
+      sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+    );
+    await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([a, boundary.commandId])},983044))`,
     );
     locked();
@@ -297,7 +312,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     failure("command-outside-window"),
   );
   try {
-    await admin.db.execute(sql`select pg_sleep(2)`);
+    await maintain(sql`select pg_sleep(2)`);
   } finally {
     unlock();
   }
@@ -314,6 +329,9 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     }),
   );
   await admin.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+    );
     await tx.execute(sql`insert into edenforge.team_receipts(user_id,command_id,request_hash,expires_at,result)
       select ${b},gen_random_uuid(),repeat('a',64),clock_timestamp()+interval '1 day','{}' from generate_series(1,254)`);
     await tx.execute(
@@ -356,7 +374,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     removed.status === "fulfilled" ? removed.value : undefined,
   );
   const [atCap] = (
-    await admin.db.execute(
+    await maintain(
       sql`select receipts from edenforge.team_receipt_counts where user_id=${b}`,
     )
   ).rows;
@@ -369,7 +387,7 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
     send(a, { ...create, generation: randomUUID() }),
     failure("stale-generation"),
   );
-  await admin.db.execute(
+  await maintain(
     sql`delete from edenforge.team_receipts where user_id=${a} and command_id=${create.commandId}::uuid`,
   );
   const before = (await list(a)).teams.length;
