@@ -71,7 +71,7 @@ async function seedTo(target: number) {
       with g as materialized (
         select i, overlay(overlay(gen_random_uuid()::text placing '7' from 15) placing '8' from 20)::uuid id,
           's1b-st-o-'||(i/20) owner
-        from generate_series(${start},${start + n - 1}) i),
+        from generate_series(${start}::int,${start + n - 1}::int) i),
       r as (
         insert into edenforge.strategy_requests(id,owner_id,title,description,constraints,videos,expires_at,key_version,link_namespace,token_digest,snapshot)
         select g.id,g.owner,'Synthetic request '||g.i,repeat('d',300),'["constraint one","constraint two","constraint three"]'::jsonb,
