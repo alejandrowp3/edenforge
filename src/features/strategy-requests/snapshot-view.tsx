@@ -1,15 +1,16 @@
 "use client";
 
 import { useContext, useDeferredValue, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDashed } from "lucide-react";
 import { StyleBadge } from "../../components/codex/controls";
 import { PortraitArt } from "../../components/codex/portrait";
+import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { SearchField } from "../../components/ui/fields";
 import { catalogQuery } from "../catalog/query";
 import { renditionSource } from "../catalog/portrait";
-import { styleLabels, type Catalog } from "../catalog/schema";
+import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import { TeamCatalogReference } from "../preview/team-route";
 import {
   inspectSnapshot,
@@ -36,6 +37,34 @@ export function useRequestsCatalog() {
   };
 }
 
+/**
+ * Asks for the catalog again after it failed. The screens that own the query
+ * see the answer through their own observer, so recovery needs no new props.
+ */
+function useCatalogRetry() {
+  const reference = useContext(TeamCatalogReference);
+  const client = useQueryClient();
+  const [retrying, setRetrying] = useState(false);
+  if (!reference) return null;
+  return {
+    retrying,
+    retry: async () => {
+      setRetrying(true);
+      try {
+        await client.refetchQueries({
+          queryKey: catalogQuery(reference).queryKey,
+          exact: true,
+        });
+      } finally {
+        setRetrying(false);
+      }
+    },
+  };
+}
+
+/** No catalog at all: every form is still listed, by its identifier. */
+const noCatalog: ReadonlyMap<string, Form> = new Map();
+
 const awakeningLabel: Record<string, string> = {
   awakened: "Awakened",
   "eligible-not-awakened": "Not awakened",
@@ -60,7 +89,8 @@ function SnapshotRow({
   catalog,
 }: {
   row: InspectedForm;
-  catalog: Catalog;
+  /** `null`: the catalog is unavailable, so no form can be named here. */
+  catalog: Catalog | null;
 }) {
   const { availability, form } = row;
   const awakening =
@@ -68,7 +98,7 @@ function SnapshotRow({
   return (
     <li className="flex items-center gap-2.5 rounded-md border border-border bg-surface py-1.5 pl-1.5 pr-2.5 [contain-intrinsic-size:auto_36px] [content-visibility:auto]">
       <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-sm bg-secondary">
-        {form ? (
+        {form && catalog ? (
           <PortraitArt
             name={form.name}
             element={form.elements[0]}
@@ -106,7 +136,7 @@ function SnapshotRow({
           </span>
         )}
         <span className="font-sans text-[12.5px] leading-[1.35] text-text-2">
-          {!form && (
+          {!form && catalog && (
             <span className="text-warning">Not in this catalog version · </span>
           )}
           {awakening}
@@ -145,6 +175,10 @@ export function SnapshotInspector({
   const [query, setQuery] = useState("");
   // A long list re-renders behind the keystroke, never in front of it.
   const deferred = useDeferredValue(query);
+  const recovery = useCatalogRetry();
+  // Without a catalog the snapshot is still listed in full, by identifier:
+  // names and portraits are missing, never the forms or their values.
+  const byIdentifier = !catalog && !!catalogFailed;
   const rows = useMemo(
     () =>
       catalog
@@ -152,12 +186,15 @@ export function SnapshotInspector({
             snapshot,
             new Map(catalog.forms.map((form) => [form.id, form])),
           )
-        : [],
-    [catalog, snapshot],
+        : byIdentifier
+          ? inspectSnapshot(snapshot, noCatalog)
+          : [],
+    [catalog, byIdentifier, snapshot],
   );
   const shown = useMemo(() => matchInspected(rows, deferred), [rows, deferred]);
   const total = snapshot.forms.length;
-  const retired = rows.filter((row) => !row.form).length;
+  // Only a loaded catalog can say a form is missing from it.
+  const retired = catalog ? rows.filter((row) => !row.form).length : 0;
   const searching = deferred.trim().length > 0;
 
   return (
@@ -191,21 +228,34 @@ export function SnapshotInspector({
           Nothing is shared yet. Record the forms you own in Collection, then
           refresh this snapshot.
         </p>
-      ) : !catalog ? (
-        catalogFailed ? (
-          <InlineNotice tone="warning" title="Names cannot be shown right now">
-            The character catalog did not load, so these forms cannot be named
-            or pictured here. The snapshot is unaffected: it holds the{" "}
-            {plural(total, "form", "forms")} counted above, with exactly the
-            disclosure listed above, and that is what is published.
-          </InlineNotice>
-        ) : (
-          <p role="status" className="font-sans text-[14px] text-text-2">
-            Loading the character catalog…
-          </p>
-        )
+      ) : !catalog && !byIdentifier ? (
+        <p role="status" className="font-sans text-[14px] text-text-2">
+          Loading the character catalog…
+        </p>
       ) : (
         <>
+          {byIdentifier && (
+            <InlineNotice
+              tone="warning"
+              title="Names cannot be shown right now"
+              actions={
+                recovery && (
+                  <Button
+                    onClick={recovery.retry}
+                    loading={recovery.retrying}
+                    disabled={recovery.retrying}
+                  >
+                    Try again
+                  </Button>
+                )
+              }
+            >
+              The character catalog did not load, so each form below is listed
+              by its identifier, without a name or portrait. Its awakening,
+              rarity and points come from the snapshot itself, which is
+              unaffected: this list is exactly what is published.
+            </InlineNotice>
+          )}
           {total >= searchFrom && (
             <div
               // Escape clears a search first; only an empty search lets it
@@ -221,7 +271,9 @@ export function SnapshotInspector({
                 value={query}
                 onChange={setQuery}
                 label="Search shared forms"
-                placeholder="Search by name"
+                placeholder={
+                  byIdentifier ? "Search by identifier" : "Search by name"
+                }
               />
             </div>
           )}
@@ -232,6 +284,7 @@ export function SnapshotInspector({
             {searching
               ? `${shown.length} of ${plural(total, "shared form", "shared forms")} ${shown.length === 1 ? "matches" : "match"}`
               : `Showing all ${plural(total, "shared form", "shared forms")}`}
+            {byIdentifier && !searching && " · by identifier"}
             {retired > 0 &&
               !searching &&
               ` · ${retired} not in this catalog version`}

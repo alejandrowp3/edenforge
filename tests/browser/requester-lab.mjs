@@ -105,6 +105,7 @@ async function session({
   large = false,
   permissions = [],
   init,
+  beforeLoad,
 }) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
@@ -113,6 +114,7 @@ async function session({
     permissions,
   });
   if (init) await context.addInitScript(init);
+  if (beforeLoad) await beforeLoad(context);
   const errors = [];
   const failed = [];
   const page = await context.newPage();
@@ -1796,12 +1798,111 @@ for (const [width, theme] of [
   await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
   await dialog.getByText("Names cannot be shown right now").waitFor({ timeout: 20_000 });
   check(
-    (await dialog.getByText(/holds the 327 forms counted above/).count()) === 1,
-    "inspector without a catalog: the whole snapshot is still described",
+    (await dialog.getByRole("list", { name: "Shared forms" }).getByRole("listitem").count()) === 327,
+    "inspector without a catalog: all 327 forms are listed, by identifier",
   );
   check(
-    (await dialog.getByRole("searchbox").count()) === 0,
-    "inspector without a catalog: no search over names it cannot show",
+    (await dialog.getByText("Showing all 327 shared forms · by identifier").count()) === 1,
+    "inspector without a catalog: the count says the list is by identifier",
+  );
+  check(
+    (await dialog.getByText(/not in this catalog version/i).count()) === 0,
+    "inspector without a catalog: no form is called missing from a catalog that never loaded",
+  );
+  await context.close();
+}
+
+// F37-1: the catalog fails, the snapshot is still inspectable in full, and a
+// retry that succeeds names the very same rows. What is published is unchanged.
+{
+  let blocked = true;
+  const { context, page, errors } = await session({
+    width: 390,
+    theme: "light",
+    scenario: "workspace",
+    large: true,
+    beforeLoad: (context) =>
+      context.route("**/data/characters*.json*", (route) =>
+        blocked ? route.fulfill({ status: 503, body: "unavailable" }) : route.continue(),
+      ),
+  });
+  const dialog = await startRequest(page);
+  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByText("Names cannot be shown right now").waitFor({ timeout: 20_000 });
+  const list = dialog.getByRole("list", { name: "Shared forms" });
+  const items = list.getByRole("listitem");
+  check((await items.count()) === 327, "catalog failure: every one of the 327 forms is listed");
+  // Compare each row with the snapshot under review, entry by entry. textContent,
+  // because rows off screen are not rendered (content-visibility) yet exist.
+  const fidelity = await page.evaluate(() => {
+    const entries = window.__lab.previews.at(-1).snapshot.forms;
+    const rows = [...document.querySelectorAll('dialog ul[aria-label="Shared forms"] > li')];
+    const mismatch = [];
+    rows.forEach((row, i) => {
+      const entry = entries[i];
+      const id = row.querySelector(".font-mono")?.textContent;
+      const values = row.textContent ?? "";
+      const awakening =
+        entry.awakened === true ? "Awakened" : entry.awakened === null ? "Awakening unknown" : "Not awakened";
+      const rarity = entry.rarity === null ? "Rarity unknown" : `${entry.rarity}★`;
+      const points = entry.points === null ? !/ pts/.test(values) : values.includes(` ${entry.points} pts`);
+      if (id !== entry.formId || !values.includes(awakening) || !values.includes(rarity) || !points)
+        mismatch.push(`${i}: ${values}`);
+    });
+    return { rows: rows.length, entries: entries.length, mismatch };
+  });
+  check(
+    fidelity.rows === fidelity.entries && fidelity.mismatch.length === 0,
+    `catalog failure: every row shows its raw identifier and its own awakening, rarity and points ${fidelity.mismatch[0] ?? ""}`,
+  );
+  check(
+    (await dialog.getByText(/not in this catalog version/i).count()) === 0,
+    "catalog failure: an unavailable catalog is not reported as missing forms",
+  );
+  const search = dialog.getByRole("searchbox", { name: "Search shared forms" });
+  check(
+    (await search.getAttribute("placeholder")) === "Search by identifier",
+    "catalog failure: search is offered over identifiers",
+  );
+  await search.fill("retired");
+  await dialog.getByText("6 of 327 shared forms match").waitFor();
+  check(true, "catalog failure: search over identifiers counts against the whole snapshot");
+  check(
+    (await dialog.getByText("Visitors see 327 forms").count()) === 1,
+    "catalog failure: searching never changes the snapshot's count",
+  );
+  await shot(page, "inspector-no-catalog-390-light");
+  await search.fill("");
+
+  blocked = false;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await dialog.getByText("Names cannot be shown right now").waitFor({ state: "detached", timeout: 15_000 });
+  check(true, "catalog recovery: a retry that succeeds replaces the warning");
+  await dialog.getByText("Showing all 327 shared forms · 6 not in this catalog version").waitFor();
+  check(
+    (await items.count()) === 327 && (await list.getByText(/not in this catalog version/i).count()) === 6,
+    "catalog recovery: the same 327 rows, now named, with exactly the 6 missing forms marked",
+  );
+  await shot(page, "inspector-recovered-390-light");
+
+  await dialog.getByRole("button", { name: "Back to the request" }).click();
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
+  const published = await page.evaluate(() => {
+    const sent = window.__lab.seen.filter((entry) => entry.body?.action === "command");
+    const operation = sent.at(-1).body.command.operation;
+    const reviewed = window.__lab.previews.at(-1);
+    return (
+      JSON.stringify(operation.snapshot) === JSON.stringify(reviewed.snapshot) &&
+      operation.snapshot.forms.length === 327
+    );
+  });
+  check(published, "catalog recovery: the published snapshot is byte-identical to the reviewed one");
+  check(
+    errors.every((text) => /503|Failed to load resource/.test(text)),
+    `catalog recovery: no console error beyond the blocked fetch ${errors.find((text) => !/503|Failed to load resource/.test(text)) ?? ""}`,
   );
   await context.close();
 }

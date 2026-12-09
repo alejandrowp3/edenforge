@@ -112,3 +112,64 @@ test("search ignores case, accents and spacing, and needs every word", () => {
   assert.equal(matchInspected(rows, "azure zz-no-match").length, 0);
   assert.equal(foldSearchText("  Élan  VITAL "), "elan vital");
 });
+
+test("without a catalog every form is still inspected, by identifier, with its own values", () => {
+  const snapshot = deepFreeze(realistic());
+  const before = JSON.stringify(snapshot);
+  const rows = inspectSnapshot(snapshot, new Map());
+  assert.equal(rows.length, snapshot.forms.length);
+  rows.forEach((row, i) => {
+    const entry = snapshot.forms[i];
+    assert.equal(row.formId, entry.formId);
+    assert.equal(row.form, null);
+    assert.equal(row.name, entry.formId);
+    assert.equal(row.alias, null);
+    assert.equal(row.availability.rarity, entry.rarity);
+    assert.equal(row.availability.points, entry.points);
+    assert.equal(row.availability.recordedAwakened, entry.awakened);
+    // Eligibility needs the catalog, so a recorded "no" is never upgraded to
+    // "not eligible", and an unrecorded value stays unknown.
+    assert.equal(
+      row.availability.awakening,
+      entry.awakened === true
+        ? "awakened"
+        : entry.awakened === null
+          ? "unknown"
+          : "not-awakened-eligibility-unknown",
+    );
+  });
+  // Search still works over identifiers, and is a view only.
+  const target = snapshot.forms[5].formId;
+  assert.ok(
+    matchInspected(rows, target.replace(/-/g, " ")).some(
+      (row) => row.formId === target,
+    ),
+  );
+  assert.equal(matchInspected(rows, "").length, snapshot.forms.length);
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
+test("a catalog that recovers names the same rows and tells retired forms apart", () => {
+  const snapshot = realistic();
+  const unavailable = inspectSnapshot(snapshot, new Map());
+  const recovered = inspectSnapshot(snapshot, byId);
+  assert.deepEqual(
+    recovered.map((row) => row.formId),
+    unavailable.map((row) => row.formId),
+  );
+  assert.deepEqual(
+    recovered
+      .filter((row) => !row.form)
+      .map((row) => row.formId)
+      .sort(),
+    [...retired].sort(),
+  );
+  for (const [i, row] of recovered.entries()) {
+    assert.equal(row.availability.rarity, unavailable[i].availability.rarity);
+    assert.equal(row.availability.points, unavailable[i].availability.points);
+    assert.equal(
+      row.availability.recordedAwakened,
+      unavailable[i].availability.recordedAwakened,
+    );
+  }
+});

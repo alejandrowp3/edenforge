@@ -31,7 +31,18 @@ account control and the Requests unread badge.
 ## Status
 
 UX-01 to UX-05 are implemented on `feat/strategy-requests-ux-refinements`
-(Draft, awaiting review). UX-06 stays deferred to P9.
+(PR #37). UX-06 stays deferred to P9.
+
+- UX-01: request cards switch layout at Tailwind's `md` breakpoint
+  (`--breakpoint-md: 40rem` in `src/styles/tailwind.css`, 640px at the default
+  root size). Below `md` the title takes the full row and the proposal count
+  shares the state line, wrapping under it only when that line is full; from
+  `md` the count keeps its own column.
+- UX-03: the snapshot inspector does not depend on the catalog. If the catalog
+  cannot be loaded, every shared form is still listed by its raw identifier with
+  its own awakening, rarity and points, and search runs over identifiers. Only a
+  catalog that did load can mark a form "Not in this catalog version". "Try
+  again" asks for the catalog once more, and the same rows are then named.
 
 The lab now also mounts the real `AppShell` (`?frame=shell`) and a realistic
 327-form snapshot with six forms the catalog no longer has (`?forms=large`).
@@ -39,3 +50,9 @@ The lab now also mounts the real `AppShell` (`?frame=shell`) and a realistic
 takes a matching before/after set into `.playwright-cli/<label>/`. This is still
 mocked UI evidence: the shell's session is synthetic and Managed Auth remains a
 separate gate.
+
+## Follow-ups
+
+| ID                      | Target | Item                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P10-shell-storage-label | P10    | When Requests is the first destination opened, the desktop sidebar's storage line stays at "Loading cloud collection" with a warning icon, because the Collection screen that reports storage status never mounts. This is existing shell behaviour, recorded during UX-01 to UX-05 and not changed there. |
