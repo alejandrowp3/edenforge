@@ -78,12 +78,18 @@ const audit = (width) => {
     unnamed: controls.filter((el) => !nameOf(el)).map((el) => el.outerHTML.slice(0, 80)),
     small: controls
       .filter((el) => {
-        const r = el.getBoundingClientRect();
+        // A field wrapped in its <label> is hit anywhere on the label (the
+        // shared SearchField: a 44px label around its borderless input).
+        const wrapper =
+          ["INPUT", "TEXTAREA"].includes(el.tagName) && el.parentElement?.tagName === "LABEL"
+            ? el.parentElement
+            : el;
+        const r = wrapper.getBoundingClientRect();
         // Inline text links are not touch targets.
         if (el.tagName === "A" && getComputedStyle(el).display === "inline") return false;
         return r.height < minimum;
       })
-      .map((el) => `${nameOf(el).slice(0, 30)} ${Math.round(el.getBoundingClientRect().height)}px`),
+      .map((el) => `${nameOf(el).slice(0, 30)} ${el.getBoundingClientRect().height.toFixed(2)}px`),
   };
 };
 
@@ -95,12 +101,18 @@ async function session({
   scenario,
   reduced = false,
   blockCatalog = false,
+  frame = "workspace",
+  large = false,
+  permissions = [],
+  init,
 }) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     colorScheme: theme,
     reducedMotion: reduced ? "reduce" : "no-preference",
+    permissions,
   });
+  if (init) await context.addInitScript(init);
   const errors = [];
   const failed = [];
   const page = await context.newPage();
@@ -116,7 +128,7 @@ async function session({
     }
   }, theme);
   await page.goto(
-    `${origin}/ui-lab/requester?scenario=${scenario}${blockCatalog ? "&catalog=broken" : ""}`,
+    `${origin}/ui-lab/requester?scenario=${scenario}${blockCatalog ? "&catalog=broken" : ""}${frame === "shell" ? "&frame=shell" : ""}${large ? "&forms=large" : ""}`,
     {
       waitUntil: "domcontentloaded",
     },
@@ -1381,6 +1393,583 @@ for (const theme of ["light", "dark"]) {
   await shot(page, "overview-stale-1280-light");
   await context.close();
 }
+
+// ======================================================= UX refinements 2.1
+// UX-01 to UX-05 and the application shell. Still MOCKED UI evidence: the shell
+// is the shipped AppShell, but its session and every API answer are synthetic.
+
+const metrics = {};
+const startRequest = async (page) => {
+  await page.getByRole("button", { name: "New request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "New request" }).waitFor();
+  await dialog.getByLabel("Challenge").fill("The Crimson Sentinel, phase two");
+  await dialog
+    .getByLabel("What is going wrong?")
+    .fill("I lose at about sixty percent when the adds come back.");
+  return dialog;
+};
+const toLinkReady = async (page) => {
+  const dialog = await startRequest(page);
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
+  return dialog;
+};
+const isPrimary = (locator) =>
+  locator.evaluate((el) => !!el.querySelector(".clip-bevel"));
+const isFocused = (locator) =>
+  locator.evaluate((el) => el === document.activeElement);
+
+// ------------------------------------------------------- application shell
+for (const width of [320, 390, 768, 1280, 1440])
+  for (const theme of ["light", "dark"]) {
+    const { context, page, errors, failed } = await session({
+      width,
+      theme,
+      scenario: "workspace",
+      frame: "shell",
+    });
+    await page.getByText(sentinel).waitFor();
+    const label = `shell ${width}px ${theme}`;
+    const report = await page.evaluate(audit, width);
+    check(report.overflow <= 0, `${label}: horizontal overflow ${report.overflow}`);
+    check(report.offscreen === 0, `${label}: ${report.offscreen} element(s) off the frame`);
+    check(report.unnamed.length === 0, `${label}: unnamed control ${report.unnamed[0] ?? ""}`);
+    check(report.small.length === 0, `${label}: small target ${report.small[0] ?? ""}`);
+    check(errors.length === 0, `${label}: console error ${errors[0] ?? ""}`);
+    check(failed.length === 0, `${label}: failed request ${failed[0] ?? ""}`);
+    check(
+      (await page.evaluate(() => document.documentElement.classList.contains("dark"))) ===
+        (theme === "dark"),
+      `${label}: the ${theme} theme is applied to the document`,
+    );
+
+    const wide = width >= 1024;
+    const sidebar = page.getByRole("complementary", { name: "Primary" });
+    const bottom = page.locator('nav[aria-label="Primary"]');
+    check((await sidebar.isVisible()) === wide, `${label}: the sidebar shows only from 1024px`);
+    check((await bottom.isVisible()) === !wide, `${label}: the bottom navigation shows only below 1024px`);
+    const nav = wide ? page.getByRole("navigation", { name: "Main" }) : bottom;
+    check(
+      (await nav.locator('[aria-current="page"]').textContent())?.includes("Requests"),
+      `${label}: Requests is the current destination`,
+    );
+    check(
+      (await nav.getByText("4 unread proposals", { exact: true }).count()) === 1,
+      `${label}: the Requests badge announces 4 unread proposals`,
+    );
+    check(
+      await page.getByRole("button", { name: /^Account · / }).first().isVisible(),
+      `${label}: the account control is shown`,
+    );
+    await shot(page, `shell-${width}-${theme}`);
+    await context.close();
+  }
+
+// Keyboard: the first stop is the skip link, and it lands in Requests.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+    frame: "shell",
+  });
+  await page.getByText(sentinel).waitFor();
+  await page.keyboard.press("Tab");
+  check(
+    (await page.evaluate(() => document.activeElement?.textContent)) === "Skip to Requests",
+    "shell keyboard: the first Tab reaches “Skip to Requests”",
+  );
+  await page.keyboard.press("Enter");
+  check(
+    (await page.evaluate(() => document.activeElement?.id)) === "roster",
+    "shell keyboard: the skip link moves focus into the Requests content",
+  );
+  await page.keyboard.press("Tab");
+  check(
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === "New request",
+    "shell keyboard: the next stop is the page's own primary action",
+  );
+  await context.close();
+}
+
+// ------------------------------------------- UX-01 and UX-05: request cards
+for (const width of [320, 390, 768, 1440]) {
+  const { context, page } = await session({ width, theme: "light", scenario: "workspace" });
+  await page.getByText(sentinel).waitFor();
+  const cards = await page.evaluate(() =>
+    [...document.querySelectorAll("section li > button")].map((el) => {
+      const card = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const inner =
+        card.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const title = el.querySelector("[data-card-title]");
+      const count = [...el.querySelectorAll("span")].find((s) =>
+        /^\d+ proposals?$/.test(s.textContent.trim()),
+      );
+      const own = (word) =>
+        [...el.querySelectorAll("*")].filter((node) =>
+          [...node.childNodes].some(
+            (child) => child.nodeType === 3 && child.textContent.trim() === word,
+          ),
+        ).length;
+      const t = title.getBoundingClientRect();
+      const c = count.getBoundingClientRect();
+      const pill = [...el.querySelectorAll("span")]
+        .find((s) => /^(Open|Closed|Expired)$/.test(s.textContent.trim()))
+        .getBoundingClientRect();
+      return {
+        countInline: Math.abs(c.top + c.height / 2 - (pill.top + pill.height / 2)) < 6,
+        title: title.textContent.slice(0, 32),
+        section: el.closest("section").querySelector("h2").textContent,
+        height: Math.round(card.height),
+        titleShare: Math.round((t.width / inner) * 100),
+        countBelow: c.top >= t.bottom - 1,
+        countBeside: c.left >= t.right - 1,
+        closedLabels: own("Closed"),
+        expiredLabels: own("Expired"),
+        openLabels: own("Open"),
+      };
+    }),
+  );
+  metrics[`cards-${width}`] = cards;
+  for (const card of cards) {
+    const label = `card ${width}px “${card.title}”`;
+    if (width < 640) {
+      // Only the 18px chevron and its gap share the title's row.
+      check(card.titleShare >= 85, `${label}: the title takes the available width (${card.titleShare}%)`);
+      check(card.countBelow, `${label}: the proposal count moves below the title`);
+      // Below the title, but onto a line of its own only when it has to.
+      if (width === 390 && !card.section.startsWith("Open"))
+        check(card.countInline, `${label}: the count shares the state's line when it fits`);
+    } else check(card.countBeside, `${label}: the proposal count sits beside the title`);
+    if (card.section.startsWith("Closed"))
+      check(card.closedLabels === 1, `${label}: “Closed” is shown once, not ${card.closedLabels} times`);
+    if (card.section.startsWith("Expired"))
+      check(card.expiredLabels === 1, `${label}: the state is named once`);
+    if (card.section.startsWith("Open"))
+      check(card.openLabels === 1, `${label}: the state is named once`);
+  }
+  await context.close();
+}
+
+// Keyboard: the cards are reached in reading order and open with Enter.
+{
+  const { context, page } = await session({ width: 390, theme: "light", scenario: "workspace" });
+  await page.getByText(sentinel).waitFor();
+  const stops = [];
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    const name = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    stops.push(name);
+    if (name.startsWith(sentinel)) break;
+  }
+  const order = ["New request", "My requests", "My contributions", sentinel].map((name) =>
+    stops.findIndex((stop) => stop.startsWith(name)),
+  );
+  check(
+    order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])),
+    `cards keyboard: focus order is New request → views → first card (${stops.join(" | ")})`,
+  );
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: sentinel, level: 1 }).waitFor();
+  check(true, "cards keyboard: Enter opens the request");
+  await context.close();
+}
+
+// ----------------------------------------------- UX-02: the creation form
+for (const [width, theme] of [
+  [320, "light"],
+  [390, "light"],
+  [1440, "dark"],
+]) {
+  const { context, page, errors } = await session({ width, theme, scenario: "workspace" });
+  const dialog = await startRequest(page);
+  const label = `form ${width}px ${theme}`;
+  const body = dialog.locator(".overflow-y-auto").first();
+  metrics[`form-${width}-${theme}`] = await body.evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  const toggle = dialog.getByRole("button", { name: "Add a YouTube video" });
+  check((await toggle.getAttribute("aria-expanded")) === "false", `${label}: the video section starts collapsed`);
+  check(
+    (await dialog.getByLabel("Paste a YouTube link").count()) === 0,
+    `${label}: the video field is not shown until asked for`,
+  );
+  await settle(page);
+  const report = await page.evaluate(audit, width);
+  check(report.overflow <= 0, `${label}: overflow ${report.overflow}`);
+  check(report.unnamed.length === 0, `${label}: unnamed control ${report.unnamed[0] ?? ""}`);
+  check(report.small.length === 0, `${label}: small target ${report.small[0] ?? ""}`);
+
+  // Keyboard: Enter reveals the field and puts the caret in it.
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  const field = dialog.getByLabel("Paste a YouTube link");
+  await field.waitFor();
+  check((await toggle.getAttribute("aria-expanded")) === "true", `${label}: the toggle reports it is expanded`);
+  const controls = await toggle.getAttribute("aria-controls");
+  check(
+    !!controls &&
+      (await page.locator(`[id="${controls}"]`).getByLabel("Paste a YouTube link").count()) === 1,
+    `${label}: the toggle controls the revealed panel`,
+  );
+  check(await isFocused(field), `${label}: the revealed field takes focus`);
+  await shot(page, `new-request-video-open-${width}-${theme}`);
+  await page.keyboard.type("not a link");
+  await dialog.getByRole("button", { name: "Add video" }).click();
+  check(
+    await dialog.getByText("That is not a supported YouTube link.").isVisible(),
+    `${label}: an unsupported link is refused in place`,
+  );
+  await field.fill("https://youtu.be/EdenForgeDm?t=92");
+  await dialog.getByRole("button", { name: "Add video" }).click();
+  await dialog.getByText("youtu.be/EdenForgeDm · from 92s").waitFor();
+  check(
+    (await dialog.getByLabel("Paste a YouTube link").count()) === 0,
+    `${label}: the field closes behind the added video`,
+  );
+  const again = dialog.getByRole("button", { name: "Add another video" });
+  await page.waitForTimeout(100);
+  check(await isFocused(again), `${label}: focus returns to the video toggle`);
+  await dialog.getByRole("button", { name: "Remove video 1" }).click();
+  await page.waitForTimeout(100);
+  check(
+    await isFocused(dialog.getByRole("button", { name: "Add a YouTube video" })),
+    `${label}: removing a video keeps focus in the section`,
+  );
+  check(errors.length === 0, `${label}: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+// P5 measured this sheet body at 1,447px (320) and 1,323px (390) before UX-02.
+check(
+  metrics["form-390-light"].scrollHeight <= 1323 * 0.9,
+  `form: at least 10% shorter than P5 at 390px (${metrics["form-390-light"].scrollHeight}px vs 1,323px)`,
+);
+check(
+  metrics["form-320-light"].scrollHeight <= 1447 * 0.9,
+  `form: at least 10% shorter than P5 at 320px (${metrics["form-320-light"].scrollHeight}px vs 1,447px)`,
+);
+
+// ------------------------------- UX-03: inspecting a realistic snapshot
+// 327 forms: 321 from this catalog and 6 the catalog no longer has.
+for (const [width, theme] of [
+  [320, "light"],
+  [390, "light"],
+  [390, "dark"],
+  [1440, "light"],
+  [1440, "dark"],
+]) {
+  const { context, page, errors } = await session({ width, theme, scenario: "workspace", large: true });
+  const dialog = await startRequest(page);
+  const label = `inspector ${width}px ${theme}`;
+  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByText("Visitors see 327 forms").waitFor();
+  const list = dialog.getByRole("list", { name: "Shared forms" });
+  const status = dialog.getByRole("status").filter({ hasText: /shared forms/ });
+  check((await list.getByRole("listitem").count()) === 327, `${label}: every one of the 327 forms is listed`);
+  check(
+    (await status.textContent()) === "Showing all 327 shared forms · 6 not in this catalog version",
+    `${label}: the count names the whole snapshot (${await status.textContent()})`,
+  );
+  check(
+    (await list.getByRole("listitem").filter({ hasText: "retired-form-azure-knight" }).filter({ hasText: "Not in this catalog version" }).count()) === 1,
+    `${label}: a form the catalog no longer has stays listed, marked in words`,
+  );
+  metrics[`inspector-${width}-${theme}`] = await dialog
+    .locator(".overflow-y-auto")
+    .first()
+    .evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+  await shot(page, `inspector-large-${width}-${theme}`);
+
+  const search = dialog.getByRole("searchbox", { name: "Search shared forms" });
+  await search.fill("akane");
+  await status.filter({ hasText: /of 327 shared forms match/ }).waitFor();
+  const matched = await list.getByRole("listitem").allTextContents();
+  check(
+    matched.length > 0 && matched.length < 327 && matched.every((text) => /akane/i.test(text)),
+    `${label}: a search lists only matching forms (${matched.length})`,
+  );
+  check(
+    (await status.textContent()) === `${matched.length} of 327 shared forms match`,
+    `${label}: the result count is announced`,
+  );
+  check(
+    await dialog.getByText("Visitors see 327 forms").isVisible(),
+    `${label}: filtering leaves the snapshot's own count untouched`,
+  );
+  await shot(page, `inspector-search-${width}-${theme}`);
+  const report = await page.evaluate(audit, width);
+  check(report.overflow <= 0, `${label}: overflow ${report.overflow}`);
+  check(report.unnamed.length === 0, `${label}: unnamed control ${report.unnamed[0] ?? ""}`);
+  check(report.small.length === 0, `${label}: small target ${report.small[0] ?? ""}`);
+
+  // Escape clears the search first and leaves the sheet open.
+  await search.focus();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  check((await search.inputValue()) === "", `${label}: Escape clears the search`);
+  check(
+    await dialog.getByRole("heading", { name: "Public snapshot preview" }).isVisible(),
+    `${label}: Escape on a search does not close the sheet`,
+  );
+  await search.fill("no form is called this");
+  await dialog.getByText(/No shared form matches/).waitFor();
+  check(
+    (await dialog.getByText(/The snapshot still holds all 327 forms/).count()) === 1,
+    `${label}: an empty result says the snapshot is unchanged`,
+  );
+  check(errors.length === 0, `${label}: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+
+// Filtering is a view: what is confirmed is exactly what was reviewed.
+{
+  const { context, page, errors } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+    large: true,
+  });
+  const dialog = await startRequest(page);
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
+  await dialog.getByRole("searchbox", { name: "Search shared forms" }).fill("retired");
+  await dialog.getByText("6 of 327 shared forms match").waitFor();
+  await shot(page, "review-filtered-1280-light");
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
+  const published = await page.evaluate(() => {
+    const sent = window.__lab.seen.filter((entry) => entry.body?.action === "command");
+    const operation = sent.at(-1).body.command.operation;
+    const reviewed = window.__lab.previews.at(-1);
+    return {
+      commands: sent.length,
+      same:
+        JSON.stringify(operation.snapshot) === JSON.stringify(reviewed.snapshot) &&
+        JSON.stringify(operation.disclosure) === JSON.stringify(reviewed.disclosure),
+      forms: operation.snapshot.forms.length,
+      retired: operation.snapshot.forms.filter((form) => form.formId.startsWith("retired-")).length,
+    };
+  });
+  check(published.commands === 1, "filtered review: one confirmation was sent");
+  check(published.same, "filtered review: the published snapshot is byte-for-byte the reviewed one");
+  check(published.forms === 327, `filtered review: all 327 forms are published, not the 6 listed (${published.forms})`);
+  check(published.retired === 6, "filtered review: forms the catalog no longer has are still published");
+  check(errors.length === 0, `filtered review: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+
+// The same inspector inside an existing request, and with no catalog at all.
+{
+  const { context, page } = await session({ width: 390, theme: "dark", scenario: "workspace", large: true });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: "Inspect", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("Visitors see 327 forms").waitFor();
+  await sheet.getByRole("searchbox", { name: "Search shared forms" }).fill("alma");
+  await sheet.getByText(/of 327 shared forms match/).waitFor();
+  check(true, "detail inspector: the request's own snapshot is searchable");
+  await shot(page, "detail-inspector-search-390-dark");
+  await context.close();
+}
+{
+  const { context, page } = await session({
+    width: 390,
+    theme: "light",
+    scenario: "workspace",
+    large: true,
+    blockCatalog: true,
+  });
+  const dialog = await startRequest(page);
+  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByText("Names cannot be shown right now").waitFor({ timeout: 20_000 });
+  check(
+    (await dialog.getByText(/holds the 327 forms counted above/).count()) === 1,
+    "inspector without a catalog: the whole snapshot is still described",
+  );
+  check(
+    (await dialog.getByRole("searchbox").count()) === 0,
+    "inspector without a catalog: no search over names it cannot show",
+  );
+  await context.close();
+}
+
+// ------------------------------------------------ UX-04: the link is ready
+const noShare = () =>
+  Object.defineProperty(Navigator.prototype, "share", {
+    value: undefined,
+    configurable: true,
+  });
+const stubShare = () => {
+  window.__shared = [];
+  Object.defineProperty(Navigator.prototype, "share", {
+    value: async (data) => {
+      window.__shared.push(data);
+    },
+    configurable: true,
+  });
+};
+const blockClipboard = () => {
+  Object.defineProperty(Navigator.prototype, "share", { value: undefined, configurable: true });
+  Object.defineProperty(Navigator.prototype, "clipboard", {
+    get: () => ({
+      writeText: () => Promise.reject(new DOMException("Blocked", "NotAllowedError")),
+    }),
+    configurable: true,
+  });
+};
+
+for (const [width, theme] of [
+  [320, "light"],
+  [390, "light"],
+  [1440, "dark"],
+]) {
+  const { context, page, errors } = await session({
+    width,
+    theme,
+    scenario: "workspace",
+    permissions: ["clipboard-read", "clipboard-write"],
+    init: noShare,
+  });
+  const label = `link ready ${width}px ${theme}`;
+  const dialog = await toLinkReady(page);
+  const copy = dialog.getByRole("button", { name: "Copy link" });
+  check(await isPrimary(copy), `${label}: Copy link is the primary action`);
+  check(
+    !(await isPrimary(dialog.getByRole("button", { name: "Open request" }))),
+    `${label}: there is one primary action in the sheet`,
+  );
+  await page.waitForTimeout(150);
+  check(await isFocused(copy), `${label}: Copy link takes focus when the link is ready`);
+  check(
+    (await dialog.getByRole("button", { name: /^Share/ }).count()) === 0,
+    `${label}: without native sharing there is no Share button, only Copy`,
+  );
+  const url = (await dialog.getByText(/edenforge\.example\/r#r=/).textContent())?.trim();
+  if (width < 640) {
+    const [box, frame] = await Promise.all([
+      copy.boundingBox(),
+      dialog.getByText(/edenforge\.example\/r#r=/).boundingBox(),
+    ]);
+    check(box.width >= frame.width - 2, `${label}: Copy link spans the sheet on a phone`);
+  }
+  const report = await page.evaluate(audit, width);
+  check(report.overflow <= 0, `${label}: overflow ${report.overflow}`);
+  check(report.small.length === 0, `${label}: small target ${report.small[0] ?? ""}`);
+  await shot(page, `link-ready-${width}-${theme}`);
+  // Keyboard: Enter on the focused button copies.
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("status").filter({ hasText: "Link copied." }).waitFor();
+  check(
+    (await page.evaluate(() => navigator.clipboard.readText())) === url,
+    `${label}: the clipboard holds exactly the request link`,
+  );
+  check(
+    await dialog.getByRole("button", { name: "Copied" }).isVisible(),
+    `${label}: the button confirms the copy`,
+  );
+  await shot(page, `link-ready-copied-${width}-${theme}`);
+  check(errors.length === 0, `${label}: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+{
+  const { context, page } = await session({
+    width: 390,
+    theme: "dark",
+    scenario: "workspace",
+    init: stubShare,
+  });
+  const dialog = await toLinkReady(page);
+  const share = dialog.getByRole("button", { name: "Share…" });
+  check(await share.isVisible(), "native sharing: Share… is offered where the browser supports it");
+  check(
+    await isPrimary(dialog.getByRole("button", { name: "Copy link" })),
+    "native sharing: Copy link stays the primary action",
+  );
+  await shot(page, "link-ready-share-390-dark");
+  await share.click();
+  await dialog.getByRole("status").filter({ hasText: "Link shared." }).waitFor();
+  const shared = await page.evaluate(() => window.__shared);
+  check(
+    shared.length === 1 && /edenforge\.example\/r#r=/.test(shared[0].url) && !!shared[0].title,
+    "native sharing: the share sheet receives the link and the request title",
+  );
+  await context.close();
+}
+{
+  const { context, page } = await session({
+    width: 390,
+    theme: "light",
+    scenario: "workspace",
+    init: blockClipboard,
+  });
+  const dialog = await toLinkReady(page);
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await dialog.getByRole("status").filter({ hasText: /Copying was blocked/ }).waitFor();
+  const url = (await dialog.getByText(/edenforge\.example\/r#r=/).textContent())?.trim();
+  check(
+    (await page.evaluate(() => window.getSelection()?.toString())) === url,
+    "blocked clipboard: the link is selected for a manual copy",
+  );
+  await shot(page, "link-ready-blocked-390-light");
+  await context.close();
+}
+
+// ---------------------------------------------------------- reduced motion
+{
+  const { context, page, errors } = await session({
+    width: 390,
+    theme: "light",
+    scenario: "workspace",
+    frame: "shell",
+    reduced: true,
+  });
+  await page.getByText(sentinel).waitFor();
+  await page.waitForTimeout(600);
+  check(
+    (await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)) === 0,
+    "reduced motion: nothing in the shell is still animating once loaded",
+  );
+  await shot(page, "shell-390-light-reduced");
+  check(errors.length === 0, `reduced motion shell: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+{
+  const { context, page } = await session({
+    width: 390,
+    theme: "dark",
+    scenario: "workspace",
+    reduced: true,
+    permissions: ["clipboard-read", "clipboard-write"],
+    init: noShare,
+  });
+  const dialog = await startRequest(page);
+  await dialog.getByRole("button", { name: "Add a YouTube video" }).click();
+  check(
+    await dialog.getByLabel("Paste a YouTube link").isVisible(),
+    "reduced motion: the video section still expands",
+  );
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  check(
+    await dialog
+      .getByRole("status")
+      .filter({ hasText: "Link copied." })
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false),
+    "reduced motion: copying the link still works and is confirmed",
+  );
+  await shot(page, "link-ready-reduced-390-dark");
+  await context.close();
+}
+
+fs.writeFileSync(path.join(out, "metrics.json"), `${JSON.stringify(metrics, null, 2)}\n`);
 
 await browser.close();
 

@@ -19,17 +19,29 @@ export const metadata: Metadata = {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ scenario?: string; r?: string; catalog?: string }>;
+  searchParams: Promise<{
+    scenario?: string;
+    r?: string;
+    catalog?: string;
+    frame?: string;
+    forms?: string;
+  }>;
 }) {
   if (
     process.env.NODE_ENV === "production" ||
     process.env.EDENFORGE_UI_LAB !== "1"
   )
     notFound();
-  const { scenario, catalog } = await searchParams;
+  const { scenario, catalog, frame, forms } = await searchParams;
   return (
     <RequesterLab
       scenario={scenario ?? "workspace"}
+      // `shell` mounts the workspace inside the real application shell.
+      frame={frame === "shell" ? "shell" : "workspace"}
+      // `large` publishes a realistic collection: most of this catalog plus
+      // forms that no longer exist in it.
+      large={forms === "large"}
+      catalogIds={demo.forms.map((form) => form.id)}
       reference={
         // A reference that cannot be fetched, so the inspection can be checked
         // against a catalog that is simply not there.

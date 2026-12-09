@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { z } from "zod";
 import { Eye, Plus, Trash2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
@@ -63,6 +63,11 @@ export function NewRequestDialog({
   const [videos, setVideos] = useState<VideoReference[]>([]);
   const [videoInput, setVideoInput] = useState("");
   const [videoError, setVideoError] = useState<string>();
+  const [videoOpen, setVideoOpen] = useState(false);
+  const videoHeading = useId();
+  const videoPanel = useId();
+  const videoToggle = useRef<HTMLButtonElement>(null);
+  const videoGroup = useRef<HTMLDivElement>(null);
   const [disclosure, setDisclosure] = useState({
     stellar: true,
     rarity: true,
@@ -226,10 +231,29 @@ export function NewRequestDialog({
       setVideoError("That video is already listed.");
       return;
     }
-    setVideos([...videos, parsed.video]);
+    const next = [...videos, parsed.video];
+    setVideos(next);
     setVideoInput("");
     setVideoError(undefined);
+    setVideoOpen(false);
+    // The field closes behind the added video; focus goes back to where the
+    // owner can add another, or to the group once the limit is reached.
+    afterVideoChange(next.length);
   };
+
+  const removeVideo = (id: string) => {
+    const next = videos.filter((other) => other.id !== id);
+    setVideos(next);
+    afterVideoChange(next.length);
+  };
+
+  const afterVideoChange = (count: number) =>
+    window.requestAnimationFrame(() =>
+      (count < limits.videos
+        ? videoToggle.current
+        : videoGroup.current
+      )?.focus(),
+    );
 
   const quota = api.overview
     ? `${api.overview.requests.filter((request) => request.status === "open").length} of ${api.overview.openLimit} open requests used`
@@ -267,7 +291,7 @@ export function NewRequestDialog({
 
       {stage === "form" && (
         <>
-          <SheetBody>
+          <SheetBody className="gap-4">
             {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Field
               label="Challenge"
@@ -277,6 +301,7 @@ export function NewRequestDialog({
                 retireReview();
               }}
               maxLength={limits.title}
+              counterInLabel
               placeholder="For example: The Crimson Sentinel, phase two"
               error={titleError}
             />
@@ -287,8 +312,9 @@ export function NewRequestDialog({
                 setDescription(next);
                 retireReview();
               }}
-              rows={4}
+              rows={3}
               maxLength={limits.description}
+              counterInLabel
               placeholder="Where do you lose, and what have you tried?"
               error={descriptionError}
             />
@@ -306,12 +332,23 @@ export function NewRequestDialog({
               error={constraintsError}
             />
 
-            <div className="flex flex-col gap-2">
-              <FieldLabel>Videos (optional · up to {limits.videos})</FieldLabel>
+            {/* Optional, so it stays one line until the owner asks for it. */}
+            <div
+              ref={videoGroup}
+              role="group"
+              aria-labelledby={videoHeading}
+              tabIndex={-1}
+              className="flex flex-col gap-1.5 outline-none"
+            >
+              <span id={videoHeading}>
+                <FieldLabel>
+                  Videos (optional · up to {limits.videos})
+                </FieldLabel>
+              </span>
               {videos.map((video, index) => (
                 <div
                   key={video.id}
-                  className="flex items-center gap-2 rounded-md border border-border-control bg-surface px-3 py-2"
+                  className="flex items-center gap-2 rounded-md border border-border-control bg-surface py-1 pl-3 pr-1"
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-text-2">
                     youtu.be/{video.id}
@@ -323,35 +360,46 @@ export function NewRequestDialog({
                     icon={
                       <Trash2 size={16} strokeWidth={1.9} aria-hidden="true" />
                     }
-                    onClick={() =>
-                      setVideos(videos.filter((other) => other.id !== video.id))
-                    }
+                    onClick={() => removeVideo(video.id)}
                   />
                 </div>
               ))}
               {videos.length < limits.videos && (
-                <div className="flex items-end gap-2">
-                  <span className="min-w-0 flex-1">
-                    <Field
-                      label="Paste a YouTube link"
-                      value={videoInput}
-                      onChange={(next) => {
-                        setVideoInput(next);
-                        setVideoError(undefined);
-                      }}
-                      inputMode="url"
-                      placeholder="https://www.youtube.com/watch?v=…"
-                      error={videoError}
-                      hint="Viewers contact YouTube only when they press Play."
-                    />
-                  </span>
-                  <Button
-                    className="mb-7"
-                    icon={<Plus size={16} strokeWidth={2} aria-hidden="true" />}
-                    onClick={addVideo}
-                  >
-                    Add
-                  </Button>
+                <Button
+                  ref={videoToggle}
+                  variant="tertiary"
+                  aria-expanded={videoOpen}
+                  aria-controls={videoPanel}
+                  className="-ml-3 self-start"
+                  icon={<Plus size={16} strokeWidth={2} aria-hidden="true" />}
+                  onClick={() => {
+                    setVideoOpen(!videoOpen);
+                    setVideoError(undefined);
+                  }}
+                >
+                  {videos.length ? "Add another video" : "Add a YouTube video"}
+                </Button>
+              )}
+              {videoOpen && videos.length < limits.videos && (
+                <div id={videoPanel}>
+                  <Field
+                    label="Paste a YouTube link"
+                    value={videoInput}
+                    onChange={(next) => {
+                      setVideoInput(next);
+                      setVideoError(undefined);
+                    }}
+                    inputMode="url"
+                    autoFocus
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    error={videoError}
+                    hint="Viewers contact YouTube only when they press Play."
+                    trailing={
+                      <Button className="shrink-0" onClick={addVideo}>
+                        Add video
+                      </Button>
+                    }
+                  />
                 </div>
               )}
             </div>
@@ -401,6 +449,7 @@ export function NewRequestDialog({
 
             <ChoiceGroup
               label="Request ends"
+              stacked
               value={expiresInDays}
               options={durationChoices.map((choice) => ({
                 ...choice,
@@ -521,11 +570,9 @@ export function NewRequestDialog({
           <SheetBody>
             {notice && <InlineNotice tone="warning">{notice}</InlineNotice>}
             {link ? (
-              <LinkField
-                url={link}
-                title={title.trim()}
-                onMessage={setNotice}
-              />
+              // Copy link is this moment's one primary action; the field
+              // reports its own outcome rather than through the warning slot.
+              <LinkField url={link} title={title.trim()} prominent />
             ) : (
               <p className="font-sans text-[14px] text-text-2">
                 Open the request to copy its link.
@@ -539,7 +586,7 @@ export function NewRequestDialog({
           <SheetFooter>
             <Button onClick={onClose}>Close</Button>
             <Button
-              variant="primary"
+              variant={link ? "secondary" : "primary"}
               onClick={() => {
                 onOpenRequest(requestId);
                 onClose();

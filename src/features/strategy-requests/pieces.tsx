@@ -117,86 +117,179 @@ const useMounted = () =>
     () => false,
   );
 
+/** Selects the link's text, so a blocked clipboard still leaves one keystroke. */
+function selectText(element: HTMLElement | null) {
+  const selection = window.getSelection();
+  if (!element || !selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 /**
  * The owner's current link with Copy, and native sharing where the platform
  * offers it. Copy is always present, so a refused or missing share sheet and an
- * insecure context both still leave a working way to take the link.
+ * insecure context both still leave a working way to take the link; if the
+ * clipboard itself is refused, the link is selected for a manual copy.
+ *
+ * `prominent` is the link-ready moment right after publishing: the whole link
+ * is shown, Copy link is the view's primary action and takes focus, and the
+ * outcome is reported beside the buttons. Without `onMessage` the field reports
+ * its own outcome; with it, the caller does.
  */
 export function LinkField({
   url,
   title,
   onMessage,
+  prominent = false,
 }: {
   url: string;
   title: string;
   onMessage?: (message: string) => void;
+  prominent?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<string>();
   const timer = useRef<number>(undefined);
+  const link = useRef<HTMLSpanElement>(null);
+  const copyButton = useRef<HTMLButtonElement>(null);
   const share = useMounted() && canShare();
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    // The control that led here (Confirm and publish) is gone, so focus would
+    // otherwise fall back to the dialog. The link is what the owner came for.
+    if (prominent) copyButton.current?.focus({ preventScroll: true });
+  }, [prominent]);
 
-  const announce = (message: string) => {
-    onMessage?.(message);
-    window.clearTimeout(timer.current);
-    setCopied(true);
-    timer.current = window.setTimeout(() => setCopied(false), 2400);
+  const report = (message: string) => {
+    if (onMessage) onMessage(message);
+    else setStatus(message);
   };
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
-      announce("Link copied.");
+      report("Link copied.");
+      window.clearTimeout(timer.current);
+      setCopied(true);
+      timer.current = window.setTimeout(() => setCopied(false), 2400);
     } catch {
-      onMessage?.("Copying was blocked. Select the link and copy it manually.");
+      selectText(link.current);
+      report(
+        "Copying was blocked, so the link is selected. Copy it with your keyboard or the context menu.",
+      );
     }
   };
+
+  const shareLink = () => {
+    navigator
+      .share({ title, url })
+      .then(() => report("Link shared."))
+      .catch((error: unknown) => {
+        // Dismissing the sheet is not a failure worth reporting.
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
+        report("Sharing is not available right now. Copy the link instead.");
+      });
+  };
+
+  const copyIcon = copied ? (
+    <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+  ) : (
+    <Copy size={16} strokeWidth={1.9} aria-hidden="true" />
+  );
+
+  if (prominent)
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="rounded-md border border-border-control bg-sunken px-3 py-2.5">
+          <span
+            ref={link}
+            className="block font-mono text-[13.5px] leading-[1.5] text-text [overflow-wrap:anywhere]"
+          >
+            {url}
+          </span>
+        </div>
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
+          <Button
+            ref={copyButton}
+            variant="primary"
+            className="w-full md:w-auto md:min-w-[168px]"
+            icon={copyIcon}
+            onClick={() => void copy()}
+          >
+            {copied ? "Copied" : "Copy link"}
+          </Button>
+          {share && (
+            <Button
+              className="w-full md:w-auto"
+              icon={<Share2 size={16} strokeWidth={1.9} aria-hidden="true" />}
+              onClick={shareLink}
+            >
+              Share…
+            </Button>
+          )}
+        </div>
+        {!onMessage && (
+          <p
+            role="status"
+            className="min-h-5 font-sans text-[13.5px] text-text-2"
+          >
+            {status}
+          </p>
+        )}
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-stretch gap-2 rounded-md border border-border-control bg-sunken p-1.5">
-        <span className="min-w-0 flex-1 self-center overflow-x-auto whitespace-nowrap px-1.5 font-mono text-[13px] text-text-2">
+        <span
+          ref={link}
+          className="min-w-0 flex-1 self-center overflow-x-auto whitespace-nowrap px-1.5 font-mono text-[13px] text-text-2"
+        >
           {url}
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button
-          icon={
-            copied ? (
-              <Check size={16} strokeWidth={2.2} aria-hidden="true" />
-            ) : (
-              <Copy size={16} strokeWidth={1.9} aria-hidden="true" />
-            )
-          }
-          onClick={() => void copy()}
-        >
+        <Button icon={copyIcon} onClick={() => void copy()}>
           {copied ? "Copied" : "Copy link"}
         </Button>
         {share && (
           <Button
             variant="tertiary"
             icon={<Share2 size={16} strokeWidth={1.9} aria-hidden="true" />}
-            onClick={() => {
-              navigator
-                .share({ title, url })
-                .then(() => onMessage?.("Link shared."))
-                .catch(() => {
-                  /* Dismissing the sheet is not a failure worth reporting. */
-                });
-            }}
+            onClick={shareLink}
           >
             Share
           </Button>
         )}
       </div>
+      {!onMessage && status && (
+        <p role="status" className="font-sans text-[13px] text-text-2">
+          {status}
+        </p>
+      )}
     </div>
   );
 }
 
 /** The scrolling body and pinned footer a `sheet` dialog expects. */
-export function SheetBody({ children }: { children: React.ReactNode }) {
+export function SheetBody({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[18px] pb-5 pt-1">
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[18px] pb-5 pt-1",
+        className,
+      )}
+    >
       {children}
     </div>
   );

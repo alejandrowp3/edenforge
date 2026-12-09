@@ -43,7 +43,8 @@ export function SearchField({
           type="button"
           aria-label="Clear search"
           onClick={() => onChange("")}
-          className="grid size-9 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+          // 44px to the touch on phones and tablets (over the 1px border), 36px with a pointer.
+          className="-my-px grid h-11 w-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary lg:my-0 lg:size-9"
         >
           <X size={16} strokeWidth={2} aria-hidden="true" />
         </button>

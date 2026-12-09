@@ -6,6 +6,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
 import { strategyMessage, useStrategyRequests } from "./client";
 import { statusLine } from "./format";
@@ -27,6 +28,14 @@ function Page({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * One request card. Below 640px the title takes the whole width beside the
+ * chevron, and the proposal count shares the state's line, moving under it
+ * only when the line is full — a long title is never squeezed into half the
+ * card. From 640px the meta wrapper dissolves (`display: contents`) and the
+ * count sits in a column at the end, as before. The state pill names the state
+ * once: a closed request has no date to add, so "Closed" is not repeated.
+ */
 function RequestRow({
   request,
   onOpen,
@@ -34,24 +43,33 @@ function RequestRow({
   request: Summary;
   onOpen: () => void;
 }) {
+  const line =
+    request.status === "closed"
+      ? null
+      : statusLine(request.status, request.expiresAt);
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3.5 text-left transition-colors duration-fast hover:bg-secondary"
+        className={cn(
+          "grid w-full items-center gap-x-3 gap-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary md:px-4 md:py-3.5",
+          "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'title_chevron'_'meta_chevron']",
+          "md:grid-cols-[minmax(0,1fr)_auto_auto] md:[grid-template-areas:'title_count_chevron'_'state_count_chevron']",
+        )}
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="font-sans text-[15.5px] font-semibold text-text [overflow-wrap:anywhere]">
-            {request.title}
-          </span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13.5px] text-text-2">
-            <StatePill status={request.status} />
-            <span>{statusLine(request.status, request.expiresAt)}</span>
-          </span>
+        <span
+          data-card-title
+          className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere]"
+        >
+          {request.title}
         </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="flex flex-col items-end gap-1">
+        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 [grid-area:meta] md:contents">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13.5px] text-text-2 md:[grid-area:state]">
+            <StatePill status={request.status} />
+            {line && <span>{line}</span>}
+          </span>
+          <span className="flex flex-wrap items-center gap-2 md:flex-col md:items-end md:gap-1 md:self-center md:[grid-area:count]">
             <span className="font-sans text-[13.5px] font-semibold text-text">
               {request.proposals}{" "}
               {request.proposals === 1 ? "proposal" : "proposals"}
@@ -60,13 +78,13 @@ function RequestRow({
               <Chip tone="warning">{request.unread} new</Chip>
             )}
           </span>
-          <ChevronRight
-            size={18}
-            strokeWidth={1.9}
-            aria-hidden="true"
-            className="text-text-3"
-          />
         </span>
+        <ChevronRight
+          size={18}
+          strokeWidth={1.9}
+          aria-hidden="true"
+          className="text-text-3 [grid-area:chevron]"
+        />
       </button>
     </li>
   );

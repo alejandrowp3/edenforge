@@ -12,7 +12,9 @@
 // response can be dropped after the mutation has been committed.
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { AppShell } from "../../../components/app-shell";
 import type { CatalogReference } from "../../../features/catalog/query";
 import {
   AccountProvider,
@@ -68,6 +70,37 @@ const sharedForms = [
   ["a-form-this-catalog-version-does-not-have", true, 5],
 ] as const;
 
+type Shared = readonly (readonly [string, boolean | null, number])[];
+/** Forms a later catalog version dropped, for the realistic fixture. */
+const retired = [
+  "retired-form-azure-knight",
+  "retired-form-bramble-witch",
+  "retired-form-cinder-monk",
+  "retired-form-dune-archer",
+  "retired-form-ember-sage",
+  "retired-form-frost-lancer",
+];
+/**
+ * A realistic collection: most of this catalog (every 30th form left out, as
+ * an owner who has not recorded everything) plus six forms the catalog no
+ * longer carries. Sorted by form id, as the server projects it.
+ */
+const largeShared = (catalogIds: string[]): Shared =>
+  [
+    ...catalogIds.filter((_, index) => index % 30 !== 29),
+    ...retired,
+  ]
+    .sort((a, b) => a.localeCompare(b))
+    .map(
+      (formId, index) =>
+        [
+          formId,
+          index % 3 === 0 ? true : index % 3 === 1 ? false : null,
+          3 + (index % 3),
+        ] as const,
+    );
+let shared: Shared = sharedForms;
+
 const snapshotFor = (disclosure: {
   stellar: boolean;
   rarity: boolean;
@@ -75,7 +108,7 @@ const snapshotFor = (disclosure: {
 }) => ({
   version: 1 as const,
   disclosure,
-  forms: sharedForms.map(([formId, awakened, rarity]) => ({
+  forms: shared.map(([formId, awakened, rarity]) => ({
     formId,
     awakened: disclosure.stellar ? awakened : null,
     rarity: disclosure.rarity ? rarity : null,
@@ -213,7 +246,7 @@ const detailFor = (summary: Summary) => ({
     (_, index) => ({
       version: index + 1,
       at: iso(-(summary.snapshotVersion - index) * 5 * day),
-      forms: sharedForms.length - (summary.snapshotVersion - index - 1),
+      forms: shared.length - (summary.snapshotVersion - index - 1),
       disclosure: openDisclosure,
     }),
   ),
@@ -232,6 +265,8 @@ type Receipt = { body: unknown };
 export type LabControls = {
   /** Every request the client sent to the stand-in, in order. */
   seen: Seen[];
+  /** Every reviewed preview the stand-in answered, exactly as it was sent. */
+  previews: unknown[];
   /** Command envelopes only, with whether the stand-in replayed a receipt. */
   commands: { commandId: string; kind: string; replayed: boolean }[];
   /** Mutations actually applied. A replay does not increase this. */
@@ -268,9 +303,10 @@ declare global {
 
 let installed = false;
 /** Installs the stand-in once, leaving every non-API request to the real fetch. */
-function install(scenario: string) {
+function install(scenario: string, large: boolean, catalogIds: string[]) {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  if (large) shared = largeShared(catalogIds);
   const live = window.fetch.bind(window);
   const stores: Record<string, Summary[]> = {
     [accounts.a.id]: scenario === "empty" ? [] : baseRequests(),
@@ -282,6 +318,7 @@ function install(scenario: string) {
   };
   const receipts = new Map<string, Receipt>();
   const seen: Seen[] = [];
+  const previews: unknown[] = [];
   const commands: { commandId: string; kind: string; replayed: boolean }[] = [];
   const committed: string[] = [];
   let signedIn: "a" | "b" | null = scenario === "signed-out" ? null : "a";
@@ -293,6 +330,7 @@ function install(scenario: string) {
 
   const controls: LabControls = {
     seen,
+    previews,
     commands,
     get commits() {
       return committed.length;
@@ -341,6 +379,7 @@ function install(scenario: string) {
     store: () => stores[signedIn ? accounts[signedIn].id : accounts.a.id],
     reset: () => {
       seen.length = 0;
+      previews.length = 0;
       commands.length = 0;
       committed.length = 0;
       receipts.clear();
@@ -436,7 +475,7 @@ function install(scenario: string) {
         preview.kind === "refresh"
           ? (preview.expectedSnapshotVersion ?? 1) + 1
           : 1;
-      return json({
+      const answer = {
         generation,
         requestId: preview.requestId,
         snapshot: snapshotFor(preview.disclosure),
@@ -445,7 +484,9 @@ function install(scenario: string) {
         expiresAt: iso((preview.expiresInDays ?? 30) * day),
         review: `${version}.${"a".repeat(64)}`,
         sourceRevision: preview.source === "cloud" ? 12 : null,
-      });
+      };
+      previews.push(answer);
+      return json(answer);
     }
     if (payload.action === "link")
       return json({
@@ -573,18 +614,67 @@ function LabBridge() {
   return null;
 }
 
+/**
+ * The real application shell around the real workspace. The shell picks its
+ * active destination from the pathname, so the lab first moves its own address
+ * to /requests with history.replaceState — which Next.js syncs into
+ * usePathname() without a navigation — and mounts the shell only once the
+ * router reports it. Everything on screen is then the shipped component:
+ * sidebar, bottom navigation, account control, theme control and the unread
+ * badge read from the same overview query. Never reload or follow a link in
+ * this frame: that would leave the lab for the real, gated route.
+ */
+function ShellFrame({ reference }: { reference: CatalogReference }) {
+  const pathname = usePathname();
+  const onRequests = pathname.startsWith("/requests");
+  useEffect(() => {
+    if (onRequests) return;
+    // A child's effect runs before the router's own, which is where Next.js
+    // starts listening to history; wait one task so the change is seen.
+    const timer = window.setTimeout(() =>
+      window.history.replaceState(
+        null,
+        "",
+        `/requests${window.location.search}`,
+      ),
+    );
+    return () => window.clearTimeout(timer);
+  }, [onRequests]);
+  if (!onRequests) return null;
+  return (
+    <>
+      <LabBridge />
+      <AppShell reference={reference} requests>
+        <RequestsWorkspace />
+      </AppShell>
+    </>
+  );
+}
+
 export function RequesterLab({
   scenario,
   reference,
+  frame = "workspace",
+  large = false,
+  catalogIds = [],
 }: {
   scenario: string;
   reference: CatalogReference;
+  frame?: "workspace" | "shell";
+  large?: boolean;
+  catalogIds?: string[];
 }) {
   const [ready] = useState(() => {
-    install(scenario);
+    install(scenario, large, catalogIds);
     return true;
   });
   void ready;
+  if (frame === "shell")
+    return (
+      <AccountProvider discord={false}>
+        <ShellFrame reference={reference} />
+      </AccountProvider>
+    );
   return (
     <AccountProvider discord={false}>
       <TeamCatalogReference.Provider value={reference}>

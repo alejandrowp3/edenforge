@@ -27,3 +27,15 @@ The P5 screenshots isolate the workspace, so they do not establish full
 application visual parity. When these refinements are integrated, capture the
 real application shell as well: the desktop sidebar, the mobile navigation, the
 account control and the Requests unread badge.
+
+## Status
+
+UX-01 to UX-05 are implemented on `feat/strategy-requests-ux-refinements`
+(Draft, awaiting review). UX-06 stays deferred to P9.
+
+The lab now also mounts the real `AppShell` (`?frame=shell`) and a realistic
+327-form snapshot with six forms the catalog no longer has (`?forms=large`).
+`node tests/browser/run-requester-lab.mjs <port> tests/browser/requester-capture.mjs <label>`
+takes a matching before/after set into `.playwright-cli/<label>/`. This is still
+mocked UI evidence: the shell's session is synthetic and Managed Auth remains a
+separate gate.
