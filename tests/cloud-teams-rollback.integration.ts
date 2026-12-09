@@ -38,7 +38,10 @@ test(
       process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
     );
     assert.equal(owner.pathname, "/edenforge_test");
-    assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    assert.equal(
+      owner.hostname.split(".")[0],
+      process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE ?? "ep-round-water-bbcg0p0g",
+    );
     const runtime = new URL(
       process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
     );

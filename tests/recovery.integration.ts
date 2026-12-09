@@ -113,7 +113,10 @@ test(
     t.after(close);
     // This is the historical v1 test, never a current-schema recovery tool.
     const endpoint = new URL(target!);
-    assert.ok(endpoint.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    assert.equal(
+      endpoint.hostname.split(".")[0],
+      process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE ?? "ep-round-water-bbcg0p0g",
+    );
     assert.match(endpoint.pathname, /^\/edenforge_historical_[a-f0-9]+$/);
     const journal = await db.execute(
       sql`select count(*)::int as n from edenforge_migrations.__drizzle_migrations`,

@@ -72,7 +72,10 @@ test(
       process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
     );
     assert.equal(owner.pathname, "/edenforge_test");
-    assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    assert.equal(
+      owner.hostname.split(".")[0],
+      process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE ?? "ep-round-water-bbcg0p0g",
+    );
     const ownerRoot = owner.href;
     const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
     const name = `edenforge_historical_${randomBytes(6).toString("hex")}`;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
@@ -57,6 +57,25 @@ test(
     const backupFile = join(temporary, "backup");
     const ledgerFile = join(temporary, "ledger");
     const custodyFile = join(temporary, "custody");
+    // This suite proves v3 semantics, where the fenced ledger records deletions
+    // taken after the backup. A capability-4 cut must describe its own backup
+    // exactly (§9), so the suite stays on the S3 schema; v3 restore onto an S4
+    // target is covered by the P2 rehearsal.
+    const schemaThree = join(temporary, "s3");
+    await mkdir(join(schemaThree, "meta"), { recursive: true });
+    const journal = JSON.parse(
+      await readFile("drizzle/meta/_journal.json", "utf8"),
+    ) as { entries: { idx: number; tag: string }[] };
+    journal.entries = journal.entries.filter((entry) => entry.idx <= 12);
+    await writeFile(
+      join(schemaThree, "meta", "_journal.json"),
+      JSON.stringify(journal),
+    );
+    for (const entry of journal.entries)
+      await cp(
+        join("drizzle", entry.tag + ".sql"),
+        join(schemaThree, entry.tag + ".sql"),
+      );
     const cli = (name: string, args: string[]) => {
       const endpoint = new URL(owner);
       endpoint.pathname = "/" + name;
@@ -96,7 +115,7 @@ test(
         app = openDatabase("EDENFORGE_TEST_DATABASE_URL", 4);
       handles.push(admin, app);
       await migrate(admin.db, {
-        migrationsFolder: "drizzle",
+        migrationsFolder: schemaThree,
         migrationsSchema: "edenforge_migrations",
       });
       await seedCatalog(admin.db);
@@ -411,7 +430,7 @@ test(
         target.name,
         targetId,
       ]);
-      assert.equal(restoredRun.status, 0);
+      assert.equal(restoredRun.status, 0, restoredRun.stderr);
       const restoreMs = performance.now() - restoreStart;
       assert.ok(
         await target.app.db.transaction((tx) =>

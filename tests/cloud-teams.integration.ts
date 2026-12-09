@@ -40,7 +40,10 @@ test("Cloud team transactions under live runtime RLS", async (t) => {
   assert.equal(runtimeUrl.pathname, "/" + expected);
   assert.equal(ownerUrl.pathname, "/" + expected);
   assert.equal(runtimeUrl.hostname.replace("-pooler.", "."), ownerUrl.hostname);
-  assert.ok(ownerUrl.hostname.startsWith("ep-round-water-bbcg0p0g."));
+  assert.equal(
+    ownerUrl.hostname.split(".")[0],
+    process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE ?? "ep-round-water-bbcg0p0g",
+  );
   const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 6);
   const admin = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL", 2);
   const a = "teams-" + randomUUID(),

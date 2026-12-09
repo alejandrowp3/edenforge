@@ -37,7 +37,10 @@ test(
       process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
     );
     assert.equal(owner.pathname, "/edenforge_test");
-    assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+    assert.equal(
+      owner.hostname.split(".")[0],
+      process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE ?? "ep-round-water-bbcg0p0g",
+    );
     // The runtime connection writes in the transition rehearsal: it must be the same Development endpoint.
     const runtime = new URL(
       process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
@@ -50,6 +53,26 @@ test(
     const handles: ReturnType<typeof openDatabase>[] = [];
     const key = randomBytes(32).toString("base64");
     try {
+      const fullJournal = JSON.parse(
+        await readFile("drizzle/meta/_journal.json", "utf8"),
+      ) as { entries: { idx: number; tag: string }[] };
+      // This suite is the v2 to v3 transition, so its targets stop at the S3
+      // schema. Migrating them to S4 would make it a capability test instead,
+      // which the P2 rehearsal covers.
+      const schemaThree = join(temp, "s3");
+      await mkdir(join(schemaThree, "meta"), { recursive: true });
+      await writeFile(
+        join(schemaThree, "meta", "_journal.json"),
+        JSON.stringify({
+          ...fullJournal,
+          entries: fullJournal.entries.filter((entry) => entry.idx <= 12),
+        }),
+      );
+      for (const entry of fullJournal.entries.filter((e) => e.idx <= 12))
+        await copyFile(
+          join("drizzle", entry.tag + ".sql"),
+          join(schemaThree, entry.tag + ".sql"),
+        );
       const journal = JSON.parse(
         await readFile("drizzle/meta/_journal.json", "utf8"),
       );
@@ -92,7 +115,7 @@ test(
         );
         if (migrateA1)
           await migrate(admin.db, {
-            migrationsFolder: "drizzle",
+            migrationsFolder: schemaThree,
             migrationsSchema: "edenforge_migrations",
           });
         return { name, endpoint, admin, sourceId };
@@ -283,7 +306,7 @@ test(
         )
       ).rows[0].expires_at;
       await migrate(legacy.admin.db, {
-        migrationsFolder: "drizzle",
+        migrationsFolder: schemaThree,
         migrationsSchema: "edenforge_migrations",
       });
       assert.equal(
