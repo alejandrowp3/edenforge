@@ -392,6 +392,21 @@ HTTP layer before touching any of them.
 | Client                                  | RSS 92 MB idle to 870 MB (area 7 large); CPU ≈ 4–5 s user+system per repetition                                                                                                                                                                                                                                |
 | Quotas                                  | The free plan exposes neither the total storage quota nor its consumption through the API (`synthetic_storage_size` is 0, the consumption endpoint returns 403). The 1 GiB per-branch limit and the 75% threshold were enforced against branch logical size, and the 6 h history window could not be measured. |
 
+### Cleanup (verified)
+
+- Original project: the `s1b-measure-disposable` branch was deleted after its evidence
+  was committed (identity checked: name, id, not default, no children); every `s1b_*`
+  database was dropped and leaked backends were terminated beforehand. Remaining
+  branches: `production`, `development`.
+- Lab project: the `s1b-measure-disposable` branch and every `s1b_*` database were
+  deleted. `main` remains, plus a branch of another session (`p5-requester-rehearsal`,
+  created at 20:00 UTC while S1b ran on its own branch and compute). It was not touched;
+  it has its own compute, so it did not share CPU or memory with the measured compute,
+  but the free-plan storage quota is shared at project level.
+- Local credentials files and the temporary custody directories were deleted.
+- The Lab project itself was kept: it was created by the project owner for this work and
+  is the natural place for the P3 HTTP stage.
+
 ## 12. Remaining measurements (need P3/P4 or a person)
 
 - **M3, HTTP layer on P3**: resolver latency and cold-start of the HTTP path, uniform
