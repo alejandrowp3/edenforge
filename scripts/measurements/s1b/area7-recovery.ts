@@ -40,6 +40,8 @@ import {
   provision,
   resolveDigest,
   rootHandle,
+  createHarnessDatabase,
+  terminateHarnessBackends,
   run,
   sleep,
   stats,
@@ -51,6 +53,7 @@ import {
   type Provisioned,
   type Sample,
 } from "./lib.ts";
+import { assertHarnessDatabaseName } from "./guard.ts";
 import { bytes, envelopeTier, snapshotTier } from "./payloads.ts";
 
 const smoke = process.argv.includes("--smoke");
@@ -122,6 +125,7 @@ async function seedRetained(p: Provisioned, envelope: object) {
 }
 
 async function templateCopy(sourceName: string, label: string) {
+  assertHarnessDatabaseName(sourceName);
   const root = await rootHandle();
   try {
     const name = `s1b_${label}_${Math.random().toString(16).slice(2, 8)}`;
@@ -130,14 +134,8 @@ async function templateCopy(sourceName: string, label: string) {
       sql`alter database ${sql.identifier(sourceName)} allow_connections false`,
     );
     try {
-      await run(
-        root.db,
-        sql`select pg_terminate_backend(pid,5000) from pg_stat_activity where datname=${sourceName} and backend_type='client backend'`,
-      );
-      await run(
-        root.db,
-        sql`create database ${sql.identifier(name)} template ${sql.identifier(sourceName)}`,
-      );
+      await terminateHarnessBackends(root, sourceName, 5000);
+      await createHarnessDatabase(root, name, sourceName);
     } finally {
       await run(
         root.db,
