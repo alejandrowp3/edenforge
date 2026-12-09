@@ -1,0 +1,162 @@
+{
+  "recordedAt": "2026-12-09T05:24:43.643Z",
+  "server": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "host": "ep-icy-sun-bb60ljix-pooler.c-15.us-east-1.aws.neon.tech",
+  "applicationCeiling": 98304,
+  "databaseCeiling": 131072,
+  "contentStorageMode": "x",
+  "toast": {
+    "toast_bytes": "16384",
+    "has_toast_table": true
+  },
+  "shapes": [
+    {
+      "label": "ascii",
+      "compact": 31866,
+      "modelledJsonbText": 32493,
+      "storedJsonbText": 32493,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1569,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "varied",
+      "compact": 31866,
+      "modelledJsonbText": 32493,
+      "storedJsonbText": 32493,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 8648,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "spanish",
+      "compact": 34277,
+      "modelledJsonbText": 34904,
+      "storedJsonbText": 34904,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1481,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "japanese",
+      "compact": 88666,
+      "modelledJsonbText": 89293,
+      "storedJsonbText": 89293,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 2162,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "emoji",
+      "compact": 60266,
+      "modelledJsonbText": 60893,
+      "storedJsonbText": 60893,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1839,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "multilingual",
+      "compact": 43775,
+      "modelledJsonbText": 44402,
+      "storedJsonbText": 44402,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1675,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "quoteHeavy",
+      "compact": 60266,
+      "modelledJsonbText": 60893,
+      "storedJsonbText": 60893,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1214,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "backslashHeavy",
+      "compact": 60266,
+      "modelledJsonbText": 60893,
+      "storedJsonbText": 60893,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1214,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "controlHeavy",
+      "compact": 173866,
+      "modelledJsonbText": 174493,
+      "accepted": false,
+      "refusal": "new row for relation \"payload_probe\" violates check constraint \"payload_probe_content_check\"",
+      "recoveryValidatorAccepts": false
+    },
+    {
+      "label": "escapedMix",
+      "compact": 48528,
+      "modelledJsonbText": 49155,
+      "storedJsonbText": 49155,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 627,
+      "pgColumnSize": 1668,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    }
+  ],
+  "boundary": [
+    {
+      "label": "at-ceiling",
+      "compact": 131069,
+      "modelledJsonbText": 131072,
+      "storedJsonbText": 131072,
+      "modelMatchesServer": true,
+      "jsonbTextOverhead": 3,
+      "pgColumnSize": 1559,
+      "toastCompressed": true,
+      "compactSurvivesRoundTrip": true,
+      "recoveryValidatorAccepts": true,
+      "accepted": true
+    },
+    {
+      "label": "one-over",
+      "compact": 131070,
+      "modelledJsonbText": 131073,
+      "accepted": false,
+      "refusal": "new row for relation \"payload_probe\" violates check constraint \"payload_probe_content_check\"",
+      "recoveryValidatorAccepts": true
+    }
+  ]
+}

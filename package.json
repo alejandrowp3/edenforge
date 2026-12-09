@@ -35,7 +35,8 @@
     "test:recovery": "node --conditions=react-server --test tests/recovery.integration.ts",
     "measure:payloads": "node scripts/measurements/strategy-requests-payloads.ts",
     "measure:benchmarks": "node scripts/measurements/strategy-requests-benchmarks.ts",
-    "measure:ceiling": "node scripts/measurements/strategy-requests-ceiling.ts"
+    "measure:ceiling": "node scripts/measurements/strategy-requests-ceiling.ts",
+    "measure:storage": "node scripts/measurements/strategy-requests-storage.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",
