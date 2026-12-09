@@ -10,6 +10,8 @@ import {
   readRequestToken,
   strategyRequestUrl,
 } from "../src/features/strategy-requests/api.ts";
+import { maxContributorRequestBytes } from "../src/features/strategy-requests/contributor-api.ts";
+import { maxReviewRequestBytes } from "../src/features/strategy-requests/review-api.ts";
 
 const privacy = (response: Response) => ({
   store: response.headers.get("Cache-Control"),
@@ -212,4 +214,131 @@ test("a share link keeps its token out of every path, query string and log", asy
     { key: "Referrer-Policy", value: "no-referrer" },
     { key: "X-Robots-Tag", value: "noindex, nofollow" },
   ]);
+});
+
+test("the contributor and review routes are dark by default", async (t) => {
+  const app = await server(undefined, await freePort());
+  t.after(app.stop);
+  const id = randomUUID();
+  for (const response of [
+    await app.get("/api/strategy-requests/contributions"),
+    await app.post(
+      { action: "command" },
+      "/api/strategy-requests/contributions",
+    ),
+    await app.get(`/api/strategy-requests/${id}/proposals`),
+    await app.get(`/api/strategy-requests/${id}/contributors`),
+    await app.post(
+      { action: "command" },
+      `/api/strategy-requests/${id}/moderation`,
+    ),
+  ]) {
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: "strategy-requests-unavailable",
+    });
+    assert.deepEqual(privacy(response), expected);
+  }
+  t.diagnostic(
+    "E: with the flag off the contributor and review routes answer exactly as the requester routes do, with no database contact",
+  );
+});
+
+test("the contributor and review routes bound and refuse before a session exists", async (t) => {
+  const app = await server("1", await freePort());
+  t.after(app.stop);
+  const id = randomUUID();
+
+  // Without a session every protected route is the same 401, on every method.
+  for (const response of [
+    await app.get("/api/strategy-requests/contributions"),
+    await app.get(`/api/strategy-requests/${id}/proposals`),
+    await app.get(`/api/strategy-requests/${id}/contributors`),
+  ]) {
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "session-expired" });
+    assert.deepEqual(privacy(response), expected);
+  }
+
+  // A malformed path is an unavailable request, never a parse failure.
+  for (const path of [
+    "/api/strategy-requests/not-a-uuid/proposals",
+    "/api/strategy-requests/not-a-uuid/contributors",
+  ]) {
+    const response = await app.get(path);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "request-unavailable" });
+  }
+
+  // A malformed query is refused before the session is read.
+  for (const path of [
+    `/api/strategy-requests/${id}/proposals?filter=everything`,
+    `/api/strategy-requests/${id}/proposals?before=nonsense`,
+    "/api/strategy-requests/contributions?before=nonsense",
+  ]) {
+    const response = await app.get(path);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid-request" });
+  }
+
+  for (const body of [
+    { action: "unknown" },
+    { action: "command" },
+    { action: "command", command: { generation: randomUUID() } },
+    {
+      action: "command",
+      command: {
+        generation: randomUUID(),
+        commandId: randomUUID(),
+        operation: { kind: "submit" },
+      },
+    },
+  ]) {
+    const response = await app.post(
+      body,
+      "/api/strategy-requests/contributions",
+    );
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid-request" });
+    assert.deepEqual(privacy(response), expected);
+  }
+
+  // A body past the contributor ceiling is refused without being buffered.
+  const oversized = await app.post(
+    { action: "command", filler: "x".repeat(maxContributorRequestBytes) },
+    "/api/strategy-requests/contributions",
+  );
+  assert.equal(oversized.status, 400);
+  assert.deepEqual(await oversized.json(), { error: "invalid-request" });
+
+  // Moderation carries identifiers only, so its ceiling is far smaller, and a
+  // command naming another request than the path is refused outright.
+  const moderation = `/api/strategy-requests/${id}/moderation`;
+  const tooLarge = await app.post(
+    { action: "command", filler: "x".repeat(maxReviewRequestBytes) },
+    moderation,
+  );
+  assert.equal(tooLarge.status, 400);
+  const crossed = await app.post(
+    {
+      action: "command",
+      command: {
+        generation: randomUUID(),
+        commandId: "01930000-0000-7000-8000-000000000001",
+        operation: {
+          kind: "seen",
+          requestId: "01930000-0000-7000-8000-000000000002",
+          proposalId: "01930000-0000-7000-8000-000000000003",
+          revision: 1,
+        },
+      },
+    },
+    moderation,
+  );
+  assert.equal(crossed.status, 400);
+  assert.deepEqual(await crossed.json(), { error: "invalid-request" });
+  assert.ok(maxReviewRequestBytes < maxContributorRequestBytes);
+  t.diagnostic(
+    "E: strict typed schemas, the two bounded bodies, the request/path agreement check and the privacy headers all answer before a session, a key or a connection is touched",
+  );
 });
