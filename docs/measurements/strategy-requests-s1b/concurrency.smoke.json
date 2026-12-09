@@ -28,14 +28,8 @@
     },
     "scenario": "areas 2 and 6: concurrent contributors and lock contention",
     "trials": [
-      [
-        1,
-        2
-      ],
-      [
-        5,
-        2
-      ]
+      [1, 2],
+      [5, 2]
     ],
     "quotas": "10 request commands/day/owner, 20 proposals/day/contributor, 40 active proposals/request, 3/contributor/request, 5 open, 30 retained, 256 receipts"
   },
@@ -90,10 +84,7 @@
         "trialsWithDenseHandles": 2,
         "trialsWithCorrectNextHandle": 2,
         "trials": 2,
-        "proposalsPerTrial": [
-          1,
-          1
-        ]
+        "proposalsPerTrial": [1, 1]
       },
       "contention": {
         "maxLockWaiters": 0,
@@ -108,21 +99,12 @@
           "max": 0,
           "mean": 0
         },
-        "samplerSamplesPerTrial": [
-          657,
-          665
-        ],
+        "samplerSamplesPerTrial": [657, 665],
         "note": "pg_stat_activity every 5 ms from a server-side sampler; Lock waiters include advisory and row-lock waits."
       },
       "raw": {
-        "endToEndMs": [
-          596.064,
-          604.698
-        ],
-        "serverMs": [
-          11.937,
-          1.666
-        ]
+        "endToEndMs": [596.064, 604.698],
+        "serverMs": [11.937, 1.666]
       }
     },
     "pooled/5": {
@@ -175,10 +157,7 @@
         "trialsWithDenseHandles": 2,
         "trialsWithCorrectNextHandle": 2,
         "trials": 2,
-        "proposalsPerTrial": [
-          5,
-          5
-        ]
+        "proposalsPerTrial": [5, 5]
       },
       "contention": {
         "maxLockWaiters": 4,
@@ -193,36 +172,17 @@
           "max": 0,
           "mean": 0
         },
-        "samplerSamplesPerTrial": [
-          663,
-          663
-        ],
+        "samplerSamplesPerTrial": [663, 663],
         "note": "pg_stat_activity every 5 ms from a server-side sampler; Lock waiters include advisory and row-lock waits."
       },
       "raw": {
         "endToEndMs": [
-          596.994,
-          1099.342,
-          1194.814,
-          876.17,
-          988.631,
-          892.031,
-          985.028,
-          679.98,
-          585.887,
-          779.813
+          596.994, 1099.342, 1194.814, 876.17, 988.631, 892.031, 985.028,
+          679.98, 585.887, 779.813
         ],
         "serverMs": [
-          1.674,
-          189.323,
-          297.239,
-          4.506,
-          95.228,
-          291.04,
-          354.755,
-          103.963,
-          1.986,
-          201.031
+          1.674, 189.323, 297.239, 4.506, 95.228, 291.04, 354.755, 103.963,
+          1.986, 201.031
         ]
       }
     }
@@ -307,28 +267,16 @@
     },
     "refusalPaths": {
       "quota-exceeded (proposal, 21st in a day)": {
-        "code": [
-          "quota-exceeded"
-        ],
-        "endToEndMs": [
-          617.586
-        ]
+        "code": ["quota-exceeded"],
+        "endToEndMs": [617.586]
       },
       "quota-exceeded (request command, 11th in a day)": {
-        "code": [
-          "limit-reached"
-        ],
-        "endToEndMs": [
-          610.203
-        ]
+        "code": ["limit-reached"],
+        "endToEndMs": [610.203]
       },
       "limit-reached (6th open request)": {
-        "code": [
-          "limit-reached"
-        ],
-        "endToEndMs": [
-          601.639
-        ]
+        "code": ["limit-reached"],
+        "endToEndMs": [601.639]
       }
     }
   },

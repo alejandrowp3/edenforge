@@ -7,8 +7,18 @@
  * now awake). Few cycles: each costs more than five minutes of wall time.
  */
 import {
-  command, createInput, describeEnvironment, dropDatabase, newRequest, openUrl, provision, resolveDigest, sleep, stats,
-  urlFor, writeRaw,
+  command,
+  createInput,
+  describeEnvironment,
+  dropDatabase,
+  newRequest,
+  openUrl,
+  provision,
+  resolveDigest,
+  sleep,
+  stats,
+  urlFor,
+  writeRaw,
 } from "./lib.ts";
 import { snapshotTier } from "./payloads.ts";
 import { randomBytes } from "node:crypto";
@@ -19,9 +29,21 @@ const IDLE_MS = smoke ? 5_000 : 345_000;
 const round = (v: number) => Math.round(v * 1000) / 1000;
 const p = await provision("cold", 2);
 try {
-  const environment = await describeEnvironment(p.admin, { scenario: "area 3: compute cold start", cycles: CYCLES, idleMs: IDLE_MS });
+  const environment = await describeEnvironment(p.admin, {
+    scenario: "area 3: compute cold start",
+    cycles: CYCLES,
+    idleMs: IDLE_MS,
+  });
   const f = newRequest("s1b-cold-owner");
-  await command(p.pooled, p.generation, f.owner, "create", f.id, null, createInput(f, snapshotTier("typical")));
+  await command(
+    p.pooled,
+    p.generation,
+    f.owner,
+    "create",
+    f.id,
+    null,
+    createInput(f, snapshotTier("typical")),
+  );
   const unknown = () => randomBytes(32).toString("hex");
   await p.close();
   const cycles: Record<string, unknown>[] = [];
@@ -35,13 +57,30 @@ try {
     const first = await resolveDigest(h, c % 2 === 0 ? f.digest : unknown());
     const second = await resolveDigest(h, c % 2 === 0 ? f.digest : unknown());
     await h.close();
-    cycles.push({ cycle: c + 1, mode, path: c % 2 === 0 ? "valid" : "unknown", connectAndFirstQueryMs: round(connectAndFirstQuery), firstResolveMs: round(first.ms), secondResolveMs: round(second.ms), firstResolveServerMs: round(first.serverMs ?? NaN) });
+    cycles.push({
+      cycle: c + 1,
+      mode,
+      path: c % 2 === 0 ? "valid" : "unknown",
+      connectAndFirstQueryMs: round(connectAndFirstQuery),
+      firstResolveMs: round(first.ms),
+      secondResolveMs: round(second.ms),
+      firstResolveServerMs: round(first.serverMs ?? NaN),
+    });
     console.log(JSON.stringify(cycles.at(-1)));
-    writeRaw(smoke ? "coldstart.smoke.json" : "coldstart.json", { environment, cycles });
+    writeRaw(smoke ? "coldstart.smoke.json" : "coldstart.json", {
+      environment,
+      cycles,
+    });
   }
   writeRaw(smoke ? "coldstart.smoke.json" : "coldstart.json", {
-    environment, cycles,
-    summary: { connectAndFirstQueryMs: stats(cycles.map((c) => c.connectAndFirstQueryMs as number)), note: "Few cycles by design; individual values are reported, the statistics are descriptive only." },
+    environment,
+    cycles,
+    summary: {
+      connectAndFirstQueryMs: stats(
+        cycles.map((c) => c.connectAndFirstQueryMs as number),
+      ),
+      note: "Few cycles by design; individual values are reported, the statistics are descriptive only.",
+    },
   });
 } finally {
   await dropDatabase(p.name);

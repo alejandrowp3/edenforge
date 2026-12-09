@@ -17,8 +17,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
+import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { sql, type SQL } from "drizzle-orm";
 import {
@@ -68,7 +68,7 @@ export function guard() {
 
 /* ------------------------------------------------------------- connections */
 
-export type Db = ReturnType<typeof drizzle>;
+export type Db = NeonDatabase<Record<string, never>> & { $client: Pool };
 export type Handle = {
   db: Db;
   pool: Pool;
@@ -89,7 +89,7 @@ export function openUrl(url: URL, max: number, mode: string): Handle {
   });
   pool.on("error", () => {});
   return {
-    db: drizzle(pool, { logger: false }),
+    db: drizzle(pool, { logger: false }) as unknown as Db,
     pool,
     mode,
     close: () => pool.end(),
@@ -187,8 +187,10 @@ export async function provision(
   // time is attributed per statement.
   await run(admin.db, sql`create extension if not exists pg_stat_statements`);
   const seed = openUrl(urlFor(name, "owner"), 4, "owner-seed");
-  seed.pool.on("connect", (client) => {
-    void client.query("set edenforge.maintenance_capability='strategy-requests-v4'");
+  seed.pool.on("connect", (client: PoolClient) => {
+    void client.query(
+      "set edenforge.maintenance_capability='strategy-requests-v4'",
+    );
   });
   const pooled = openUrl(urlFor(name, "pooled"), poolSize, "pooled");
   const direct = openUrl(urlFor(name, "direct"), poolSize, "direct");
@@ -239,7 +241,10 @@ export const future = (days: number) =>
   new Date(Date.now() + days * millis).toISOString();
 
 export const ring = parseKeyring(
-  JSON.stringify({ current: 1, keys: { 1: randomBytes(32).toString("base64url") } }),
+  JSON.stringify({
+    current: 1,
+    keys: { 1: randomBytes(32).toString("base64url") },
+  }),
 );
 
 /* ------------------------------------------------------------------- stats */
@@ -279,7 +284,7 @@ export function compare(a: number[], b: number[], resamples = 2000) {
     ...b.map((v) => ({ v, g: 1 })),
   ].sort((x, y) => x.v - y.v);
   let rankSum = 0;
-  for (let i = 0; i < all.length; ) {
+  for (let i = 0; i < all.length;) {
     let j = i;
     while (j + 1 < all.length && all[j + 1].v === all[i].v) j++;
     const rank = (i + j) / 2 + 1;
@@ -294,7 +299,11 @@ export function compare(a: number[], b: number[], resamples = 2000) {
   const z = sd === 0 ? 0 : (u - mu) / sd;
   // two-sided p from the normal tail
   const p = 2 * (1 - normalCdf(Math.abs(z)));
-  const med = (xs: number[]) => pick([...xs].sort((x, y) => x - y), 0.5);
+  const med = (xs: number[]) =>
+    pick(
+      [...xs].sort((x, y) => x - y),
+      0.5,
+    );
   const diffs: number[] = [];
   for (let r = 0; r < resamples; r++) {
     const sa = Array.from({ length: n1 }, () => a[(Math.random() * n1) | 0]);
@@ -330,7 +339,12 @@ export const as = <T>(
   handle: Handle,
   account: string,
   work: (tx: CollectionTransaction) => Promise<T>,
-) => withCollectionSession(async () => ({ user: { id: account } }), work, handle.db);
+) =>
+  withCollectionSession(
+    async () => ({ user: { id: account } }),
+    work,
+    handle.db,
+  );
 
 /**
  * One statement that returns the call's result and the server-side time spent
@@ -373,7 +387,10 @@ const knownCodes = [
   "timeout",
 ];
 export function classify(message: string) {
-  return knownCodes.find((c) => message.includes(c)) ?? "other: " + message.slice(0, 80);
+  return (
+    knownCodes.find((c) => message.includes(c)) ??
+    "other: " + message.slice(0, 80)
+  );
 }
 
 export async function timed<T>(
@@ -416,7 +433,10 @@ export const command = (
         serverTimed(sql`edenforge.strategy_request_command(
           ${generation}::uuid,${cmd}::uuid,${kind},${id}::uuid,${revision}::integer,${JSON.stringify(input)}::jsonb)`),
       );
-      return { result: row.result as Record<string, number | string>, serverMs: Number(row.ms) };
+      return {
+        result: row.result as Record<string, number | string>,
+        serverMs: Number(row.ms),
+      };
     }),
   );
 
@@ -524,17 +544,21 @@ export async function describeEnvironment(
             region: "aws-us-east-1",
             autoscaling: { minCu: 0.25, maxCu: 0.25 },
             suspendTimeout: "0 (scale to zero disabled on the project default)",
-            driver: "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+            driver:
+              "@neondatabase/serverless Pool over WebSocket, the application's own driver",
           }
         : {
-            project: "EdenForge-Lab (independent free project, no EdenForge data)",
-            branch: "s1b-measure-disposable (child of main, initialized from migrations)",
+            project:
+              "EdenForge-Lab (independent free project, no EdenForge data)",
+            branch:
+              "s1b-measure-disposable (child of main, initialized from migrations)",
             compute: guard().compute,
             proxy: "c-11",
             region: "aws-us-east-1",
             autoscaling: { minCu: 0.25, maxCu: 0.25 },
             suspendTimeout: "0 (scale to zero disabled on the project default)",
-            driver: "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+            driver:
+              "@neondatabase/serverless Pool over WebSocket, the application's own driver",
           },
     postgres: v,
     ...extra,

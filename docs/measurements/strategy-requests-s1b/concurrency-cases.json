@@ -28,22 +28,10 @@
     },
     "scenario": "areas 2 and 6: concurrent contributors and lock contention",
     "trials": [
-      [
-        1,
-        40
-      ],
-      [
-        5,
-        25
-      ],
-      [
-        20,
-        15
-      ],
-      [
-        50,
-        10
-      ]
+      [1, 40],
+      [5, 25],
+      [20, 15],
+      [50, 10]
     ],
     "quotas": "10 request commands/day/owner, 20 proposals/day/contributor, 40 active proposals/request, 3/contributor/request, 5 open, 30 retained, 256 receipts"
   },
@@ -264,28 +252,16 @@
     },
     "refusalPaths": {
       "quota-exceeded (proposal, 21st in a day)": {
-        "code": [
-          "quota-exceeded"
-        ],
-        "endToEndMs": [
-          597.785
-        ]
+        "code": ["quota-exceeded"],
+        "endToEndMs": [597.785]
       },
       "quota-exceeded (request command, 11th in a day)": {
-        "code": [
-          "limit-reached"
-        ],
-        "endToEndMs": [
-          612.547
-        ]
+        "code": ["limit-reached"],
+        "endToEndMs": [612.547]
       },
       "limit-reached (6th open request)": {
-        "code": [
-          "limit-reached"
-        ],
-        "endToEndMs": [
-          609.934
-        ]
+        "code": ["limit-reached"],
+        "endToEndMs": [609.934]
       }
     }
   },
