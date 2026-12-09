@@ -128,7 +128,7 @@ CREATE TABLE edenforge.strategy_proposals (
   contributor_id text NOT NULL,
   alias text NOT NULL CHECK (length(alias) BETWEEN 1 AND 40),
   content jsonb NOT NULL CHECK ((jsonb_typeof(content)='object'
-    AND content->'version'='1'::jsonb AND octet_length(content::text)<=81920) IS TRUE),
+    AND content->'version'='1'::jsonb AND octet_length(content::text)<=131072) IS TRUE),
   snapshot_version integer NOT NULL CHECK (snapshot_version>0),
   revision integer NOT NULL DEFAULT 1 CHECK (revision>0),
   state text NOT NULL DEFAULT 'active' CHECK (state IN ('active','withdrawn')),

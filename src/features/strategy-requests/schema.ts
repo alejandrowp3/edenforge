@@ -96,7 +96,7 @@ export const requestInputSchema = z
     disclosure: disclosureSchema,
     source: z.enum(["cloud", "guest-published"]),
   })
-  .superRefine((v, c) => checkPayload(v, c, limits.snapshotBytes));
+  .superRefine((v, c) => checkPayload(v, c, limits.requestBytes));
 const actorSchema = z.number().int().min(0).max(5);
 export const stepSchema = z
   .strictObject({
