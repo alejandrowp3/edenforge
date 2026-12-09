@@ -375,6 +375,44 @@ export function varied(length: number, salt = "varied"): string {
   return slice(out, length);
 }
 
+/* --------------------------------------------------- JSON escaping styles */
+
+/*
+ * The limits count UTF-16 code units but `checkPayload` counts the UTF-8 bytes of
+ * the *serialized* JSON, so escaping matters as much as encoding. These styles
+ * exist to verify a proposed ceiling, not to describe anything a player writes.
+ * They are deliberately kept out of `textStyleKeys` so the original payload
+ * measurements stay reproducible byte for byte.
+ */
+
+/** Every character is a quotation mark: `"` serializes as `\"`, two bytes per code unit. */
+export function quoteHeavy(length: number, salt = ""): string {
+  void salt;
+  return slice('"', length);
+}
+
+/** Every character is a backslash: `\` serializes as `\\`, two bytes per code unit. */
+export function backslashHeavy(length: number, salt = ""): string {
+  void salt;
+  return slice("\\", length);
+}
+
+/**
+ * A C0 control character that P1 permits. `\u0001` is not whitespace, so it
+ * survives `trim()`, is not NUL, and serializes as the six-byte escape `\u0001`.
+ * This is the true worst case for bytes per code unit, not CJK.
+ */
+export function controlHeavy(length: number, salt = ""): string {
+  void salt;
+  return slice("\u0001", length);
+}
+
+/** A plausible worst-realistic mix: CJK, emoji, quotes, backslashes and newlines. */
+export function escapedMix(length: number, salt = ""): string {
+  void salt;
+  return slice('前衛 "quoted" C:\\path\\to 🔥 と\nそして ', length);
+}
+
 export const textStyles = {
   ascii,
   varied,
@@ -382,8 +420,14 @@ export const textStyles = {
   japanese,
   emoji,
   multilingual,
+  quoteHeavy,
+  backslashHeavy,
+  controlHeavy,
+  escapedMix,
 } as const;
 export type TextStyle = keyof typeof textStyles;
+
+/** The six styles the original payload measurements iterate. Do not reorder. */
 export const textStyleKeys = [
   "ascii",
   "varied",
@@ -391,6 +435,14 @@ export const textStyleKeys = [
   "japanese",
   "emoji",
   "multilingual",
+] as const;
+
+/** Serialization worst cases, used only by the ceiling verification. */
+export const escapeStyleKeys = [
+  "quoteHeavy",
+  "backslashHeavy",
+  "controlHeavy",
+  "escapedMix",
 ] as const;
 
 /* --------------------------------------------------- contribution scenarios */

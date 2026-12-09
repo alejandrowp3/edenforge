@@ -81,7 +81,7 @@ test("the catalog growth fixtures stay inside the snapshot form ceiling", () => 
   assert.equal(snapshotSchema.safeParse(maximalSnapshot()).success, true);
 });
 
-test("realistic contributions are valid; field maxima in CJK and emoji are not", () => {
+test("realistic contributions are valid at any ceiling", () => {
   const scenarios = contributionScenarios(current);
   for (const key of ["quick", "typical", "detailed", "detailed-multilingual"]) {
     const scenario = scenarios.find((entry) => entry.key === key)!;
@@ -91,22 +91,63 @@ test("realistic contributions are valid; field maxima in CJK and emoji are not",
       key,
     );
   }
-  // Measured S1a finding: every field can be inside its own limit while the
-  // envelope exceeds `proposalBytes`. Remove this only together with the limit.
-  for (const style of ["japanese", "emoji"] as const) {
-    const envelope = maximalEnvelope(current, style);
-    const parsed = proposalEnvelopeSchema.safeParse(envelope);
-    assert.equal(parsed.success, false, style);
-    assert.ok(bytes(envelope) > limits.proposalBytes, style);
-  }
-  for (const style of ["ascii", "varied", "spanish", "multilingual"] as const) {
+  assert.equal(textStyleKeys.length, 6);
+});
+
+/**
+ * The measured byte size of each maximum shape is a stable fact; whether the schema
+ * accepts it is a consequence of `limits.proposalBytes`. Asserting the size and
+ * deriving the verdict keeps this test meaningful on both sides of the ceiling
+ * change: when `proposalBytes` becomes 98,304 the CJK and emoji cases turn into
+ * acceptance cases here without the test being rewritten.
+ */
+const maximumShapeBytes: Record<string, number> = {
+  ascii: 31_866,
+  varied: 31_866,
+  spanish: 34_277,
+  multilingual: 43_775,
+  escapedMix: 48_528,
+  emoji: 60_266,
+  quoteHeavy: 60_266,
+  backslashHeavy: 60_266,
+  japanese: 88_666,
+  controlHeavy: 173_866,
+};
+
+test("every maximum shape keeps its measured size, and the schema's verdict follows the ceiling", () => {
+  for (const [style, expected] of Object.entries(maximumShapeBytes)) {
+    const envelope = maximalEnvelope(current, style as never);
+    assert.equal(bytes(envelope), expected, style);
     assert.equal(
-      proposalEnvelopeSchema.safeParse(maximalEnvelope(current, style)).success,
-      true,
-      style,
+      proposalEnvelopeSchema.safeParse(envelope).success,
+      expected <= limits.proposalBytes,
+      `${style} at proposalBytes=${limits.proposalBytes}`,
     );
   }
-  assert.equal(textStyleKeys.length, 6);
+});
+
+test("the ceiling accepted for S1a covers natural language but not control-character stuffing", () => {
+  const acceptedCeiling = 98_304;
+  const naturalLanguage = [
+    "ascii",
+    "varied",
+    "spanish",
+    "japanese",
+    "emoji",
+    "multilingual",
+    "quoteHeavy",
+    "backslashHeavy",
+    "escapedMix",
+  ] as const;
+  for (const style of naturalLanguage)
+    assert.ok(
+      maximumShapeBytes[style] <= acceptedCeiling,
+      `${style} must fit the accepted ceiling`,
+    );
+  // P1 permits C0 control characters other than NUL, each costing six JSON bytes.
+  // Until that is narrowed, no ceiling the plan contemplates covers the worst case.
+  assert.ok(maximumShapeBytes.controlHeavy > acceptedCeiling);
+  assert.ok(maximumShapeBytes.controlHeavy > 131_072);
 });
 
 test("the snapshot and public-team byte ceilings are unreachable, so the form and field limits are what bind", () => {
