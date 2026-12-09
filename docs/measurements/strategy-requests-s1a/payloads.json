@@ -1,0 +1,1403 @@
+{
+  "kind": "strategy-requests-s1a-payloads",
+  "environment": {
+    "recordedAt": "2026-12-09T04:35:48.861Z",
+    "node": "v24.22.1",
+    "v8": "13.6.233.17-node.58",
+    "platform": "win32",
+    "arch": "x64",
+    "os": "Windows_NT 10.0.26300",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "cpuCount": 20,
+    "totalMemoryBytes": 16870293504,
+    "note": "Local developer machine. These are CPU timings of pure functions, not Production request latency."
+  },
+  "limits": {
+    "title": 120,
+    "description": 2000,
+    "constraints": 8,
+    "constraint": 120,
+    "videos": 3,
+    "videoNote": 200,
+    "videoStart": 43199,
+    "phases": 6,
+    "phaseTitle": 60,
+    "stepsPerPhase": 20,
+    "stepsTotal": 40,
+    "stepText": 400,
+    "actors": 6,
+    "turn": 99,
+    "proposalBytes": 49152,
+    "snapshotBytes": 512000,
+    "snapshotForms": 2500
+  },
+  "maxPublicTeamBytes": 81920,
+  "catalogs": [
+    {
+      "key": "catalog-current",
+      "label": "current local catalog",
+      "forms": 332,
+      "exceedsCatalogSchemaLimit": false
+    },
+    {
+      "key": "catalog-2x",
+      "label": "2x the current catalog",
+      "forms": 664,
+      "exceedsCatalogSchemaLimit": false
+    },
+    {
+      "key": "catalog-5x",
+      "label": "5x the current catalog",
+      "forms": 1660,
+      "exceedsCatalogSchemaLimit": false
+    },
+    {
+      "key": "catalog-form-cap",
+      "label": "exactly the 2500-form snapshot ceiling",
+      "forms": 2500,
+      "exceedsCatalogSchemaLimit": false
+    }
+  ],
+  "players": [
+    {
+      "key": "new-player",
+      "label": "New player",
+      "narrative": "A few weeks in: the starting cast plus early pulls, almost nothing recorded beyond ownership.",
+      "catalog": "catalog-current",
+      "ownedForms": 28,
+      "recordedPointIdentities": 2
+    },
+    {
+      "key": "mid-game",
+      "label": "Mid-game player seeking boss assistance",
+      "narrative": "Mid-game roster, partially recorded; asks for help with a specific fight, so rarity and Light/Shadow points matter.",
+      "catalog": "catalog-current",
+      "ownedForms": 137,
+      "recordedPointIdentities": 62
+    },
+    {
+      "key": "experienced",
+      "label": "Experienced player",
+      "narrative": "Long-running account with a large, well-maintained collection.",
+      "catalog": "catalog-current",
+      "ownedForms": 270,
+      "recordedPointIdentities": 172
+    },
+    {
+      "key": "completionist",
+      "label": "Completionist",
+      "narrative": "Owns every form in the catalog with every field recorded. Worst case for the current catalog.",
+      "catalog": "catalog-current",
+      "ownedForms": 332,
+      "recordedPointIdentities": 217
+    },
+    {
+      "key": "completionist-2x",
+      "label": "Completionist, 2x catalog",
+      "narrative": "Every form of a catalog twice the current size.",
+      "catalog": "catalog-2x",
+      "ownedForms": 664,
+      "recordedPointIdentities": 434
+    },
+    {
+      "key": "completionist-5x",
+      "label": "Completionist, 5x catalog",
+      "narrative": "Every form of a catalog five times the current size.",
+      "catalog": "catalog-5x",
+      "ownedForms": 1660,
+      "recordedPointIdentities": 1085
+    },
+    {
+      "key": "snapshot-form-cap",
+      "label": "Snapshot form ceiling (2500 forms)",
+      "narrative": "Synthetic worst case: a collection sitting exactly on the snapshot form ceiling.",
+      "catalog": "catalog-form-cap",
+      "ownedForms": 2500,
+      "recordedPointIdentities": 1635
+    }
+  ],
+  "snapshots": [
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+-",
+      "forms": 28,
+      "chars": 1931,
+      "bytes": 1931,
+      "bytesPerChar": 1,
+      "gzipBytes": 285,
+      "brotliBytes": 262,
+      "percentOfLimit": 0.38,
+      "bytesPerForm": 68.96
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+points",
+      "forms": 28,
+      "chars": 1926,
+      "bytes": 1926,
+      "bytesPerChar": 1,
+      "gzipBytes": 301,
+      "brotliBytes": 274,
+      "percentOfLimit": 0.38,
+      "bytesPerForm": 68.79
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+-",
+      "forms": 28,
+      "chars": 1915,
+      "bytes": 1915,
+      "bytesPerChar": 1,
+      "gzipBytes": 302,
+      "brotliBytes": 280,
+      "percentOfLimit": 0.37,
+      "bytesPerForm": 68.39
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+points",
+      "forms": 28,
+      "chars": 1910,
+      "bytes": 1910,
+      "bytesPerChar": 1,
+      "gzipBytes": 313,
+      "brotliBytes": 291,
+      "percentOfLimit": 0.37,
+      "bytesPerForm": 68.21
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+-",
+      "forms": 28,
+      "chars": 1930,
+      "bytes": 1930,
+      "bytesPerChar": 1,
+      "gzipBytes": 295,
+      "brotliBytes": 276,
+      "percentOfLimit": 0.38,
+      "bytesPerForm": 68.93
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+points",
+      "forms": 28,
+      "chars": 1925,
+      "bytes": 1925,
+      "bytesPerChar": 1,
+      "gzipBytes": 306,
+      "brotliBytes": 286,
+      "percentOfLimit": 0.38,
+      "bytesPerForm": 68.75
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+-",
+      "forms": 28,
+      "chars": 1914,
+      "bytes": 1914,
+      "bytesPerChar": 1,
+      "gzipBytes": 307,
+      "brotliBytes": 284,
+      "percentOfLimit": 0.37,
+      "bytesPerForm": 68.36
+    },
+    {
+      "scenario": "new-player",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+points",
+      "forms": 28,
+      "chars": 1909,
+      "bytes": 1909,
+      "bytesPerChar": 1,
+      "gzipBytes": 314,
+      "brotliBytes": 297,
+      "percentOfLimit": 0.37,
+      "bytesPerForm": 68.18
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+-",
+      "forms": 137,
+      "chars": 9066,
+      "bytes": 9066,
+      "bytesPerChar": 1,
+      "gzipBytes": 744,
+      "brotliBytes": 674,
+      "percentOfLimit": 1.77,
+      "bytesPerForm": 66.18
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+points",
+      "forms": 137,
+      "chars": 8958,
+      "bytes": 8958,
+      "bytesPerChar": 1,
+      "gzipBytes": 996,
+      "brotliBytes": 891,
+      "percentOfLimit": 1.75,
+      "bytesPerForm": 65.39
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+-",
+      "forms": 137,
+      "chars": 8759,
+      "bytes": 8759,
+      "bytesPerChar": 1,
+      "gzipBytes": 820,
+      "brotliBytes": 760,
+      "percentOfLimit": 1.71,
+      "bytesPerForm": 63.93
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+points",
+      "forms": 137,
+      "chars": 8651,
+      "bytes": 8651,
+      "bytesPerChar": 1,
+      "gzipBytes": 1052,
+      "brotliBytes": 959,
+      "percentOfLimit": 1.69,
+      "bytesPerForm": 63.15
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+-",
+      "forms": 137,
+      "chars": 9075,
+      "bytes": 9075,
+      "bytesPerChar": 1,
+      "gzipBytes": 806,
+      "brotliBytes": 750,
+      "percentOfLimit": 1.77,
+      "bytesPerForm": 66.24
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+points",
+      "forms": 137,
+      "chars": 8967,
+      "bytes": 8967,
+      "bytesPerChar": 1,
+      "gzipBytes": 1052,
+      "brotliBytes": 942,
+      "percentOfLimit": 1.75,
+      "bytesPerForm": 65.45
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+-",
+      "forms": 137,
+      "chars": 8768,
+      "bytes": 8768,
+      "bytesPerChar": 1,
+      "gzipBytes": 874,
+      "brotliBytes": 828,
+      "percentOfLimit": 1.71,
+      "bytesPerForm": 64
+    },
+    {
+      "scenario": "mid-game",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+points",
+      "forms": 137,
+      "chars": 8660,
+      "bytes": 8660,
+      "bytesPerChar": 1,
+      "gzipBytes": 1098,
+      "brotliBytes": 1002,
+      "percentOfLimit": 1.69,
+      "bytesPerForm": 63.21
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+-",
+      "forms": 270,
+      "chars": 17782,
+      "bytes": 17782,
+      "bytesPerChar": 1,
+      "gzipBytes": 1211,
+      "brotliBytes": 1024,
+      "percentOfLimit": 3.47,
+      "bytesPerForm": 65.86
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+points",
+      "forms": 270,
+      "chars": 17456,
+      "bytes": 17456,
+      "bytesPerChar": 1,
+      "gzipBytes": 1835,
+      "brotliBytes": 1524,
+      "percentOfLimit": 3.41,
+      "bytesPerForm": 64.65
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+-",
+      "forms": 270,
+      "chars": 17022,
+      "bytes": 17022,
+      "bytesPerChar": 1,
+      "gzipBytes": 1331,
+      "brotliBytes": 1174,
+      "percentOfLimit": 3.32,
+      "bytesPerForm": 63.04
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+points",
+      "forms": 270,
+      "chars": 16696,
+      "bytes": 16696,
+      "bytesPerChar": 1,
+      "gzipBytes": 1908,
+      "brotliBytes": 1626,
+      "percentOfLimit": 3.26,
+      "bytesPerForm": 61.84
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+-",
+      "forms": 270,
+      "chars": 17808,
+      "bytes": 17808,
+      "bytesPerChar": 1,
+      "gzipBytes": 1364,
+      "brotliBytes": 1244,
+      "percentOfLimit": 3.48,
+      "bytesPerForm": 65.96
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+points",
+      "forms": 270,
+      "chars": 17482,
+      "bytes": 17482,
+      "bytesPerChar": 1,
+      "gzipBytes": 1947,
+      "brotliBytes": 1662,
+      "percentOfLimit": 3.41,
+      "bytesPerForm": 64.75
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+-",
+      "forms": 270,
+      "chars": 17048,
+      "bytes": 17048,
+      "bytesPerChar": 1,
+      "gzipBytes": 1466,
+      "brotliBytes": 1316,
+      "percentOfLimit": 3.33,
+      "bytesPerForm": 63.14
+    },
+    {
+      "scenario": "experienced",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+points",
+      "forms": 270,
+      "chars": 16722,
+      "bytes": 16722,
+      "bytesPerChar": 1,
+      "gzipBytes": 1994,
+      "brotliBytes": 1731,
+      "percentOfLimit": 3.27,
+      "bytesPerForm": 61.93
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+-",
+      "forms": 332,
+      "chars": 21830,
+      "bytes": 21830,
+      "bytesPerChar": 1,
+      "gzipBytes": 1406,
+      "brotliBytes": 1160,
+      "percentOfLimit": 4.26,
+      "bytesPerForm": 65.75
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+-+points",
+      "forms": 332,
+      "chars": 21361,
+      "bytes": 21361,
+      "bytesPerChar": 1,
+      "gzipBytes": 2128,
+      "brotliBytes": 1766,
+      "percentOfLimit": 4.17,
+      "bytesPerForm": 64.34
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+-",
+      "forms": 332,
+      "chars": 20833,
+      "bytes": 20833,
+      "bytesPerChar": 1,
+      "gzipBytes": 1490,
+      "brotliBytes": 1288,
+      "percentOfLimit": 4.07,
+      "bytesPerForm": 62.75
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "-+rarity+points",
+      "forms": 332,
+      "chars": 20364,
+      "bytes": 20364,
+      "bytesPerChar": 1,
+      "gzipBytes": 2176,
+      "brotliBytes": 1841,
+      "percentOfLimit": 3.98,
+      "bytesPerForm": 61.34
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+-",
+      "forms": 332,
+      "chars": 21870,
+      "bytes": 21870,
+      "bytesPerChar": 1,
+      "gzipBytes": 1587,
+      "brotliBytes": 1421,
+      "percentOfLimit": 4.27,
+      "bytesPerForm": 65.87
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+-+points",
+      "forms": 332,
+      "chars": 21401,
+      "bytes": 21401,
+      "bytesPerChar": 1,
+      "gzipBytes": 2270,
+      "brotliBytes": 1953,
+      "percentOfLimit": 4.18,
+      "bytesPerForm": 64.46
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+-",
+      "forms": 332,
+      "chars": 20873,
+      "bytes": 20873,
+      "bytesPerChar": 1,
+      "gzipBytes": 1662,
+      "brotliBytes": 1488,
+      "percentOfLimit": 4.08,
+      "bytesPerForm": 62.87
+    },
+    {
+      "scenario": "completionist",
+      "catalog": "catalog-current",
+      "catalogForms": 332,
+      "disclosure": "stellar+rarity+points",
+      "forms": 332,
+      "chars": 20404,
+      "bytes": 20404,
+      "bytesPerChar": 1,
+      "gzipBytes": 2292,
+      "brotliBytes": 1972,
+      "percentOfLimit": 3.99,
+      "bytesPerForm": 61.46
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "-+-+-",
+      "forms": 664,
+      "chars": 44572,
+      "bytes": 44572,
+      "bytesPerChar": 1,
+      "gzipBytes": 2267,
+      "brotliBytes": 1736,
+      "percentOfLimit": 8.71,
+      "bytesPerForm": 67.13
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "-+-+points",
+      "forms": 664,
+      "chars": 43638,
+      "bytes": 43638,
+      "bytesPerChar": 1,
+      "gzipBytes": 3506,
+      "brotliBytes": 2935,
+      "percentOfLimit": 8.52,
+      "bytesPerForm": 65.72
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "-+rarity+-",
+      "forms": 664,
+      "chars": 42579,
+      "bytes": 42579,
+      "bytesPerChar": 1,
+      "gzipBytes": 2476,
+      "brotliBytes": 2081,
+      "percentOfLimit": 8.32,
+      "bytesPerForm": 64.13
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "-+rarity+points",
+      "forms": 664,
+      "chars": 41645,
+      "bytes": 41645,
+      "bytesPerChar": 1,
+      "gzipBytes": 3684,
+      "brotliBytes": 3061,
+      "percentOfLimit": 8.13,
+      "bytesPerForm": 62.72
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "stellar+-+-",
+      "forms": 664,
+      "chars": 44658,
+      "bytes": 44658,
+      "bytesPerChar": 1,
+      "gzipBytes": 2666,
+      "brotliBytes": 2283,
+      "percentOfLimit": 8.72,
+      "bytesPerForm": 67.26
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "stellar+-+points",
+      "forms": 664,
+      "chars": 43724,
+      "bytes": 43724,
+      "bytesPerChar": 1,
+      "gzipBytes": 3853,
+      "brotliBytes": 3223,
+      "percentOfLimit": 8.54,
+      "bytesPerForm": 65.85
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "stellar+rarity+-",
+      "forms": 664,
+      "chars": 42665,
+      "bytes": 42665,
+      "bytesPerChar": 1,
+      "gzipBytes": 2877,
+      "brotliBytes": 2436,
+      "percentOfLimit": 8.33,
+      "bytesPerForm": 64.25
+    },
+    {
+      "scenario": "completionist-2x",
+      "catalog": "catalog-2x",
+      "catalogForms": 664,
+      "disclosure": "stellar+rarity+points",
+      "forms": 664,
+      "chars": 41731,
+      "bytes": 41731,
+      "bytesPerChar": 1,
+      "gzipBytes": 3965,
+      "brotliBytes": 3302,
+      "percentOfLimit": 8.15,
+      "bytesPerForm": 62.85
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "-+-+-",
+      "forms": 1660,
+      "chars": 112798,
+      "bytes": 112798,
+      "bytesPerChar": 1,
+      "gzipBytes": 4703,
+      "brotliBytes": 3250,
+      "percentOfLimit": 22.03,
+      "bytesPerForm": 67.95
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "-+-+points",
+      "forms": 1660,
+      "chars": 110417,
+      "bytes": 110417,
+      "bytesPerChar": 1,
+      "gzipBytes": 7723,
+      "brotliBytes": 5985,
+      "percentOfLimit": 21.57,
+      "bytesPerForm": 66.52
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "-+rarity+-",
+      "forms": 1660,
+      "chars": 107817,
+      "bytes": 107817,
+      "bytesPerChar": 1,
+      "gzipBytes": 5155,
+      "brotliBytes": 3644,
+      "percentOfLimit": 21.06,
+      "bytesPerForm": 64.95
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "-+rarity+points",
+      "forms": 1660,
+      "chars": 105436,
+      "bytes": 105436,
+      "bytesPerChar": 1,
+      "gzipBytes": 8206,
+      "brotliBytes": 6270,
+      "percentOfLimit": 20.59,
+      "bytesPerForm": 63.52
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "stellar+-+-",
+      "forms": 1660,
+      "chars": 113001,
+      "bytes": 113001,
+      "bytesPerChar": 1,
+      "gzipBytes": 5469,
+      "brotliBytes": 4059,
+      "percentOfLimit": 22.07,
+      "bytesPerForm": 68.07
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "stellar+-+points",
+      "forms": 1660,
+      "chars": 110620,
+      "bytes": 110620,
+      "bytesPerChar": 1,
+      "gzipBytes": 8694,
+      "brotliBytes": 6696,
+      "percentOfLimit": 21.61,
+      "bytesPerForm": 66.64
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "stellar+rarity+-",
+      "forms": 1660,
+      "chars": 108020,
+      "bytes": 108020,
+      "bytesPerChar": 1,
+      "gzipBytes": 5808,
+      "brotliBytes": 4304,
+      "percentOfLimit": 21.1,
+      "bytesPerForm": 65.07
+    },
+    {
+      "scenario": "completionist-5x",
+      "catalog": "catalog-5x",
+      "catalogForms": 1660,
+      "disclosure": "stellar+rarity+points",
+      "forms": 1660,
+      "chars": 105639,
+      "bytes": 105639,
+      "bytesPerChar": 1,
+      "gzipBytes": 8975,
+      "brotliBytes": 6893,
+      "percentOfLimit": 20.63,
+      "bytesPerForm": 63.64
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "-+-+-",
+      "forms": 2500,
+      "chars": 170322,
+      "bytes": 170322,
+      "bytesPerChar": 1,
+      "gzipBytes": 6637,
+      "brotliBytes": 4227,
+      "percentOfLimit": 33.27,
+      "bytesPerForm": 68.13
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "-+-+points",
+      "forms": 2500,
+      "chars": 166770,
+      "bytes": 166770,
+      "bytesPerChar": 1,
+      "gzipBytes": 11259,
+      "brotliBytes": 8299,
+      "percentOfLimit": 32.57,
+      "bytesPerForm": 66.71
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "-+rarity+-",
+      "forms": 2500,
+      "chars": 162821,
+      "bytes": 162821,
+      "bytesPerChar": 1,
+      "gzipBytes": 7293,
+      "brotliBytes": 4713,
+      "percentOfLimit": 31.8,
+      "bytesPerForm": 65.13
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "-+rarity+points",
+      "forms": 2500,
+      "chars": 159269,
+      "bytes": 159269,
+      "bytesPerChar": 1,
+      "gzipBytes": 12009,
+      "brotliBytes": 8746,
+      "percentOfLimit": 31.11,
+      "bytesPerForm": 63.71
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "stellar+-+-",
+      "forms": 2500,
+      "chars": 170673,
+      "bytes": 170673,
+      "bytesPerChar": 1,
+      "gzipBytes": 7662,
+      "brotliBytes": 5522,
+      "percentOfLimit": 33.33,
+      "bytesPerForm": 68.27
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "stellar+-+points",
+      "forms": 2500,
+      "chars": 167121,
+      "bytes": 167121,
+      "bytesPerChar": 1,
+      "gzipBytes": 12840,
+      "brotliBytes": 9578,
+      "percentOfLimit": 32.64,
+      "bytesPerForm": 66.85
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "stellar+rarity+-",
+      "forms": 2500,
+      "chars": 163172,
+      "bytes": 163172,
+      "bytesPerChar": 1,
+      "gzipBytes": 8156,
+      "brotliBytes": 5815,
+      "percentOfLimit": 31.87,
+      "bytesPerForm": 65.27
+    },
+    {
+      "scenario": "snapshot-form-cap",
+      "catalog": "catalog-form-cap",
+      "catalogForms": 2500,
+      "disclosure": "stellar+rarity+points",
+      "forms": 2500,
+      "chars": 159620,
+      "bytes": 159620,
+      "bytesPerChar": 1,
+      "gzipBytes": 13240,
+      "brotliBytes": 9912,
+      "percentOfLimit": 31.18,
+      "bytesPerForm": 63.85
+    }
+  ],
+  "disclosureImpact": [
+    {
+      "disclosure": "-+-+-",
+      "bytes": 21830,
+      "gzipBytes": 1406,
+      "percentOfFullDisclosure": 106.99
+    },
+    {
+      "disclosure": "-+-+points",
+      "bytes": 21361,
+      "gzipBytes": 2128,
+      "percentOfFullDisclosure": 104.69
+    },
+    {
+      "disclosure": "-+rarity+-",
+      "bytes": 20833,
+      "gzipBytes": 1490,
+      "percentOfFullDisclosure": 102.1
+    },
+    {
+      "disclosure": "-+rarity+points",
+      "bytes": 20364,
+      "gzipBytes": 2176,
+      "percentOfFullDisclosure": 99.8
+    },
+    {
+      "disclosure": "stellar+-+-",
+      "bytes": 21870,
+      "gzipBytes": 1587,
+      "percentOfFullDisclosure": 107.18
+    },
+    {
+      "disclosure": "stellar+-+points",
+      "bytes": 21401,
+      "gzipBytes": 2270,
+      "percentOfFullDisclosure": 104.89
+    },
+    {
+      "disclosure": "stellar+rarity+-",
+      "bytes": 20873,
+      "gzipBytes": 1662,
+      "percentOfFullDisclosure": 102.3
+    },
+    {
+      "disclosure": "stellar+rarity+points",
+      "bytes": 20404,
+      "gzipBytes": 2292,
+      "percentOfFullDisclosure": 100
+    }
+  ],
+  "contributions": [
+    {
+      "scenario": "quick",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 0,
+      "steps": 0,
+      "chars": 581,
+      "bytes": 581,
+      "bytesPerChar": 1,
+      "gzipBytes": 307,
+      "brotliBytes": 263,
+      "percentOfLimit": 1.18,
+      "teamBytes": 560,
+      "teamPercentOfTeamLimit": 0.68
+    },
+    {
+      "scenario": "typical",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 2,
+      "steps": 11,
+      "chars": 5163,
+      "bytes": 5163,
+      "bytesPerChar": 1,
+      "gzipBytes": 532,
+      "brotliBytes": 466,
+      "percentOfLimit": 10.5,
+      "teamBytes": 2452,
+      "teamPercentOfTeamLimit": 2.99
+    },
+    {
+      "scenario": "detailed",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 32,
+      "chars": 10635,
+      "bytes": 10635,
+      "bytesPerChar": 1,
+      "gzipBytes": 765,
+      "brotliBytes": 674,
+      "percentOfLimit": 21.64,
+      "teamBytes": 2452,
+      "teamPercentOfTeamLimit": 2.99
+    },
+    {
+      "scenario": "detailed-multilingual",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 32,
+      "chars": 11083,
+      "bytes": 14878,
+      "bytesPerChar": 1.3424,
+      "gzipBytes": 750,
+      "brotliBytes": 663,
+      "percentOfLimit": 30.27,
+      "teamBytes": 3631,
+      "teamPercentOfTeamLimit": 4.43
+    },
+    {
+      "scenario": "maximum-ascii",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 31866,
+      "bytesPerChar": 1,
+      "gzipBytes": 848,
+      "brotliBytes": 629,
+      "percentOfLimit": 64.83,
+      "teamBytes": 11977,
+      "teamPercentOfTeamLimit": 14.62
+    },
+    {
+      "scenario": "maximum-varied",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 31866,
+      "bytesPerChar": 1,
+      "gzipBytes": 6953,
+      "brotliBytes": 6061,
+      "percentOfLimit": 64.83,
+      "teamBytes": 11977,
+      "teamPercentOfTeamLimit": 14.62
+    },
+    {
+      "scenario": "maximum-spanish",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 34277,
+      "bytesPerChar": 1.0757,
+      "gzipBytes": 595,
+      "brotliBytes": 395,
+      "percentOfLimit": 69.74,
+      "teamBytes": 12947,
+      "teamPercentOfTeamLimit": 15.8
+    },
+    {
+      "scenario": "maximum-japanese",
+      "valid": false,
+      "rejectedBy": "Payload too large.",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 88666,
+      "bytesPerChar": 2.7825,
+      "gzipBytes": 842,
+      "brotliBytes": 413,
+      "percentOfLimit": 180.39,
+      "teamBytes": 34857,
+      "teamPercentOfTeamLimit": 42.55
+    },
+    {
+      "scenario": "maximum-emoji",
+      "valid": false,
+      "rejectedBy": "Payload too large.",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 60266,
+      "bytesPerChar": 1.8912,
+      "gzipBytes": 627,
+      "brotliBytes": 372,
+      "percentOfLimit": 122.61,
+      "teamBytes": 23417,
+      "teamPercentOfTeamLimit": 28.59
+    },
+    {
+      "scenario": "maximum-multilingual",
+      "valid": true,
+      "rejectedBy": "",
+      "phases": 6,
+      "steps": 40,
+      "chars": 31866,
+      "bytes": 43775,
+      "bytesPerChar": 1.3737,
+      "gzipBytes": 715,
+      "brotliBytes": 438,
+      "percentOfLimit": 89.06,
+      "teamBytes": 16729,
+      "teamPercentOfTeamLimit": 20.42
+    }
+  ],
+  "textImpact": [
+    {
+      "style": "ascii",
+      "codeUnits": 400,
+      "utf8Bytes": 400,
+      "bytesPerCodeUnit": 1,
+      "maxEnvelopeBytes": 31866,
+      "maxEnvelopeGzipBytes": 848,
+      "percentOfEnvelopeLimit": 64.83,
+      "maxEnvelopeAccepted": true
+    },
+    {
+      "style": "varied",
+      "codeUnits": 400,
+      "utf8Bytes": 400,
+      "bytesPerCodeUnit": 1,
+      "maxEnvelopeBytes": 31866,
+      "maxEnvelopeGzipBytes": 6953,
+      "percentOfEnvelopeLimit": 64.83,
+      "maxEnvelopeAccepted": true
+    },
+    {
+      "style": "spanish",
+      "codeUnits": 400,
+      "utf8Bytes": 434,
+      "bytesPerCodeUnit": 1.085,
+      "maxEnvelopeBytes": 34277,
+      "maxEnvelopeGzipBytes": 595,
+      "percentOfEnvelopeLimit": 69.74,
+      "maxEnvelopeAccepted": true
+    },
+    {
+      "style": "japanese",
+      "codeUnits": 400,
+      "utf8Bytes": 1200,
+      "bytesPerCodeUnit": 3,
+      "maxEnvelopeBytes": 88666,
+      "maxEnvelopeGzipBytes": 842,
+      "percentOfEnvelopeLimit": 180.39,
+      "maxEnvelopeAccepted": false
+    },
+    {
+      "style": "emoji",
+      "codeUnits": 400,
+      "utf8Bytes": 800,
+      "bytesPerCodeUnit": 2,
+      "maxEnvelopeBytes": 60266,
+      "maxEnvelopeGzipBytes": 627,
+      "percentOfEnvelopeLimit": 122.61,
+      "maxEnvelopeAccepted": false
+    },
+    {
+      "style": "multilingual",
+      "codeUnits": 400,
+      "utf8Bytes": 570,
+      "bytesPerCodeUnit": 1.425,
+      "maxEnvelopeBytes": 43775,
+      "maxEnvelopeGzipBytes": 715,
+      "percentOfEnvelopeLimit": 89.06,
+      "maxEnvelopeAccepted": true
+    }
+  ],
+  "aggregateRisk": {
+    "totalTextCodeUnitsAllowedByFieldLimits": 28400,
+    "worstCaseBytesPerCodeUnit": 3,
+    "worstCaseTextBytes": 85200,
+    "proposalBytesLimit": 49152,
+    "measuredJapaneseMaxEnvelopeBytes": 88666,
+    "measuredAsciiMaxEnvelopeBytes": 31866,
+    "fieldLimitsCanExceedAggregate": true,
+    "stylesRejectedAtFieldMaxima": [
+      "japanese",
+      "emoji"
+    ]
+  },
+  "headroom": {
+    "currentCatalogForms": 332,
+    "snapshotFormCeiling": 2500,
+    "catalogSchemaFormCeiling": 2500,
+    "collectionStoreEntryCeiling": 2500,
+    "catalogMultipleWhereFormCeilingBinds": 7.53,
+    "observedBytesPerForm": {
+      "min": 61.46,
+      "max": 68.18
+    },
+    "completionistByCatalog": [
+      {
+        "scenario": "completionist",
+        "forms": 332,
+        "bytes": 20404,
+        "percentOfSnapshotLimit": 3.99
+      },
+      {
+        "scenario": "completionist-2x",
+        "forms": 664,
+        "bytes": 41731,
+        "percentOfSnapshotLimit": 8.15
+      },
+      {
+        "scenario": "completionist-5x",
+        "forms": 1660,
+        "bytes": 105639,
+        "percentOfSnapshotLimit": 20.63
+      },
+      {
+        "scenario": "snapshot-form-cap",
+        "forms": 2500,
+        "bytes": 159620,
+        "percentOfSnapshotLimit": 31.18
+      }
+    ],
+    "schemaMaximumSnapshot": {
+      "forms": 2500,
+      "bytes": 335081,
+      "gzipBytes": 7421,
+      "percentOfSnapshotLimit": 65.45,
+      "accepted": true
+    },
+    "formsFittingInSnapshotBytesAtObservedDensity": 8330
+  },
+  "requestInputs": [
+    {
+      "scenario": "typical",
+      "accepted": true,
+      "chars": 929,
+      "bytes": 929,
+      "bytesPerChar": 1,
+      "gzipBytes": 276,
+      "brotliBytes": 219,
+      "percentOfCeilingUsed": 0.18
+    },
+    {
+      "scenario": "maximum-ascii",
+      "accepted": true,
+      "chars": 3989,
+      "bytes": 3989,
+      "bytesPerChar": 1,
+      "gzipBytes": 267,
+      "brotliBytes": 218,
+      "percentOfCeilingUsed": 0.78
+    },
+    {
+      "scenario": "maximum-japanese",
+      "accepted": true,
+      "chars": 3989,
+      "bytes": 11349,
+      "bytesPerChar": 2.8451,
+      "gzipBytes": 335,
+      "brotliBytes": 245,
+      "percentOfCeilingUsed": 2.22
+    }
+  ],
+  "boundaries": [
+    {
+      "limit": "snapshot.forms (2500)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "snapshot.formId length (80)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "snapshot.points (255)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "snapshot.rarity (5)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "request.title (120)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "request.description (2000)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "request.constraints (8)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "request.constraint length (120)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "videos (3)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "video.note (200)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "video.start (43199)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "guidance.phases (6)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "steps per phase (20)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "steps total (40)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "step.text (400)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "phase.title (60)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "step.turn (99)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "step.actors (6 unique slots)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    },
+    {
+      "limit": "team.strategyNotes (4000)",
+      "acceptedAtLimit": true,
+      "rejectedOverLimit": true,
+      "correct": true
+    }
+  ],
+  "aggregateBoundary": {
+    "limit": "proposal envelope bytes (49152)",
+    "bytesAtLimit": 49152,
+    "acceptedAtLimit": true,
+    "bytesOverLimit": 49153,
+    "rejectedOverLimit": true
+  },
+  "unreachableCeilings": [
+    {
+      "ceiling": "snapshotBytes (512000)",
+      "largestReachableBytes": 335081,
+      "reachable": false,
+      "boundBy": "snapshotForms (2500) with 80-character form ids"
+    },
+    {
+      "ceiling": "maxPublicTeamBytes (81920)",
+      "largestReachableBytes": 34857,
+      "reachable": false,
+      "boundBy": "PublicTeam per-field text limits at three bytes per code unit",
+      "acceptedByTeamSchema": true
+    },
+    {
+      "ceiling": "requestInput payload check reuses snapshotBytes (512000)",
+      "largestReachableBytes": 11349,
+      "reachable": false,
+      "boundBy": "request per-field text limits"
+    }
+  ]
+}
