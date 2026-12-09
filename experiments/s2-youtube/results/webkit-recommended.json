@@ -1,0 +1,226 @@
+{
+ "recommended": [
+  {
+   "case": "card0-fullscreen-close",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4193/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4193/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "card1-timestamp",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nWatch on\n12:11\nCo mo  Laundromat - Fir t Cycle. Official Blender Fo"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr4---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "referer": "http://127.0.0.1:4193/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4193/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "keyboard",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "tabOrder": [
+    "btn play:Play here",
+    "btn play:Play here",
+    "btn play:Play here",
+    "btn play:Play here"
+   ],
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr1---sn-a5m7lnly.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4193/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4193/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}

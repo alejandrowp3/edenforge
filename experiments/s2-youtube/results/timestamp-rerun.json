@@ -1,0 +1,26 @@
+[
+ {
+  "browserName": "chromium",
+  "run": 1,
+  "t": 92,
+  "paused": false
+ },
+ {
+  "browserName": "chromium",
+  "run": 2,
+  "t": 0,
+  "paused": true
+ },
+ {
+  "browserName": "firefox",
+  "run": 1,
+  "t": 91.6,
+  "paused": false
+ },
+ {
+  "browserName": "firefox",
+  "run": 2,
+  "t": 0,
+  "paused": true
+ }
+]

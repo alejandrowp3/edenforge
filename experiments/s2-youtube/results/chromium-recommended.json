@@ -1,0 +1,246 @@
+{
+ "recommended": [
+  {
+   "case": "card0-fullscreen-close",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.8,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 3,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr1---sn-a5m7lnly.googlevideo.com",
+    "r1---sn-tn.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4191/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4191/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "card1-timestamp",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nBlender\n1.26M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": ""
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr4---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "referer": "http://127.0.0.1:4191/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4191/",
+    "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "keyboard",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "tabOrder": [
+    "btn play:Play here",
+    "btn link:Open on YouTube",
+    "btn play:Play here",
+    "btn link:Open on YouTube"
+   ],
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.9,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 4,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime",
+    "xhr www.youtube-nocookie.com/api/stats/atr",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "yt3.ggpht.com",
+    "jnn-pa.googleapis.com",
+    "rr1---sn-a5m7lnly.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4191/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4191/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}
