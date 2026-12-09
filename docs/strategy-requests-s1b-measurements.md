@@ -3,9 +3,10 @@
 Status: evidence. This note measures the merged P2 primitives (baseline
 `ae4b76ffed977ae8a88545555ca303d070465498`) against synthetic data on disposable
 Neon computes. **No limit, migration, constant, route or P2 file is changed**, and no
-optimization is implemented here; section 10 only proposes. P3 is merged in `main` but
-this run deliberately keeps the original S1b baseline so the numbers stay comparable.
-HTTP measurements over P3 are a second, independent stage (section 12).
+optimization is implemented here; section 10 only proposes. P3 and P4 are merged in
+`main`, but this run deliberately keeps the original S1b baseline so the numbers stay
+comparable. Measurements over the HTTP layer and the P4 contracts are a second,
+independent stage (section 12) and are not started here.
 
 Protocol: §6 of `docs/strategy-requests-s1a-measurements.md`. Decision record that
 frames the limits: `docs/strategy-requests-technical-plan.md` §21 (D-S1a-1).
@@ -19,8 +20,12 @@ credentials or connection strings (checked by scan before every commit).
 - **The client was a Windows laptop, not a function in `us-east-1`.** One network round
   trip is ≈ 100 ms (`select 1`, p50 97–100 ms), and an empty application session
   (`withCollectionSession` preamble, no operation) costs ≈ 490 ms. End-to-end latency is
-  therefore network-dominated: every request in section 3 is between 390 and 640 ms
-  while the database spends **0.4 to 10 ms** of it. Server time is measured separately
+  therefore network-dominated: the typical-payload operations in section 3 sit between
+  390 and 640 ms at p50 while the database spends **0.4 to 10 ms** of it. That range is
+  not a ceiling for this report: the ceiling-size proposal list (908 ms p50, 1.07 s p99),
+  large resolves (481 ms p50, 858 ms p99), the tails of several cells (p99 up to 1.06 s)
+  and every contended operation in section 4 (1.5 to 4.6 s p50 at 20 to 50 contributors)
+  exceed it. Server time is measured separately
   (`clock_timestamp()` before and after the call, inside one statement) and is the
   number that transfers to other deployments. End-to-end numbers do not.
 - **0.25 CU, fixed, scale-to-zero disabled** (`suspend_timeout_seconds: 0`) on both
@@ -41,13 +46,20 @@ credentials or connection strings (checked by scan before every commit).
 
 ### 2.1 Code
 
-| Item                    | Value                                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| P2 baseline             | `ae4b76ffed977ae8a88545555ca303d070465498`                                                                           |
-| Migration               | `0013_strategy_requests_foundation`, file SHA-256 `17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678` |
-| Measurement code        | `scripts/measurements/s1b/*` on branch `feat/strategy-requests-s1b` (added on top of the baseline)                   |
-| Runtime                 | Node 24.22.1, `@neondatabase/serverless` Pool over WebSocket (the application's own driver)                          |
-| P2 files changed by S1b | none (`git diff ae4b76f..HEAD -- src drizzle` is empty)                                                              |
+| Item                 | Value                                                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P2 baseline          | `ae4b76ffed977ae8a88545555ca303d070465498`                                                                                                                                  |
+| Migration            | `0013_strategy_requests_foundation`, file SHA-256 `17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678`                                                        |
+| Measurement code     | tag `s1b-p2-baseline` (commit `c949c2f`): the P2 code and schema plus the S1b scripts and the hardened guard. The PR branch carries the same harness for review.            |
+| Runtime              | Node 24.22.1, `@neondatabase/serverless` Pool over WebSocket (the application's own driver)                                                                                 |
+| Files changed by S1b | none of the application: the S1b diff against `main` touches only evidence, this report, `package.json` measurement scripts, `scripts/measurements/s1b/` and its guard test |
+
+**S1b measured the P2 baseline, not the current P4 implementation.** Migration 0015
+revokes direct runtime execution of the submission primitive and P4 submits through its
+contributor commands, so the primitives measured here are not the ones P4 exposes. The
+harness therefore refuses to run on any checkout whose migrations are not the baseline
+(`0013`, file hash above), before it opens a connection; see section 13 for the
+historical tag.
 
 Each result file records its own `environment` block with the HEAD SHA, migration SHA,
 compute, PostgreSQL version and connection mode.
@@ -72,10 +84,13 @@ same `Pool` and drizzle configuration; only the host differs.
 pooled/typical, N=100 vs 200, same client, same code): end-to-end p50 differs by +2.0%
 to +3.8% (network noise, p50 `select 1` 96.8 ms vs 99.6 ms). **Server-side p50 was 27–32%
 higher on the Lab** (for example `create` 1.76 → 2.25 ms, `resolve` 0.46 → 0.58 ms,
-proposal-list plan 0.70 → 1.49 ms), 0.1–0.8 ms in absolute terms. Treat Lab
-server-time figures as an upper bound relative to the original compute; end-to-end
-figures are comparable. The cause is not known (a different physical compute and a cold
-branch are both candidates).
+proposal-list plan 0.70 → 1.49 ms), 0.1–0.8 ms in absolute terms. This is an
+**observed difference in one control cell** (one operation set, N=100 against N=200,
+one session), not a guaranteed bound: it does not establish that the Lab is slower in
+general, that the original compute would stay faster, or by how much the other cells
+would differ. Lab server-time figures are reported as measured and should be read with
+that difference in mind; end-to-end figures were within 2–4% of the original. The cause is
+not known (a different physical compute and a cold branch are both candidates).
 
 ## 3. Area 1 — Read/write latency through the P2 primitives
 
@@ -84,8 +99,15 @@ percentiles p50/p95/p99 by nearest rank. Server = database time only; e2e = clie
 wall time including the session preamble.
 
 Payload tiers (compact JSON): **typical** snapshot 20,014 B / proposal 5,163 B;
-**large** 159,995 B / 31,866 B; **ceiling** 335,081 B / 88,666 B (the ceiling is the
-largest valid generated payload, below the 98,304 B proposal limit of D-S1a-1).
+**large** 159,995 B / 31,866 B; **ceiling** 335,081 B / 88,666 B. The ceiling tier is
+the largest valid payload the generator could build from the demo catalog. It is below the
+**512,000-byte application snapshot limit** (`limits.snapshotBytes`), which is not
+reached by any measurement here, and just below the 98,304-byte proposal limit of D-S1a-1
+(88,666 B). The database has its own, separate backstops (snapshot text ≤ 524,288 B,
+proposal content ≤ 131,072 B), which sit above the application limits and are not the
+limits a user meets first. Operations at the full 512,000-byte snapshot were not
+measured and should not be extrapolated from these tiers: create and refresh server time
+did not scale linearly with bytes between the large and ceiling tiers.
 
 | Operation (pooled)                        | Tier    | e2e p50 / p95 / p99 (ms) | Server p50 / p95 / p99 (ms)   |
 | ----------------------------------------- | ------- | ------------------------ | ----------------------------- |
@@ -121,9 +143,14 @@ Findings:
 2. **The proposal-list read model is a payload problem.** Its server time is under
    1 ms, but the ceiling list is a 3.55 MB response and costs ≈ 320 ms more end to end
    than the typical one (214 KB).
-3. Read models are an approximation made from the RLS policies and the definer
-   functions, because P3 had not shipped when the protocol was written. The P3 HTTP
-   stage must re-measure them.
+3. The read models here are an approximation made from the RLS policies and the definer
+   functions, because the endpoints did not exist when the protocol was written. They are
+   **not** the P4 contracts: P4 serves proposals through `strategyRequestProposals`
+   (`src/server/strategy-requests/review.ts`, `proposalPageSize = 40`, filters
+   `all`/`new`/`hidden`), contributors through `strategyRequestContributors`, and
+   a contributor's own work through `strategyContributions` and
+   `strategyContributionSnapshot` (`contributor.ts`). The unpaginated list measured here
+   is therefore an upper-bound shape, not what P4 returns.
 
 ## 4. Area 2 — Concurrent contributors and handle allocation
 
@@ -349,13 +376,13 @@ ready, but no cold-start figure is reported. What is reported instead is the
 The measurements do not argue for changing any limit; they argue for measuring the
 HTTP layer before touching any of them.
 
-| Limit                                              | Evidence                                                                                                                         | Recommendation                                 |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 40 active proposals / request, 3 / contributor     | Both enforced under contention; handles stay dense; the worst-case queue is 40 serialized submissions                            | keep                                           |
-| 256-receipt cap, receipt TTL                       | Receipt bookkeeping < 1 ms per command, no effect from inventory size                                                            | keep                                           |
-| 10 request commands / 20 proposals per day, 5 open | Enforced and refused cheaply (≈ 600 ms end to end); the 10-per-day refusal was not isolated                                      | keep; re-test the 10-per-day refusal in P3     |
-| 98,304 B proposal, 524,288 B snapshot checks       | Ceiling-size operations: 7–9 ms server for create/refresh, 3.5 ms submit; proposal list of ceiling payloads is a 3.5 MB response | keep the ceilings; see proposal 3 for the list |
-| 30 retained requests / 1,200 proposals             | Full purge/backup/restore cycle completes in ≈ 10–20 s per step                                                                  | keep                                           |
+| Limit                                                         | Evidence                                                                                                                         | Recommendation                                                                                                |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 40 active proposals / request, 3 / contributor                | Both enforced under contention; handles stay dense; the worst-case queue is 40 serialized submissions                            | keep                                                                                                          |
+| 256-receipt cap, receipt TTL                                  | Receipt bookkeeping < 1 ms per command, no effect from inventory size                                                            | keep                                                                                                          |
+| 10 request commands / 20 proposals per day, 5 open            | Enforced and refused cheaply (≈ 600 ms end to end); the 10-per-day refusal was not isolated                                      | keep; re-test the 10-per-day refusal in P3                                                                    |
+| 98,304 B proposal and 512,000 B snapshot (application limits) | Ceiling-size operations: 7–9 ms server for create/refresh, 3.5 ms submit; proposal list of ceiling payloads is a 3.5 MB response | keep; the 512,000 B snapshot limit was not reached by any tier; DB backstops (524,288 B, 131,072 B) untouched |
+| 30 retained requests / 1,200 proposals                        | Full purge/backup/restore cycle completes in ≈ 10–20 s per step                                                                  | keep                                                                                                          |
 
 ### Observed bottlenecks
 
@@ -372,8 +399,9 @@ HTTP layer before touching any of them.
    reduce statements between lock and commit (for example a single call that does
    capability, fences and the primitive), so the lock no longer spans several round
    trips. Expected effect depends on the in-region RTT; measure first.
-2. **Cap and paginate the proposal list** in P3 (the primitive is fast; the 3.5 MB
-   ceiling response is not).
+2. **Keep the proposal list paginated and bounded.** The primitive is fast and the 3.5 MB
+   ceiling response is not; P4 already pages at 40, and whether that page size is
+   right must be measured on the P4 contracts, not on this approximation.
 3. **Bound the pooled connection count** per deployment relative to compute size, and
    alert on `out of memory`/`Couldn't connect to compute node` as capacity signals.
 4. **Make tools that leak connections on crash safe** (the S1b harness now terminates
@@ -383,14 +411,14 @@ HTTP layer before touching any of them.
 
 ## 11. Resource consumption
 
-| Resource                                | Observation                                                                                                                                                                                                                                                                                                    |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Original branch (areas 1–2) at deletion | 2,020 compute-s, 8,072 active-s, 2.44 GB transferred, 118 MB logical                                                                                                                                                                                                                                           |
-| Original project before/after (project) | 29,416 compute-s total at the last reading; the project hit 95% storage                                                                                                                                                                                                                                        |
-| Lab project at the end of the run       | 1,283 compute-s, 5,120 active-s, 76 MB transferred, 61 MB logical branch                                                                                                                                                                                                                                       |
-| Lab peak database during the run        | 152 MB (area 5 at 10,000 requests) on top of 61 MB; below the 75% preventive threshold of the 1 GiB limit at every check                                                                                                                                                                                       |
-| Client                                  | RSS 92 MB idle to 870 MB (area 7 large); CPU ≈ 4–5 s user+system per repetition                                                                                                                                                                                                                                |
-| Quotas                                  | The free plan exposes neither the total storage quota nor its consumption through the API (`synthetic_storage_size` is 0, the consumption endpoint returns 403). The 1 GiB per-branch limit and the 75% threshold were enforced against branch logical size, and the 6 h history window could not be measured. |
+| Resource                                | Observation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Original branch (areas 1–2) at deletion | 2,020 compute-s, 8,072 active-s, 2.44 GB transferred, 118 MB logical                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Original project before/after (project) | 29,416 compute-s total at the last reading; the project hit 95% storage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Lab project at the end of the run       | 1,283 compute-s, 5,120 active-s, 76 MB transferred, 61 MB logical branch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Lab peak database during the run        | 152 MB (area 5 at 10,000 requests) on top of 61 MB; below the 75% preventive threshold of the 1 GiB limit at every check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Client                                  | RSS 92 MB idle to 870 MB (area 7 large); CPU ≈ 4–5 s user+system per repetition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Quotas                                  | The free plan exposes neither the total storage quota nor its consumption through the API (`synthetic_storage_size` is 0, the consumption endpoint returns 403). The 1 GiB per-branch limit and the 75% preventive threshold were checked against branch logical size, which is only a proxy: **monitoring branch logical size does not guarantee that project storage quota remains.** Project storage also counts the 6 h history window (not measurable here), other branches, including other sessions' branches, and shared data. The original project reached 95% of its quota while its largest branch was 118 MB logical, which is exactly that gap. |
 
 ### Cleanup (verified)
 
@@ -405,15 +433,21 @@ HTTP layer before touching any of them.
   but the free-plan storage quota is shared at project level.
 - Local credentials files and the temporary custody directories were deleted.
 - The Lab project itself was kept: it was created by the project owner for this work and
-  is the natural place for the P3 HTTP stage.
+  is the natural place for the later HTTP stage.
 
 ## 12. Remaining measurements (need P3/P4 or a person)
 
 - **M3, HTTP layer on P3**: resolver latency and cold-start of the HTTP path, uniform
   response shape, rate limiting, request-size handling, in-region measurement from a
   deployed function (this also fixes the network caveat of section 1).
-- **M4, product-path measurements on P3/P4**: contributor and requester read models,
-  proposal-list pagination, link-share flows.
+- **M4, product-path measurements on the P3/P4 contracts**: the requester read models
+  `strategyRequestProposals` and `strategyRequestContributors` (page size 40,
+  `all`/`new`/`hidden` filters), the contributor read models
+  `strategyContributions` and `strategyContributionSnapshot`, the moderation and
+  contributor commands behind `/api/strategy-requests/[id]/proposals`,
+  `/contributors`, `/moderation` and `/contributions`, and the link-share flows. The
+  submission path to measure is the P4 contributor command, not the P2 primitive
+  measured here.
 - **M5, user rehearsal**: deletion and recovery as experienced by a person with the
   custody workflow.
 - **Cold start**: needs a compute that can suspend (a different plan or an explicit
@@ -423,11 +457,44 @@ HTTP layer before touching any of them.
 
 ## 13. Reproduction
 
-Environment: a disposable Neon branch with a `edenforge_test` database, the unprivileged
-`edenforge_runtime` role and the owner role; `EDENFORGE_TEST_MIGRATION_DATABASE_URL`,
-`EDENFORGE_TEST_DATABASE_URL` and `EDENFORGE_S1B_COMPUTE` set (the harness refuses the
-persistent Development compute, any host that is not the disposable one, and any runtime
-user other than `edenforge_runtime`). Never commit these values.
+### Historical checkout (required)
+
+S1b measured the P2 baseline. The current `main` has later migrations, so the harness
+refuses to run there; reproduce from the dedicated tag, which holds the P2 code and
+schema (`ae4b76f`, last migration `0013`) plus the S1b scripts and the hardened guard:
+
+```bash
+git fetch origin tag s1b-p2-baseline
+git worktree add ../EdenForge-s1b-p2 s1b-p2-baseline
+cd ../EdenForge-s1b-p2
+pnpm install --frozen-lockfile
+pnpm typecheck && node --test tests/s1b-measurement-guard.test.ts   # no database, no Neon
+```
+
+Baseline compatibility is verified before any connection: the harness reads
+`drizzle/meta/_journal.json` and the SHA-256 of `0013` and stops with the tag name if
+either differs (this is what happens on `main`).
+
+### Target (a disposable Lab only)
+
+The harness refuses the original EdenForge project (`icy-silence-96249265`) and its known
+persistent endpoints (Production, Development and the retired S1b compute), and it
+verifies the target through the server itself before it provisions, terminates backends
+or drops anything. It cannot reproduce areas 1–2 on the original compute, which is
+excluded on purpose; all areas are re-run on a Lab. Prepare a separate free Neon project:
+
+1. a branch with a database `edenforge_test` and the unprivileged `edenforge_runtime`
+   role (`create role edenforge_runtime login noinherit`, then set its password);
+2. mark the root database as the disposable Lab:
+   `comment on database edenforge_test is 's1b-disposable-lab:<project-id>';`
+3. set `EDENFORGE_S1B_LAB_PROJECT_ID=<project-id>`, `EDENFORGE_S1B_COMPUTE=<endpoint-id>`,
+   `EDENFORGE_TEST_MIGRATION_DATABASE_URL` (owner, direct host) and
+   `EDENFORGE_TEST_DATABASE_URL` (`edenforge_runtime`, pooled host) in
+   `.env.s1b.local`. Never commit these values.
+
+The server must report the same project and endpoint (`neon.project_id`,
+`neon.endpoint_id`) and the marker; the harness only creates, terminates and drops
+databases named `s1b_<label>_<hex>` that carry its ownership comment.
 
 | Area                      | Command                                                                             | Result file(s)                                                        |
 | ------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -441,4 +508,5 @@ user other than `edenforge_runtime`). Never commit these values.
 
 Every script accepts `--smoke`. Results are written to
 `docs/measurements/strategy-requests-s1b/`; `environment-comparison.json` compares the two
-computes. Smoke results (`*.smoke.json`) are not evidence.
+computes. Smoke results (`*.smoke.json`) are not evidence. The raw results committed here
+are the original, unaltered outputs of the accepted run.
