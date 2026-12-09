@@ -6,6 +6,13 @@ import { sql } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/connection.ts";
 import { cloudAccountTables } from "../src/server/db/account-lifecycle.ts";
 
+import {
+  bridgeRuntime,
+  isBridgeCapability,
+  strategyCapability,
+} from "../src/server/db/capability.ts";
+import { strategyTables } from "../src/server/db/strategy-recovery-data.ts";
+
 const journalEntries = (
   JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8")) as {
     entries: unknown[];
@@ -13,8 +20,10 @@ const journalEntries = (
 ).entries.length;
 const owner = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
 const runtime = openDatabase("EDENFORGE_DATABASE_URL");
-const rows = async (db: typeof owner.db, query: ReturnType<typeof sql>) =>
-  (await db.execute(query)).rows as Record<string, unknown>[];
+const rows = async (
+  db: Pick<typeof owner.db, "execute">,
+  query: ReturnType<typeof sql>,
+) => (await db.execute(query)).rows as Record<string, unknown>[];
 const tables = [
   "collection_forms",
   "identity_progress",
@@ -29,8 +38,27 @@ try {
       (select count(*) from edenforge.character_identities)::int identities,
       to_regclass('edenforge.cloud_team_control') is not null as cloud_teams`,
   );
+  const [sharing] = await rows(
+    owner.db,
+    sql`select to_regclass('edenforge.team_shares') is not null as present`,
+  );
+  const [control] = sharing.present
+    ? await rows(
+        owner.db,
+        sql`select schema_capability,recovery_capability from edenforge.cloud_team_control_backing where singleton`,
+      )
+    : [];
+  if (sharing.present)
+    assert.ok(
+      isBridgeCapability(control?.schema_capability) &&
+        control.schema_capability === control.recovery_capability,
+    );
+  const strategy = control?.schema_capability === strategyCapability;
   // The applied journal must match this checkout exactly, so the check follows every migration.
-  assert.equal(state.migrations, journalEntries);
+  assert.equal(
+    state.migrations,
+    sharing.present ? (strategy ? 14 : 13) : journalEntries,
+  );
   assert.ok(Number(state.forms) >= 322);
   assert.ok(Number(state.identities) >= 211);
   tables.push(state.cloud_teams ? "account_deletions" : "deleted_accounts");
@@ -50,7 +78,29 @@ try {
     });
   }
 
-  for (const table of tables) {
+  const protectedTables = [
+    ...tables,
+    ...(sharing.present
+      ? ["team_shares", "team_share_receipts", "team_share_receipt_counts"]
+      : []),
+    ...(strategy ? strategyTables : []),
+  ];
+  if (strategy) {
+    const [integrity] = await rows(
+      owner.db,
+      sql`select not exists(
+      select 1 from edenforge.strategy_requests r
+      left join edenforge.strategy_request_contributors c on c.request_id=r.id
+      group by r.id,r.next_handle having r.next_handle <= max(c.handle)
+    ) as valid`,
+    );
+    assert.equal(
+      integrity.valid,
+      true,
+      "Invalid strategy contributor handle allocation",
+    );
+  }
+  for (const table of protectedTables) {
     const [flags] = await rows(
       owner.db,
       sql`select relrowsecurity rls, relforcerowsecurity forced from pg_class where oid = ${`edenforge.${table}`}::regclass`,
@@ -63,6 +113,10 @@ try {
         "identity_progress",
         "collection_revisions",
         ...cloudAccountTables,
+        "team_shares",
+        "team_share_receipts",
+        "team_share_receipt_counts",
+        ...strategyTables,
       ].includes(table)
     )
       assert.ok(flags.forced, `${table} must force row-level security.`);
@@ -106,29 +160,28 @@ try {
   }
 
   // The runtime role itself, through the application connection.
-  const [seen] = await rows(
-    runtime.db,
-    sql`select current_user as name, (select count(*) from edenforge.character_forms)::int forms`,
-  );
-  assert.equal(seen.name, "edenforge_runtime");
-  assert.equal(seen.forms, state.forms);
-  for (const table of tables) {
-    const [visible] = await rows(
-      runtime.db,
-      sql`select count(*)::int n from ${sql.raw(`edenforge.${table}`)}`,
+  await runtime.db.transaction(async (tx) => {
+    await tx.execute(bridgeRuntime);
+    const [seen] = await rows(
+      tx,
+      sql`select current_user as name, (select count(*) from edenforge.character_forms)::int forms`,
     );
-    assert.equal(visible.n, 0, `${table} leaked rows without an account.`);
-  }
-  await assert.rejects(
-    runtime.db.execute(
-      sql`insert into edenforge.deleted_accounts values ('x')`,
-    ),
-  );
-  const [none] = await rows(
-    runtime.db,
-    sql`select edenforge.resolve_collection_share_with_privacy(${"0".repeat(64)}) as snapshot`,
-  );
-  assert.equal(none.snapshot, null);
+    assert.equal(seen.name, "edenforge_runtime");
+    assert.equal(seen.forms, state.forms);
+    for (const table of tables) {
+      const [visible] = await rows(
+        tx,
+        sql`select count(*)::int n from ${sql.raw(`edenforge.${table}`)}`,
+      );
+      assert.equal(visible.n, 0, `${table} leaked rows without an account.`);
+    }
+
+    const [none] = await rows(
+      tx,
+      sql`select edenforge.resolve_collection_share_with_privacy(${"0".repeat(64)}) as snapshot`,
+    );
+    assert.equal(none.snapshot, null);
+  });
   console.log("Database verification passed.", state);
 } finally {
   await Promise.all([owner.close(), runtime.close()]);

@@ -1,5 +1,6 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
+import { purgeTeamSharingAccount } from "../team-sharing/purge.ts";
 import type { openDatabase } from "./connection.ts";
 import {
   collectionForms,
@@ -29,6 +30,14 @@ export async function purgeAccount(
 ) {
   if (!/^[A-Za-z0-9_-]{1,255}$/.test(account))
     throw new Error("Invalid account ID.");
+  // The legacy transaction cannot safely process Strategy Requests. Only a
+  // confirmed S4 delegates; S3 retains the legacy tools' fail-closed behavior.
+  const [sharing] = (
+    await db.execute(
+      sql`select to_regclass('edenforge.strategy_requests') is not null as strategy`,
+    )
+  ).rows;
+  if (sharing.strategy) return purgeTeamSharingAccount(db, account);
   await db.transaction(async (tx) => {
     const [model] = (
       await tx.execute(

@@ -1,5 +1,10 @@
 import "server-only";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { collectionSchema } from "../../features/collection/model.ts";
@@ -11,6 +16,24 @@ import { cloudAccountTables, teamFenceLock } from "./account-lifecycle.ts";
 import type { openDatabase } from "./connection.ts";
 import { decryptBackup, recoveryTables, sealBackup } from "./recovery.ts";
 import type { CollectionTransaction } from "./collection.ts";
+
+import { isBridgeCapability, strategyCapability } from "./capability.ts";
+import { canonicalJson, type Keyring } from "../team-sharing/crypto.ts";
+import {
+  deriveRequestToken,
+  requestTokenDigest,
+} from "../strategy-requests/crypto.ts";
+import { type RecoveryCustody } from "./recovery-custody.ts";
+import {
+  cutDigest,
+  strategyBackupTables,
+  strategyInventory,
+  strategyRows,
+  strategyTables,
+  strategyCutInventory,
+  verifyStrategyRows,
+  type StrategyRows,
+} from "./strategy-recovery-data.ts";
 
 type Db = ReturnType<typeof openDatabase>["db"];
 const collectionTables = recoveryTables.filter(
@@ -24,8 +47,9 @@ const tables = [
   "team_share_receipts",
   "team_share_receipt_counts",
 ] as const;
-const reference = (table: (typeof tables)[number]) =>
-  sql`edenforge.${sql.identifier(table)}`;
+const reference = (
+  table: (typeof tables)[number] | (typeof strategyTables)[number],
+) => sql`edenforge.${sql.identifier(table)}`;
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const owner = z.string().regex(/^[A-Za-z0-9_-]{1,255}$/);
 const mark = z.strictObject({
@@ -76,10 +100,33 @@ const dumpSchema = z.strictObject({
     >,
   ),
 });
+const activationSchema = z.strictObject({
+  lineage: z.uuid(),
+  activatedAt: z.iso.datetime().nullable(),
+});
+const v4Backup = dumpSchema.extend({
+  version: z.literal(4),
+  capability: z.literal(4),
+  activation: activationSchema,
+  strategy: strategyRows,
+});
+const v4Ledger = ledgerSchema.extend({
+  version: z.literal(4),
+  capability: z.literal(4),
+  activation: activationSchema,
+  strategy: strategyInventory,
+  digest,
+});
+const backupVersions = z.discriminatedUnion("version", [dumpSchema, v4Backup]);
+const ledgerVersions = z.discriminatedUnion("version", [
+  ledgerSchema,
+  v4Ledger,
+]);
+
 const hash = (id: string) => createHash("sha256").update(id).digest("hex");
-const signature = (body: string, key: Buffer) =>
+const signature = (body: string, key: Buffer, version: 3 | 4) =>
   createHmac("sha256", key)
-    .update("edenforge-fenced-recovery-v3:")
+    .update(`edenforge-fenced-recovery-v${version}:`)
     .update(body)
     .digest("hex");
 
@@ -237,7 +284,7 @@ function verifyStrictRows(dump: z.infer<typeof dumpSchema>["dump"]) {
     }
   }
 }
-function openV3(text: string, key: Buffer): unknown {
+function openEnvelope(text: string, key: Buffer): unknown {
   const envelope = z
     .strictObject({
       v: z.literal(1),
@@ -306,27 +353,186 @@ function verifyShareInventory(
   if (counts.size) throw new Error("Missing Team share receipt inventory");
 }
 
+async function selectControl(tx: CollectionTransaction) {
+  const [row] = (
+    await tx.execute(sql`
+    select b.source_id as source, b.source_id, b.generation, b.state,
+      b.schema_capability, b.recovery_capability,
+      to_jsonb(b)->>'strategy_lineage_id' as lineage,
+      to_jsonb(b)->>'strategy_requests_activated_at' as activated_at,
+      coalesce((to_jsonb(b)->>'strategy_rotation_pending')::boolean,false) as rotation_pending,
+      pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user
+        and current_user=session_user as owner,
+      clock_timestamp() as now, current_database() as database
+    from edenforge.cloud_team_control_backing b where singleton
+  `)
+  ).rows;
+  if (
+    !row ||
+    row.owner !== true ||
+    !isBridgeCapability(row.recovery_capability) ||
+    row.schema_capability !== row.recovery_capability
+  )
+    throw new Error("Recovery capability or migration owner does not match");
+  return {
+    source: z.uuid().parse(row.source),
+    source_id: z.uuid().parse(row.source_id),
+    generation: z.uuid().parse(row.generation),
+    state: String(row.state),
+    capability: row.recovery_capability,
+    lineage: z.uuid().nullable().parse(row.lineage),
+    activated_at: z.string().nullable().parse(row.activated_at),
+    rotation_pending: row.rotation_pending === true,
+    now: row.now,
+    database: String(row.database),
+  };
+}
+
+async function setMaintenance(tx: CollectionTransaction) {
+  const meta = await selectControl(tx);
+  await tx.execute(sql`select set_config('edenforge.maintenance_capability',
+    ${meta.capability === strategyCapability ? "strategy-requests-v4" : "team-sharing-v3"},true)`);
+  return meta;
+}
+
+function cutActivation(
+  meta: Awaited<ReturnType<typeof selectControl>>,
+  custody?: RecoveryCustody,
+) {
+  const activatedAt = meta.activated_at
+    ? new Date(String(meta.activated_at)).toISOString()
+    : null;
+  const lineage = meta.lineage ?? meta.source;
+  if (
+    !custody ||
+    custody.source !== lineage ||
+    custody.activatedAt !== activatedAt
+  )
+    throw new Error(
+      "Recovery custody does not match the source lineage and activation",
+    );
+  return { lineage: custody.source, activatedAt };
+}
+
+async function readStrategy(
+  tx: CollectionTransaction,
+  activated: boolean,
+  deleted: Set<string>,
+) {
+  const data: Record<string, unknown> = {};
+  for (const table of strategyBackupTables) {
+    const [row] = (
+      await tx.execute(
+        sql`select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as rows from ${reference(table)} t`,
+      )
+    ).rows;
+    data[table] = row.rows;
+  }
+  const validated = strategyRows.parse(data);
+  verifyStrategyRows(validated, activated, deleted);
+  return validated;
+}
+
+export async function recoveryCustodySource(db: Db, expected: RestoreTarget) {
+  return db.transaction(async (tx) => {
+    const target = await targetControl(tx, expected);
+    if (
+      target.lineage ||
+      target.activated_at ||
+      !["disabled", "ready"].includes(String(target.state))
+    )
+      throw new Error(
+        "Custody initialization requires an original pre-activation installation",
+      );
+    return String(target.source);
+  });
+}
+
+export async function activateStrategyRequests(
+  db: Db,
+  expected: RestoreTarget,
+  record: (lineage: string) => Promise<RecoveryCustody>,
+) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
+    const target = await targetControl(tx, expected);
+    if (
+      target.capability !== strategyCapability ||
+      !["disabled", "ready"].includes(target.state)
+    )
+      throw new Error("Activation requires an eligible capability-4 source");
+    const lineage = String(target.lineage ?? target.source);
+    const custody = await record(lineage);
+    if (custody.source !== lineage || !custody.activatedAt)
+      throw new Error("Activation custody was not recorded");
+    if (
+      target.activated_at &&
+      new Date(String(target.activated_at)).toISOString() !==
+        custody.activatedAt
+    )
+      throw new Error("Activation custody does not match the database");
+    await tx.execute(sql`update edenforge.cloud_team_control_backing
+      set strategy_lineage_id=${lineage}::uuid,
+        strategy_requests_activated_at=${custody.activatedAt}::timestamptz where singleton`);
+  });
+}
+
+export async function rotateStrategyAfterRestore(
+  db: Db,
+  expected: RestoreTarget,
+  custody: RecoveryCustody,
+  ring: Keyring,
+) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
+    const target = await targetControl(tx, expected);
+    if (
+      target.capability !== strategyCapability ||
+      target.state !== "restore-blocked" ||
+      target.rotation_pending !== true ||
+      !cutActivation(target, custody).activatedAt
+    )
+      throw new Error("No authorized older-cut rotation is pending");
+    await tx.execute(sql`select set_config('edenforge.restore_v3','on',true)`);
+    const namespace = randomUUID();
+    const rows = (
+      await tx.execute(sql`
+      select id,owner_id,link_generation from edenforge.strategy_requests
+    `)
+    ).rows;
+    for (const row of rows) {
+      const generation = Number(row.link_generation) + 1;
+      const tokenDigest = requestTokenDigest(
+        deriveRequestToken(
+          ring,
+          ring.current,
+          String(row.owner_id),
+          String(row.id),
+          generation,
+          namespace,
+        ),
+      );
+      await tx.execute(sql`update edenforge.strategy_requests set
+        link_generation=${generation},link_namespace=${namespace}::uuid,
+        key_version=${ring.current},token_digest=${tokenDigest},revision=revision+1
+        where id=${String(row.id)}::uuid`);
+    }
+    await tx.execute(sql`update edenforge.cloud_team_control_backing
+      set state='disabled',strategy_rotation_pending=false where singleton`);
+    return rows.length;
+  });
+}
+
 export async function backupSharingDatabase(
   db: Db,
   key: Buffer,
   endpoint: string,
+  custody?: RecoveryCustody,
 ) {
   const backup = await db.transaction(
     async (tx) => {
-      await tx.execute(
-        sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
-      );
-      const [meta] = (
-        await tx.execute(
-          sql`select c.source_id as source,c.generation,c.state,b.recovery_capability,(pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user and current_user=session_user) as owner,clock_timestamp() as now from edenforge.cloud_team_control c join edenforge.cloud_team_control_backing b using(singleton)`,
-        )
-      ).rows;
-      if (
-        !meta ||
-        meta.recovery_capability !== 3 ||
-        meta.owner !== true ||
-        !["disabled", "ready", "fenced"].includes(String(meta.state))
-      )
+      const meta = await setMaintenance(tx);
+      if (!["disabled", "ready", "fenced"].includes(String(meta.state)))
         throw new Error("Cannot back up an unresolved recovery source");
       const dump = {} as z.infer<typeof dumpSchema>["dump"];
       for (const table of tables) {
@@ -340,15 +546,26 @@ export async function backupSharingDatabase(
       verifyStrictRows(dump);
       verifyReceipts(dump);
       verifyShareInventory(dump, String(meta.generation));
-      return dumpSchema.parse({
-        version: 3,
-        capability: 3,
+      const common = {
+        version: meta.capability,
+        capability: meta.capability,
         source: meta.source,
         endpoint: recoveryEndpoint(endpoint),
         generation: meta.generation,
         createdAt: new Date(String(meta.now)).toISOString(),
         dump,
-      });
+      };
+      if (meta.capability !== strategyCapability)
+        return dumpSchema.parse(common);
+      const activation = cutActivation(meta, custody);
+      const strategy = await readStrategy(
+        tx,
+        !!activation.activatedAt,
+        new Set(
+          dump.account_deletions.map((row) => digest.parse(row.account_digest)),
+        ),
+      );
+      return v4Backup.parse({ ...common, activation, strategy });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -360,23 +577,12 @@ export async function fenceAndExportSharingLedger(
   db: Db,
   key: Buffer,
   endpoint: string,
+  custody?: RecoveryCustody,
 ) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    await tx.execute(
-      sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
-    );
-    const [meta] = (
-      await tx.execute(
-        sql`select c.state,c.source_id,c.generation,b.recovery_capability,(pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user and current_user=session_user) as owner from edenforge.cloud_team_control c join edenforge.cloud_team_control_backing b using(singleton)`,
-      )
-    ).rows;
-    if (
-      !meta ||
-      meta.recovery_capability !== 3 ||
-      meta.owner !== true ||
-      !["disabled", "ready", "fenced"].includes(String(meta.state))
-    )
+    const meta = await setMaintenance(tx);
+    if (!["disabled", "ready", "fenced"].includes(String(meta.state)))
       throw new Error("This is not a complete recovery source");
     const current = {} as z.infer<typeof dumpSchema>["dump"];
     for (const table of tables) {
@@ -403,9 +609,9 @@ export async function fenceAndExportSharingLedger(
       (select coalesce(jsonb_agg(id),'[]'::jsonb) from edenforge.team_shares where revoked_at is null) as active_team_shares
     `)
     ).rows;
-    const ledger = ledgerSchema.parse({
-      version: 3,
-      capability: 3,
+    const common = {
+      version: meta.capability,
+      capability: meta.capability,
       source: meta.source_id,
       endpoint: recoveryEndpoint(endpoint),
       generation: meta.generation,
@@ -415,14 +621,40 @@ export async function fenceAndExportSharingLedger(
       teams: row.teams,
       active: row.active,
       activeTeamShares: row.active_team_shares,
-    });
+    };
+    const ledger =
+      meta.capability === strategyCapability
+        ? await (async () => {
+            const activation = cutActivation(meta, custody);
+            const strategy = await readStrategy(
+              tx,
+              !!activation.activatedAt,
+              new Set(
+                current.account_deletions.map((row) =>
+                  digest.parse(row.account_digest),
+                ),
+              ),
+            );
+            return v4Ledger.parse({
+              ...common,
+              activation,
+              strategy: strategyCutInventory(strategy),
+              digest: cutDigest({ ...current, ...strategy }),
+            });
+          })()
+        : ledgerSchema.parse(common);
     const body = JSON.stringify(ledger);
-    return sealBackup({ body, signature: signature(body, key) }, key);
+    return sealBackup(
+      { body, signature: signature(body, key, ledger.version) },
+      key,
+    );
   });
 }
 
-async function requireEmpty(tx: CollectionTransaction) {
-  for (const table of tables) {
+async function requireEmpty(tx: CollectionTransaction, capability: 3 | 4) {
+  for (const table of capability === strategyCapability
+    ? [...tables, ...strategyTables]
+    : tables) {
     const [row] = (
       await tx.execute(
         sql`select exists(select 1 from ${reference(table)}) as found`,
@@ -439,24 +671,12 @@ async function targetControl(
   tx: CollectionTransaction,
   expected: RestoreTarget,
 ) {
-  const rows = (
-    await tx.execute(sql`select c.state, c.source_id, c.generation,b.recovery_capability,
-    current_database() as database,
-    pg_get_userbyid((select relowner from pg_class
-      where oid='edenforge.cloud_team_control'::regclass))=current_user and current_user=session_user as owner
-    from edenforge.cloud_team_control c join edenforge.cloud_team_control_backing b using(singleton) where c.singleton`)
-  ).rows;
-  const [target] = rows;
+  const target = await setMaintenance(tx);
   if (
-    rows.length !== 1 ||
-    target.recovery_capability !== 3 ||
     target.database !== expected.database ||
-    target.source_id !== expected.sourceId ||
-    target.owner !== true
+    target.source_id !== expected.sourceId
   )
-    throw new Error(
-      "Recovery target identity or migration owner does not match",
-    );
+    throw new Error("Recovery target identity does not match");
   return target;
 }
 
@@ -465,35 +685,108 @@ export async function restoreSharingDatabase(
   expected: RestoreTarget,
   loadArtifacts: () => Promise<{ encrypted: string; signed: string }>,
   key: Buffer,
+  options?: { loadCustody: () => Promise<RecoveryCustody>; rotate?: boolean },
 ) {
   // Commit the closed boundary before invoking any external read.
-  const preparedGeneration = await db.transaction(async (tx) => {
+  const prepared = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    await tx.execute(
-      sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
-    );
     const target = await targetControl(tx, expected);
-    if (target.state !== "disabled" && target.state !== "restore-blocked")
+    if (
+      target.rotation_pending ||
+      (target.state !== "disabled" && target.state !== "restore-blocked")
+    )
       throw new Error("Use an empty, disabled restore target");
-    await requireEmpty(tx);
+    await requireEmpty(tx, target.capability);
     await tx.execute(
       sql`update edenforge.cloud_team_control set state='restore-blocked' where singleton`,
     );
-    return target.generation;
+    return target;
   });
   const { encrypted, signed } = await loadArtifacts();
-  const backup = dumpSchema.parse(openV3(encrypted, key));
+  const backup = backupVersions.parse(openEnvelope(encrypted, key));
   const envelope = z
     .strictObject({ body: z.string(), signature: digest })
-    .parse(openV3(signed, key));
+    .parse(openEnvelope(signed, key));
+  const ledger = ledgerVersions.parse(JSON.parse(envelope.body));
   if (
     !timingSafeEqual(
       Buffer.from(envelope.signature, "hex"),
-      Buffer.from(signature(envelope.body, key), "hex"),
+      Buffer.from(signature(envelope.body, key, ledger.version), "hex"),
     )
   )
     throw new Error("Invalid recovery fence signature");
-  const ledger = ledgerSchema.parse(JSON.parse(envelope.body));
+  if (backup.version !== ledger.version)
+    throw new Error("Recovery version mismatch");
+  const custody = options ? await options.loadCustody() : undefined;
+  if (
+    (prepared.capability === strategyCapability && !custody) ||
+    (backup.version === strategyCapability &&
+      prepared.capability !== strategyCapability) ||
+    (backup.version === 3 && (custody?.activatedAt || prepared.activated_at))
+  )
+    throw new Error("Recovery custody or artifact capability mismatch");
+  if (custody && backup.version === 3 && custody.source !== backup.source)
+    throw new Error(
+      "Recovery lineage does not match the pre-activation artifact",
+    );
+  if (backup.version === 4 && ledger.version === 4) {
+    if (
+      !custody ||
+      backup.activation.lineage !== custody.source ||
+      backup.activation.activatedAt !== custody.activatedAt ||
+      canonicalJson(ledger.activation) !== canonicalJson(backup.activation) ||
+      (prepared.lineage && prepared.lineage !== custody.source) ||
+      (prepared.activated_at &&
+        new Date(String(prepared.activated_at)).toISOString() !==
+          custody.activatedAt)
+    )
+      throw new Error("Recovery activation or lineage mismatch");
+    verifyStrategyRows(
+      backup.strategy,
+      !!custody.activatedAt,
+      new Set(
+        backup.dump.account_deletions.map((row) =>
+          digest.parse(row.account_digest),
+        ),
+      ),
+    );
+    if (
+      ledger.digest !== cutDigest({ ...backup.dump, ...backup.strategy }) ||
+      canonicalJson(ledger.strategy) !==
+        canonicalJson(strategyCutInventory(backup.strategy))
+    )
+      throw new Error("Recovery cut inventory mismatch");
+    const equalSet = (left: string[], right: string[]) =>
+      canonicalJson([...left].sort()) === canonicalJson([...right].sort());
+    if (
+      !equalSet(
+        ledger.deleted,
+        backup.dump.account_deletions.map((row) => String(row.account_digest)),
+      ) ||
+      !equalSet(
+        ledger.teams.map(canonicalJson),
+        backup.dump.team_deletions.map(canonicalJson),
+      ) ||
+      !equalSet(
+        ledger.active,
+        backup.dump.collection_shares
+          .filter((row) => row.revoked_at === null)
+          .map((row) => String(row.id)),
+      ) ||
+      !equalSet(
+        ledger.activeTeamShares,
+        backup.dump.team_shares
+          .filter((row) => row.revoked_at === null)
+          .map((row) => String(row.id)),
+      )
+    )
+      throw new Error("Legacy inventory differs at the v4 recovery cut");
+  }
+  if (
+    options?.rotate &&
+    (backup.version !== 4 || !backup.activation.activatedAt)
+  )
+    throw new Error("Older-cut rotation requires an activated v4 pair");
   for (const values of [ledger.deleted, ledger.active, ledger.activeTeamShares])
     if (new Set(values).size !== values.length)
       throw new Error("Duplicate recovery ledger entry");
@@ -532,22 +825,32 @@ export async function restoreSharingDatabase(
   const teamRows = backup.dump.teams.map((row) => teamRow.parse(row));
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    await tx.execute(
-      sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
-    );
     const target = await targetControl(tx, expected);
     if (
       target.state !== "restore-blocked" ||
-      target.generation !== preparedGeneration ||
+      target.generation !== prepared.generation ||
+      target.capability !== prepared.capability ||
+      target.rotation_pending === true ||
       target.source_id === backup.source
     )
       throw new Error("Invalid recovery target");
-    await requireEmpty(tx);
+    await requireEmpty(tx, target.capability);
     await tx.execute(sql`select set_config('edenforge.restore_v3','on',true)`);
     for (const table of tables) {
       const ref = reference(table);
       let rows: unknown[];
-      if (table === "account_deletions")
+      if (backup.version === 4) {
+        if (
+          [
+            "team_receipts",
+            "team_receipt_counts",
+            "team_share_receipts",
+            "team_share_receipt_counts",
+          ].includes(table)
+        )
+          continue;
+        rows = backup.dump[table];
+      } else if (table === "account_deletions")
         rows = [...deletedAccounts].map((account_digest) => ({
           account_digest,
         }));
@@ -602,9 +905,32 @@ export async function restoreSharingDatabase(
       )
     ).rows;
     if (resurrected.found) throw new Error("Deleted team survived restore");
-    await tx.execute(
-      sql`update edenforge.cloud_team_control set state='disabled',generation=gen_random_uuid()`,
-    );
+    if (backup.version === 4) {
+      const strategy: StrategyRows = backup.strategy;
+      for (const table of strategyBackupTables) {
+        const ref = reference(table);
+        await tx.execute(sql`insert into ${ref}
+          select * from jsonb_populate_recordset(null::${ref},${JSON.stringify(strategy[table])}::jsonb)`);
+      }
+      const restored = await readStrategy(
+        tx,
+        !!backup.activation.activatedAt,
+        deletedAccounts,
+      );
+      if (cutDigest(restored) !== cutDigest(strategy))
+        throw new Error("Restored strategy cut differs");
+    }
+    if (target.capability === strategyCapability) {
+      await tx.execute(sql`update edenforge.cloud_team_control_backing set
+        state=${options?.rotate ? "restore-blocked" : "disabled"},
+        generation=gen_random_uuid(),strategy_lineage_id=${custody!.source}::uuid,
+        strategy_requests_activated_at=${custody!.activatedAt}::timestamptz,
+        strategy_rotation_pending=${options?.rotate ?? false} where singleton`);
+    } else {
+      await tx.execute(
+        sql`update edenforge.cloud_team_control set state='disabled',generation=gen_random_uuid()`,
+      );
+    }
   });
 }
 

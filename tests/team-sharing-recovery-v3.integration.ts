@@ -9,6 +9,7 @@ import test from "node:test";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { openDatabase } from "../src/server/db/connection.ts";
+import { initializeRecoveryCustody } from "../src/server/db/recovery-custody.ts";
 import { decryptBackup, sealBackup } from "../src/server/db/recovery.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
 import { withCollectionSession } from "../src/server/db/collection.ts";
@@ -52,6 +53,7 @@ test(
     const temporary = await mkdtemp(join(tmpdir(), "edenforge-a3-"));
     const backupFile = join(temporary, "backup");
     const ledgerFile = join(temporary, "ledger");
+    const custodyFile = join(temporary, "custody");
     const cli = (name: string, args: string[]) => {
       const endpoint = new URL(owner);
       endpoint.pathname = "/" + name;
@@ -62,6 +64,7 @@ test(
           env: {
             ...process.env,
             EDENFORGE_MIGRATION_DATABASE_URL: endpoint.href,
+            EDENFORGE_RECOVERY_CUSTODY_FILE: custodyFile,
             EDENFORGE_BACKUP_KEY: key.toString("base64"),
           },
           encoding: "utf8",
@@ -111,9 +114,14 @@ test(
         target = await create("target");
       const sourceControl = (
         await source.admin.db.execute(
-          sql`select generation from edenforge.cloud_team_control_backing where singleton`,
+          sql`select generation,source_id from edenforge.cloud_team_control_backing where singleton`,
         )
       ).rows[0];
+      await initializeRecoveryCustody(
+        custodyFile,
+        String(sourceControl.source_id),
+        key,
+      );
       const generation = String(sourceControl.generation);
       await source.admin.db.execute(
         sql`update edenforge.cloud_team_control_backing set state='ready'`,

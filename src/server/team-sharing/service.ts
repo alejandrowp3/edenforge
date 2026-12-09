@@ -1,4 +1,5 @@
 import "server-only";
+import { bridgeRuntime, isBridgeCapability } from "../db/capability.ts";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountLock, teamFenceLock } from "../db/account-lifecycle.ts";
@@ -75,7 +76,7 @@ async function state(tx: CollectionTransaction, account: string) {
   ).rows;
   if (
     rows.length !== 1 ||
-    rows[0].schema_capability !== 3 ||
+    !isBridgeCapability(rows[0].schema_capability) ||
     !["ready", "disabled"].includes(String(rows[0].state))
   )
     return fail("team-share-unavailable", 503);
@@ -434,6 +435,7 @@ export async function resolveTeamShare(
   // SQL statement cannot refresh that statement's snapshot after revocation.
   await requireReadCommitted(tx);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`);
+  await tx.execute(bridgeRuntime);
   const owner = (
     await tx.execute(sql`select edenforge.team_share_owner(${digest}) as owner`)
   ).rows[0]?.owner;

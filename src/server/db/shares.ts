@@ -1,4 +1,5 @@
 import "server-only";
+import { bridgeRuntime } from "./capability.ts";
 import {
   createHash,
   createHmac,
@@ -184,9 +185,12 @@ export async function resolveShare(token: string) {
   const connection = openDatabase("EDENFORGE_DATABASE_URL");
   try {
     const [row] = (
-      await connection.db.execute(
-        sql`select edenforge.resolve_collection_share_with_privacy(${digestOf(token)}) as snapshot`,
-      )
+      await connection.db.transaction(async (tx) => {
+        await tx.execute(bridgeRuntime);
+        return tx.execute(
+          sql`select edenforge.resolve_collection_share_with_privacy(${digestOf(token)}) as snapshot`,
+        );
+      })
     ).rows;
     return hostedSnapshotSchema.safeParse(row?.snapshot);
   } finally {

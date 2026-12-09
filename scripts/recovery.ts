@@ -7,6 +7,12 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
+import {
+  initializeRecoveryCustody,
+  readRecoveryCustody,
+  recordActivation,
+} from "../src/server/db/recovery-custody.ts";
+import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
 import {
   backupDatabase,
@@ -28,21 +34,38 @@ import {
 } from "../src/server/db/team-recovery.ts";
 
 import {
+  activateStrategyRequests,
+  recoveryCustodySource,
+  rotateStrategyAfterRestore,
   backupSharingDatabase,
   fenceAndExportSharingLedger,
   hasSharingRecovery,
   restoreSharingDatabase,
 } from "../src/server/db/sharing-recovery.ts";
 
-const [action, file, ledgerFile, targetHost, targetDb, targetId] =
+const [action, file, ledgerFile, targetHost, targetDb, targetId, restoreMode] =
   process.argv.slice(2);
 assert.ok(
   (action === "restore" ? ledgerFile : file) &&
-    ["backup", "ledger", "restore", "fence-ledger"].includes(action),
-  "Usage: recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
+    [
+      "backup",
+      "ledger",
+      "restore",
+      "fence-ledger",
+      "strategy-requests",
+    ].includes(action),
+  "Usage: recovery.ts strategy-requests <init-custody|activate|rotate-after-restore> <host> <database> <source-id> | recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
 );
 const key = readKey();
 const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
+const custodyFile = process.env.EDENFORGE_RECOVERY_CUSTODY_FILE;
+const loadCustody = () => {
+  if (!custodyFile)
+    throw new Error(
+      "The authoritative EDENFORGE_RECOVERY_CUSTODY_FILE is required",
+    );
+  return readRecoveryCustody(custodyFile, key);
+};
 try {
   const sharing = await hasSharingRecovery(db);
   const cloud = await hasCloudRecovery(db);
@@ -50,13 +73,53 @@ try {
     const endpoint = new URL(
       process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "",
     );
-    if (action === "backup") {
+    if (action === "strategy-requests") {
+      assert.ok(custodyFile, "Configure EDENFORGE_RECOVERY_CUSTODY_FILE");
+      assert.equal(
+        ledgerFile,
+        endpoint.hostname,
+        "Confirm the exact direct source or target host",
+      );
+      assert.equal(
+        targetHost,
+        decodeURIComponent(endpoint.pathname.slice(1)),
+        "Confirm the database name",
+      );
+      const expected = {
+        database: targetHost,
+        sourceId: z.uuid().parse(targetDb),
+      };
+      if (file === "init-custody")
+        await initializeRecoveryCustody(
+          custodyFile,
+          await recoveryCustodySource(db, expected),
+          key,
+        );
+      else if (file === "activate")
+        await activateStrategyRequests(db, expected, (lineage) =>
+          recordActivation(custodyFile, lineage, key),
+        );
+      else if (file === "rotate-after-restore")
+        await rotateStrategyAfterRestore(
+          db,
+          expected,
+          await loadCustody(),
+          parseKeyring(process.env.EDENFORGE_TEAM_SHARE_KEYRING ?? ""),
+        );
+      else throw new Error("Unknown Strategy Requests maintenance command");
+      console.log("Strategy Requests maintenance completed.");
+    } else if (action === "backup") {
       await writeFile(
         file,
-        await backupSharingDatabase(db, key, endpoint.href),
+        await backupSharingDatabase(
+          db,
+          key,
+          endpoint.href,
+          custodyFile ? await loadCustody() : undefined,
+        ),
         { mode: 0o600, flag: "wx" },
       );
-      console.log("Encrypted v3 backup written.");
+      console.log("Encrypted sharing recovery backup written.");
     } else if (action === "fence-ledger") {
       assert.equal(
         ledgerFile,
@@ -65,10 +128,15 @@ try {
       );
       await writeFile(
         file,
-        await fenceAndExportSharingLedger(db, key, endpoint.href),
+        await fenceAndExportSharingLedger(
+          db,
+          key,
+          endpoint.href,
+          custodyFile ? await loadCustody() : undefined,
+        ),
         { mode: 0o600, flag: "wx" },
       );
-      console.log("Source fenced; signed v3 ledger written.");
+      console.log("Source fenced; signed sharing recovery ledger written.");
     } else if (action === "restore") {
       const sourceId = z.uuid().parse(targetId).toLowerCase();
       if (
@@ -78,6 +146,10 @@ try {
         throw new Error(
           "Supply the authorized direct host, database and control UUID for restore",
         );
+      assert.ok(
+        restoreMode === undefined || restoreMode === "--older-cut",
+        "Unknown restore mode",
+      );
       await restoreSharingDatabase(
         db,
         { database: targetDb, sourceId },
@@ -86,14 +158,21 @@ try {
           signed: await readFile(ledgerFile, "utf8"),
         }),
         key,
+        { loadCustody, rotate: restoreMode === "--older-cut" },
       );
       console.log(
-        "Restored using verified v3 artifacts; Cloud Teams remains disabled.",
+        restoreMode === "--older-cut"
+          ? "Verified cut restored and fenced pending link rotation."
+          : "Verified cut restored; Cloud Teams remains disabled.",
       );
     } else
       throw new Error(
         "Team Sharing recovery requires a fenced v3 ledger and backup.",
       );
+  } else if (action === "strategy-requests") {
+    throw new Error(
+      "Strategy Requests maintenance is unavailable for this schema",
+    );
   } else if (cloud) {
     if (action === "backup") {
       await writeFile(

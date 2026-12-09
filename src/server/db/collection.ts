@@ -4,6 +4,7 @@ import {
   storedStateSchema,
   type Collection,
 } from "../../features/collection/model.ts";
+import { bridgeRuntime } from "./capability.ts";
 import { openDatabase } from "./connection.ts";
 import {
   accountDigest,
@@ -39,6 +40,7 @@ export async function withCollectionSession<T>(
 
   const run = (db: Database) =>
     db.transaction(async (tx) => {
+      await tx.execute(bridgeRuntime);
       await tx.execute(
         sql`with fence as materialized (select pg_advisory_xact_lock_shared(${teamFenceLock}))
           select set_config('edenforge.user_id', ${userId}, true),

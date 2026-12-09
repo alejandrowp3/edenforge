@@ -5,6 +5,8 @@ import {
   accountLock,
   teamFenceLock,
 } from "../db/account-lifecycle.ts";
+import { isBridgeCapability, strategyCapability } from "../db/capability.ts";
+import type { CollectionTransaction } from "../db/collection.ts";
 import type { openDatabase } from "../db/connection.ts";
 
 const ownedTables = [
@@ -41,21 +43,22 @@ export async function purgeTeamSharingAccount(
       sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`,
     );
     const [control] = (
-      await tx.execute(sql`select state,schema_capability,
+      await tx.execute(sql`select state,schema_capability,recovery_capability,
       current_user=session_user as same_login,
       pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user as owner
       from edenforge.cloud_team_control_backing where singleton`)
     ).rows;
     if (
       !control ||
-      control.schema_capability !== 3 ||
+      !isBridgeCapability(control.schema_capability) ||
+      control.recovery_capability !== control.schema_capability ||
       control.owner !== true ||
       control.same_login !== true ||
       !["ready", "disabled"].includes(String(control.state))
     )
       throw new Error("team-share-purge-unavailable");
     await tx.execute(
-      sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+      sql`select set_config('edenforge.maintenance_capability',${control.schema_capability === strategyCapability ? "strategy-requests-v4" : "team-sharing-v3"},true)`,
     );
     await tx.execute(
       sql`select pg_advisory_xact_lock(${accountLock(account)}),set_config('edenforge.user_id',${account},true)`,
@@ -63,6 +66,8 @@ export async function purgeTeamSharingAccount(
     await tx.execute(
       sql`insert into edenforge.account_deletions(account_digest) values (${accountDigest(account)}) on conflict do nothing`,
     );
+    if (control.schema_capability === strategyCapability)
+      await purgeStrategyRows(tx, account);
     for (const table of ownedTables) {
       await tx.execute(
         sql`delete from edenforge.${sql.identifier(table)} where user_id=${account}`,
@@ -75,4 +80,55 @@ export async function purgeTeamSharingAccount(
       if (row.found) throw new Error("team-share-purge-incomplete");
     }
   });
+}
+
+const contributorTables = [
+  "strategy_request_blocks",
+  "strategy_proposals",
+  "strategy_request_contributors",
+] as const;
+const ownerTables = [
+  "strategy_commands",
+  "strategy_command_counts",
+  "strategy_write_budget",
+] as const;
+
+async function purgeStrategyRows(tx: CollectionTransaction, account: string) {
+  for (const table of contributorTables) {
+    const ref = sql`edenforge.${sql.identifier(table)}`;
+    await tx.execute(sql`delete from ${ref} where contributor_id=${account}
+      or request_id in (select id from edenforge.strategy_requests where owner_id=${account})`);
+    const [row] = (
+      await tx.execute(sql`select exists(select 1 from ${ref}
+      where contributor_id=${account} or request_id in
+        (select id from edenforge.strategy_requests where owner_id=${account})) as remaining`)
+    ).rows;
+    if (row.remaining) throw new Error("strategy-purge-incomplete");
+  }
+  for (const table of ownerTables) {
+    const ref = sql`edenforge.${sql.identifier(table)}`;
+    await tx.execute(sql`delete from ${ref} where owner_id=${account}`);
+    const [row] = (
+      await tx.execute(sql`select exists(select 1 from ${ref}
+      where owner_id=${account}) as remaining`)
+    ).rows;
+    if (row.remaining) throw new Error("strategy-purge-incomplete");
+  }
+  const rows = (
+    await tx.execute(sql`
+    delete from edenforge.strategy_requests where owner_id=${account}
+    returning encode(sha256(convert_to(id::text,'UTF8')),'hex') as digest
+  `)
+  ).rows;
+  for (const { digest } of rows)
+    await tx.execute(sql`insert into edenforge.strategy_request_deletions(request_digest)
+      values (${String(digest)}) on conflict do nothing`);
+  const [verification] = (
+    await tx.execute(sql`select
+    not exists(select 1 from edenforge.strategy_requests where owner_id=${account})
+    and (select count(*) from edenforge.strategy_request_deletions where request_digest in
+      (select jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.digest))}::jsonb)))
+      = ${rows.length}::int as complete`)
+  ).rows;
+  if (!verification.complete) throw new Error("strategy-purge-incomplete");
 }

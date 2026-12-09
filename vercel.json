@@ -1,4 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "feat/cloud-foundation": false } }
+  "git": {
+    "deploymentEnabled": {
+      "codex/strategy-requests-p2a": false,
+      "codex/strategy-requests-p2b": false
+    }
+  }
 }
