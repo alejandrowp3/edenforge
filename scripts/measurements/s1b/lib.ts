@@ -42,6 +42,7 @@ export const resultsDir = "docs/measurements/strategy-requests-s1b";
 
 /* ------------------------------------------------------------------ safety */
 
+const originalCompute = "ep-frosty-haze-bbzs6l71";
 const persistentDevelopmentCompute = "ep-round-water-bbcg0p0g";
 
 export function guard() {
@@ -513,16 +514,28 @@ export async function describeEnvironment(
     ),
     node: process.version,
     clientOs: process.platform + "/" + process.arch,
-    neon: {
-      project: "EdenForge (shared project)",
-      branch: "s1b-measure-disposable (child of development)",
-      compute: guard().compute,
-      region: "aws-us-east-1",
-      autoscaling: { minCu: 0.25, maxCu: 0.25 },
-      suspendTimeout: "project default (modification not permitted on this account)",
-      driver:
-        "@neondatabase/serverless Pool over WebSocket, the application's own driver",
-    },
+    neon:
+      guard().compute === originalCompute
+        ? {
+            project: "EdenForge (shared project)",
+            branch: "s1b-measure-disposable (child of development)",
+            compute: guard().compute,
+            proxy: "c-15",
+            region: "aws-us-east-1",
+            autoscaling: { minCu: 0.25, maxCu: 0.25 },
+            suspendTimeout: "0 (scale to zero disabled on the project default)",
+            driver: "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+          }
+        : {
+            project: "EdenForge-Lab (independent free project, no EdenForge data)",
+            branch: "s1b-measure-disposable (child of main, initialized from migrations)",
+            compute: guard().compute,
+            proxy: "c-11",
+            region: "aws-us-east-1",
+            autoscaling: { minCu: 0.25, maxCu: 0.25 },
+            suspendTimeout: "0 (scale to zero disabled on the project default)",
+            driver: "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+          },
     postgres: v,
     ...extra,
   };

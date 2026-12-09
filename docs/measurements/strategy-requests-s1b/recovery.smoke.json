@@ -1,0 +1,228 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T20:21:19.666Z",
+    "codeSha": "35df955246dda2672ec4c65993eb07dc623b3277",
+    "migrationSha": "35df955246dda2672ec4c65993eb07dc623b3277",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-lively-snow-avjqk2k5",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "area 7: retained-account purge, backup, ledger, restore, rotation",
+    "repetitions": 1
+  },
+  "typical": [
+    {
+      "rep": 1,
+      "envelopeTier": "typical",
+      "envelopeBytes": 5163,
+      "scenario": {
+        "requests": 3,
+        "proposals": 24,
+        "databaseBytes": 9322496
+      },
+      "memory": {
+        "start": {
+          "rssMB": 324,
+          "heapMB": 27
+        },
+        "afterOlderCut": {
+          "rssMB": 100,
+          "heapMB": 28
+        },
+        "end": {
+          "rssMB": 105,
+          "heapMB": 28
+        }
+      },
+      "cuts": {
+        "older": {
+          "issueMs": 768.806,
+          "templateCopyMs": 2074.18,
+          "tag": "older-cut",
+          "backupMs": 2640.998,
+          "ledgerExportMs": 2373.912,
+          "verifyMs": 14.061,
+          "recordCheckpointMs": 10.253,
+          "backupBytes": 266486,
+          "ledgerBytes": 2406
+        },
+        "latest": {
+          "issueMs": 1120.928,
+          "templateCopyMs": 1090.655,
+          "tag": "latest-cut",
+          "backupMs": 2866.819,
+          "ledgerExportMs": 2619.305,
+          "verifyMs": 12.869,
+          "recordCheckpointMs": 9.923,
+          "backupBytes": 266486,
+          "ledgerBytes": 2406
+        }
+      },
+      "restoreLatest": {
+        "ms": 8256.565,
+        "restored": {
+          "requests": 3,
+          "proposals": 24
+        }
+      },
+      "restoreOlderWithRotation": {
+        "restoreMs": 8828.669,
+        "rotationMs": 1077.034,
+        "rotatedRequests": 3
+      },
+      "purge": {
+        "ms": 4961.067,
+        "repeatMs": 4319.849,
+        "after": {
+          "requests": 0,
+          "orphans": 0,
+          "receipts": 0
+        },
+        "concurrentProbe": {
+          "idleResolveMs": {
+            "n": 12,
+            "min": 372.071,
+            "p50": 398.838,
+            "p95": 489.267,
+            "p99": 489.267,
+            "max": 489.267,
+            "mean": 405.29
+          },
+          "resolveDuringPurgeMs": {
+            "n": 6,
+            "min": 371.924,
+            "p50": 376.331,
+            "p95": 464.75,
+            "p99": 464.75,
+            "max": 464.75,
+            "mean": 396.671
+          },
+          "createDuringPurgeMs": {
+            "n": 6,
+            "min": 563.196,
+            "p50": 575.307,
+            "p95": 604.644,
+            "p99": 604.644,
+            "max": 604.644,
+            "mean": 580.375
+          },
+          "createDuringPurgeFailures": [],
+          "resolveServerIdle": {
+            "n": 12,
+            "min": 0.533,
+            "p50": 0.575,
+            "p95": 0.702,
+            "p99": 0.702,
+            "max": 0.702,
+            "mean": 0.584
+          },
+          "resolveServerDuring": {
+            "n": 6,
+            "min": 0.516,
+            "p50": 0.545,
+            "p95": 0.81,
+            "p99": 0.81,
+            "max": 0.81,
+            "mean": 0.585
+          }
+        },
+        "lockProfile": {
+          "samples": 580,
+          "maxLockWaiters": 0,
+          "maxAdvisoryWaiters": 0,
+          "maxRowLockWaiters": 0
+        }
+      },
+      "cpuUserSystemMicros": {
+        "user": 1469000,
+        "system": 344000
+      },
+      "statementsTop": [
+        {
+          "query": "select public.s1b_sample($1,$2) as s",
+          "calls": "1",
+          "mean_ms": "6001.347",
+          "max_ms": "6001.347",
+          "total_ms": "6001.3"
+        },
+        {
+          "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,",
+          "calls": "7",
+          "mean_ms": "3.453",
+          "max_ms": "8.245",
+          "total_ms": "24.2"
+        },
+        {
+          "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.resolve_strategy_request($1) as result from s) ",
+          "calls": "18",
+          "mean_ms": "0.874",
+          "max_ms": "1.105",
+          "total_ms": "15.7"
+        },
+        {
+          "query": "insert into edenforge.account_deletions(account_digest) values (encode(sha256(convert_to($1, $2)), $3)) on conflict do nothing",
+          "calls": "2",
+          "mean_ms": "1.246",
+          "max_ms": "1.682",
+          "total_ms": "2.5"
+        },
+        {
+          "query": "select exists( select $2 from edenforge.deleted_accounts where account_digest = encode(sha256(convert_to($1, $3)), $4) ) as deleted",
+          "calls": "7",
+          "mean_ms": "0.312",
+          "max_ms": "1.601",
+          "total_ms": "2.2"
+        },
+        {
+          "query": "delete from edenforge.\"strategy_request_contributors\" where contributor_id=$1 or request_id in (select id from edenforge.strategy_requests w",
+          "calls": "2",
+          "mean_ms": "1.075",
+          "max_ms": "1.861",
+          "total_ms": "2.2"
+        },
+        {
+          "query": "update edenforge.cloud_team_control_backing set strategy_cut_sequence=$1, strategy_cut_nonce=$2::uuid, strategy_cut_issued_at=$3::timestampt",
+          "calls": "2",
+          "mean_ms": "0.845",
+          "max_ms": "1.404",
+          "total_ms": "1.7"
+        },
+        {
+          "query": "delete from edenforge.strategy_requests where owner_id=$1 returning encode(sha256(convert_to(id::text,$2)),$3) as digest",
+          "calls": "2",
+          "mean_ms": "0.705",
+          "max_ms": "1.069",
+          "total_ms": "1.4"
+        }
+      ],
+      "statementsOver100ms": [
+        {
+          "query": "select public.s1b_sample($1,$2) as s",
+          "calls": "1",
+          "mean_ms": "6001.347",
+          "max_ms": "6001.347",
+          "total_ms": "6001.3"
+        }
+      ]
+    }
+  ]
+}

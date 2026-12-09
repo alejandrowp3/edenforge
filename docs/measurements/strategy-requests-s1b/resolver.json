@@ -8,16 +8,18 @@
     "node": "v24.22.1",
     "clientOs": "win32/x64",
     "neon": {
-      "project": "EdenForge (shared project)",
-      "branch": "s1b-measure-disposable (child of development)",
+      "project": "EdenForge-Lab (independent free project, no EdenForge data)",
+      "branch": "s1b-measure-disposable (child of main, initialized from migrations)",
       "compute": "ep-lively-snow-avjqk2k5",
+      "proxy": "c-11",
       "region": "aws-us-east-1",
       "autoscaling": {
         "minCu": 0.25,
         "maxCu": 0.25
       },
-      "suspendTimeout": "project default (modification not permitted on this account)",
-      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+      "suspendTimeout": "0 (scale to zero disabled on the project default)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+      "correctedLabel": "Run on the Lab compute; the label written by the script predated the Lab and was corrected in place."
     },
     "postgres": {
       "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",

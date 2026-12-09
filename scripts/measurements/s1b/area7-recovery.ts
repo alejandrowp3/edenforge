@@ -70,6 +70,7 @@ async function seedRetained(p: Provisioned, envelope: object) {
         encode(sha256(convert_to('h'||g.i,'UTF8')),'hex'),jsonb_build_object('requestId',g.id,'revision',1,'snapshotVersion',1,'linkGeneration',1),
         statement_timestamp()+interval '100 hours' from g returning 1)
     select 1`);
+  await run(p.seed.db, sql`update edenforge.strategy_requests set next_handle=${PER / 2 + 1} where owner_id=${owner}`);
   await run(p.seed.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${owner},${REQUESTS}) on conflict (owner_id) do update set receipts=excluded.receipts`);
   const [n] = await run(p.seed.db, sql`select (select count(*)::int from edenforge.strategy_requests where owner_id=${owner}) requests,
     (select count(*)::int from edenforge.strategy_proposals) proposals,(select pg_database_size(current_database())::bigint) db`);
