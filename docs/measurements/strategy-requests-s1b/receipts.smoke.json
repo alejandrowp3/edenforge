@@ -1,0 +1,807 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T19:30:23.969Z",
+    "codeSha": "76ca3e51b8e36cb9284478d1de80670198178f8e",
+    "migrationSha": "76ca3e51b8e36cb9284478d1de80670198178f8e",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-lively-snow-avjqk2k5",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "area 4: receipt and quota overhead",
+    "warmup": 2
+  },
+  "firstVersusReplay": {
+    "create": {
+      "firstExecution": {
+        "attempted": 6,
+        "failures": [],
+        "n": 4,
+        "endToEnd": {
+          "n": 4,
+          "min": 584.257,
+          "p50": 592.32,
+          "p95": 602.2,
+          "p99": 602.2,
+          "max": 602.2,
+          "mean": 594.537
+        },
+        "server": {
+          "n": 4,
+          "min": 2.45,
+          "p50": 2.473,
+          "p95": 2.699,
+          "p99": 2.699,
+          "max": 2.699,
+          "mean": 2.54
+        },
+        "raw": {
+          "endToEndMs": [
+            592.32,
+            584.257,
+            599.374,
+            602.2
+          ],
+          "serverMs": [
+            2.473,
+            2.699,
+            2.539,
+            2.45
+          ]
+        }
+      },
+      "replay": {
+        "attempted": 6,
+        "failures": [],
+        "n": 4,
+        "endToEnd": {
+          "n": 4,
+          "min": 580.775,
+          "p50": 590.182,
+          "p95": 604.867,
+          "p99": 604.867,
+          "max": 604.867,
+          "mean": 592.902
+        },
+        "server": {
+          "n": 4,
+          "min": 0.723,
+          "p50": 0.733,
+          "p95": 0.794,
+          "p99": 0.794,
+          "max": 0.794,
+          "mean": 0.751
+        },
+        "raw": {
+          "endToEndMs": [
+            590.182,
+            595.784,
+            580.775,
+            604.867
+          ],
+          "serverMs": [
+            0.752,
+            0.794,
+            0.733,
+            0.723
+          ]
+        }
+      },
+      "replayReturnedSameResult": true
+    },
+    "edit": {
+      "firstExecution": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 578.274,
+          "p50": 601.287,
+          "p95": 605.52,
+          "p99": 605.52,
+          "max": 605.52,
+          "mean": 597.001
+        },
+        "server": {
+          "n": 7,
+          "min": 1.75,
+          "p50": 1.834,
+          "p95": 1.986,
+          "p99": 1.986,
+          "max": 1.986,
+          "mean": 1.859
+        },
+        "raw": {
+          "endToEndMs": [
+            598.037,
+            601.287,
+            578.274,
+            605.363,
+            586.387,
+            605.52,
+            604.135
+          ],
+          "serverMs": [
+            1.827,
+            1.785,
+            1.86,
+            1.969,
+            1.834,
+            1.75,
+            1.986
+          ]
+        }
+      },
+      "replay": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 576.276,
+          "p50": 592.819,
+          "p95": 629.913,
+          "p99": 629.913,
+          "max": 629.913,
+          "mean": 596.43
+        },
+        "server": {
+          "n": 7,
+          "min": 0.463,
+          "p50": 0.501,
+          "p95": 0.527,
+          "p99": 0.527,
+          "max": 0.527,
+          "mean": 0.496
+        },
+        "raw": {
+          "endToEndMs": [
+            592.819,
+            591.164,
+            595.967,
+            599.317,
+            589.555,
+            629.913,
+            576.276
+          ],
+          "serverMs": [
+            0.524,
+            0.501,
+            0.527,
+            0.511,
+            0.475,
+            0.47,
+            0.463
+          ]
+        }
+      },
+      "replayReturnedSameResult": true
+    },
+    "refresh": {
+      "firstExecution": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 589.582,
+          "p50": 593.379,
+          "p95": 611.822,
+          "p99": 611.822,
+          "max": 611.822,
+          "mean": 596.088
+        },
+        "server": {
+          "n": 7,
+          "min": 2.515,
+          "p50": 2.647,
+          "p95": 2.903,
+          "p99": 2.903,
+          "max": 2.903,
+          "mean": 2.709
+        },
+        "raw": {
+          "endToEndMs": [
+            592.448,
+            611.822,
+            589.582,
+            593.379,
+            595.891,
+            590.864,
+            598.63
+          ],
+          "serverMs": [
+            2.587,
+            2.886,
+            2.804,
+            2.515,
+            2.623,
+            2.903,
+            2.647
+          ]
+        }
+      },
+      "replay": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 573.165,
+          "p50": 598.675,
+          "p95": 616.177,
+          "p99": 616.177,
+          "max": 616.177,
+          "mean": 599.049
+        },
+        "server": {
+          "n": 7,
+          "min": 0.707,
+          "p50": 0.719,
+          "p95": 1.28,
+          "p99": 1.28,
+          "max": 1.28,
+          "mean": 0.797
+        },
+        "raw": {
+          "endToEndMs": [
+            615.012,
+            573.165,
+            596.505,
+            598.675,
+            616.177,
+            598.704,
+            595.103
+          ],
+          "serverMs": [
+            0.733,
+            0.71,
+            1.28,
+            0.707,
+            0.719,
+            0.71,
+            0.719
+          ]
+        }
+      },
+      "replayReturnedSameResult": true
+    },
+    "replace": {
+      "firstExecution": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 574.763,
+          "p50": 586.583,
+          "p95": 604.43,
+          "p99": 604.43,
+          "max": 604.43,
+          "mean": 587.917
+        },
+        "server": {
+          "n": 7,
+          "min": 1.71,
+          "p50": 1.871,
+          "p95": 2.11,
+          "p99": 2.11,
+          "max": 2.11,
+          "mean": 1.892
+        },
+        "raw": {
+          "endToEndMs": [
+            604.43,
+            574.763,
+            592.336,
+            582.253,
+            586.583,
+            576.062,
+            598.991
+          ],
+          "serverMs": [
+            1.809,
+            1.959,
+            2.11,
+            1.819,
+            1.965,
+            1.871,
+            1.71
+          ]
+        }
+      },
+      "replay": {
+        "attempted": 9,
+        "failures": [],
+        "n": 7,
+        "endToEnd": {
+          "n": 7,
+          "min": 570.677,
+          "p50": 592.56,
+          "p95": 606.079,
+          "p99": 606.079,
+          "max": 606.079,
+          "mean": 590.337
+        },
+        "server": {
+          "n": 7,
+          "min": 0.46,
+          "p50": 0.5,
+          "p95": 0.523,
+          "p99": 0.523,
+          "max": 0.523,
+          "mean": 0.494
+        },
+        "raw": {
+          "endToEndMs": [
+            570.677,
+            589.842,
+            573.28,
+            599.07,
+            592.56,
+            600.853,
+            606.079
+          ],
+          "serverMs": [
+            0.46,
+            0.491,
+            0.523,
+            0.507,
+            0.507,
+            0.47,
+            0.5
+          ]
+        }
+      },
+      "replayReturnedSameResult": true
+    }
+  },
+  "receiptSizeDuring4a": {
+    "before": {
+      "total": 81920,
+      "heap": 16384,
+      "indexes": 32768,
+      "rows": 33
+    },
+    "after": {
+      "total": 81920,
+      "heap": 16384,
+      "indexes": 32768,
+      "rows": 33
+    }
+  },
+  "editByLiveReceiptInventory": {
+    "0": {
+      "seededLiveReceipts": 0,
+      "attempted": 16,
+      "failures": [],
+      "n": 14,
+      "endToEnd": {
+        "n": 14,
+        "min": 575.306,
+        "p50": 586.281,
+        "p95": 615.976,
+        "p99": 615.976,
+        "max": 615.976,
+        "mean": 590.595
+      },
+      "server": {
+        "n": 14,
+        "min": 1.706,
+        "p50": 1.781,
+        "p95": 1.911,
+        "p99": 1.911,
+        "max": 1.911,
+        "mean": 1.806
+      },
+      "raw": {
+        "endToEndMs": [
+          586.143,
+          591.777,
+          584.618,
+          586.281,
+          604.576,
+          579.394,
+          575.306,
+          580.077,
+          598.853,
+          606.557,
+          587.157,
+          615.976,
+          592.556,
+          579.054
+        ],
+        "serverMs": [
+          1.757,
+          1.754,
+          1.801,
+          1.781,
+          1.904,
+          1.887,
+          1.741,
+          1.739,
+          1.909,
+          1.911,
+          1.706,
+          1.862,
+          1.734,
+          1.796
+        ]
+      }
+    },
+    "64": {
+      "seededLiveReceipts": 64,
+      "attempted": 16,
+      "failures": [],
+      "n": 14,
+      "endToEnd": {
+        "n": 14,
+        "min": 578.272,
+        "p50": 596.201,
+        "p95": 613.384,
+        "p99": 613.384,
+        "max": 613.384,
+        "mean": 595.401
+      },
+      "server": {
+        "n": 14,
+        "min": 1.778,
+        "p50": 1.826,
+        "p95": 3.283,
+        "p99": 3.283,
+        "max": 3.283,
+        "mean": 1.953
+      },
+      "raw": {
+        "endToEndMs": [
+          593.99,
+          596.201,
+          593.327,
+          603.721,
+          597.25,
+          597.119,
+          598.671,
+          593.385,
+          594.391,
+          578.272,
+          613.384,
+          597.128,
+          599.037,
+          579.738
+        ],
+        "serverMs": [
+          1.89,
+          1.796,
+          3.283,
+          1.821,
+          1.788,
+          1.778,
+          1.826,
+          1.815,
+          1.833,
+          1.848,
+          2.061,
+          1.885,
+          1.797,
+          1.926
+        ]
+      }
+    }
+  },
+  "firstCommandByExpiredReceipts": {
+    "0": {
+      "seededExpiredReceipts": 0,
+      "attempted": 4,
+      "failures": [],
+      "n": 3,
+      "endToEnd": {
+        "n": 3,
+        "min": 599.016,
+        "p50": 600.804,
+        "p95": 624.817,
+        "p99": 624.817,
+        "max": 624.817,
+        "mean": 608.213
+      },
+      "server": {
+        "n": 3,
+        "min": 2.162,
+        "p50": 2.363,
+        "p95": 2.403,
+        "p99": 2.403,
+        "max": 2.403,
+        "mean": 2.309
+      },
+      "raw": {
+        "endToEndMs": [
+          600.804,
+          599.016,
+          624.817
+        ],
+        "serverMs": [
+          2.162,
+          2.363,
+          2.403
+        ]
+      }
+    },
+    "100": {
+      "seededExpiredReceipts": 100,
+      "attempted": 4,
+      "failures": [],
+      "n": 3,
+      "endToEnd": {
+        "n": 3,
+        "min": 579.946,
+        "p50": 586.199,
+        "p95": 603.142,
+        "p99": 603.142,
+        "max": 603.142,
+        "mean": 589.762
+      },
+      "server": {
+        "n": 3,
+        "min": 2.269,
+        "p50": 2.508,
+        "p95": 2.525,
+        "p99": 2.525,
+        "max": 2.525,
+        "mean": 2.434
+      },
+      "raw": {
+        "endToEndMs": [
+          586.199,
+          579.946,
+          603.142
+        ],
+        "serverMs": [
+          2.525,
+          2.508,
+          2.269
+        ]
+      }
+    }
+  },
+  "statementCostInIsolation": {
+    "note": "Mean ms per statement over 300 iterations on the server, rolled back, 5 repetitions. Excludes network, session setup, locks and commit.",
+    "bench": {
+      "liveReceipts0": [
+        {
+          "receipt_rows": 0,
+          "count_upsert_ms": 0.1762,
+          "receipt_count_ms": 0.0183,
+          "receipt_insert_ms": 0.1735,
+          "quota_upsert_insert_ms": 0.1661,
+          "quota_upsert_update_ms": 0.1923,
+          "receipt_lookup_miss_ms": 0.0268,
+          "expiry_delete_no_rows_ms": 0.0354
+        },
+        {
+          "receipt_rows": 0,
+          "count_upsert_ms": 0.1649,
+          "receipt_count_ms": 0.018,
+          "receipt_insert_ms": 0.1648,
+          "quota_upsert_insert_ms": 0.0992,
+          "quota_upsert_update_ms": 0.1652,
+          "receipt_lookup_miss_ms": 0.0287,
+          "expiry_delete_no_rows_ms": 0.0377
+        },
+        {
+          "receipt_rows": 0,
+          "count_upsert_ms": 0.2486,
+          "receipt_count_ms": 0.0184,
+          "receipt_insert_ms": 0.1523,
+          "quota_upsert_insert_ms": 0.0964,
+          "quota_upsert_update_ms": 0.1584,
+          "receipt_lookup_miss_ms": 0.029,
+          "expiry_delete_no_rows_ms": 0.0344
+        },
+        {
+          "receipt_rows": 0,
+          "count_upsert_ms": 0.1784,
+          "receipt_count_ms": 0.0213,
+          "receipt_insert_ms": 0.1631,
+          "quota_upsert_insert_ms": 0.1144,
+          "quota_upsert_update_ms": 0.1713,
+          "receipt_lookup_miss_ms": 0.0287,
+          "expiry_delete_no_rows_ms": 0.0374
+        },
+        {
+          "receipt_rows": 0,
+          "count_upsert_ms": 0.1537,
+          "receipt_count_ms": 0.0187,
+          "receipt_insert_ms": 0.149,
+          "quota_upsert_insert_ms": 0.0966,
+          "quota_upsert_update_ms": 0.1512,
+          "receipt_lookup_miss_ms": 0.0291,
+          "expiry_delete_no_rows_ms": 0.0343
+        }
+      ],
+      "liveReceipts240": [
+        {
+          "receipt_rows": 240,
+          "count_upsert_ms": 0.1562,
+          "receipt_count_ms": 0.0855,
+          "receipt_insert_ms": 0.1551,
+          "quota_upsert_insert_ms": 0.1385,
+          "quota_upsert_update_ms": 0.1736,
+          "receipt_lookup_miss_ms": 0.4968,
+          "expiry_delete_no_rows_ms": 0.0296
+        },
+        {
+          "receipt_rows": 240,
+          "count_upsert_ms": 0.1611,
+          "receipt_count_ms": 0.0855,
+          "receipt_insert_ms": 0.1493,
+          "quota_upsert_insert_ms": 0.109,
+          "quota_upsert_update_ms": 0.1544,
+          "receipt_lookup_miss_ms": 0.4939,
+          "expiry_delete_no_rows_ms": 0.0339
+        },
+        {
+          "receipt_rows": 240,
+          "count_upsert_ms": 0.1621,
+          "receipt_count_ms": 0.0838,
+          "receipt_insert_ms": 0.14,
+          "quota_upsert_insert_ms": 0.0956,
+          "quota_upsert_update_ms": 0.1542,
+          "receipt_lookup_miss_ms": 0.4785,
+          "expiry_delete_no_rows_ms": 0.0335
+        },
+        {
+          "receipt_rows": 240,
+          "count_upsert_ms": 0.1579,
+          "receipt_count_ms": 0.0845,
+          "receipt_insert_ms": 0.1414,
+          "quota_upsert_insert_ms": 0.0932,
+          "quota_upsert_update_ms": 0.1516,
+          "receipt_lookup_miss_ms": 0.5015,
+          "expiry_delete_no_rows_ms": 0.0346
+        },
+        {
+          "receipt_rows": 240,
+          "count_upsert_ms": 0.1691,
+          "receipt_count_ms": 0.0883,
+          "receipt_insert_ms": 0.1719,
+          "quota_upsert_insert_ms": 0.1017,
+          "quota_upsert_update_ms": 0.1625,
+          "receipt_lookup_miss_ms": 0.497,
+          "expiry_delete_no_rows_ms": 0.035
+        }
+      ]
+    }
+  },
+  "receiptInventoryGrowth": {
+    "points": [
+      {
+        "commands": 0,
+        "total": 1032192,
+        "heap": 679936,
+        "indexes": 319488,
+        "rows": 445
+      },
+      {
+        "commands": 40,
+        "total": 1064960,
+        "heap": 712704,
+        "indexes": 319488,
+        "rows": 485
+      }
+    ],
+    "bytesPerReceiptTotal": 819.2,
+    "note": "pg_total_relation_size of strategy_commands (heap + primary key + expiry index) per receipt added by real runtime commands."
+  },
+  "statementsTop": [
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,",
+      "calls": "150",
+      "mean_ms": "2.114",
+      "max_ms": "35.067",
+      "total_ms": "317.1"
+    },
+    {
+      "query": "insert into edenforge.strategy_commands(owner_id,command_id,operation,subject_id,request_hash,result,created_at,expires_at) select $1, overl",
+      "calls": "7",
+      "mean_ms": "6.681",
+      "max_ms": "13.876",
+      "total_ms": "46.8"
+    },
+    {
+      "query": "select exists( select $2 from edenforge.deleted_accounts where account_digest = encode(sha256(convert_to($1, $3)), $4) ) as deleted",
+      "calls": "150",
+      "mean_ms": "0.134",
+      "max_ms": "1.669",
+      "total_ms": "20.2"
+    },
+    {
+      "query": "select pg_total_relation_size($1::regclass)::bigint total, pg_relation_size($2::regclass)::bigint heap, pg_indexes_size($3::regclass)::bigin",
+      "calls": "4",
+      "mean_ms": "3.154",
+      "max_ms": "12.000",
+      "total_ms": "12.6"
+    },
+    {
+      "query": "insert into edenforge.strategy_command_counts(owner_id,receipts) values($1,$2) on conflict (owner_id) do update set receipts=excluded.receip",
+      "calls": "7",
+      "mean_ms": "0.389",
+      "max_ms": "0.581",
+      "total_ms": "2.7"
+    },
+    {
+      "query": "with fence as materialized (select pg_advisory_xact_lock_shared($1)) select set_config($4, $2, $5), pg_advisory_xact_lock_shared(hashtextext",
+      "calls": "150",
+      "mean_ms": "0.016",
+      "max_ms": "0.027",
+      "total_ms": "2.3"
+    },
+    {
+      "query": "set local edenforge.runtime_capability = '4'",
+      "calls": "150",
+      "mean_ms": "0.015",
+      "max_ms": "0.066",
+      "total_ms": "2.2"
+    },
+    {
+      "query": "create or replace function public.s1b_receipt_bench(account text, iterations int) returns jsonb language plpgsql as $$ declare t timestamptz",
+      "calls": "1",
+      "mean_ms": "0.799",
+      "max_ms": "0.799",
+      "total_ms": "0.8"
+    },
+    {
+      "query": "begin",
+      "calls": "150",
+      "mean_ms": "0.005",
+      "max_ms": "0.019",
+      "total_ms": "0.8"
+    },
+    {
+      "query": "commit",
+      "calls": "150",
+      "mean_ms": "0.005",
+      "max_ms": "0.020",
+      "total_ms": "0.8"
+    },
+    {
+      "query": "set edenforge.maintenance_capability='strategy-requests-v4'",
+      "calls": "13",
+      "mean_ms": "0.042",
+      "max_ms": "0.064",
+      "total_ms": "0.5"
+    },
+    {
+      "query": "select pg_stat_statements_reset()",
+      "calls": "1",
+      "mean_ms": "0.172",
+      "max_ms": "0.172",
+      "total_ms": "0.2"
+    },
+    {
+      "query": "SET application_name='pkg:npm/%40neondatabase/serverless@1.2.2'",
+      "calls": "4",
+      "mean_ms": "0.018",
+      "max_ms": "0.020",
+      "total_ms": "0.1"
+    }
+  ],
+  "statementsOver100ms": []
+}
