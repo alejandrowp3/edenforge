@@ -8,7 +8,7 @@ const config: NextConfig = {
   outputFileTracingExcludes: { "/*": ["./research/**/*"] },
   async headers() {
     return [
-      ...["/s", "/t"].map((source) => ({
+      ...["/s", "/t", "/r"].map((source) => ({
         source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },

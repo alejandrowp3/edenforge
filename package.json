@@ -43,7 +43,10 @@
     "measure:s1b:coldstart": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area3b-coldstart.ts",
     "measure:s1b:receipts": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area4-receipts.ts",
     "measure:s1b:storage": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area5-storage.ts",
-    "measure:s1b:recovery": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area7-recovery.ts"
+    "measure:s1b:recovery": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area7-recovery.ts",
+    "test:strategy-p3": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test tests/strategy-requests-p3.integration.ts",
+    "test:strategy-recovery": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test --test-timeout=300000 tests/strategy-requests-recovery.integration.ts",
+    "test:strategy-http": "node --test --test-timeout=300000 tests/strategy-requests-http.integration.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

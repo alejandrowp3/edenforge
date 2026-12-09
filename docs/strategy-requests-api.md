@@ -1,0 +1,131 @@
+# Strategy Requests — requester service and API (P3)
+
+What P3 ships, how to turn it on, and what its evidence does and does not cover.
+The approved technical plan remains the design; this records the surface.
+
+## Turning it on
+
+| Variable                                  | Meaning                                                                             |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` | `1` enables the routes. Absent or anything else, every route answers 503.           |
+| `EDENFORGE_TEAM_SHARE_KEYRING`            | Reused, with its own derivation label. A request records the `key_version` it used. |
+
+The flag is only the outermost gate. Underneath it the service still requires
+schema and recovery capability 4, a recorded activation, and an installation
+that is neither fenced nor restore-blocked. All of those refuse identically with
+`strategy-requests-unavailable`, so none of them can be told apart from outside,
+and capability is settled before any capability-4-only column is named — a real
+capability-3 schema refuses with the same code rather than failing on a column
+that does not exist there.
+
+An unavailable **installation** and an unavailable **link** are different
+answers and always have been kept apart: 503 `strategy-requests-unavailable` for
+the first, 404 `request-unavailable` for the second.
+
+## Endpoints
+
+All responses are `private, no-store` with `no-referrer` and `noindex, nofollow`.
+Errors are `{ "error": "<code>" }` and never carry database text, tokens or
+request content.
+
+| Route                            | Method | Who       | Body                                    | Answers                                                    |
+| -------------------------------- | ------ | --------- | --------------------------------------- | ---------------------------------------------------------- |
+| `/api/strategy-requests`         | GET    | the owner | —                                       | the owner's requests, unread counts, generation            |
+| `/api/strategy-requests`         | POST   | the owner | `{action:"preview"\|"command"\|"link"}` | a reviewed snapshot, a command result, or the current link |
+| `/api/strategy-requests/[id]`    | GET    | the owner | —                                       | one request with its snapshot and history                  |
+| `/api/strategy-requests/resolve` | POST   | anyone    | `{token}`                               | `open`, `closed`, `expired`, or 404                        |
+
+The owner's session is verified fresh on every call and pinned with the
+`X-EdenForge-Account` header; a session for another account is refused rather
+than served.
+
+### Preview and confirmation
+
+A preview projects the owner's Cloud collection, or a guest collection the
+client publishes explicitly, under the disclosure the owner chose. Only owned
+forms appear and undisclosed values stay unknown. The preview is authenticated
+with a review MAC over the recovery generation, the owner, the request, the
+snapshot version, the disclosure, the canonical snapshot and the expiry, and
+confirmation commits that exact snapshot. Binding the generation means a preview
+signed before a restoration cannot be confirmed after one, however the client
+labels it. The server never re-reads the collection to publish it, so a
+change made between review and confirmation is not published by accident, and a
+tampered, cross-account, cross-request or superseded preview is refused.
+
+### Commands
+
+`create`, `refresh`, `edit`, `close`, `reopen`, `extend`, `replace` and `delete`
+all go through `edenforge.strategy_request_command`, which owns receipts and
+original-result replay, same-identity conflicts, expected revisions, snapshot and
+link generation checks, recovery-generation fencing, the daily write budget and
+the open and retained limits. The service decides what a command says and
+re-implements none of it. Receipts carry identifiers and revisions only, and a
+command result never carries a link.
+
+A command's identity is stable, so a retry is a retry:
+
+- An expiry is chosen in days (7, 30 or 90) and derived from the command's own
+  UUIDv7 timestamp, never from the clock, so a delayed `extend` or `reopen`
+  replays instead of conflicting. The approved expiry rules are unchanged: an
+  expiry may not be shortened, must lie ahead, and must stay inside the window.
+- The key version and token digest the server derives from the keyring are not
+  client input and are excluded from the fingerprint, so a retry after a
+  rotation replays. A receipt written before migration `0014` is still matched
+  under its original fingerprint.
+- When a live receipt already exists for a command identity, the command is
+  handed straight to the database rather than authorized again, so a replay does
+  not depend on the keyring still holding the key version its review was signed
+  with, or on a row a later command removed. The database compares the client's
+  own input and returns the original result, or refuses the retry as a conflict.
+
+Deletion is irreversible: migration `0014` adds it to that same function so the
+tombstone is written in the transaction that removes the request, which spends
+the identity for good.
+
+### Links
+
+A link is `<origin>/r#r=<token>`, built from the trusted request origin, with the
+token in the fragment so it cannot reach a path, a query string, an analytics
+event or an access log. Only the authorized owner can obtain the current link.
+Replacing it retires the old token and keeps the request, its proposals and its
+identity. A request whose key version has left the keyring still resolves for
+visitors; the owner is told to replace it rather than handed a wrong one.
+
+## Evidence
+
+| Suite                         | Covers                                                                                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test:strategy-p3`       | the service and the anonymous HTTP resolver against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0013 before activation, then 0014             |
+| `pnpm test:strategy-http`     | the routes over real HTTP with no database: the flag, strict parsing, the payload ceilings, resolver parity, rate limiting and the privacy headers                                        |
+| `pnpm test:strategy-recovery` | a real v4 cut, ledger and restore round trip carrying a request deleted through the P3 command: the kept request, its tombstone and the refusal of the deleted identity after the restore |
+| `pnpm test`                   | schema, payload, projection and review-MAC units                                                                                                                                          |
+
+`test:strategy-p3` needs `.env.p3.local` with `EDENFORGE_TEST_MIGRATION_DATABASE_URL`,
+`EDENFORGE_TEST_DATABASE_URL` and `EDENFORGE_P3_DISPOSABLE_COMPUTE` pointing at a
+disposable branch; it refuses to run against the shared Development compute,
+creates its own database per run and drops it afterwards. It starts one
+development server of its own, on a port it has checked is free, and reads the
+same database through it as the schema changes underneath, so the capability
+matrix and every link state are answered by the real route.
+
+`pnpm db:verify` reads the applied journal from `drizzle/meta/_journal.json` rather
+than a hardcoded count: a capability-3 bridge installation must hold exactly the
+migrations before Strategy Requests, and a capability-4 one must hold the whole
+journal of this checkout. Migration 0013 constrains the control row to
+capability 4, so a capability-3 installation cannot exist past the bridge.
+
+### Pending
+
+These need Managed Auth and a signed-in browser, which this increment could not
+execute. They are **not** covered by the suites above and are not claimed as
+passed:
+
+- A real expired or revoked session on each authenticated route. What is proven
+  over HTTP today is that without a session every protected route answers 401
+  `session-expired`, no-store, on every schema state.
+- `X-EdenForge-Account` pinned against a genuine signed-in session, including a
+  session that changes account mid-flight.
+- The deleted-account refusal on the protected routes through HTTP rather than
+  through the service. Anonymous resolution of a deleted requester's link is
+  proven over HTTP.
+- Guest, anonymous and contributor browser contexts side by side.
