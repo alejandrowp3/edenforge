@@ -262,27 +262,86 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path=pg_catalog,pg_temp A
       WHERE account_digest=encode(sha256(convert_to(r.owner_id,'UTF8')),'hex'));
 $$;
 
--- session_user stays the runtime login when a SECURITY DEFINER primitive updates the row.
-CREATE FUNCTION edenforge.strategy_expiry_guard() RETURNS trigger
-LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
-DECLARE window_changed boolean := true;
+-- The ordinary proposal policy still hides moderated rows from the requester.
+-- This owner-scoped read supports the Hidden filter without accepting an account ID.
+CREATE FUNCTION edenforge.strategy_moderated_proposals(target uuid, before_id uuid DEFAULT NULL)
+RETURNS TABLE (proposal_id uuid, alias text, content jsonb, snapshot_version integer,
+  revision integer, state text, handle integer, hidden boolean, blocked boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+  SELECT p.id,p.alias,p.content,p.snapshot_version,p.revision,p.state,c.handle,p.hidden,
+    b.request_id IS NOT NULL
+  FROM edenforge.strategy_requests r
+  JOIN edenforge.strategy_proposals p ON p.request_id=r.id
+  JOIN edenforge.strategy_request_contributors c
+    ON (c.request_id,c.contributor_id)=(p.request_id,p.contributor_id)
+  LEFT JOIN edenforge.strategy_request_blocks b
+    ON (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id)
+  WHERE r.id=target AND r.owner_id=(SELECT edenforge.strategy_actor())
+    AND (p.hidden OR b.request_id IS NOT NULL) AND (before_id IS NULL OR p.id<before_id)
+  ORDER BY p.id DESC
+  LIMIT 40;
+$$;
+
+-- The author receives a status only. Hide and block both yield not-shown.
+CREATE FUNCTION edenforge.strategy_proposal_status(target uuid) RETURNS text
+LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+  SELECT CASE
+    WHEN p.state='withdrawn' THEN 'withdrawn'
+    WHEN EXISTS (SELECT 1 FROM edenforge.account_deletions d
+      WHERE d.account_digest=encode(sha256(convert_to(r.owner_id,'UTF8')),'hex')) THEN 'request-unavailable'
+    WHEN r.status='closed' THEN 'request-closed'
+    WHEN r.expires_at<=statement_timestamp() THEN 'request-expired'
+    WHEN p.hidden OR EXISTS (SELECT 1 FROM edenforge.strategy_request_blocks b
+      WHERE (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id)) THEN 'not-shown'
+    ELSE 'active' END
+  FROM edenforge.strategy_proposals p
+  JOIN edenforge.strategy_requests r ON r.id=p.request_id
+  WHERE p.id=target AND p.contributor_id=(SELECT edenforge.strategy_actor());
+$$;
+
+REVOKE ALL ON FUNCTION edenforge.strategy_moderated_proposals(uuid,uuid),
+  edenforge.strategy_proposal_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION edenforge.strategy_moderated_proposals(uuid,uuid),
+  edenforge.strategy_proposal_status(uuid) TO edenforge_runtime;
+
+-- Request commands and the independent write trigger share the same window rules.
+CREATE FUNCTION edenforge.strategy_check_expiry(candidate timestamptz, previous timestamptz, reopening boolean)
+RETURNS void LANGUAGE plpgsql STABLE SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
-  IF session_user <> 'edenforge_runtime' THEN RETURN NEW; END IF;
-  IF TG_OP='UPDATE' THEN
-    window_changed := NEW.expires_at IS DISTINCT FROM OLD.expires_at;
-    IF window_changed AND NEW.expires_at <= OLD.expires_at THEN
-      RAISE EXCEPTION 'expiry-shortened' USING ERRCODE='23514';
-    END IF;
-    IF OLD.status='closed' AND NEW.status='open' AND NEW.expires_at<=statement_timestamp() THEN
-      RAISE EXCEPTION 'expiry-required' USING ERRCODE='23514';
-    END IF;
+  IF reopening AND (candidate IS NULL OR candidate<=statement_timestamp()) THEN
+    RAISE EXCEPTION 'expiry-required' USING ERRCODE='23514';
   END IF;
-  IF window_changed AND (NEW.expires_at<=statement_timestamp() OR
-      NEW.expires_at>statement_timestamp()+interval '2160 hours 1 minute') THEN
+  IF previous IS NOT NULL AND candidate=previous THEN RETURN; END IF;
+  IF previous IS NOT NULL AND candidate<previous THEN
+    RAISE EXCEPTION 'expiry-shortened' USING ERRCODE='23514';
+  END IF;
+  IF candidate IS NULL OR candidate<=statement_timestamp() OR
+     candidate>statement_timestamp()+interval '2160 hours 1 minute' THEN
     RAISE EXCEPTION 'expiry-outside-window' USING ERRCODE='23514';
+  END IF;
+END $$;
+
+-- The original login, both transaction markers and the actual target fence are
+-- required for exemption. The effective owner inside a definer is insufficient.
+CREATE FUNCTION edenforge.strategy_expiry_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  IF session_user=pg_get_userbyid((SELECT relowner FROM pg_class
+       WHERE oid='edenforge.cloud_team_control_backing'::regclass))
+     AND current_setting('edenforge.maintenance_capability',true)='strategy-requests-v4'
+     AND current_setting('edenforge.restore_v3',true)='on'
+     AND EXISTS (SELECT 1 FROM edenforge.cloud_team_control_backing
+       WHERE singleton AND state='restore-blocked' AND schema_capability=4 AND recovery_capability=4) THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP='INSERT' THEN
+    PERFORM edenforge.strategy_check_expiry(NEW.expires_at,NULL,false);
+  ELSE
+    PERFORM edenforge.strategy_check_expiry(NEW.expires_at,OLD.expires_at,OLD.status='closed' AND NEW.status='open');
   END IF;
   RETURN NEW;
 END $$;
+REVOKE ALL ON FUNCTION edenforge.strategy_check_expiry(timestamptz,timestamptz,boolean) FROM PUBLIC;
 CREATE TRIGGER strategy_expiry_guard BEFORE INSERT OR UPDATE OF expires_at,status ON edenforge.strategy_requests
   FOR EACH ROW EXECUTE FUNCTION edenforge.strategy_expiry_guard();
 
@@ -307,7 +366,7 @@ END $$;
 CREATE FUNCTION edenforge.strategy_enroll_contributor(
   expected_generation uuid, target uuid, digest text, expected_snapshot integer
 ) RETURNS integer
-LANGUAGE plpgsql VOLATILE STRICT SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+LANGUAGE plpgsql VOLATILE STRICT SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
   actor text := edenforge.strategy_command_actor(expected_generation);
   requester text;
@@ -342,10 +401,11 @@ END $$;
 
 REVOKE ALL ON FUNCTION edenforge.strategy_enabled(), edenforge.strategy_actor(),
   edenforge.resolve_strategy_request(text), edenforge.strategy_expiry_guard(),
-  edenforge.strategy_command_actor(uuid), edenforge.strategy_enroll_contributor(uuid,uuid,text,integer)
-  FROM PUBLIC;
+  edenforge.strategy_command_actor(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION edenforge.strategy_enroll_contributor(uuid,uuid,text,integer)
+  FROM PUBLIC,edenforge_runtime;
 GRANT EXECUTE ON FUNCTION edenforge.strategy_actor(),
-  edenforge.resolve_strategy_request(text), edenforge.strategy_enroll_contributor(uuid,uuid,text,integer)
+  edenforge.resolve_strategy_request(text)
   TO edenforge_runtime;
 -- Owner lifecycle and moderation primitive. Client-facing preview, projection and validation
 -- belong to the application. Only identity, revisions, visibility and bounded receipts live here.
@@ -370,6 +430,7 @@ DECLARE
   proposal_id uuid;
   contributor text;
   changed boolean := true;
+  requested_expiry timestamptz;
 BEGIN
   IF cmd IS NULL OR kind IS NULL OR target IS NULL OR
      substring(cmd::text,15,1)<>'7' OR substring(cmd::text,20,1) NOT IN ('8','9','a','b')
@@ -414,10 +475,12 @@ BEGIN
 
   CASE kind
     WHEN 'create' THEN
+      requested_expiry := (input->>'expiresAt')::timestamptz;
+      PERFORM edenforge.strategy_check_expiry(requested_expiry,NULL,false);
       INSERT INTO edenforge.strategy_requests(id,owner_id,title,description,constraints,videos,expires_at,
         key_version,link_namespace,token_digest,snapshot)
       VALUES (target,actor,input->>'title',input->>'description',coalesce(input->'constraints','[]'::jsonb),
-        coalesce(input->'videos','[]'::jsonb),(input->>'expiresAt')::timestamptz,
+        coalesce(input->'videos','[]'::jsonb),requested_expiry,
         (input->>'keyVersion')::smallint,(input->>'linkNamespace')::uuid,input->>'tokenDigest',input->'snapshot')
       ON CONFLICT (id) DO NOTHING;
       IF NOT FOUND THEN RAISE EXCEPTION 'request-exists'; END IF;
@@ -440,9 +503,11 @@ BEGIN
       UPDATE edenforge.strategy_requests SET link_generation=link_generation+1,
         key_version=(input->>'keyVersion')::smallint,token_digest=input->>'tokenDigest' WHERE id=target;
     WHEN 'extend' THEN
-      IF input->>'expiresAt' IS NULL THEN RAISE EXCEPTION 'expiry-required'; END IF;
-      IF (input->>'expiresAt')::timestamptz<=request.expires_at THEN RAISE EXCEPTION 'expiry-shortened'; END IF;
-      UPDATE edenforge.strategy_requests SET expires_at=(input->>'expiresAt')::timestamptz WHERE id=target;
+      requested_expiry := (input->>'expiresAt')::timestamptz;
+      IF requested_expiry IS NULL THEN RAISE EXCEPTION 'expiry-required'; END IF;
+      IF requested_expiry=request.expires_at THEN RAISE EXCEPTION 'expiry-shortened'; END IF;
+      PERFORM edenforge.strategy_check_expiry(requested_expiry,request.expires_at,false);
+      UPDATE edenforge.strategy_requests SET expires_at=requested_expiry WHERE id=target;
     WHEN 'close' THEN
       changed := request.status='open';
       IF changed THEN
@@ -451,8 +516,13 @@ BEGIN
     WHEN 'reopen' THEN
       changed := request.status='closed';
       IF changed THEN
-        UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL,
-          expires_at=coalesce((input->>'expiresAt')::timestamptz,expires_at) WHERE id=target;
+        requested_expiry := coalesce((input->>'expiresAt')::timestamptz,request.expires_at);
+        PERFORM edenforge.strategy_check_expiry(requested_expiry,request.expires_at,true);
+        IF input->>'expiresAt' IS NULL THEN
+          UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL WHERE id=target;
+        ELSE
+          UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL,expires_at=requested_expiry WHERE id=target;
+        END IF;
       END IF;
     WHEN 'hide','restore' THEN
       proposal_id := (input->>'proposalId')::uuid;

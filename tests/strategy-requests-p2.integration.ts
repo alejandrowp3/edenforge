@@ -351,6 +351,28 @@ test(
         );
         return work(tx);
       });
+
+    // Age synthetic rows without waiting a day, using the same owner and fence
+    // as restore. Keep the state change inside this fixture-only transaction.
+    const ageInRecovery = async (db: Db, update: SQL) =>
+      maintain(db, async (tx) => {
+        await run(tx, sql`select pg_advisory_xact_lock(983042)`);
+        const [control] = await run(
+          tx,
+          sql`select state from edenforge.cloud_team_control_backing where singleton`,
+        );
+        assert.ok(control.state === "ready" || control.state === "disabled");
+        await run(
+          tx,
+          sql`update edenforge.cloud_team_control_backing set state='restore-blocked' where singleton`,
+        );
+        await run(tx, sql`set local edenforge.restore_v3='on'`);
+        await run(tx, update);
+        await run(
+          tx,
+          sql`update edenforge.cloud_team_control_backing set state=${String(control.state)} where singleton`,
+        );
+      });
     const resolve = (db: Db, token: string) =>
       db.transaction(async (tx) => {
         await run(tx, sql`set local edenforge.runtime_capability='4'`);
@@ -551,16 +573,66 @@ test(
       const proposalIds = contributors.map(() =>
         Array.from({ length: 4 }, () => uuid7()),
       );
-      const submit = (actor: string, proposal: string) =>
+      const submit = (
+        actor: string,
+        proposal: string,
+        token = token1,
+        version = 1,
+        envelope = { version: 1 },
+      ) =>
         as(source.runtime, actor, (tx) =>
           run(
             tx,
             sql`
       select edenforge.strategy_submit_proposal(${source.generation}::uuid,${id}::uuid,
-        ${requestTokenDigest(token1)},1,${proposal}::uuid,'Synthetic alias','{"version":1}'::jsonb) as handle
+        ${requestTokenDigest(token)},${version}::int,${proposal}::uuid,'Synthetic alias',${JSON.stringify(envelope)}::jsonb) as handle
     `,
           ),
         );
+
+      const allocation = async (actor: string) =>
+        (
+          await run(
+            source.admin,
+            sql`
+          select next_handle,
+            (select count(*)::int from edenforge.strategy_request_contributors where request_id=r.id) as identities,
+            (select count from edenforge.strategy_write_budget
+             where owner_id=${actor} and kind='proposal' and day=(statement_timestamp() at time zone 'UTC')::date) as budget
+          from edenforge.strategy_requests r where id=${id}::uuid`,
+          )
+        )[0];
+      const pristine = await allocation(outsider);
+      await reject(
+        as(source.runtime, outsider, (tx) =>
+          run(
+            tx,
+            sql`
+          select edenforge.strategy_enroll_contributor(${source.generation}::uuid,${id}::uuid,
+            ${requestTokenDigest(token1)},1)`,
+          ),
+        ),
+        /permission denied/,
+      );
+      assert.deepEqual(await allocation(outsider), pristine);
+      // This reaches the INSERT constraint after enrollment and the budget upsert.
+      await reject(
+        submit(outsider, uuid7(), token1, 1, { version: 2 }),
+        /check constraint/,
+      );
+      assert.deepEqual(await allocation(outsider), pristine);
+      const overBudget = "synthetic-proposal-budget";
+      await maintain(source.admin, (tx) =>
+        run(
+          tx,
+          sql`
+        insert into edenforge.strategy_write_budget(owner_id,day,kind,count)
+        values(${overBudget},(statement_timestamp() at time zone 'UTC')::date,'proposal',20)`,
+        ),
+      );
+      const cappedAllocation = await allocation(overBudget);
+      await reject(submit(overBudget, uuid7()), /quota-exceeded/);
+      assert.deepEqual(await allocation(overBudget), cappedAllocation);
       const enrollment = await Promise.all(
         contributors.flatMap((actor, index) =>
           proposalIds[index].map(async (proposal) => {
@@ -584,6 +656,19 @@ test(
       select contributor_id,handle from edenforge.strategy_request_contributors where request_id=${id}::uuid order by handle`,
       );
       assert.equal(seededContributorRows.length, 5);
+      for (const [index, actor] of contributors.entries()) {
+        const row = seededContributorRows.find(
+          (item) => item.contributor_id === actor,
+        );
+        assert.ok(row);
+        assert.deepEqual(
+          enrollment
+            .slice(index * 4, index * 4 + 4)
+            .filter((value) => value !== null),
+          Array(3).fill(row.handle),
+        );
+        assert.equal((await allocation(actor)).budget, 3);
+      }
       const [proposal] = await run(
         source.admin,
         sql`select id from edenforge.strategy_proposals
@@ -636,29 +721,120 @@ test(
       const firstReplacement = await replace(3, 1);
       const close = await closure("close", 4);
       const reopen = await closure("reopen", 5);
+
+      const moderated = (tx: CollectionTransaction) =>
+        run(
+          tx,
+          sql`
+        select * from edenforge.strategy_moderated_proposals(${id}::uuid)`,
+        );
+      const inspectModerated = (actor: string) =>
+        as(source.runtime, actor, moderated);
+      const statusFor = (tx: CollectionTransaction) =>
+        run(
+          tx,
+          sql`
+        select edenforge.strategy_proposal_status(${proposalId}::uuid) as status`,
+        );
+      const statusAs = async (actor: string) =>
+        (await as(source.runtime, actor, statusFor))[0].status;
+      assert.equal(await statusAs(contributor), "active");
+      assert.deepEqual(await inspectModerated(writer), []);
+
       const hide = await closure("hide", 6, { proposalId });
       assert.equal(await readable(writer), 0);
       assert.equal(await readable(contributor), 1);
-      const restore = await closure("restore", 7, { proposalId });
-      const block = await closure("block", 8, { contributorId: contributor });
+      const [hiddenProposal] = await inspectModerated(writer);
+      const handle = seededContributorRows.find(
+        (row) => row.contributor_id === contributor,
+      )?.handle;
+      assert.deepEqual(hiddenProposal, {
+        proposal_id: proposalId,
+        alias: "Synthetic alias",
+        content: { version: 1 },
+        snapshot_version: 1,
+        revision: 1,
+        state: "active",
+        handle,
+        hidden: true,
+        blocked: false,
+      });
+      assert.equal(await statusAs(contributor), "not-shown");
+      assert.equal(await statusAs(outsider), null);
+      assert.equal(await statusAs(writer), null);
+      assert.deepEqual(await inspectModerated(outsider), []);
+      assert.deepEqual(await inspectModerated(contributor), []);
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "restore",
+          id,
+          7,
+          { proposalId },
+          uuid7(),
+          outsider,
+        ),
+        /request-unavailable/,
+      );
+      await source.runtime.transaction(async (tx) => {
+        await run(tx, sql`set local edenforge.runtime_capability='4'`);
+        assert.deepEqual(await moderated(tx), []);
+        assert.deepEqual(await statusFor(tx), [{ status: null }]);
+        assert.deepEqual(
+          await run(
+            tx,
+            sql`select content from edenforge.strategy_proposals where id=${proposalId}::uuid`,
+          ),
+          [],
+        );
+      });
+      const requestPayload = await resolve(source.runtime, tokens.at(-1)!);
+      assert.deepEqual(Object.keys(requestPayload as object).sort(), [
+        "constraints",
+        "description",
+        "expiresAt",
+        "id",
+        "snapshot",
+        "snapshotVersion",
+        "status",
+        "title",
+        "videos",
+      ]);
+
+      const block = await closure("block", 7, { contributorId: contributor });
+      const restore = await closure("restore", 8, { proposalId });
       assert.equal(await readable(writer), 0);
       assert.equal(await readable(contributor), 1);
-      await reject(
-        as(source.runtime, contributor, (tx) =>
+      const blocked = await inspectModerated(writer);
+      assert.equal(blocked.length, 3);
+      assert.deepEqual(
+        blocked.find((row) => row.proposal_id === proposalId),
+        { ...hiddenProposal, hidden: false, blocked: true },
+      );
+      assert.deepEqual(
+        await as(source.runtime, writer, (tx) =>
           run(
             tx,
             sql`
-      select edenforge.strategy_enroll_contributor(${source.generation}::uuid,${id}::uuid,
-        ${requestTokenDigest(tokens.at(-1)!)},2)
-    `,
+        select proposal_id from edenforge.strategy_moderated_proposals(${id}::uuid,${String(blocked[0].proposal_id)}::uuid)`,
           ),
         ),
+        blocked.slice(1).map(({ proposal_id }) => ({ proposal_id })),
+      );
+      assert.equal(await statusAs(contributor), "not-shown");
+      const beforeBlockedSubmit = await allocation(contributor);
+      await reject(
+        submit(contributor, uuid7(), tokens.at(-1), 2),
         /not-accepting/,
       );
+      assert.deepEqual(await allocation(contributor), beforeBlockedSubmit);
       const unblock = await closure("unblock", 9, {
         contributorId: contributor,
       });
       assert.equal(await readable(writer), 1);
+      assert.equal(await statusAs(contributor), "active");
+      assert.deepEqual(await inspectModerated(writer), []);
       assert.deepEqual(
         await command(
           source.runtime,
@@ -795,13 +971,48 @@ test(
         uuid7(),
         expiryActor,
       );
-      await maintain(source.admin, (tx) =>
-        run(
-          tx,
-          sql`update edenforge.strategy_requests
+
+      await reject(
+        maintain(source.admin, (tx) =>
+          run(
+            tx,
+            sql`
+        insert into edenforge.strategy_requests
+          (id,owner_id,title,description,expires_at,key_version,token_digest,snapshot)
+        values(${uuid7()}::uuid,${expiryActor},'Synthetic expiry check','',statement_timestamp()+interval '91 days',
+          1,${"b".repeat(64)},${JSON.stringify(snapshot)}::jsonb)`,
+          ),
+        ),
+        /expiry-outside-window/,
+      );
+      await reject(
+        maintain(source.admin, async (tx) => {
+          // A maintenance owner cannot use either marker to bypass the ready-state check.
+          await run(tx, sql`set local edenforge.restore_v3='on'`);
+          return run(
+            tx,
+            sql`update edenforge.strategy_requests
+          set expires_at=statement_timestamp()+interval '91 days' where id=${expiryId}::uuid`,
+          );
+        }),
+        /expiry-outside-window/,
+      );
+      await reject(
+        maintain(source.admin, (tx) =>
+          run(
+            tx,
+            sql`
+        update edenforge.strategy_requests set expires_at=expires_at-interval '1 hour'
+        where id=${expiryId}::uuid`,
+          ),
+        ),
+        /expiry-shortened/,
+      );
+      await ageInRecovery(
+        source.admin,
+        sql`update edenforge.strategy_requests
       set created_at=statement_timestamp()-interval '89 days',expires_at=statement_timestamp()+interval '1 day'
       where id=${expiryId}::uuid`,
-        ),
       );
       await command(
         source.runtime,
@@ -859,12 +1070,63 @@ test(
         uuid7(),
         expiryActor,
       );
-      await maintain(source.admin, (tx) =>
-        run(
-          tx,
-          sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
-        ),
+      await ageInRecovery(
+        source.admin,
+        sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
       );
+
+      await reject(
+        maintain(source.admin, (tx) =>
+          run(
+            tx,
+            sql`
+        update edenforge.strategy_requests set status='open',closed_at=NULL where id=${expiryId}::uuid`,
+          ),
+        ),
+        /expiry-required/,
+      );
+      // Test the write trigger independently of the request command's explicit window check.
+      await run(
+        source.admin,
+        sql`create function edenforge.test_status_only_reopen(target uuid)
+        returns void language sql security definer set search_path=pg_catalog,pg_temp as $body$
+          update edenforge.strategy_requests set status='open',closed_at=NULL where id=target
+        $body$`,
+      );
+      try {
+        await run(
+          source.admin,
+          sql`revoke all on function edenforge.test_status_only_reopen(uuid) from public`,
+        );
+        await run(
+          source.admin,
+          sql`grant execute on function edenforge.test_status_only_reopen(uuid) to edenforge_runtime`,
+        );
+        await reject(
+          as(source.runtime, expiryActor, async (tx) => {
+            await run(
+              tx,
+              sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+            );
+            await run(tx, sql`set local edenforge.restore_v3='on'`);
+            return run(
+              tx,
+              sql`select edenforge.test_status_only_reopen(${expiryId}::uuid)`,
+            );
+          }),
+          /expiry-required/,
+        );
+      } finally {
+        await run(
+          source.admin,
+          sql`drop function edenforge.test_status_only_reopen(uuid)`,
+        );
+      }
+      assert.deepEqual(await resolve(source.runtime, expiryToken), {
+        title: "Synthetic request",
+        status: "closed",
+      });
+
       await reject(
         command(
           source.runtime,
@@ -888,18 +1150,16 @@ test(
         uuid7(),
         expiryActor,
       );
-      await maintain(source.admin, (tx) =>
-        run(
-          tx,
-          sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
-        ),
+      await ageInRecovery(
+        source.admin,
+        sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
       );
       assert.deepEqual(await resolve(source.runtime, expiryToken), {
         title: "Synthetic request",
         status: "expired",
       });
       t.diagnostic(
-        "Contributor caps and handles, moderation visibility, pruning and replay, and expiry through SECURITY DEFINER passed",
+        "Private enrollment, atomic contributor quotas, moderated and author reads, and expiry as owner and through SECURITY DEFINER passed",
       );
 
       // Cross-account and unauthenticated RLS checks, including restricted columns and private helpers.
@@ -953,8 +1213,9 @@ test(
         as(source.runtime, outsider, (tx) =>
           run(
             tx,
-            sql`select edenforge.strategy_enroll_contributor(
-      ${source.generation}::uuid,${id}::uuid,${"0".repeat(64)},2)`,
+            sql`select edenforge.strategy_submit_proposal(
+      ${source.generation}::uuid,${id}::uuid,${"0".repeat(64)},2,
+      ${uuid7()}::uuid,'Synthetic alias','{"version":1}'::jsonb)`,
           ),
         ),
         /not-accepting/,
@@ -1280,16 +1541,19 @@ test(
         after.admin,
         sql`select generation from edenforge.cloud_team_control_backing`,
       );
-      const [newContributor] = await as(
-        after.runtime,
-        "synthetic-replacement",
-        (tx) =>
+      const proposalAfterPurge = uuid7();
+      const submitAfterRestore = (generation: string) =>
+        as(after.runtime, "synthetic-replacement", (tx) =>
           run(
             tx,
             sql`
-      select edenforge.strategy_enroll_contributor(${String(gen.generation)}::uuid,${id}::uuid,${requestTokenDigest(reissued)},2) as handle`,
+          select edenforge.strategy_submit_proposal(${generation}::uuid,${id}::uuid,
+            ${requestTokenDigest(reissued)},2,${proposalAfterPurge}::uuid,'Synthetic alias','{"version":1}'::jsonb) as handle
+        `,
           ),
-      );
+        );
+      await reject(submitAfterRestore(source.generation), /stale-generation/);
+      const [newContributor] = await submitAfterRestore(String(gen.generation));
       assert.equal(newContributor.handle, alloc.next_handle);
       await assert.rejects(
         as(after.runtime, contributor, async () => true),
