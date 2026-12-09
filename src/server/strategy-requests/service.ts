@@ -83,9 +83,24 @@ const commandFailures: Record<string, [string, number]> = {
   "stale-generation": ["stale-generation", 409],
   "strategy-unavailable": ["strategy-requests-unavailable", 503],
 };
+/**
+ * The stable code and status a refusal is shown as, or null when nothing names
+ * it and it must be treated as unexpected.
+ *
+ * A closed recovery fence reaches the service as the trigger's own message,
+ * from the session wrapper rather than from a command, and is answered exactly
+ * as a disabled, unmigrated or unactivated installation is.
+ */
+export function strategyCode(error: unknown): [string, number] | null {
+  if (error instanceof StrategyFailure) return [error.code, error.status];
+  const message = databaseMessage(error);
+  if (message === "EdenForge recovery fence is closed")
+    return ["strategy-requests-unavailable", 503];
+  return commandFailures[message] ?? null;
+}
 function commandFailure(error: unknown): never {
   if (error instanceof StrategyFailure) throw error;
-  const mapped = commandFailures[databaseMessage(error)];
+  const mapped = strategyCode(error);
   if (mapped) return fail(mapped[0], mapped[1]);
   throw error;
 }
@@ -170,10 +185,12 @@ const requestColumns = sql`r.id, r.title, r.status, r.created_at, r.updated_at, 
   r.revision, r.snapshot_version, r.link_generation, r.key_version, r.link_namespace,
   case when r.status='closed' then 'closed'
     when r.expires_at<=statement_timestamp() then 'expired' else 'open' end as derived_status,
-  (select count(*) from edenforge.strategy_proposals p
-    where p.request_id=r.id and p.state='active' and not p.hidden) as proposals,
-  (select count(*) from edenforge.strategy_proposals p
-    where p.request_id=r.id and p.state='active' and not p.hidden
+  -- Hidden proposals and those of a blocked contributor are already invisible
+  -- to everyone but their author, so the counts never mention either.
+  (select count(p.id) from edenforge.strategy_proposals p
+    where p.request_id=r.id and p.state='active') as proposals,
+  (select count(p.id) from edenforge.strategy_proposals p
+    where p.request_id=r.id and p.state='active'
       and p.revision>p.requester_seen_revision) as unread`;
 
 const summaryOf = (row: Record<string, unknown>) => ({
@@ -190,7 +207,11 @@ const summaryOf = (row: Record<string, unknown>) => ({
   proposals: Number(row.proposals),
 });
 
-/** The owner's own row. RLS already scopes it; the predicate documents the intent. */
+/**
+ * The owner's own row. RLS already scopes it and the predicate documents the
+ * intent; the row is not locked here, because every command re-reads and locks
+ * it inside the database.
+ */
 async function ownedRequest(
   tx: CollectionTransaction,
   account: string,
@@ -201,7 +222,7 @@ async function ownedRequest(
       sql`select ${requestColumns}, r.description, r.constraints, r.videos,
         r.snapshot, r.snapshot_refreshed_at, r.snapshot_history
       from edenforge.strategy_requests r
-      where r.id=${requestId}::uuid and r.owner_id=${account} for share`,
+      where r.id=${requestId}::uuid and r.owner_id=${account}`,
     )
   ).rows;
   if (rows.length !== 1) return fail("request-unavailable", 404);

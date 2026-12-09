@@ -36,7 +36,9 @@
     "measure:payloads": "node scripts/measurements/strategy-requests-payloads.ts",
     "measure:benchmarks": "node scripts/measurements/strategy-requests-benchmarks.ts",
     "measure:ceiling": "node scripts/measurements/strategy-requests-ceiling.ts",
-    "measure:storage": "node scripts/measurements/strategy-requests-storage.ts"
+    "measure:storage": "node scripts/measurements/strategy-requests-storage.ts",
+    "test:strategy-p3": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test tests/strategy-requests-p3.integration.ts",
+    "test:strategy-http": "node --test --test-timeout=300000 tests/strategy-requests-http.integration.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

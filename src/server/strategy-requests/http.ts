@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { AccountDeletedError } from "../db/account-lifecycle.ts";
 import { shareReply } from "../share-http.ts";
 import { StrategyFailure } from "./service.ts";
+import { strategyCode } from "./service.ts";
 
 /** Strategy Requests stay dark unless a deployment opts in, as Team Sharing does. */
 export const strategyRequestsEnabled = () =>
@@ -20,10 +21,14 @@ export const strategyUnavailable = () =>
  * snapshots and request bodies never leave the server.
  */
 export function strategyFailure(error: unknown) {
-  if (error instanceof StrategyFailure)
+  const mapped = strategyCode(error);
+  if (mapped)
     return shareReply(
-      { error: error.code, ...(error.detail ?? {}) },
-      error.status,
+      {
+        error: mapped[0],
+        ...(error instanceof StrategyFailure ? (error.detail ?? {}) : {}),
+      },
+      mapped[1],
     );
   if (error instanceof AccountDeletedError)
     return shareReply({ error: "account-unavailable" }, 403);
