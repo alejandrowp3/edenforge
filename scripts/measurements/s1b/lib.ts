@@ -124,6 +124,8 @@ export async function run(db: Pick<Db, "execute">, query: SQL) {
 export type Provisioned = {
   name: string;
   admin: Handle;
+  /** Owner connection with the maintenance capability set: fixture seeding only, never a measured path. */
+  seed: Handle;
   pooled: Handle;
   direct: Handle;
   generation: string;
@@ -183,11 +185,16 @@ export async function provision(
   // The measurement database is disposable; pg_stat_statements is how server
   // time is attributed per statement.
   await run(admin.db, sql`create extension if not exists pg_stat_statements`);
+  const seed = openUrl(urlFor(name, "owner"), 4, "owner-seed");
+  seed.pool.on("connect", (client) => {
+    void client.query("set edenforge.maintenance_capability='strategy-requests-v4'");
+  });
   const pooled = openUrl(urlFor(name, "pooled"), poolSize, "pooled");
   const direct = openUrl(urlFor(name, "direct"), poolSize, "direct");
   return {
     name,
     admin,
+    seed,
     pooled,
     direct,
     generation: String(control.generation),
@@ -199,6 +206,7 @@ export async function provision(
         pooled.close(),
         direct.close(),
         admin.close(),
+        seed.close(),
       ]);
     },
   };

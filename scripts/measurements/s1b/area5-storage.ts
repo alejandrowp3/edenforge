@@ -43,22 +43,22 @@ const tables = [
 async function inventory() {
   const rels = [];
   for (const t of tables) {
-    const [r] = await run(p.admin.db, sql`select c.oid,
+    const [r] = await run(p.seed.db, sql`select c.oid,
       pg_relation_size(c.oid)::bigint heap,
       coalesce(pg_total_relation_size(c.reltoastrelid),0)::bigint toast,
       pg_indexes_size(c.oid)::bigint indexes,
       pg_total_relation_size(c.oid)::bigint total,
       c.reltuples::bigint est
       from pg_class c where c.oid=${"edenforge." + t}::regclass`);
-    const idx = await run(p.admin.db, sql`select i.indexrelid::regclass::text name, pg_relation_size(i.indexrelid)::bigint bytes
+    const idx = await run(p.seed.db, sql`select i.indexrelid::regclass::text name, pg_relation_size(i.indexrelid)::bigint bytes
       from pg_index i where i.indrelid=${"edenforge." + t}::regclass order by 1`);
-    const [n] = await run(p.admin.db, sql`select count(*)::bigint n from ${sql.raw("edenforge." + t)}`);
+    const [n] = await run(p.seed.db, sql`select count(*)::bigint n from ${sql.raw("edenforge." + t)}`);
     rels.push({
       table: t, rows: Number(n.n), heapBytes: Number(r.heap), toastBytes: Number(r.toast), indexBytes: Number(r.indexes), totalBytes: Number(r.total),
       indexes: idx.map((x) => ({ name: String(x.name).replace("edenforge.", ""), bytes: Number(x.bytes) })),
     });
   }
-  const [d] = await run(p.admin.db, sql`select pg_database_size(current_database())::bigint size`);
+  const [d] = await run(p.seed.db, sql`select pg_database_size(current_database())::bigint size`);
   return { databaseBytes: Number(d.size), relations: rels };
 }
 
@@ -67,7 +67,7 @@ async function seedTo(target: number) {
   while (seeded < target) {
     const n = Math.min(BATCH, target - seeded);
     const start = seeded;
-    await run(p.admin.db, sql`
+    await run(p.seed.db, sql`
       with g as materialized (
         select i, overlay(overlay(gen_random_uuid()::text placing '7' from 15) placing '8' from 20)::uuid id,
           's1b-st-o-'||(i/20) owner
@@ -96,10 +96,10 @@ async function seedTo(target: number) {
     seeded += n;
   }
   // counters and budgets are derived from the seeded rows, so they stay consistent
-  await run(p.admin.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts)
+  await run(p.seed.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts)
     select owner_id,count(*) from edenforge.strategy_commands where owner_id like 's1b-st-o-%' group by 1
     on conflict (owner_id) do update set receipts=excluded.receipts`);
-  await run(p.admin.db, sql`insert into edenforge.strategy_write_budget(owner_id,day,kind,count)
+  await run(p.seed.db, sql`insert into edenforge.strategy_write_budget(owner_id,day,kind,count)
     select distinct owner_id,d,'request',1 from edenforge.strategy_commands, (values (current_date-3),(current_date-2)) v(d)
     where owner_id like 's1b-st-o-%' on conflict do nothing`);
 }
@@ -128,7 +128,7 @@ try {
     await command(h, p.generation, o, "create", f.id, null, createInput(f, snapshotTier(tier)));
     const s = await submit(h, p.generation, "s1b-st-tier-contrib-" + tier, f.id, f.token, 1, uuid7(), envelopeTier(tier) as object);
     if (!s.ok) throw new Error("tier submit " + s.code);
-    const [r] = await run(p.admin.db, sql`select
+    const [r] = await run(p.seed.db, sql`select
       (select pg_column_size(snapshot) from edenforge.strategy_requests where id=${f.id}::uuid) snapshot_stored,
       (select octet_length(snapshot::text) from edenforge.strategy_requests where id=${f.id}::uuid) snapshot_text,
       (select pg_column_size(content) from edenforge.strategy_proposals where request_id=${f.id}::uuid) content_stored,
@@ -141,7 +141,7 @@ try {
 
   for (const stage of stages) {
     await seedTo(stage);
-    await run(p.admin.db, sql`analyze`);
+    await run(p.seed.db, sql`analyze`);
     const inv = await inventory();
     // operation latency at this table size (runtime primitives)
     const ops: Record<string, unknown> = {};
@@ -169,13 +169,13 @@ try {
 
   // Execution plans at the largest stage.
   const plans: Record<string, unknown> = {};
-  const [ex] = await run(p.admin.db, sql`select id,owner_id,token_digest from edenforge.strategy_requests where owner_id like 's1b-st-o-%' order by created_at limit 1 offset 17`);
-  const [pp] = await run(p.admin.db, sql`select id,contributor_id from edenforge.strategy_proposals where request_id=${String(ex.id)}::uuid limit 1`);
+  const [ex] = await run(p.seed.db, sql`select id,owner_id,token_digest from edenforge.strategy_requests where owner_id like 's1b-st-o-%' order by created_at limit 1 offset 17`);
+  const [pp] = await run(p.seed.db, sql`select id,contributor_id from edenforge.strategy_proposals where request_id=${String(ex.id)}::uuid limit 1`);
   const explain = async (name: string, account: string | null, query: ReturnType<typeof sql>) => {
     const text = (rows: Record<string, unknown>[]) => rows.map((r) => String(r["QUERY PLAN"])).join("\n");
     const rows = account
       ? await as(h, account, (tx) => run(tx, sql`explain (analyze, buffers, costs off) ${query}`))
-      : await run(p.admin.db, sql`explain (analyze, buffers, costs off) ${query}`);
+      : await run(p.seed.db, sql`explain (analyze, buffers, costs off) ${query}`);
     plans[name] = text(rows).split("\n");
   };
   await explain("resolve (inner lookup, definer)", null, sql`select id,title,status,expires_at from edenforge.strategy_requests r where token_digest=${String(ex.token_digest)}

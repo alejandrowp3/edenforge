@@ -48,7 +48,7 @@ async function time<T>(f: () => Promise<T>) {
 const mem = () => { const m = process.memoryUsage(); return { rssMB: Math.round(m.rss / 1e6), heapMB: Math.round(m.heapUsed / 1e6) }; };
 
 async function seedRetained(p: Provisioned, envelope: object) {
-  await run(p.admin.db, sql`
+  await run(p.seed.db, sql`
     with g as materialized (
       select i, overlay(overlay(gen_random_uuid()::text placing '7' from 15) placing '8' from 20)::uuid id
       from generate_series(1,${REQUESTS}) i),
@@ -70,8 +70,8 @@ async function seedRetained(p: Provisioned, envelope: object) {
         encode(sha256(convert_to('h'||g.i,'UTF8')),'hex'),jsonb_build_object('requestId',g.id,'revision',1,'snapshotVersion',1,'linkGeneration',1),
         statement_timestamp()+interval '100 hours' from g returning 1)
     select 1`);
-  await run(p.admin.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${owner},${REQUESTS}) on conflict (owner_id) do update set receipts=excluded.receipts`);
-  const [n] = await run(p.admin.db, sql`select (select count(*)::int from edenforge.strategy_requests where owner_id=${owner}) requests,
+  await run(p.seed.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${owner},${REQUESTS}) on conflict (owner_id) do update set receipts=excluded.receipts`);
+  const [n] = await run(p.seed.db, sql`select (select count(*)::int from edenforge.strategy_requests where owner_id=${owner}) requests,
     (select count(*)::int from edenforge.strategy_proposals) proposals,(select pg_database_size(current_database())::bigint) db`);
   return { requests: Number(n.requests), proposals: Number(n.proposals), databaseBytes: Number(n.db) };
 }

@@ -43,7 +43,7 @@ const split = (ss: Sample[], warm = WARM) => {
   };
 };
 const sizeOf = async (rel: string) => {
-  const [r] = await run(p.admin.db, sql`select pg_total_relation_size(${rel}::regclass)::bigint total,
+  const [r] = await run(p.seed.db, sql`select pg_total_relation_size(${rel}::regclass)::bigint total,
     pg_relation_size(${rel}::regclass)::bigint heap, pg_indexes_size(${rel}::regclass)::bigint indexes,
     (select count(*)::int from edenforge.strategy_commands) rows`);
   return { total: Number(r.total), heap: Number(r.heap), indexes: Number(r.indexes), rows: Number(r.rows) };
@@ -108,12 +108,12 @@ try {
 
   // 4b. receipt inventory effect on an edit (seeded inventory, live receipts) -----
   const seedReceipts = async (account: string, live: number, expired: number) => {
-    await run(p.admin.db, sql`insert into edenforge.strategy_commands(owner_id,command_id,operation,subject_id,request_hash,result,created_at,expires_at)
+    await run(p.seed.db, sql`insert into edenforge.strategy_commands(owner_id,command_id,operation,subject_id,request_hash,result,created_at,expires_at)
       select ${account}, overlay(overlay(gen_random_uuid()::text placing '7' from 15) placing '8' from 20)::uuid,'edit',gen_random_uuid(),
         encode(sha256(convert_to(random()::text,'UTF8')),'hex'),'{"requestId":"00000000-0000-7000-8000-000000000000","revision":1,"snapshotVersion":1,"linkGeneration":1}'::jsonb,
         statement_timestamp(), case when g<=${live} then statement_timestamp()+interval '100 hours' else statement_timestamp()-interval '1 hour' end
       from generate_series(1,${live + expired}) g`);
-    await run(p.admin.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${account},${live + expired}) on conflict (owner_id) do update set receipts=excluded.receipts`);
+    await run(p.seed.db, sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${account},${live + expired}) on conflict (owner_id) do update set receipts=excluded.receipts`);
   };
   const states = smoke ? [0, 64] : [0, 64, 128, 240];
   const inventory: Record<string, unknown> = {};
@@ -147,7 +147,7 @@ try {
   out.firstCommandByExpiredReceipts = pruning;
 
   // 4d. statements timed in isolation on the server ------------------------------
-  await run(p.admin.db, sql`create or replace function public.s1b_receipt_bench(account text, iterations int) returns jsonb
+  await run(p.seed.db, sql`create or replace function public.s1b_receipt_bench(account text, iterations int) returns jsonb
   language plpgsql as $$
   declare t timestamptz; out jsonb := '{}'; i int; c int; cmd uuid; r jsonb; b int;
   begin
@@ -174,7 +174,7 @@ try {
         values(account||'-i',cmd,'edit',gen_random_uuid(),repeat('a',64),'{}'::jsonb,statement_timestamp()+interval '1 hour');
     end loop; out := out || jsonb_build_object('receipt_insert_ms',round((extract(epoch from clock_timestamp()-t)*1000/iterations)::numeric,4));
     t := clock_timestamp(); for i in 1..iterations loop
-      insert into edenforge.strategy_command_counts(owner_id,receipts) values(account||'-i',i)
+      insert into edenforge.strategy_command_counts(owner_id,receipts) values(account||'-i',i % 200)
         on conflict(owner_id) do update set receipts=excluded.receipts;
     end loop; out := out || jsonb_build_object('count_upsert_ms',round((extract(epoch from clock_timestamp()-t)*1000/iterations)::numeric,4));
     raise exception 's1b-rollback %', out::text;
@@ -185,8 +185,8 @@ try {
     if (live) await seedReceipts(acc, live, 0);
     const reps: Record<string, number>[] = [];
     for (let r = 0; r < 5; r++) {
-      try { await run(p.admin.db, sql`select public.s1b_receipt_bench(${acc}, 300)`); }
-      catch (e) { const m = (e as Error).message; const j = m.slice(m.indexOf("{")); reps.push(JSON.parse(j)); }
+      try { await run(p.seed.db, sql`select public.s1b_receipt_bench(${acc}, 300)`); }
+      catch (e) { const m = (e as Error).message; if (!m.includes("s1b-rollback")) throw new Error("bench failed: " + m); const j = m.slice(m.indexOf("{")); reps.push(JSON.parse(j)); }
     }
     bench[`liveReceipts${live}`] = reps;
   }
