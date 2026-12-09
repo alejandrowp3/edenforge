@@ -1,30 +1,49 @@
-# Codex task P2 — Foundation: schema and recovery v4 (no API, no UI)
+# Codex task P2 — Compatibility, recovery v4 and schema foundation (no API, no UI)
 
-Read first: `docs/strategy-requests-technical-plan.md` (§3, §4, §7, §8, §9, §12, §14 P2), `docs/strategy-requests-discovery.md`, `docs/release-2.0-runbook.md`, `AGENTS.md`.
+Read first: `docs/strategy-requests-technical-plan.md` (§3, §3.1, §3.2, §4, §6, §7, §8, §9, §12, §14 P2a/P2b, §18), `docs/strategy-requests-discovery.md` (§14), `docs/release-2.0-runbook.md`, `AGENTS.md`. Do not reopen the 2.0 audit; do not change `Team` or `PublicTeam` schemas.
 
-## Goal
+Deliver **two separate PRs, in this order.** P2b must not be merged before P2a is released to Production (the bridge runtime must exist before the schema reaches capability 4).
 
-Prove the two riskiest assumptions before any API or UI exists: recovery v4 covers the new tables, and a request link can be re-derived after a restore.
+## PR P2a — Bridge runtime and recovery v4 tooling
 
-## Scope
+Goal: a runtime and tooling that work on capability 3 **and** 4 with Strategy Requests disabled (plan §12), so a rollback target always exists.
 
-1. Migration `drizzle/0013_*.sql`: tables `strategy_requests`, `strategy_proposals`, `strategy_request_blocks`, `strategy_write_budget` (plan §3), RLS enabled and forced, `recovery_owner` policy, column-level grants, indexes, constraints, `SECURITY DEFINER` resolver `resolve_strategy_request(token_digest)`, and capability 3 → 4 in one guarded transaction (same eligibility checks as `0012`). Update `src/server/db/schema.ts`; replace literal `3` with one exported capability constant.
-2. `src/server/strategy-requests/crypto.ts`: `deriveRequestToken` and token digest with the new label (plan §4), plus review MAC with a new label.
-3. Recovery v4: backup, restore, canonical digest and fenced ledger (plan §9.1), v3 artifacts still restorable, v4 refused by a v3 runtime.
-4. Purge: add the tables to both purge implementations, post-delete verification and tests.
+Scope
 
-## Exclusions
+1. One exported capability constant set (accepts 3 and 4) replacing literal `3` in the write guard assertions, Team Sharing service, purge and recovery code; unknown capabilities still fail closed without writing.
+2. Purge lists and post-delete verification for the new tables when capability is 4 (tables listed in plan §3), including `strategy_request_deletions` tombstones; behavior identical with the feature disabled.
+3. Recovery v4 code (plan §9): backup, canonical digest, fenced ledger with exact-cut inventory, verification that never repairs, signature label `edenforge-fenced-recovery-v4:`, v3 artifacts still readable, receipts (`strategy_commands`) excluded.
+4. Activation marker handling and the restore decision table of plan §9.2; `strategy-requests activate` and `rotate-after-restore` commands (disabled when capability is 3).
 
-No routes, services, UI, feature-flag wiring, Production change, or edit to the `Team` or `PublicTeam` schemas. Do not run the migration on Production. Numeric limits are provisional named constants.
+Acceptance (F1, F2, F3)
 
-## Acceptance
+- RB against S3 and S4 passes existing Collection, Cloud Teams, Team Sharing, copy and account-deletion suites unchanged.
+- The shipped 2.0 runtime against S4 fails closed and writes nothing (extend `cloud-teams-rollback.integration.ts`).
+- Restore table of §9.2: v3 pair into non-activated capability-4 target succeeds with empty request tables; v3 pair into activated target refused; mixed pair refused; v4 pair into capability 3 refused.
+- Tampered ledger or backup, or any inventory mismatch (deleted, withdrawn, replaced link, closed, hidden, blocked) aborts and leaves an empty `restore-blocked` target.
+- No historical or incremental ledger semantics introduced.
 
-- Token recoverability: create row, back up, restore into a disposable Neon branch, same token re-derived and digest resolves; also with rotated keyring and with the old key missing (plan §9.3).
-- Ledger prevents reopening a closed request, resurrecting a deleted one, restoring a replaced link, unhiding or un-withdrawing.
-- Cross-account RLS matrix over every new table and function.
-- Previous runtime fails closed at capability 4 and tolerates the tables (rollback test).
-- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:verify`, `pnpm test:db`, `pnpm test:deletion`, `pnpm test:recovery`.
+## PR P2b — Schema `0013` and token recoverability
+
+Scope
+
+1. `drizzle/0013_*.sql`: tables of plan §3 incl. `strategy_request_contributors`, `strategy_request_deletions`, `strategy_commands`, `strategy_command_counts`, `strategy_write_budget`; RLS enabled and forced; `recovery_owner` policy; column grants; indexes; resolver; contributor-enrollment function; expiry trigger (runtime role only); capability 3 → 4 in one guarded transaction with the `0012` eligibility checks. `src/server/db/schema.ts` updated.
+2. `src/server/strategy-requests/crypto.ts`: `deriveRequestToken`, token digest, review MAC with new labels (plan §4).
+3. Rehearsal record using a disposable Neon branch (never print secrets or keys).
+
+Acceptance
+
+- Token recoverability (plan §9.4): re-derived token equal after restore; after Replace link; with rotated keyring; with old key missing.
+- F4: create → edit → refresh → replace link → retry create returns the original stored result; same command id with different input conflicts; replay after receipt expiry returns `request-exists`; 50 concurrent identical commands apply once; receipt inventory bounded; quota counted once; restore empties receipts.
+- F5: 20 concurrent first proposals from 5 accounts yield handles exactly 1..5; one row per contributor under concurrency; handles stable across proposals, alias change, withdrawal, block, unblock and restore; never reused after purge; `db:verify` checks `next_handle > max(handle)`.
+- F6: extension on day 89 gives total lifetime over 90 days; any `expires_at` more than 90 days ahead is refused by the database trigger even when the service is bypassed; shortening refused; Reopen of an expired closed request requires a window; an expired request restores and reads as expired.
+- Cross-account RLS matrix over every new table and function; purge verification.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:verify`, `pnpm test:db`, `pnpm test:deletion`, `pnpm test:recovery`, and a clone rehearsal of both restore classes (pre- and post-activation).
+
+## Exclusions (both PRs)
+
+No routes, services, UI, flag wiring beyond the capability guards, Production change or migration run on Production. Numeric limits are provisional named constants.
 
 ## Evidence for review
 
-PR comment with command output and a clone rehearsal record. Use a disposable Neon branch only; never print secrets or keys.
+PR comment with command output, the rehearsal record and the compatibility matrix results.
