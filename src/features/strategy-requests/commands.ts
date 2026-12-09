@@ -96,3 +96,50 @@ export function refreshOperation(
     review: reviewed.review,
   };
 }
+
+/**
+ * A stable rendering of a command payload: object keys are emitted in sorted
+ * order at every depth, so two payloads built from the same input compare equal
+ * whatever order the properties were written in.
+ */
+export function canonicalCommandInput(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value))
+    return `[${value.map(canonicalCommandInput).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, held]) => held !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries
+    .map(
+      ([key, held]) => `${JSON.stringify(key)}:${canonicalCommandInput(held)}`,
+    )
+    .join(",")}}`;
+}
+
+/**
+ * Whether a resubmission is the *same* command rather than a new one. Only an
+ * identical payload may travel under an identity the server has already seen:
+ * anything the owner changed has to go out as a new command, so a replay can
+ * never commit something other than what the first attempt carried.
+ */
+export const sameCommandInput = (a: unknown, b: unknown) =>
+  canonicalCommandInput(a) === canonicalCommandInput(b);
+
+/**
+ * The end date a reopen would restore. P3 reopens a *closed* request only, and
+ * refuses one whose stored end date has already passed unless the command
+ * carries a new duration (`expiry-required`), so the owner is asked for one.
+ */
+export const reopenNeedsDuration = (expiresAt: string, now = Date.now()) =>
+  Date.parse(expiresAt) <= now;
+
+/**
+ * P3 refuses an extension that does not move the end date forward
+ * (`expiry-shortened`), so a duration landing on or before the current end date
+ * is never offered.
+ */
+export const extendMovesForward = (
+  days: number,
+  expiresAt: string,
+  now = Date.now(),
+) => now + days * 86_400_000 > Date.parse(expiresAt);

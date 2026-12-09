@@ -89,7 +89,13 @@ const audit = (width) => {
 
 const browser = await chromium.launch({ headless: true });
 
-async function session({ width, theme, scenario, reduced = false }) {
+async function session({
+  width,
+  theme,
+  scenario,
+  reduced = false,
+  blockCatalog = false,
+}) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     colorScheme: theme,
@@ -109,9 +115,12 @@ async function session({ width, theme, scenario, reduced = false }) {
       /* private mode */
     }
   }, theme);
-  await page.goto(`${origin}/ui-lab/requester?scenario=${scenario}`, {
-    waitUntil: "domcontentloaded",
-  });
+  await page.goto(
+    `${origin}/ui-lab/requester?scenario=${scenario}${blockCatalog ? "&catalog=broken" : ""}`,
+    {
+      waitUntil: "domcontentloaded",
+    },
+  );
   await page.getByRole("heading", { name: "Requests", level: 1 }).waitFor();
   return { context, page, errors, failed };
 }
@@ -347,6 +356,721 @@ for (const [width, theme] of [
     "an unavailable overview offers a retry",
   );
   await shot(page, "workspace-error-1280-light");
+  await context.close();
+}
+
+
+// =============================================================== correctness
+// These sections drive the REAL client hooks against the lab's stand-in and
+// read back what the client actually sent. The stand-in commits a mutation and
+// then drops its response, exactly as an interrupted network does, and keeps a
+// receipt per command id so a repeat replays instead of running twice.
+// They are still MOCKED evidence: no authentication and no database.
+
+const labCommands = (page) => page.evaluate(() => window.__lab.commands);
+const labCommits = (page) => page.evaluate(() => window.__lab.commits);
+const commandBodies = (page) =>
+  page.evaluate(() =>
+    window.__lab.seen
+      .filter((entry) => entry.body && entry.body.action === "command")
+      .map((entry) => JSON.stringify(entry.body.command)),
+  );
+const arm = (page, kind) =>
+  page.evaluate((value) => window.__lab.dropAfterCommit(value), kind);
+const labCall = (page, name, ...args) =>
+  page.evaluate(
+    ([method, rest]) => window.__lab[method](...rest),
+    [name, args],
+  );
+
+const openDetail = async (page, title) => {
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+};
+const sentinel = "The Crimson Sentinel, phase two";
+
+/** Drives one workflow up to, but not including, its confirmation. */
+const workflows = {
+  create: async (page) => {
+    await page.getByRole("button", { name: "New request" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("heading", { name: "New request" }).waitFor();
+    await dialog.getByLabel("Challenge").fill("A request that must publish once");
+    await dialog
+      .getByLabel("What is going wrong?")
+      .fill("The answer to my confirmation never arrives.");
+    await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+    await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
+    return { dialog, confirm: "Confirm and publish" };
+  },
+  edit: async (page) => {
+    await openDetail(page, sentinel);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("heading", { name: "Edit the request" }).waitFor();
+    await dialog.getByLabel("Challenge").fill("Edited exactly once");
+    return { dialog, confirm: "Save changes" };
+  },
+  replace: async (page) => {
+    await openDetail(page, sentinel);
+    await page.getByRole("button", { name: "Replace link", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("heading", { name: "Replace the link?" }).waitFor();
+    return { dialog, confirm: "Replace link" };
+  },
+  delete: async (page) => {
+    await openDetail(page, sentinel);
+    await page.getByRole("button", { name: "Delete request", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("heading", { name: "Delete this request?" }).waitFor();
+    return { dialog, confirm: "Delete request" };
+  },
+  refresh: async (page) => {
+    await openDetail(page, sentinel);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("heading", { name: "Refresh the shared collection" })
+      .waitFor();
+    await dialog.getByRole("button", { name: "Build the new snapshot" }).click();
+    await dialog.getByRole("button", { name: /^Confirm and publish v/ }).waitFor();
+    return { dialog, confirm: /^Confirm and publish v/ };
+  },
+};
+
+for (const kind of ["create", "edit", "replace", "delete", "refresh"]) {
+  const { context, page, errors } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const { dialog, confirm } = await workflows[kind](page);
+  await labCall(page, "reset");
+  await arm(page, kind);
+
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ timeout: 10_000 });
+  check(
+    (await labCommits(page)) === 1,
+    `${kind} drop: the stand-in committed the mutation once`,
+  );
+  const first = await commandBodies(page);
+  check(first.length === 1, `${kind} drop: exactly one command was sent`);
+
+  // The retry is the same command, byte for byte.
+  await dialog.getByRole("button", { name: "Retry the same attempt" }).click();
+  if (kind === "create")
+    await dialog.getByRole("heading", { name: "Link ready" }).waitFor({ timeout: 10_000 });
+  else await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+
+  const both = await commandBodies(page);
+  const sent = await labCommands(page);
+  check(both.length === 2, `${kind} retry: the attempt was repeated once`);
+  check(
+    both[0] === both[1],
+    `${kind} retry: identical payload and identity were resent`,
+  );
+  check(
+    sent.length === 2 && sent[0].commandId === sent[1].commandId,
+    `${kind} retry: the original command identity was reused`,
+  );
+  check(sent[1]?.replayed === true, `${kind} retry: the server replayed its receipt`);
+  check(
+    (await labCommits(page)) === 1,
+    `${kind} retry: exactly one mutation was committed in total`,
+  );
+  check(errors.length === 0, `${kind} retry: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+
+// ------------------------------------------------- one command at a time
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const { dialog, confirm } = await workflows.create(page);
+  await labCall(page, "reset");
+  await labCall(page, "hold", 600);
+  // Two clicks in the same task, before React can disable anything.
+  await dialog
+    .getByRole("button", { name: confirm })
+    .evaluate((element) => {
+      element.click();
+      element.click();
+    });
+  await dialog.getByRole("heading", { name: "Link ready" }).waitFor({ timeout: 15_000 });
+  check(
+    (await commandBodies(page)).length === 1,
+    "concurrent clicks: only one command left the client",
+  );
+  check(
+    (await labCommits(page)) === 1,
+    "concurrent clicks: only one mutation was committed",
+  );
+  await context.close();
+}
+
+// ------------------- an unresolved outcome blocks anything else from starting
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const { dialog, confirm } = await workflows.create(page);
+  await labCall(page, "reset");
+  await arm(page, "create");
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog.getByText(/outcome of your last attempt is unknown/i).waitFor();
+  const afterDrop = (await commandBodies(page)).length;
+
+  // Changed input must not inherit an identity whose outcome is unknown.
+  await dialog.getByRole("button", { name: "Back to the request" }).click();
+  await dialog.getByLabel("Challenge").fill("A different challenge entirely");
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: /Retry the same attempt|Confirm and publish/ }).click();
+  await dialog.getByText(/has not been accounted for yet/i).waitFor({ timeout: 10_000 });
+  check(
+    (await commandBodies(page)).length === afterDrop,
+    "changed input: nothing was sent while the earlier outcome was unknown",
+  );
+
+  // A different operation is refused the same way.
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: "Close request", exact: true }).click();
+  const confirmClose = page.getByRole("dialog");
+  await confirmClose.getByRole("heading", { name: "Close this request?" }).waitFor();
+  await confirmClose.getByRole("button", { name: "Close request" }).click();
+  await confirmClose.getByText(/has not been accounted for yet/i).waitFor({ timeout: 10_000 });
+  check(
+    (await commandBodies(page)).length === afterDrop,
+    "another operation: nothing was sent while the earlier outcome was unknown",
+  );
+  check(
+    (await labCommits(page)) === 1,
+    "blocked attempts: still exactly one committed mutation",
+  );
+  await context.close();
+}
+
+// ------------------------- releasing the identity is explicit, and starts anew
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const { dialog, confirm } = await workflows.create(page);
+  await labCall(page, "reset");
+  await arm(page, "create");
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog.getByText(/outcome of your last attempt is unknown/i).waitFor();
+  const held = (await labCommands(page))[0].commandId;
+
+  await dialog.getByRole("button", { name: "Reload the current state" }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ state: "detached", timeout: 10_000 });
+  await dialog.getByRole("button", { name: "Back to the request" }).click();
+  await dialog.getByLabel("Challenge").fill("Changed after an explicit reload");
+  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByText(/already exists/i).waitFor({ timeout: 10_000 });
+  const sent = await labCommands(page);
+  check(
+    sent.length === 2 && sent[1].commandId !== held,
+    "after an explicit reload, changed input goes out as a new command",
+  );
+  check(
+    (await labCommits(page)) === 1,
+    "the changed command was refused, so the request was published only once",
+  );
+  await context.close();
+}
+
+// ======================================================= account lifecycle
+{
+  const { context, page, errors } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  // A reviewed snapshot and an open dialog, so there is private state to lose.
+  await workflows.create(page);
+  await labCall(page, "signInAs", "b");
+  await page.getByText("The second traveller's own private request").waitFor({ timeout: 10_000 });
+  check(
+    (await page.getByText(sentinel).count()) === 0,
+    "A → B: the previous account's requests are gone from the screen",
+  );
+  check(
+    (await page.getByRole("dialog").count()) === 0,
+    "A → B: the open dialog and its reviewed snapshot did not survive",
+  );
+  check(
+    (await page.getByText(/session expired/i).count()) === 0,
+    "A → B: a late answer for A did not expire B's session",
+  );
+
+  await labCall(page, "signInAs", "a");
+  await page.getByText(sentinel).waitFor({ timeout: 10_000 });
+  check(
+    (await page.getByText("The second traveller's own private request").count()) === 0,
+    "A → B → A: B's requests are not shown to A",
+  );
+  // A half-filled form must not come back either.
+  await page.getByRole("button", { name: "New request" }).click();
+  const fresh = page.getByRole("dialog");
+  await fresh.getByRole("heading", { name: "New request" }).waitFor();
+  check(
+    (await fresh.getByLabel("Challenge").inputValue()) === "",
+    "A → B → A: the new request form starts empty",
+  );
+  await page.keyboard.press("Escape");
+
+  await labCall(page, "signInAs", null);
+  await page.getByText(/Sign in to continue|Your session expired/).waitFor({ timeout: 10_000 });
+  check(
+    (await page.getByText(sentinel).count()) === 0,
+    "A → signed out: nothing private is left on screen",
+  );
+  check(errors.length === 0, `account lifecycle: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+
+// -------------------------------- the account changes while work is in flight
+for (const moment of ["preview", "confirmation", "link"]) {
+  const { context, page, errors } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const dialog = page.getByRole("dialog");
+  if (moment === "preview") {
+    await page.getByRole("button", { name: "New request" }).click();
+    await dialog.getByRole("heading", { name: "New request" }).waitFor();
+    await dialog.getByLabel("Challenge").fill("Switched mid-preview");
+    await dialog.getByLabel("What is going wrong?").fill("The account changes.");
+    await labCall(page, "hold", 800);
+    await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  } else if (moment === "confirmation") {
+    const started = await workflows.create(page);
+    await labCall(page, "hold", 800);
+    await started.dialog.getByRole("button", { name: started.confirm }).click();
+  } else {
+    await openDetail(page, sentinel);
+    await labCall(page, "hold", 800);
+  }
+  await labCall(page, "signInAs", "b");
+  // A deep link to the previous account s request stays on screen as an
+  // address, and the new account is told it is not available — which is the
+  // point: nothing of the previous owner is rendered either way.
+  await page
+    .getByText(
+      /The second traveller.s own private request|This request is not available/,
+    )
+    .waitFor({ timeout: 20_000 });
+  check(
+    (await page.getByText(sentinel).count()) === 0,
+    `account change during ${moment}: no private data of the previous account is shown`,
+  );
+  check(
+    (await page.getByText(/session expired/i).count()) === 0,
+    `account change during ${moment}: the new session was not expired by a late answer`,
+  );
+  check(
+    errors.length === 0,
+    `account change during ${moment}: console error ${errors[0] ?? ""}`,
+  );
+  await context.close();
+}
+
+// ==================================== stale reads and stale edits (F31-3)
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await labCall(page, "elsewhere", "delete");
+  await labCall(page, "refetch");
+  await page.getByText("This request is not available").waitFor({ timeout: 10_000 });
+  check(
+    (await page.getByRole("button", { name: "Delete request", exact: true }).count()) === 0,
+    "deleted elsewhere: the mutation controls are gone, not left live over stale detail",
+  );
+  check(
+    (await page.getByLabel("Snapshot versions").count()) === 0,
+    "deleted elsewhere: the private snapshot history is gone",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await page.getByText(/edenforge\.example\/r#r=/).waitFor();
+  const before = await page.evaluate(
+    () => window.__lab.seen.filter((entry) => entry.body?.action === "link").length,
+  );
+  await labCall(page, "elsewhere", "replace");
+  await labCall(page, "refetch");
+  let reread = true;
+  try {
+    await page.waitForFunction(
+      (count) =>
+        window.__lab.seen.filter((entry) => entry.body?.action === "link")
+          .length > count,
+      before,
+      { timeout: 10_000 },
+    );
+  } catch {
+    reread = false;
+  }
+  check(
+    reread,
+    "link replaced elsewhere: the owner s link is read again for the new generation",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await labCall(page, "disable");
+  await labCall(page, "refetch");
+  await page.getByText("This request is not available").waitFor({ timeout: 10_000 });
+  check(
+    (await page.getByRole("button", { name: "Replace link", exact: true }).count()) === 0,
+    "installation disabled after a read: nothing private and no control is left on screen",
+  );
+  await context.close();
+}
+
+for (const [what, open, heading] of [
+  ["edit", "Edit", "Edit the request"],
+  ["refresh", "Refresh", "Refresh the shared collection"],
+  ["generation", "Edit", "Edit the request"],
+]) {
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: open, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: heading }).waitFor();
+  const sentBefore = (await commandBodies(page)).length;
+  await labCall(page, "elsewhere", what === "generation" ? "generation" : what);
+  await labCall(page, "refetch");
+  await dialog.getByText("This request has changed").waitFor({ timeout: 10_000 });
+  const action =
+    what === "refresh" ? /^Confirm and publish v|^Build the new snapshot/ : "Save changes";
+  const button = dialog.getByRole("button", { name: action }).first();
+  if (await button.count())
+    check(
+      what === "refresh" || (await button.isDisabled()),
+      `${what} elsewhere: the draft cannot be submitted against the newer revision`,
+    );
+  check(
+    (await commandBodies(page)).length === sentBefore,
+    `${what} elsewhere: no command was sent against the state the owner did not review`,
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await labCall(page, "offline", true);
+  await labCall(page, "refetch");
+  await page.getByText("This may not be the latest version").waitFor({ timeout: 10_000 });
+  check(
+    await page.getByRole("heading", { name: sentinel, level: 1 }).isVisible(),
+    "a transport failure keeps the last good read, marked stale, rather than discarding it",
+  );
+  await context.close();
+}
+
+// ============================= closed and expired lifecycle (F31-4)
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  // A closed request whose end date is still ahead keeps it.
+  await openDetail(page, "Tower floor 80");
+  await page.getByRole("button", { name: "Reopen request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Reopen this request?" }).waitFor();
+  check(
+    (await dialog.getByRole("radio", { name: /^Keep / }).count()) === 1,
+    "reopen before expiry: keeping the current end date is offered",
+  );
+  await labCall(page, "reset");
+  await dialog.getByRole("button", { name: "Reopen request" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  const kept = await page.evaluate(() =>
+    window.__lab.seen
+      .filter((entry) => entry.body?.action === "command")
+      .map((entry) => entry.body.command.operation),
+  );
+  check(
+    kept.length === 1 && kept[0].kind === "reopen" && !("expiresInDays" in kept[0]),
+    "reopen before expiry: no duration is sent, so the stored end date stands",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  // A closed request whose end date has passed must collect a new one.
+  await openDetail(page, "Closed last season");
+  await page.getByRole("button", { name: "Reopen request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Reopen this request?" }).waitFor();
+  check(
+    (await dialog.getByRole("radio", { name: /^Keep / }).count()) === 0,
+    "reopen after expiry: keeping the elapsed end date is not offered",
+  );
+  check(
+    await dialog.getByRole("button", { name: "Reopen request" }).isDisabled(),
+    "reopen after expiry: nothing can be sent until a new end date is chosen",
+  );
+  await shot(page, "reopen-expired-1280-light");
+  await labCall(page, "reset");
+  await dialog.getByRole("radio", { name: /^30 days/ }).click();
+  await dialog.getByRole("button", { name: "Reopen request" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  const reopened = await page.evaluate(() =>
+    window.__lab.seen
+      .filter((entry) => entry.body?.action === "command")
+      .map((entry) => entry.body.command.operation),
+  );
+  check(
+    reopened.length === 1 && reopened[0].expiresInDays === 30,
+    "reopen after expiry: the chosen duration travels with the reopen command",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  // An end date 60 days out: only a longer one may be offered.
+  await openDetail(page, "紅蓮の守護者");
+  await page.getByRole("button", { name: /Change end date/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Change the end date" }).waitFor();
+  const offered = await dialog.getByRole("radio").allInnerTexts();
+  check(
+    offered.length === 1 && offered[0].includes("90 days"),
+    `extend: only a later end date is offered (got ${JSON.stringify(offered)})`,
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  // Extending a closed request changes the date and nothing else.
+  await openDetail(page, "Tower floor 80");
+  await page.getByRole("button", { name: /Change end date/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Change the end date" }).waitFor();
+  check(
+    (await dialog.getByText(/does not reopen the request/i).count()) > 0,
+    "extend on a closed request: it is not described as reopening it",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: "Replace link", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Replace the link?" }).waitFor();
+  check(
+    (await dialog.getByText(/no longer available/i).count()) > 0,
+    "replace: a replaced address is described as unavailable",
+  );
+  check(
+    (await dialog.getByText(/see a closed page/i).count()) === 0,
+    "replace: it is not described as closing the request",
+  );
+  await context.close();
+}
+
+// ================================ inspection without a usable catalog
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: "Inspect", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Visitors see \d+ forms/).waitFor();
+  check(
+    (await dialog.getByText(/not in this catalog version/i).count()) > 0,
+    "a shared form the catalog does not have is kept and explained, never dropped",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+    blockCatalog: true,
+  });
+  // Opened straight at the request, so the address keeps the switch that makes
+  // the catalog reference unreachable.
+  await page.goto(
+    `${origin}/ui-lab/requester?scenario=workspace&catalog=broken&r=0192f2a0-0000-7000-8000-00000000a001`,
+    { waitUntil: "domcontentloaded" },
+  );
+  await page.getByRole("heading", { name: sentinel, level: 1 }).waitFor();
+  await page.getByRole("button", { name: "Inspect", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Visitors see \d+ forms/).waitFor();
+  // The catalog query retries with a backoff before it settles as failed.
+  let reported = true;
+  try {
+    await dialog
+      .getByText(/Names cannot be shown right now/i)
+      .waitFor({ timeout: 30_000 });
+  } catch {
+    reported = false;
+  }
+  check(
+    reported,
+    "a catalog that will not load is reported, not left as a permanent loading line",
+  );
+  check(
+    (await dialog.getByText(/not shared as owned/).count()) > 0,
+    "without a catalog the inspection still states what absence means",
+  );
+  await shot(page, "snapshot-inspection-no-catalog-1280-light");
+  await context.close();
+}
+
+// =========================== 768px, keyboard and reduced motion coverage
+for (const theme of ["light", "dark"]) {
+  const { context, page, errors } = await session({
+    width: 768,
+    theme,
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  await shot(page, `workspace-768-${theme}`);
+  await page.getByRole("button", { name: "New request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "New request" }).waitFor();
+  const report = await page.evaluate(audit, 768);
+  check(report.overflow <= 0, `768 ${theme} dialog: overflow ${report.overflow}`);
+  check(report.unnamed.length === 0, `768 ${theme} dialog: unnamed ${report.unnamed[0] ?? ""}`);
+  check(report.small.length === 0, `768 ${theme} dialog: small target ${report.small[0] ?? ""}`);
+  await shot(page, `new-request-768-${theme}`);
+  check(errors.length === 0, `768 ${theme}: console error ${errors[0] ?? ""}`);
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 768,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await openDetail(page, sentinel);
+  // Focus is contained while a dialog is open, and restored when it closes.
+  const trigger = page.getByRole("button", { name: "Delete request", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Delete this request?" }).waitFor();
+  for (let step = 0; step < 12; step++) await page.keyboard.press("Tab");
+  check(
+    await page.evaluate(() => !!document.activeElement?.closest("dialog")),
+    "keyboard: tabbing stays inside the open dialog",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  check(
+    await trigger.evaluate((element) => element === document.activeElement),
+    "keyboard: closing returns focus to the control that opened the dialog",
+  );
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 768,
+    theme: "light",
+    scenario: "workspace",
+    reduced: true,
+  });
+  await openDetail(page, sentinel);
+  await page.getByRole("button", { name: "Replace link", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "Replace the link?" }).waitFor();
+  check(
+    await page.evaluate(() => {
+      const element = document.querySelector("dialog > div > div");
+      if (!element) return false;
+      const style = getComputedStyle(element);
+      // Opacity may still cross-fade; what must not happen is a slide or a
+      // scale, so the transform is identity from the first frame.
+      return (
+        style.transform === "none" ||
+        style.transform === "matrix(1, 0, 0, 1, 0, 0)"
+      );
+    }),
+    "reduced motion: a dialog opens in place, with no movement or scaling",
+  );
   await context.close();
 }
 

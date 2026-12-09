@@ -1,3 +1,5 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 /**
  * Account-scoped cache keys. Every private Strategy Requests read lives under
  * the owner's account id, so a guest and two signed-in accounts can never share
@@ -15,3 +17,18 @@ export const strategyWorkKey = (account: string) =>
 
 /** The prefix every private entry shares, used to drop another account's state. */
 export const strategyPrivateRoot = "private-strategy-requests";
+
+/**
+ * Drops every private Strategy Requests entry of one account and stops any
+ * command still in flight for it. The account lifecycle owns this call: the
+ * navigation badge reads the private overview without the workspace being
+ * mounted, so cleanup must not depend on a component still being on screen.
+ */
+export function clearStrategyAccount(client: QueryClient, account: string) {
+  const key = strategyPrivateKey(account);
+  client
+    .getQueryData<{ controller?: AbortController }>(strategyWorkKey(account))
+    ?.controller?.abort();
+  void client.cancelQueries({ queryKey: key });
+  client.removeQueries({ queryKey: key });
+}

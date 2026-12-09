@@ -12,14 +12,21 @@ import { Chip } from "./pieces";
 import { formAvailability } from "./status";
 import type { StrategySnapshot } from "./schema";
 
-/** The catalog behind the requests screens. It is the shared, static query. */
+/**
+ * The catalog behind the requests screens. It is the shared, static query.
+ * Whether it failed is reported separately: an inspection has to stay truthful
+ * about the snapshot even when the names and portraits cannot be fetched.
+ */
 export function useRequestsCatalog() {
   const reference = useContext(TeamCatalogReference);
   const query = useQuery({
     ...catalogQuery(reference ?? { url: "", version: "" }),
     enabled: !!reference,
   });
-  return query.data ?? null;
+  return {
+    data: query.data ?? null,
+    failed: !!reference && !query.data && !query.isPending,
+  };
 }
 
 const awakeningLabel: Record<string, string> = {
@@ -88,10 +95,13 @@ function SnapshotTile({
 export function SnapshotInspector({
   snapshot,
   catalog,
+  catalogFailed,
   version,
 }: {
   snapshot: StrategySnapshot;
   catalog: Catalog | null;
+  /** The catalog could not be fetched. The snapshot is still described fully. */
+  catalogFailed?: boolean;
   version?: number;
 }) {
   const forms = useMemo(() => {
@@ -136,9 +146,19 @@ export function SnapshotInspector({
           refresh this snapshot.
         </p>
       ) : !catalog ? (
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          Loading the character catalog…
-        </p>
+        catalogFailed ? (
+          <InlineNotice tone="warning" title="Names cannot be shown right now">
+            The character catalog did not load, so these forms cannot be named
+            or pictured here. The snapshot is unaffected: it holds the{" "}
+            {snapshot.forms.length}{" "}
+            {snapshot.forms.length === 1 ? "form" : "forms"} counted above, with
+            exactly the disclosure listed above, and that is what is published.
+          </InlineNotice>
+        ) : (
+          <p role="status" className="font-sans text-[14px] text-text-2">
+            Loading the character catalog…
+          </p>
+        )
       ) : (
         <>
           <ul

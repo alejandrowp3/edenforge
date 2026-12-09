@@ -44,17 +44,28 @@ import {
 } from "./pieces";
 import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
 import { videosSchema } from "./video";
-import { refreshOperation } from "./commands";
+import {
+  extendMovesForward,
+  refreshOperation,
+  reopenNeedsDuration,
+} from "./commands";
 
 type Api = ReturnType<typeof useStrategyRequests>;
 type Detail = z.infer<typeof requestDetailSchema>;
 type Reviewed = z.infer<typeof previewResponseSchema>;
 type Duration = (typeof requestDurationDays)[number];
 type EditMetadata = Extract<
-  Parameters<Api["run"]>[1],
+  Parameters<Api["run"]>[2],
   { kind: "edit" }
 >["metadata"];
 type Source = "cloud" | "guest-published";
+/** What an open dialog was opened against. Never re-read while it is open. */
+type Expected = {
+  revision: number;
+  snapshotVersion: number;
+  linkGeneration: number;
+  generation: string;
+};
 type Sheet =
   | "edit"
   | "inspect"
@@ -73,6 +84,9 @@ function Confirm({
   destructive,
   busy,
   failure,
+  held,
+  conflict,
+  onDiscard,
   onConfirm,
   onClose,
   children,
@@ -82,6 +96,11 @@ function Confirm({
   destructive?: boolean;
   busy: boolean;
   failure?: string;
+  /** This dialog's own command is out there with no answer yet. */
+  held?: boolean;
+  /** The request moved while this dialog was open, so nothing may be sent. */
+  conflict?: string;
+  onDiscard?: () => void;
   onConfirm: () => void;
   onClose: () => void;
   children: React.ReactNode;
@@ -89,6 +108,21 @@ function Confirm({
   return (
     <Dialog title={title} serif={false} closeDisabled={busy} onClose={onClose}>
       <div className="flex flex-col gap-3 font-sans text-[14.5px] text-text-2">
+        {conflict && (
+          <InlineNotice tone="warning" title="This request has changed">
+            {conflict}
+          </InlineNotice>
+        )}
+        {held && (
+          <InlineNotice
+            tone="warning"
+            title="The outcome of your last attempt is unknown"
+            live={false}
+          >
+            Retry the same attempt — the server answers with the original result
+            rather than running it twice — or reload the current state.
+          </InlineNotice>
+        )}
         {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         {children}
       </div>
@@ -96,12 +130,18 @@ function Confirm({
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
+        {held && onDiscard && (
+          <Button onClick={onDiscard} disabled={busy}>
+            Reload the current state
+          </Button>
+        )}
         <Button
           variant={destructive ? "destructive" : "primary"}
           loading={busy}
+          disabled={!!conflict}
           onClick={onConfirm}
         >
-          {confirmLabel}
+          {held ? "Retry the same attempt" : confirmLabel}
         </Button>
       </div>
     </Dialog>
@@ -121,7 +161,7 @@ export function RequestDetail({
   source: Source;
   onBack: () => void;
 }) {
-  const { detail, status, error } = useStrategyRequestDetail(
+  const { detail, status, error, stale } = useStrategyRequestDetail(
     account,
     requestId,
     true,
@@ -131,6 +171,12 @@ export function RequestDetail({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [reconcile, setReconcile] = useState<string>();
+  // The state the owner is actually acting on, captured when the dialog opens.
+  // Commands carry these numbers, so a background refetch can never move the
+  // revision, the snapshot version or the recovery generation underneath an
+  // open draft or confirmation.
+  const [expected, setExpected] = useState<Expected | null>(null);
 
   const [held, setHeld] = useState<{ generation: number; url: string } | null>(
     null,
@@ -188,23 +234,57 @@ export function RequestDetail({
     );
 
   const closed = detail.status !== "open";
+  const current = detail;
   const close = () => {
     setSheet(null);
+    setExpected(null);
     setFailure(undefined);
     setBusy(false);
   };
+  const openSheet = (next: Exclude<Sheet, null>) => {
+    if (!api.overview) return;
+    setExpected({
+      revision: current.revision,
+      snapshotVersion: current.snapshotVersion,
+      linkGeneration: current.linkGeneration,
+      generation: api.overview.generation,
+    });
+    setFailure(undefined);
+    setReconcile(undefined);
+    setSheet(next);
+  };
+  // Nothing is resubmitted against a newer revision: the owner is told what
+  // moved and reopens the action against the state now on screen.
+  const conflict =
+    expected &&
+    (current.revision !== expected.revision ||
+      current.snapshotVersion !== expected.snapshotVersion ||
+      current.linkGeneration !== expected.linkGeneration ||
+      api.overview?.generation !== expected.generation)
+      ? "It changed somewhere else while this was open. Close this, look at the current version, and choose again."
+      : undefined;
+  const intentFor = (kind: string) => `${kind}:${requestId}`;
+  const heldFor = (kind: string) =>
+    api.work?.phase === "uncertain" && api.work.intent === intentFor(kind);
 
-  /** Runs one lifecycle command and keeps the dialog open on a refusal. */
+  /**
+   * Runs one lifecycle command under its workflow's identity. A repeat of the
+   * same confirmation replays; a refusal that retires the review closes the
+   * dialog so the owner reconciles against the current state instead of
+   * resubmitting an old draft.
+   */
   const command = async (
-    operation: Parameters<Api["run"]>[1],
+    kind: string,
+    operation: Parameters<Api["run"]>[2],
     description: string,
     after?: () => void,
   ) => {
-    if (!api.overview) return;
+    if (!expected) return;
     setBusy(true);
     setFailure(undefined);
     const outcome = await api.run(
-      api.overview.generation,
+      intentFor(kind),
+      expected.generation,
       operation,
       description,
     );
@@ -213,6 +293,13 @@ export function RequestDetail({
       setNotice(`${description} done.`);
       close();
       after?.();
+      return;
+    }
+    // Already on its way: this click starts nothing.
+    if (outcome.status === "busy") return;
+    if (outcome.status === "rejected" && outcome.review) {
+      close();
+      setReconcile(outcome.message);
       return;
     }
     setFailure(outcome.message);
@@ -243,16 +330,36 @@ export function RequestDetail({
           {notice}
         </InlineNotice>
       )}
+      {reconcile && (
+        <InlineNotice
+          tone="warning"
+          title="Nothing was changed"
+          onDismiss={() => setReconcile(undefined)}
+        >
+          {reconcile}
+        </InlineNotice>
+      )}
+      {stale && (
+        <InlineNotice tone="warning" title="This may not be the latest version">
+          The last check did not reach EdenForge, so what you see is the last
+          copy that did. Nothing has been changed.
+        </InlineNotice>
+      )}
       {api.work?.phase === "uncertain" && (
         <InlineNotice
           tone="warning"
           title="The outcome of the last change is unknown"
           actions={
-            api.canRetry ? (
-              <Button onClick={() => void api.retry()}>
-                Retry the same attempt
+            <>
+              {api.canRetry && (
+                <Button onClick={() => void api.retry()}>
+                  Retry the same attempt
+                </Button>
+              )}
+              <Button onClick={() => void api.discard()}>
+                Reload the current state
               </Button>
-            ) : undefined
+            </>
           }
         >
           {api.work.message}
@@ -262,7 +369,10 @@ export function RequestDetail({
         <InlineNotice tone="info" title="This request is closed">
           Visitors with the link see a short closed notice, not your characters
           or videos. Everything already received stays here. Reopen it to accept
-          proposals again.
+          proposals again
+          {reopenNeedsDuration(detail.expiresAt)
+            ? "; its end date has passed, so reopening asks you for a new one."
+            : "."}
         </InlineNotice>
       )}
       {detail.status === "expired" && (
@@ -301,7 +411,7 @@ export function RequestDetail({
                   icon={
                     <Pencil size={15} strokeWidth={1.9} aria-hidden="true" />
                   }
-                  onClick={() => setSheet("edit")}
+                  onClick={() => openSheet("edit")}
                 >
                   Edit
                 </Button>
@@ -361,7 +471,7 @@ export function RequestDetail({
               icon={
                 <RefreshCw size={15} strokeWidth={1.9} aria-hidden="true" />
               }
-              onClick={() => setSheet("replace")}
+              onClick={() => openSheet("replace")}
             >
               Replace link
             </Button>
@@ -381,7 +491,7 @@ export function RequestDetail({
             <div className="flex flex-wrap gap-2">
               <Button
                 icon={<Eye size={15} strokeWidth={1.9} aria-hidden="true" />}
-                onClick={() => setSheet("inspect")}
+                onClick={() => openSheet("inspect")}
               >
                 Inspect
               </Button>
@@ -390,7 +500,7 @@ export function RequestDetail({
                   icon={
                     <RefreshCw size={15} strokeWidth={1.9} aria-hidden="true" />
                   }
-                  onClick={() => setSheet("refresh")}
+                  onClick={() => openSheet("refresh")}
                 >
                   Refresh
                 </Button>
@@ -424,16 +534,18 @@ export function RequestDetail({
             {detail.status === "open" ? (
               <Button
                 icon={<Lock size={15} strokeWidth={1.9} aria-hidden="true" />}
-                onClick={() => setSheet("close")}
+                onClick={() => openSheet("close")}
               >
                 Close request
               </Button>
             ) : detail.status === "closed" ? (
-              <Button onClick={() => setSheet("reopen")}>Reopen request</Button>
+              <Button onClick={() => openSheet("reopen")}>
+                Reopen request
+              </Button>
             ) : null}
             <Button
               icon={<Clock size={15} strokeWidth={1.9} aria-hidden="true" />}
-              onClick={() => setSheet("extend")}
+              onClick={() => openSheet("extend")}
             >
               {detail.status === "expired"
                 ? "Extend to reopen"
@@ -443,7 +555,7 @@ export function RequestDetail({
               variant="tertiary"
               className="text-error"
               icon={<Trash2 size={15} strokeWidth={1.9} aria-hidden="true" />}
-              onClick={() => setSheet("delete")}
+              onClick={() => openSheet("delete")}
             >
               Delete request
             </Button>
@@ -466,7 +578,8 @@ export function RequestDetail({
           <SheetBody>
             <SnapshotInspector
               snapshot={detail.snapshot}
-              catalog={catalog}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
               version={detail.snapshotVersion}
             />
           </SheetBody>
@@ -476,18 +589,22 @@ export function RequestDetail({
         </Dialog>
       )}
 
-      {sheet === "edit" && (
+      {sheet === "edit" && expected && (
         <EditSheet
           detail={detail}
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("edit")}
+          onDiscard={() => void api.discard()}
           onClose={close}
           onSave={(metadata) =>
             void command(
+              "edit",
               {
                 kind: "edit",
                 requestId,
-                expectedRevision: detail.revision,
+                expectedRevision: expected.revision,
                 metadata,
               },
               "Saving the changes",
@@ -496,26 +613,36 @@ export function RequestDetail({
         />
       )}
 
-      {sheet === "refresh" && (
+      {sheet === "refresh" && expected && (
         <RefreshSheet
           api={api}
           detail={detail}
+          expected={expected}
+          conflict={conflict}
           catalog={catalog}
           source={source}
+          onReconcile={(message) => {
+            close();
+            setReconcile(message);
+          }}
           onClose={close}
         />
       )}
 
-      {sheet === "close" && (
+      {sheet === "close" && expected && (
         <Confirm
           title="Close this request?"
           confirmLabel="Close request"
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("close")}
+          onDiscard={() => void api.discard()}
           onClose={close}
           onConfirm={() =>
             void command(
-              { kind: "close", requestId, expectedRevision: detail.revision },
+              "close",
+              { kind: "close", requestId, expectedRevision: expected.revision },
               "Closing the request",
             )
           }
@@ -528,39 +655,46 @@ export function RequestDetail({
         </Confirm>
       )}
 
-      {sheet === "reopen" && (
-        <Confirm
-          title="Reopen this request?"
-          confirmLabel="Reopen request"
+      {sheet === "reopen" && expected && (
+        <ReopenSheet
+          detail={detail}
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("reopen")}
+          onDiscard={() => void api.discard()}
           onClose={close}
-          onConfirm={() =>
+          onConfirm={(days) =>
             void command(
-              { kind: "reopen", requestId, expectedRevision: detail.revision },
+              "reopen",
+              {
+                kind: "reopen",
+                requestId,
+                expectedRevision: expected.revision,
+                ...(days === null ? {} : { expiresInDays: days }),
+              },
               "Reopening the request",
             )
           }
-        >
-          <p>
-            The link works again and contributors can send proposals until{" "}
-            {shortDate(detail.expiresAt)}.
-          </p>
-        </Confirm>
+        />
       )}
 
-      {sheet === "extend" && (
+      {sheet === "extend" && expected && (
         <ExtendSheet
           detail={detail}
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("extend")}
+          onDiscard={() => void api.discard()}
           onClose={close}
           onConfirm={(days) =>
             void command(
+              "extend",
               {
                 kind: "extend",
                 requestId,
-                expectedRevision: detail.revision,
+                expectedRevision: expected.revision,
                 expiresInDays: days,
               },
               "Changing the end date",
@@ -569,29 +703,37 @@ export function RequestDetail({
         />
       )}
 
-      {sheet === "replace" && (
+      {sheet === "replace" && expected && (
         <Confirm
           title="Replace the link?"
           confirmLabel="Replace link"
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("replace")}
+          onDiscard={() => void api.discard()}
           onClose={close}
           onConfirm={() =>
             void command(
+              "replace",
               {
                 kind: "replace",
                 requestId,
-                expectedRevision: detail.revision,
-                expectedLinkGeneration: detail.linkGeneration,
+                expectedRevision: expected.revision,
+                expectedLinkGeneration: expected.linkGeneration,
               },
               "Replacing the link",
             )
           }
         >
           <p>
-            Anyone using the current link will see a closed page. Your request,
-            its snapshot and its proposals stay exactly as they are, and
-            contributors can still edit their proposals.
+            The current address stops working. Anyone who opens it is told the
+            request is no longer available — not that it closed — and you get a
+            new link to share instead.
+          </p>
+          <p>
+            The request itself is untouched: it keeps its status, its snapshot
+            and its proposals, and contributors can still edit theirs.
           </p>
           <p className="text-text-3">
             Use this if the link reached people you did not intend.
@@ -599,17 +741,25 @@ export function RequestDetail({
         </Confirm>
       )}
 
-      {sheet === "delete" && (
+      {sheet === "delete" && expected && (
         <Confirm
           title="Delete this request?"
           confirmLabel="Delete request"
           destructive
           busy={busy}
           failure={failure}
+          conflict={conflict}
+          held={heldFor("delete")}
+          onDiscard={() => void api.discard()}
           onClose={close}
           onConfirm={() =>
             void command(
-              { kind: "delete", requestId, expectedRevision: detail.revision },
+              "delete",
+              {
+                kind: "delete",
+                requestId,
+                expectedRevision: expected.revision,
+              },
               "Deleting the request",
               onBack,
             )
@@ -654,12 +804,18 @@ function EditSheet({
   detail,
   busy,
   failure,
+  conflict,
+  held,
+  onDiscard,
   onClose,
   onSave,
 }: {
   detail: Detail;
   busy: boolean;
   failure?: string;
+  conflict?: string;
+  held?: boolean;
+  onDiscard: () => void;
   onClose: () => void;
   onSave: (metadata: EditMetadata) => void;
 }) {
@@ -682,6 +838,20 @@ function EditSheet({
       onClose={onClose}
     >
       <SheetBody>
+        {conflict && (
+          <InlineNotice tone="warning" title="This request has changed">
+            {conflict} Your draft here has not been sent.
+          </InlineNotice>
+        )}
+        {held && (
+          <InlineNotice
+            tone="warning"
+            title="The outcome of your last attempt is unknown"
+            live={false}
+          >
+            Retry the same attempt, or reload the current state.
+          </InlineNotice>
+        )}
         {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         <Field
           label="Challenge"
@@ -713,10 +883,15 @@ function EditSheet({
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
+        {held && (
+          <Button onClick={onDiscard} disabled={busy}>
+            Reload the current state
+          </Button>
+        )}
         <Button
           variant="primary"
           loading={busy}
-          disabled={!valid}
+          disabled={!valid || !!conflict}
           onClick={() =>
             onSave({
               title: title.trim(),
@@ -729,27 +904,152 @@ function EditSheet({
             })
           }
         >
-          Save changes
+          {held ? "Retry the same attempt" : "Save changes"}
         </Button>
       </SheetFooter>
     </Dialog>
   );
 }
 
-function ExtendSheet({
+/**
+ * Reopening is a command about a *closed* request. P3 restores its stored end
+ * date when that date is still ahead, and refuses the command outright when it
+ * has passed, so a new duration is collected in exactly that case.
+ */
+function ReopenSheet({
   detail,
   busy,
   failure,
+  conflict,
+  held,
+  onDiscard,
   onClose,
   onConfirm,
 }: {
   detail: Detail;
   busy: boolean;
   failure?: string;
+  conflict?: string;
+  held?: boolean;
+  onDiscard: () => void;
+  onClose: () => void;
+  /** `null` keeps the stored end date; a number sets a new one. */
+  onConfirm: (days: Duration | null) => void;
+}) {
+  const needsDuration = reopenNeedsDuration(detail.expiresAt);
+  const forward = requestDurationDays.filter((days) =>
+    extendMovesForward(days, detail.expiresAt),
+  );
+  const [choice, setChoice] = useState<number | null>(needsDuration ? null : 0);
+  const options = [
+    ...(needsDuration
+      ? []
+      : [{ value: 0, label: `Keep ${shortDate(detail.expiresAt)}` }]),
+    ...forward.map((days) => ({
+      value: days,
+      label: `${days} days`,
+      hint: endsOn(days),
+    })),
+  ];
+  return (
+    <Dialog
+      title="Reopen this request?"
+      serif={false}
+      closeDisabled={busy}
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-4 font-sans text-[14.5px] text-text-2">
+        {conflict && (
+          <InlineNotice tone="warning" title="This request has changed">
+            {conflict}
+          </InlineNotice>
+        )}
+        {held && (
+          <InlineNotice
+            tone="warning"
+            title="The outcome of your last attempt is unknown"
+            live={false}
+          >
+            Retry the same attempt, or reload the current state.
+          </InlineNotice>
+        )}
+        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
+        {needsDuration ? (
+          <p>
+            The link works again and contributors can send proposals. This
+            request&rsquo;s end date, {shortDate(detail.expiresAt)}, has already
+            passed, so choose a new one.
+          </p>
+        ) : (
+          <p>
+            The link works again and contributors can send proposals. Keep the
+            end date it already has, or give it a later one. An end date cannot
+            be brought forward.
+          </p>
+        )}
+        <ChoiceGroup
+          label="End date"
+          value={choice}
+          options={options}
+          onChange={setChoice}
+          disabled={busy}
+        />
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        {held && (
+          <Button onClick={onDiscard} disabled={busy}>
+            Reload the current state
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={choice === null || !!conflict}
+          onClick={() =>
+            choice !== null &&
+            onConfirm(choice === 0 ? null : (choice as Duration))
+          }
+        >
+          {held ? "Retry the same attempt" : "Reopen request"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Extending moves the end date forward. P3 refuses a date that is not later
+ * than the current one, so a duration that would not move it is never offered.
+ * On an expired request — one still open, whose date has passed — a longer date
+ * makes it reachable again; on a closed one it changes the date and nothing
+ * else, which is said plainly rather than described as reopening it.
+ */
+function ExtendSheet({
+  detail,
+  busy,
+  failure,
+  conflict,
+  held,
+  onDiscard,
+  onClose,
+  onConfirm,
+}: {
+  detail: Detail;
+  busy: boolean;
+  failure?: string;
+  conflict?: string;
+  held?: boolean;
+  onDiscard: () => void;
   onClose: () => void;
   onConfirm: (days: Duration) => void;
 }) {
   const [days, setDays] = useState<Duration | null>(null);
+  const forward = durationChoices.filter((choice) =>
+    extendMovesForward(choice.value, detail.expiresAt),
+  );
   return (
     <Dialog
       title={
@@ -760,35 +1060,63 @@ function ExtendSheet({
       onClose={onClose}
     >
       <div className="flex flex-col gap-4 font-sans text-[14.5px] text-text-2">
+        {conflict && (
+          <InlineNotice tone="warning" title="This request has changed">
+            {conflict}
+          </InlineNotice>
+        )}
+        {held && (
+          <InlineNotice
+            tone="warning"
+            title="The outcome of your last attempt is unknown"
+            live={false}
+          >
+            Retry the same attempt, or reload the current state.
+          </InlineNotice>
+        )}
         {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         <p>
           Choose a new end date counted from today.
           {detail.status === "expired" &&
-            " The request opens again straight away."}{" "}
+            " The request becomes reachable again straight away."}
+          {detail.status === "closed" &&
+            " This does not reopen the request: it stays closed until you reopen it."}{" "}
           An end date cannot be brought forward.
         </p>
-        <ChoiceGroup
-          label="New end date"
-          value={days}
-          options={durationChoices.map((choice) => ({
-            ...choice,
-            hint: endsOn(choice.value),
-          }))}
-          onChange={setDays}
-          disabled={busy}
-        />
+        {forward.length === 0 ? (
+          <InlineNotice tone="info" live={false}>
+            This request already ends as far ahead as EdenForge allows, so there
+            is no later date to move it to yet.
+          </InlineNotice>
+        ) : (
+          <ChoiceGroup
+            label="New end date"
+            value={days}
+            options={forward.map((choice) => ({
+              ...choice,
+              hint: endsOn(choice.value),
+            }))}
+            onChange={setDays}
+            disabled={busy}
+          />
+        )}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
+        {held && (
+          <Button onClick={onDiscard} disabled={busy}>
+            Reload the current state
+          </Button>
+        )}
         <Button
           variant="primary"
           loading={busy}
-          disabled={days === null}
+          disabled={days === null || !!conflict}
           onClick={() => days !== null && onConfirm(days)}
         >
-          Apply
+          {held ? "Retry the same attempt" : "Apply"}
         </Button>
       </div>
     </Dialog>
@@ -802,14 +1130,20 @@ function ExtendSheet({
 function RefreshSheet({
   api,
   detail,
+  expected,
+  conflict,
   catalog,
   source,
+  onReconcile,
   onClose,
 }: {
   api: Api;
   detail: Detail;
+  expected: Expected;
+  conflict?: string;
   catalog: ReturnType<typeof useRequestsCatalog>;
   source: Source;
+  onReconcile: (message: string) => void;
   onClose: () => void;
 }) {
   const [disclosure, setDisclosure] = useState(detail.snapshot.disclosure);
@@ -831,7 +1165,7 @@ function RefreshSheet({
           requestId: detail.id,
           source,
           disclosure,
-          expectedSnapshotVersion: detail.snapshotVersion,
+          expectedSnapshotVersion: expected.snapshotVersion,
           ...(collection ? { collection } : {}),
         }),
       );
@@ -846,25 +1180,40 @@ function RefreshSheet({
     }
   };
 
+  const intent = `refresh:${detail.id}`;
+  const held = api.work?.phase === "uncertain" && api.work.intent === intent;
+
   const publish = async () => {
-    if (!reviewed || !api.overview) return;
+    if (!reviewed) return;
     setBusy(true);
     setFailure(undefined);
     const outcome = await api.run(
-      reviewed.generation,
+      intent,
+      // The generation and the versions the owner reviewed against, not
+      // whatever a background read has since put in the cache.
+      expected.generation,
       refreshOperation(reviewed, {
-        expectedRevision: detail.revision,
-        expectedSnapshotVersion: detail.snapshotVersion,
+        expectedRevision: expected.revision,
+        expectedSnapshotVersion: expected.snapshotVersion,
       }),
       "Publishing the new snapshot",
     );
     setBusy(false);
+    // A first attempt and a replay both end the same way: the dialog closes and
+    // the request is read back.
     if (outcome.status === "ok") {
       onClose();
       return;
     }
+    if (outcome.status === "busy") return;
+    if (outcome.status === "rejected" && outcome.review) {
+      // The snapshot or the revision moved: the reviewed copy is retired and
+      // the owner builds a new one against the current state.
+      setReviewed(null);
+      onReconcile(outcome.message);
+      return;
+    }
     setFailure(outcome.message);
-    if (outcome.status === "rejected" && outcome.review) setReviewed(null);
   };
 
   return (
@@ -876,9 +1225,25 @@ function RefreshSheet({
       onClose={onClose}
     >
       <p className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2">
-        Snapshot v{detail.snapshotVersion} → v{detail.snapshotVersion + 1}
+        Snapshot v{expected.snapshotVersion} → v{expected.snapshotVersion + 1}
       </p>
       <SheetBody>
+        {conflict && (
+          <InlineNotice tone="warning" title="This request has changed">
+            {conflict} Nothing here has been published.
+          </InlineNotice>
+        )}
+        {held && (
+          <InlineNotice
+            tone="warning"
+            title="The outcome of your last attempt is unknown"
+            live={false}
+          >
+            Retry the same attempt — the server answers with the original result
+            rather than publishing a second version — or reload the current
+            state.
+          </InlineNotice>
+        )}
         {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         {reviewed ? (
           <>
@@ -888,13 +1253,14 @@ function RefreshSheet({
             </InlineNotice>
             <SnapshotInspector
               snapshot={reviewed.snapshot}
-              catalog={catalog}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
               version={reviewed.snapshotVersion}
             />
           </>
         ) : (
           <>
-            <FieldLabel>Share in v{detail.snapshotVersion + 1}</FieldLabel>
+            <FieldLabel>Share in v{expected.snapshotVersion + 1}</FieldLabel>
             <DisclosureSwitch
               checked={disclosure.stellar}
               onChange={(next) =>
@@ -932,12 +1298,20 @@ function RefreshSheet({
             <Button onClick={() => setReviewed(null)} disabled={busy}>
               Change what is shared
             </Button>
+            {held && (
+              <Button onClick={() => void api.discard()} disabled={busy}>
+                Reload the current state
+              </Button>
+            )}
             <Button
               variant="primary"
               loading={busy}
+              disabled={!!conflict}
               onClick={() => void publish()}
             >
-              Confirm and publish v{reviewed.snapshotVersion}
+              {held
+                ? "Retry the same attempt"
+                : `Confirm and publish v${reviewed.snapshotVersion}`}
             </Button>
           </>
         ) : (

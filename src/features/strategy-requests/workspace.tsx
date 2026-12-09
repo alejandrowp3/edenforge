@@ -100,7 +100,21 @@ function Section({
   );
 }
 
+/**
+ * Everything private to one owner lives under this key, so a change of account
+ * unmounts it outright: no reviewed snapshot, held link, open dialog or
+ * half-filled form can carry over into the next account's session.
+ */
 export function RequestsWorkspace() {
+  const { session } = useAccountSession();
+  return (
+    <Workspace
+      key={session.state === "signed-in" ? session.account.id : "signed-out"}
+    />
+  );
+}
+
+function Workspace() {
   const router = useRouter();
   const params = useSearchParams();
   const base = usePathname();
@@ -228,11 +242,16 @@ export function RequestsWorkspace() {
           tone="warning"
           title="The outcome of the last change is unknown"
           actions={
-            api.canRetry ? (
-              <Button onClick={() => void api.retry()}>
-                Retry the same attempt
+            <>
+              {api.canRetry && (
+                <Button onClick={() => void api.retry()}>
+                  Retry the same attempt
+                </Button>
+              )}
+              <Button onClick={() => void api.discard()}>
+                Reload the current state
               </Button>
-            ) : undefined
+            </>
           }
         >
           {api.work.message}

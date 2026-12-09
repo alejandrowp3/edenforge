@@ -19,18 +19,24 @@ export const metadata: Metadata = {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ scenario?: string; r?: string }>;
+  searchParams: Promise<{ scenario?: string; r?: string; catalog?: string }>;
 }) {
   if (
     process.env.NODE_ENV === "production" ||
     process.env.EDENFORGE_UI_LAB !== "1"
   )
     notFound();
-  const { scenario } = await searchParams;
+  const { scenario, catalog } = await searchParams;
   return (
     <RequesterLab
       scenario={scenario ?? "workspace"}
-      reference={{ url: demoPath, version: demo.version }}
+      reference={
+        // A reference that cannot be fetched, so the inspection can be checked
+        // against a catalog that is simply not there.
+        catalog === "broken"
+          ? { url: "/data/no-such-catalog.json", version: demo.version }
+          : { url: demoPath, version: demo.version }
+      }
     />
   );
 }

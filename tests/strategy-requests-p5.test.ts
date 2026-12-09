@@ -15,6 +15,10 @@ import {
   refreshOperation,
   retryDeadline,
   reviewAgainCodes,
+  sameCommandInput,
+  canonicalCommandInput,
+  reopenNeedsDuration,
+  extendMovesForward,
 } from "../src/features/strategy-requests/commands.ts";
 import {
   strategyDetailKey,
@@ -222,4 +226,82 @@ test("an expired request never reads as having days left", () => {
   const future = new Date(Date.now() + 3 * 86_400_000).toISOString();
   assert.match(statusLine("open", future), /days left$/);
   assert.equal(daysLeft(future), 3);
+});
+
+test("the same confirmation is recognised however its payload was assembled", () => {
+  const a = {
+    kind: "create",
+    requestId,
+    metadata: { title: "Sentinel", description: "Phase two" },
+    disclosure: { stellar: true, rarity: true, points: false },
+  };
+  const b = {
+    disclosure: { points: false, rarity: true, stellar: true },
+    metadata: { description: "Phase two", title: "Sentinel" },
+    requestId,
+    kind: "create",
+  };
+  assert.equal(
+    sameCommandInput(a, b),
+    true,
+    "property order must not make one confirmation look like another",
+  );
+  // Anything the owner changed is a different command and must never inherit
+  // an identity the server has already seen.
+  assert.equal(
+    sameCommandInput(a, { ...a, metadata: { ...a.metadata, title: "Other" } }),
+    false,
+  );
+  assert.equal(
+    sameCommandInput(a, {
+      ...a,
+      disclosure: { ...a.disclosure, points: true },
+    }),
+    false,
+  );
+  // Arrays keep their order: constraints are a sequence, not a set.
+  assert.equal(
+    sameCommandInput({ constraints: ["a", "b"] }, { constraints: ["b", "a"] }),
+    false,
+  );
+  // A property that is simply absent and one explicitly undefined are the
+  // same command: `JSON.stringify` would drop both on the wire too.
+  assert.equal(
+    sameCommandInput({ a: 1 }, { a: 1, videos: undefined }),
+    true,
+  );
+});
+
+test("reopening collects a new end date exactly when P3 would refuse the old one", () => {
+  const now = Date.parse("2026-01-10T00:00:00.000Z");
+  const past = "2026-01-09T23:59:59.000Z";
+  const future = "2026-02-10T00:00:00.000Z";
+  // `strategy_check_expiry(..., reopening => true)` raises `expiry-required`
+  // for a candidate at or before now, so the owner is asked for a duration.
+  assert.equal(reopenNeedsDuration(past, now), true);
+  assert.equal(reopenNeedsDuration(future, now), false);
+  assert.equal(reopenNeedsDuration(new Date(now).toISOString(), now), true);
+});
+
+test("an extension is only offered when it actually moves the end date forward", () => {
+  const now = Date.parse("2026-01-10T00:00:00.000Z");
+  const inSixtyDays = new Date(now + 60 * 86_400_000).toISOString();
+  const inThreeDays = new Date(now + 3 * 86_400_000).toISOString();
+  // P3 raises `expiry-shortened` for a date that is not later than the
+  // current one, so 7 and 30 days are never shown against a 60-day end date.
+  assert.equal(extendMovesForward(7, inSixtyDays, now), false);
+  assert.equal(extendMovesForward(30, inSixtyDays, now), false);
+  assert.equal(extendMovesForward(90, inSixtyDays, now), true);
+  for (const days of requestDurationDays)
+    assert.equal(extendMovesForward(days, inThreeDays, now), true);
+  // Exactly equal is refused by the database, so it is not offered either.
+  const inSevenDays = new Date(now + 7 * 86_400_000).toISOString();
+  assert.equal(extendMovesForward(7, inSevenDays, now), false);
+});
+
+test("a canonical payload is stable and does not depend on nesting depth", () => {
+  assert.equal(
+    canonicalCommandInput({ b: [{ y: 2, x: 1 }], a: null }),
+    '{"a":null,"b":[{"x":1,"y":2}]}',
+  );
 });

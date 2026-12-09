@@ -75,6 +75,12 @@ export function NewRequestDialog({
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [tried, setTried] = useState(false);
+  const intent = `create:${requestId}`;
+  /** This dialog's own command, still without an answer from the server. */
+  const held =
+    api.work?.phase === "uncertain" && api.work.intent === intent
+      ? api.work
+      : undefined;
 
   const titleError =
     tried && !title.trim()
@@ -141,6 +147,7 @@ export function NewRequestDialog({
     setBusy(true);
     setFailure(undefined);
     const outcome = await api.run(
+      intent,
       reviewed.generation,
       // Exactly what the server signed: its disclosure, its snapshot, its
       // expiry and its MAC, copied across without recomputation.
@@ -157,11 +164,16 @@ export function NewRequestDialog({
     );
     if (outcome.status !== "ok") {
       setBusy(false);
+      // Another command of this workspace is already on its way; this click
+      // simply does not start a second one.
+      if (outcome.status === "busy") return;
       setFailure(outcome.message);
       // A refused review cannot be confirmed again; the owner reviews afresh.
       if (outcome.status === "rejected" && outcome.review) backToForm();
       return;
     }
+    // Reached by a first attempt and by a replay alike: the request exists, so
+    // the workflow finishes where it always finishes, with the link ready.
     try {
       const current = await api.link(requestId);
       setLink(current.url);
@@ -398,7 +410,8 @@ export function NewRequestDialog({
           <SheetBody>
             <SnapshotInspector
               snapshot={reviewed.snapshot}
-              catalog={catalog}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
               version={reviewed.snapshotVersion}
             />
           </SheetBody>
@@ -411,6 +424,17 @@ export function NewRequestDialog({
       {stage === "review" && reviewed && (
         <>
           <SheetBody>
+            {held && (
+              <InlineNotice
+                tone="warning"
+                title="The outcome of your last attempt is unknown"
+                live={false}
+              >
+                It may already have been published. Retry the same attempt — the
+                server answers with the original result rather than publishing a
+                second request — or reload the current state to start again.
+              </InlineNotice>
+            )}
             {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Card>
               <FieldLabel>Challenge</FieldLabel>
@@ -436,7 +460,8 @@ export function NewRequestDialog({
             </Card>
             <SnapshotInspector
               snapshot={reviewed.snapshot}
-              catalog={catalog}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
               version={reviewed.snapshotVersion}
             />
           </SheetBody>
@@ -444,12 +469,18 @@ export function NewRequestDialog({
             <Button onClick={backToForm} disabled={busy}>
               Back to the request
             </Button>
+            {held && (
+              <Button onClick={() => void api.discard()} disabled={busy}>
+                Reload the current state
+              </Button>
+            )}
             <Button
               variant="primary"
               loading={busy}
+              disabled={api.busy}
               onClick={() => void confirm()}
             >
-              Confirm and publish
+              {held ? "Retry the same attempt" : "Confirm and publish"}
             </Button>
           </SheetFooter>
         </>

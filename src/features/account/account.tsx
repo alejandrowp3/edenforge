@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
+import { clearStrategyAccount } from "../strategy-requests/keys";
 import { readCopyReturn } from "../team-sharing/copy-return";
 import { readShareReturn } from "../team-sharing/device-source";
 
@@ -115,6 +116,10 @@ export function AccountProvider({
         queryKey: cloudCollectionKey(cloudAccount),
         exact: true,
       });
+      // Requests are private to the account, and the navigation badge reads
+      // them from anywhere in the application, so they are dropped here rather
+      // than when the workspace happens to be mounted.
+      clearStrategyAccount(client, cloudAccount);
     };
   }, [client, cloudAccount]);
   const [open, setOpen] = useState(false);

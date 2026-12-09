@@ -1,12 +1,13 @@
 "use client";
 
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  skipToken,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { z } from "zod";
 import { useAccountSession } from "../account/account";
 import { accountHeader } from "../collection/cloud-model";
@@ -22,12 +23,18 @@ import {
   type StrategyCommand,
 } from "./api";
 import type { previewSchema } from "./api";
-import { canRetryCommand, classifyOutcome, retryDeadline } from "./commands";
+import {
+  canRetryCommand,
+  classifyOutcome,
+  retryDeadline,
+  sameCommandInput,
+} from "./commands";
 import {
   strategyDetailKey,
   strategyOverviewKey,
   strategyPrivateKey,
   strategyWorkKey,
+  clearStrategyAccount,
 } from "./keys";
 
 type Preview = z.input<typeof previewSchema>;
@@ -59,6 +66,21 @@ const isSessionFailure = (error: unknown) =>
   error instanceof StrategyError &&
   (error.status === 401 || error.status === 403);
 
+/**
+ * A refusal that settles the question: the request is gone, this account may
+ * not see it, or the installation does not serve the feature. Whatever was read
+ * before is no longer the truth, so it is dropped rather than left on screen
+ * with its controls live. A transport failure proves none of that, and keeps
+ * what was read, marked stale.
+ */
+const isDefinitiveRefusal = (error: unknown) =>
+  error instanceof StrategyError &&
+  (error.status === 401 ||
+    error.status === 403 ||
+    error.status === 404 ||
+    error.status === 410 ||
+    error.status === 503);
+
 const errorBody = z.object({ error: z.string() });
 
 async function readFailure(response: Response) {
@@ -77,25 +99,43 @@ export type CommandOutcome =
       review: boolean;
     }
   /** The server may or may not have run it. The identity is kept for a retry. */
-  | { status: "uncertain"; message: string };
+  | { status: "uncertain"; message: string }
+  /** A command is already in flight. Nothing was sent. */
+  | { status: "busy"; message: string }
+  /**
+   * An earlier command's outcome is still unknown, so a different command — or
+   * the same workflow with changed input — cannot start under a new identity
+   * until the owner settles it. Nothing was sent.
+   */
+  | { status: "blocked"; message: string; intent: string };
 
-type Pending = { command: StrategyCommand; description: string };
+/**
+ * One submission: the identity the server sees, the workflow that started it
+ * and the account that owns it. A retry sends this object again, unchanged.
+ */
+type Pending = {
+  intent: string;
+  account: string;
+  command: StrategyCommand;
+  description: string;
+};
 type Work = {
   phase: "sending" | "done" | "rejected" | "review" | "uncertain";
   message: string;
+  intent?: string;
   controller?: AbortController;
   pending?: Pending;
 };
 
 const uncertainMessage =
   "The outcome of that change is unknown. Retry the same attempt, or reload to see the current state.";
+const busyMessage = "That change is already being sent.";
+const blockedMessage =
+  "An earlier change has not been accounted for yet. Retry it, or reload the current state, before starting another.";
+const expiredMessage =
+  "This attempt is too old to repeat. Reload to see the current state.";
 
-/** Every private entry of an account that is no longer signed in. */
-function clearAccount(client: QueryClient, account: string) {
-  const key = strategyPrivateKey(account);
-  void client.cancelQueries({ queryKey: key });
-  client.removeQueries({ queryKey: key });
-}
+const clearAccount = clearStrategyAccount;
 
 async function fetchOverview(account: string, signal: AbortSignal) {
   const response = await fetch(endpoint, {
@@ -128,9 +168,10 @@ async function request<T>(
 
 /**
  * The owner's workspace: the overview read, and every command that changes a
- * request. A command identity is minted once per submission and kept for the
- * life of that submission, so an ambiguous failure can be retried as the same
- * command and replay the original result instead of running twice.
+ * request. A command identity belongs to the workflow that started it and to
+ * the exact input the owner confirmed. Resubmitting that same input sends the
+ * same identity, so the database replays its original result; anything else
+ * either waits for the first outcome or goes out as a new command.
  */
 export function useStrategyRequests(account: string | null, enabled: boolean) {
   const client = useQueryClient();
@@ -138,16 +179,18 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
   const active = enabled && !!account;
   const overviewKey = strategyOverviewKey(account ?? "");
   const workKey = strategyWorkKey(account ?? "");
+  const [expired, setExpired] = useState<string>();
 
-  // Private state follows the account. Leaving one cancels its reads and drops
-  // them, so nothing of the previous owner survives into the next session.
+  // Which account this hook serves right now. Every continuation that resumes
+  // after an await checks it, so a late answer belonging to an account the
+  // owner has left cannot write to a cache, expire the new session, or be
+  // handed to a screen that now belongs to somebody else.
   const scope = useRef<string | null>(account);
-  useEffect(() => {
-    if (scope.current === account) return;
-    const previous = scope.current;
+  useLayoutEffect(() => {
     scope.current = account;
-    if (previous) clearAccount(client, previous);
-  }, [account, client]);
+  }, [account]);
+  const inScope = useCallback((owner: string) => scope.current === owner, []);
+
   useEffect(() => {
     if (active || !account) return;
     clearAccount(client, account);
@@ -171,12 +214,6 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
     if (active && isSessionFailure(query.error)) expire();
   }, [active, expire, query.error]);
 
-  const setWork = useCallback(
-    (next: Work | undefined) => client.setQueryData<Work>(workKey, next),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [client, account],
-  );
-
   const refresh = useCallback(async () => {
     if (!account) return;
     await client.invalidateQueries({ queryKey: overviewKey, exact: true });
@@ -189,40 +226,48 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
    */
   const send = useCallback(
     async (pending: Pending): Promise<CommandOutcome> => {
-      if (!account)
-        return {
-          status: "rejected",
-          code: "forbidden",
-          message: strategyMessage("forbidden"),
-          review: false,
-        };
+      const owner = pending.account;
+      if (!inScope(owner))
+        return { status: "uncertain", message: uncertainMessage };
       const controller = new AbortController();
+      const put = (next: Work) =>
+        client.setQueryData<Work>(strategyWorkKey(owner), next);
       const current = () =>
-        client.getQueryData<Work>(workKey)?.controller === controller;
-      setWork({
+        inScope(owner) &&
+        client.getQueryData<Work>(strategyWorkKey(owner))?.controller ===
+          controller;
+      put({
         phase: "sending",
         message: `${pending.description}…`,
+        intent: pending.intent,
         controller,
         pending,
       });
       try {
         const result = await request(
-          account,
+          owner,
           { action: "command", command: pending.command },
           commandResponseSchema,
           controller.signal,
         );
         if (result.commandId !== pending.command.commandId)
           throw new Error("unmatched-receipt");
+        // An answer arriving after the owner left is written nowhere: the
+        // command still ran, and that account reconciles from the server when
+        // it is next read.
         if (!current())
           return { status: "uncertain", message: uncertainMessage };
         // The receipt carries identifiers only. The current state is read back,
         // which also covers a replayed original result.
         await client.cancelQueries({ queryKey: overviewKey, exact: true });
-        await client.invalidateQueries({
-          queryKey: strategyPrivateKey(account),
+        await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        if (!current())
+          return { status: "uncertain", message: uncertainMessage };
+        put({
+          phase: "done",
+          message: `${pending.description} saved.`,
+          intent: pending.intent,
         });
-        setWork({ phase: "done", message: `${pending.description} saved.` });
         return { status: "ok", result };
       } catch (error) {
         if (!current())
@@ -244,11 +289,14 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
           // command is not offered for retry.
           if (outcome.review)
             await client.invalidateQueries({
-              queryKey: strategyPrivateKey(account),
+              queryKey: strategyPrivateKey(owner),
             });
-          setWork({
+          if (!current())
+            return { status: "uncertain", message: uncertainMessage };
+          put({
             phase: outcome.review ? "review" : "rejected",
             message,
+            intent: pending.intent,
           });
           return {
             status: "rejected",
@@ -257,31 +305,86 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
             review: outcome.review,
           };
         }
-        setWork({ phase: "uncertain", message: uncertainMessage, pending });
+        // Aborting or losing the client proves nothing about the server: the
+        // mutation may well have been committed, so the identity is held for a
+        // retry rather than treated as a change that did not happen.
+        put({
+          phase: "uncertain",
+          message: uncertainMessage,
+          intent: pending.intent,
+          pending,
+        });
         return { status: "uncertain", message: uncertainMessage };
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, client, expire, setWork],
+    [client, expire, inScope, account],
   );
 
-  /** A fresh identity per submission; changed input therefore never replays. */
+  /**
+   * Submits one workflow's command. `intent` names the workflow, so a second
+   * attempt at the very same confirmation reuses its identity and replays,
+   * while anything else is refused rather than quietly started under a new one.
+   */
   const run = useCallback(
-    (generation: string, operation: Operation, description: string) =>
-      send({
-        command: {
-          generation,
-          commandId: newStrategyCommandId(),
-          operation,
-        },
+    async (
+      intent: string,
+      generation: string,
+      operation: Operation,
+      description: string,
+    ): Promise<CommandOutcome> => {
+      if (!account)
+        return {
+          status: "rejected",
+          code: "forbidden",
+          message: strategyMessage("forbidden"),
+          review: false,
+        };
+      const latest = client.getQueryData<Work>(workKey);
+      // One command at a time: a second click never opens a second mutation.
+      if (latest?.phase === "sending")
+        return { status: "busy", message: busyMessage };
+      const held = latest?.phase === "uncertain" ? latest.pending : undefined;
+      if (held) {
+        const identical =
+          held.intent === intent &&
+          held.account === account &&
+          held.command.generation === generation &&
+          sameCommandInput(held.command.operation, operation);
+        // Changed input, or a different workflow, must not inherit an identity
+        // whose outcome is unknown. The owner settles that one first.
+        if (!identical)
+          return {
+            status: "blocked",
+            message: blockedMessage,
+            intent: held.intent,
+          };
+        // An identity the database would no longer replay is never reissued: a
+        // new one could commit the very same change a second time.
+        if (!canRetryCommand(held.command.commandId)) {
+          setExpired(held.command.commandId);
+          return {
+            status: "rejected",
+            code: "command-outside-window",
+            message: expiredMessage,
+            review: true,
+          };
+        }
+        return send(held);
+      }
+      return send({
+        intent,
+        account,
         description,
-      }),
-    [send],
+        command: { generation, commandId: newStrategyCommandId(), operation },
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [account, client, send],
   );
 
   const pending = work?.phase === "uncertain" ? work.pending : undefined;
   const pendingId = pending?.command.commandId;
-  const [expired, setExpired] = useState<string>();
   useEffect(() => {
     if (!pendingId) return;
     const delay = Math.max(0, retryDeadline(pendingId) - Date.now());
@@ -303,8 +406,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       return Promise.resolve<CommandOutcome>({
         status: "rejected",
         code: "command-outside-window",
-        message:
-          "This attempt is too old to repeat. Reload to see the current state.",
+        message: expiredMessage,
         review: true,
       });
     }
@@ -312,37 +414,60 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, account, send]);
 
+  /**
+   * The explicit way out of an unresolved outcome: read the current state from
+   * the server first, then release the identity. Only afterwards can a changed
+   * or different command start, and it starts as a new command.
+   */
+  const discard = useCallback(async () => {
+    if (!account) return;
+    const owner = account;
+    if (client.getQueryData<Work>(workKey)?.phase !== "uncertain") return;
+    await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+    if (!inScope(owner)) return;
+    // setQueryData ignores an undefined value, so the entry has to go.
+    client.removeQueries({ queryKey: workKey, exact: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, client, inScope]);
+
   const clearWork = useCallback(() => {
     const latest = client.getQueryData<Work>(workKey);
     if (latest?.phase === "sending" || latest?.phase === "uncertain") return;
-    setWork(undefined);
+    client.removeQueries({ queryKey: workKey, exact: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, account, setWork]);
+  }, [client, account]);
 
   /** A preview carries no identity: it commits nothing and may be re-run. */
   const preview = useCallback(
     async (input: Preview): Promise<PreviewResult> => {
       if (!account) throw new StrategyError("forbidden", 403);
-      return request(
-        account,
+      const owner = account;
+      const result = await request(
+        owner,
         { action: "preview", preview: input },
         previewResponseSchema,
       );
+      // Material built for one account is never handed to the next one.
+      if (!inScope(owner)) throw new StrategyError("account-changed", 403);
+      return result;
     },
-    [account],
+    [account, inScope],
   );
 
   /** The owner's own current link, read only after a request exists. */
   const link = useCallback(
     async (requestId: string): Promise<LinkResult> => {
       if (!account) throw new StrategyError("forbidden", 403);
-      return request(
-        account,
+      const owner = account;
+      const result = await request(
+        owner,
         { action: "link", requestId },
         linkResponseSchema,
       );
+      if (!inScope(owner)) throw new StrategyError("account-changed", 403);
+      return result;
     },
-    [account],
+    [account, inScope],
   );
 
   const overview: Overview | undefined = query.data;
@@ -363,6 +488,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
     canRetry,
     run,
     retry,
+    discard,
     clearWork,
     preview,
     link,
@@ -370,16 +496,26 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
   };
 }
 
-/** One request of the signed-in owner, with its snapshot and version history. */
+/**
+ * One request of the signed-in owner, with its snapshot and version history.
+ *
+ * A definitive refusal retires what was read: a request deleted elsewhere, one
+ * this account may not see, or an installation that stopped serving the feature
+ * must not leave private detail, a link or mutation controls on screen. A
+ * transport failure is a different thing — it proves nothing — so the last good
+ * read is kept and reported as stale.
+ */
 export function useStrategyRequestDetail(
   account: string | null,
   requestId: string | null,
   enabled: boolean,
 ) {
+  const client = useQueryClient();
   const { expire } = useAccountSession();
   const active = enabled && !!account && !!requestId;
+  const key = strategyDetailKey(account ?? "", requestId ?? "");
   const query = useQuery({
-    queryKey: strategyDetailKey(account ?? "", requestId ?? ""),
+    queryKey: key,
     queryFn: async ({ signal }) => {
       const response = await fetch(
         `${endpoint}/${encodeURIComponent(requestId ?? "")}`,
@@ -399,16 +535,27 @@ export function useStrategyRequestDetail(
   useEffect(() => {
     if (active && isSessionFailure(query.error)) expire();
   }, [active, expire, query.error]);
-  const detail: Detail | undefined = query.data;
+
+  const gone = active && isDefinitiveRefusal(query.error);
+  useEffect(() => {
+    if (gone) client.removeQueries({ queryKey: key, exact: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone, client, account, requestId]);
+
+  const detail: Detail | undefined = gone ? undefined : query.data;
   return {
     detail,
     status: !active
       ? ("disabled" as const)
-      : detail
-        ? ("ready" as const)
-        : query.isPending
-          ? ("loading" as const)
-          : ("unavailable" as const),
+      : gone
+        ? ("unavailable" as const)
+        : detail
+          ? ("ready" as const)
+          : query.isPending
+            ? ("loading" as const)
+            : ("unavailable" as const),
+    /** The last read failed for a reason that proves nothing about the state. */
+    stale: !!detail && !!query.error && !gone,
     error: query.error instanceof StrategyError ? query.error : undefined,
   };
 }
