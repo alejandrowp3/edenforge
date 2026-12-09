@@ -8,8 +8,9 @@
  * requires. That difference is the whole reason the application ceiling and the
  * column check are different numbers.
  *
- * The model is checked against a real server in the P2 rehearsal; see
- * tests/strategy-requests-p2.integration.ts.
+ * The model is checked against a real server in the P2 rehearsal, which runs
+ * from its pinned baseline checkout; see docs/strategy-requests-p2-rehearsal.md
+ * and `pnpm test:historical-p2`.
  */
 function escapePostgres(value: string): string {
   let out = '"';
