@@ -284,3 +284,34 @@ test("the adapted copy never overwrites or removes an existing file", (t) => {
   assert.throws(() => writeAdaptedCopy(root), /no longer contains/);
   assert.ok(!existsSync(written));
 });
+
+test("the strategy-p6 harness has its own compute variable and its own marker", () => {
+  const p6 = target(compute, "strategy-p6");
+  assert.equal(harnesses["strategy-p6"], "EDENFORGE_P6_DISPOSABLE_COMPUTE");
+  assert.equal(evaluateTarget(p6, "strategy-p6").compute, compute);
+  const served6 = { ...served, marker: expectedMarker(compute, "strategy-p6") };
+  assert.doesNotThrow(() => assertAttestation(served6, p6, "strategy-p6"));
+  // A branch prepared for another harness is not prepared for this one.
+  for (const other of ["strategy-p3", "strategy-p4", "historical-p2"] as const)
+    assert.throws(
+      () =>
+        assertAttestation(
+          { ...served, marker: expectedMarker(compute, other) },
+          p6,
+          "strategy-p6",
+        ),
+      /was not prepared for this harness on this endpoint/,
+      other,
+    );
+  // The compute variable of another harness does not stand in for it.
+  assert.throws(
+    () => evaluateTarget(target(compute, "strategy-p4"), "strategy-p6"),
+    /EDENFORGE_P6_DISPOSABLE_COMPUTE is not an endpoint id/,
+  );
+  for (const endpoint of deniedEndpoints)
+    assert.throws(
+      () => evaluateTarget(target(endpoint, "strategy-p6"), "strategy-p6"),
+      /persistent EdenForge compute/,
+      endpoint,
+    );
+});

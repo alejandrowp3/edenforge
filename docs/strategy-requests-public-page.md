@@ -23,23 +23,26 @@ plus the route-scoped CSP below. The resolver's own `private, no-store`, `no-ref
 
 The page does not decide any gate. The resolver does, and the page distinguishes its answers:
 
-| Answer                                                               | Meaning                                                 | The visitor sees                                                          |
-| -------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 200 `open`                                                           | an open request                                         | the request, its disclosed collection and videos                          |
-| 200 `closed` / `expired`                                             | a state of a link that works                            | the title and one sentence, nothing else                                  |
-| 404 `request-unavailable`, a body this build cannot read, a bad hash | missing, malformed, replaced, deleted, revoked, unknown | **one** page, "This page has been closed", byte-identical for every cause |
-| 503 `strategy-requests-unavailable`                                  | the installation, not the link                          | "Requests are unavailable right now", which does not call the link bad    |
-| 429, network failure, 5xx, unreadable body                           | recoverable                                             | a notice with Try again; nothing is known about the link                  |
+| Answer                                                               | Meaning                                                 | The visitor sees                                                                                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200 `open`                                                           | an open request                                         | the request, its disclosed collection and videos                                                                                                   |
+| 200 `closed` / `expired`                                             | a state of a link that works                            | the title and one sentence, nothing else                                                                                                           |
+| 404 `request-unavailable`, a body this build cannot read, a bad hash | missing, malformed, replaced, deleted, revoked, unknown | **one** page, "This request isn't available", byte-identical for every cause. It never says "closed": a request its author closed is its own state |
+| 503 `strategy-requests-unavailable`                                  | the installation, not the link                          | "Requests are unavailable right now", which does not call the link bad                                                                             |
+| 429, network failure, 5xx, unreadable body                           | recoverable                                             | a notice with Try again; nothing is known about the link                                                                                           |
 
 A malformed or absent fragment never reaches the network. The parser refuses any body that carries more than the
 public fields (a strict schema), so a server that ever leaked more would render as unavailable rather than leak.
 
-**Finding: P3's `publicRequestSchema` cannot parse the real answer.** `api.ts` types `expiresAt` as a UTC `Z`
-timestamp (`z.iso.datetime()`), but `resolve_strategy_request` returns the `timestamptz` inside `jsonb`, which
-PostgreSQL writes as `2027-01-08T12:34:56.789012+00:00`. With the merged schema every open request would have been shown
-as unavailable. The mocked suite could not have found it; the real-HTTP rehearsal did. The requester API is not modified:
-`public-request.ts` carries its own strict schema that accepts a numeric offset. A follow-up on the P3 side should align
-`publicRequestSchema`; until then nothing imports it.
+**One resolver contract.** The answer is parsed with the single `publicRequestSchema` in `api.ts` and the token with the single
+`readRequestToken` there; the page defines neither a second schema nor a second token pattern (a test guards this). The
+schema was corrected in review: it typed `expiresAt` as a UTC `Z` timestamp, but `resolve_strategy_request` returns the
+`timestamptz` inside `jsonb`, which PostgreSQL writes with a numeric offset and as many fractional digits as the value has
+(`2027-01-08T12:34:56.789012+00:00`, `…56.78+00:00`, `…56+00:00`, `…-05:00`). With the original schema every open request
+would have been shown as unavailable; the mocked suite could not have found it, the real-HTTP rehearsal did. Only
+`publicRequestSchema` accepts an offset now. The requester command schemas keep their stricter UTC `expiresAt`
+(tested), the public field boundary is unchanged (a body with any extra field is still refused), and nothing in the
+database or in a requester mutation changes.
 
 ## States
 
@@ -63,16 +66,35 @@ Requester identity is not in the public response and is not shown.
 - The action bar says what will happen: a guest sees "Sign in to contribute"; a signed-in visitor sees "Start
   contributing"; a session that is loading, expired, offline or unavailable says so; with Managed Auth not configured the
   action is disabled and explains why.
-- **Sign-in return.** Pressing "Sign in to contribute" remembers the link in **this tab's session storage** (key
-  `edenforge-request-return`, 30 minutes, the validated token only) and opens the account dialog. Sign-in always returns
-  to the start page, where the account provider reads the marker and does a **full navigation** (`window.location.replace`)
-  to `/r#r=<token>`. A full navigation is deliberate: only a fresh document gets the route's CSP and `no-referrer`
-  policy. The capability is never in the callback URL or a query string. This is the same bearer the visitor already holds in
-  the address bar, kept as Team Sharing keeps its own, and it is the only place a capability is persisted client-side.
+- **Sign-in return.** The way back is remembered in **this tab's session storage** only at the point of no return: when
+  the visitor _chooses a provider_ in the account dialog (the page hands the dialog a one-shot callback that runs then and is
+  forgotten if the dialog closes). A cancelled dialog therefore leaves nothing behind. The marker
+  (`edenforge-request-return`) holds only the validated token and an instant; thirty minutes is a ceiling, not the rule.
+  - **One-time consumption.** Sign-in always returns to the start page. There the account provider reads the marker,
+    **clears it**, leaves a two-minute one-shot note (`edenforge-request-welcome`) and does a **full navigation**
+    (`window.location.replace`) to `/r#r=<token>`. The request page reads the note once, removes it, and says "Welcome
+    back" until dismissed; a reload says nothing more.
+  - **Failed or abandoned attempts.** `src/instrumentation-client.ts` retires the marker on **every document load that
+    is not the return** (`?auth=complete`), whether or not the page has an account provider. A failed authentication
+    (`?auth=error`), a visitor who leaves for another page, a reload and a later visit all clear it, so a later, unrelated
+    sign-in never reopens an abandoned request. An explicit retry from the request writes a new marker. An expired,
+    tampered or unreadable marker is never followed and is consumed.
+  - **Storage that is blocked or read-only.** `window.sessionStorage` can itself throw, so every access goes through
+    `sessionStore()`, which returns a store that remembers nothing. The page tells the visitor _before_ they leave ("This
+    browser won't let EdenForge remember this page… open the link again") and the sign-in lands on the start page.
+  - **Team Sharing and Copy.** Their markers, keys and behavior are unchanged. When a live request marker exists it is by
+    construction the freshest intent (it is written after the last page load and cleared by the next), so it goes first;
+    otherwise the existing order (share, then copy) is untouched. An expired request marker never shadows a live copy
+    marker, and loading a page retires only the request marker.
+  - The capability is never in the callback URL or a query string, and this tab's session storage is the only place it is
+    persisted client-side.
 - Back on the page, a signed-in visitor sees "Welcome back… Nothing has been sent." **Returning does nothing else:** no
-  contribution, no submission, no read of the collection. Pressing "Start contributing" clears the marker.
-- **Account changes.** The state of "Start contributing" belongs to the account that pressed it. If the session changes to
-  another account or signs out, it is not inherited (verified in the browser suite).
+  contribution, no submission, no read of the collection.
+- **Account and request lifecycle.** What the visitor started belongs to one account and one request and is **retired, not
+  hidden**, when the account changes, the session ends or the request changes: the view is keyed by the capability (a different
+  request is a different instance) and the started state is dropped the moment its account or request no longer matches.
+  A → B → A, A → signed out → A, and request A → B → A all require a new explicit action, and unmounting discards it. This is
+  exercised against the real `RenderBuilder` seam with an isolated test renderer (see Evidence).
 
 ### Handoff to the contextual builder (P7)
 
@@ -130,6 +152,17 @@ It was measured in a browser against the production build, not guessed. Findings
 3. The policy still closes what matters for a page that holds a capability: no other frame, no outbound connection, no
    other image host, no plugin, no re-basing, no framing. The only extra image origin is a published artwork host, and only
    as a plain `https` origin.
+
+**Document boundaries.** A CSP belongs to a _document_, and a Next.js client transition keeps the original document, so the
+policy would be skipped on the way in and would follow the visitor on the way out. Nothing in the application navigates into
+`/r` on the client (the only way in from the app is the sign-in return, a full navigation), and every way out of the page
+is a plain anchor (`HardLink`: "Open EdenForge", "Build a team", "Open my collection"), so each crossing is a new document that
+gets its own headers. Verified in the browser: entering `/r` from the start page receives the `/r` policy and is a new
+document; leaving it serves a page with no request policy (and a foreign frame raises no violation there); Back and Forward
+alternate correctly; a hash-only change keeps the same document and policy; a client-side transition into `/r` is shown to _not_
+receive the policy (the premise), which is why a source test forbids one. Players are also removed on `pagehide` and on a
+back/forward-cache restore (`pageshow` with `persisted`), so a page that comes back never shows or resumes a player; the
+automation default disables that cache, so it is enabled for one Chromium check.
 
 **Report-only first.** `EDENFORGE_REQUEST_CSP` is read at build time: unset or anything unrecognised is `report-only`
 (`Content-Security-Policy-Report-Only`), `enforce` enables the same policy as `Content-Security-Policy`, `off` removes it.

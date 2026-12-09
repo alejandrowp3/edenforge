@@ -39,6 +39,7 @@ export const harnesses = {
   "historical-p2": "EDENFORGE_P2_DISPOSABLE_COMPUTE",
   "strategy-p3": "EDENFORGE_P3_DISPOSABLE_COMPUTE",
   "strategy-p4": "EDENFORGE_P4_DISPOSABLE_COMPUTE",
+  "strategy-p6": "EDENFORGE_P6_DISPOSABLE_COMPUTE",
 } as const;
 export type Harness = keyof typeof harnesses;
 

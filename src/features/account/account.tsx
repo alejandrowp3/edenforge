@@ -22,7 +22,13 @@ import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 import { clearStrategyAccount } from "../strategy-requests/keys";
 import { readCopyReturn } from "../team-sharing/copy-return";
-import { requestReturnDestination } from "../strategy-requests/public-return";
+import {
+  clearRequestReturn,
+  readRequestReturn,
+  rememberRequestWelcome,
+  requestLinkFor,
+  sessionStore,
+} from "../strategy-requests/public-return";
 import { readShareReturn } from "../team-sharing/device-source";
 
 const auth = createAuthClient();
@@ -51,6 +57,12 @@ const AccountSessionContext = createContext<{
   confirmReconciled: (account: string, scope?: SaveScope) => void;
   /** Opens the account dialog, for flows that need the player to sign in first. */
   openAccount: () => void;
+  /**
+   * The same, for a flow that remembers its way back. `onAuthStart` runs once, only if the player then chooses a
+   * provider (the point of no return), and is forgotten if the dialog is closed first, so no marker is left behind for
+   * a dialog that was cancelled.
+   */
+  openAccountFor: (onAuthStart: () => void) => void;
 }>({
   session: { state: "guest" },
   expire: () => {},
@@ -58,6 +70,7 @@ const AccountSessionContext = createContext<{
   trackSave: () => {},
   confirmReconciled: () => {},
   openAccount: () => {},
+  openAccountFor: () => {},
 });
 
 export const useAccountSession = () => useContext(AccountSessionContext);
@@ -133,6 +146,8 @@ export function AccountProvider({
   const generation = useRef(0);
   const saves = useRef(new Map<Promise<boolean>, string>());
   const unconfirmed = useRef(new Map<string, Set<SaveScope>>());
+  // Set by openAccount, run by the first provider choice, dropped when the dialog closes.
+  const authStart = useRef<(() => void) | null>(null);
   const callbackFailed = useSyncExternalStore(
     subscribe,
     () => new URLSearchParams(window.location.search).get("auth") === "error",
@@ -226,19 +241,23 @@ export function AccountProvider({
       notifyOtherTabs();
       url.searchParams.delete("auth");
       window.history.replaceState(window.history.state, "", url);
-      // Sign-in always returns to the start page. A player who left from Share team goes back to review it.
-      if (readShareReturn(window.sessionStorage)) router.replace("/teams");
+      // Sign-in always returns to the start page. A request being viewed is the freshest intent when its marker is
+      // here (it is written only when a provider is chosen and cleared by every page load that is not this return), so
+      // it goes first. Nothing is sent by signing in.
+      const requesting = readRequestReturn(sessionStore());
+      // The marker is consumed here, once: whatever happens next, it is never read again.
+      clearRequestReturn(sessionStore());
+      if (requesting) {
+        // A one-shot, short-lived note for the request page to say "welcome back"; it carries the same validated token.
+        rememberRequestWelcome(sessionStore(), requesting);
+        // A full navigation, not a client transition: the request page is served with its own Content-Security-Policy
+        // and Referrer-Policy, which only a fresh document gets.
+        window.location.replace(requestLinkFor(requesting));
+      } else if (readShareReturn(sessionStore())) router.replace("/teams");
       else {
         // Back to the shared team being copied. Nothing is copied by signing in.
-        const copying = readCopyReturn(window.sessionStorage);
+        const copying = readCopyReturn(sessionStore());
         if (copying) router.replace(`/t#s=${copying}`);
-        else {
-          // Back to the public request being viewed. Nothing is sent by signing in.
-          const requesting = requestReturnDestination(window.sessionStorage);
-          // A full navigation, not a client transition: the request page is served with its own Content-Security-Policy
-          // and Referrer-Policy, which only a fresh document gets.
-          if (requesting) window.location.replace(requesting);
-        }
       }
     }
     const onStorage = (event: StorageEvent) => {
@@ -304,6 +323,13 @@ export function AccountProvider({
     dismissCallback();
     try {
       if (action === "google" || action === "discord") {
+        // The provider is chosen: only now does a flow remember its way back.
+        try {
+          authStart.current?.();
+        } catch {
+          /* Without it the player reopens the link after signing in. */
+        }
+        authStart.current = null;
         const result = await auth.signIn.social({ provider: action });
         if (result.error || !result.data?.url) throw new Error();
         // The SDK performs the OAuth redirect. Keep the pending state until navigation.
@@ -377,6 +403,12 @@ export function AccountProvider({
         trackSave,
         confirmReconciled,
         openAccount: () => {
+          authStart.current = null;
+          setOpen(true);
+          void loadSession();
+        },
+        openAccountFor: (onAuthStart) => {
+          authStart.current = onAuthStart;
           setOpen(true);
           void loadSession();
         },
@@ -387,6 +419,7 @@ export function AccountProvider({
         value={{
           label,
           open: () => {
+            authStart.current = null;
             setOpen(true);
             void loadSession();
           },
@@ -398,6 +431,7 @@ export function AccountProvider({
             title={switching && !signedIn ? "Switch account" : "Account"}
             narrow
             onClose={() => {
+              authStart.current = null;
               setOpen(false);
               dismissCallback();
             }}

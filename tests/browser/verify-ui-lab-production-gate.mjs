@@ -10,11 +10,15 @@ import { cleanup, generate, paths, portInUse, startNext, waitFor } from "./ui-la
 const root = process.cwd();
 const port = process.argv[2] ?? "3413";
 assert.ok(!(await portInUse(port)), `port ${port} is in use`);
-const url = `http://127.0.0.1:${port}/ui-lab/strategy-requests?scenario=detailed`;
+const urls = [
+  `http://127.0.0.1:${port}/ui-lab/strategy-requests?scenario=detailed`,
+  `http://127.0.0.1:${port}/ui-lab/public-seam`,
+];
 let server;
 const results = [];
 try {
   generate(root);
+  generate(root, "public-seam");
   const build = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], { cwd: root, encoding: "utf8" });
   assert.equal(build.status, 0, `next build failed:\n${build.stdout.slice(-800)}`);
   for (const [label, env] of [
@@ -23,15 +27,18 @@ try {
   ]) {
     server = startNext(root, "start", port, env);
     assert.ok(await waitFor(`http://127.0.0.1:${port}/s`), "next start did not become ready");
-    const status = (await fetch(url)).status;
-    results.push(`${label}: ${status}`);
-    assert.equal(status, 404, `production served the lab with ${label}`);
+    for (const url of urls) {
+      const status = (await fetch(url)).status;
+      results.push(`${label} ${new URL(url).pathname}: ${status}`);
+      assert.equal(status, 404, `production served ${url} with ${label}`);
+    }
     server.stop();
     server = undefined;
     await new Promise((r) => setTimeout(r, 1500));
   }
 } finally {
   server?.stop();
+  cleanup(root, "public-seam");
   cleanup(root);
 }
 assert.ok(!fs.existsSync(paths(root).target), "generated route was not removed");

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import config from "../next.config.ts";
 import {
@@ -12,19 +13,28 @@ import {
   disclosureLegend,
 } from "../src/features/strategy-requests/public-collection.ts";
 import {
-  InstallationUnavailable,
+  publicRequestSchema,
   readRequestToken,
-  requestLinkFor,
+  strategyCommandSchema,
+  previewSchema,
+} from "../src/features/strategy-requests/api.ts";
+import {
+  InstallationUnavailable,
   RequestUnavailable,
   resolveRequest,
   TransportFailure,
 } from "../src/features/strategy-requests/public-request.ts";
 import {
+  canRemember,
   clearRequestReturn,
+  clearRequestWelcome,
   readRequestReturn,
+  readRequestWelcome,
   rememberRequestReturn,
-  requestReturnDestination,
+  rememberRequestWelcome,
+  requestLinkFor,
   requestReturnKey,
+  requestWelcomeKey,
 } from "../src/features/strategy-requests/public-return.ts";
 import { catalogSchema } from "../src/features/catalog/schema.ts";
 
@@ -213,25 +223,29 @@ function memory() {
   };
 }
 
-test("the return destination is the fragment link, remembered briefly in this tab only", () => {
+test("the way back is the fragment link, remembered briefly in this tab only", () => {
   const storage = memory();
-  rememberRequestReturn(storage, token, 1000);
+  assert.equal(rememberRequestReturn(storage, token, 1000), true);
   assert.deepEqual(JSON.parse(storage.data.get(requestReturnKey)!), {
     token,
     at: 1000,
   });
   assert.equal(readRequestReturn(storage, 1000 + 29 * 60_000), token);
-  assert.equal(readRequestReturn(storage, 1000 + 31 * 60_000), null, "expires");
+  assert.equal(
+    readRequestReturn(storage, 1000 + 31 * 60_000),
+    null,
+    "an expired marker is not followed",
+  );
   assert.equal(readRequestReturn(storage, 500), null, "never from the future");
-  assert.equal(requestReturnDestination(storage, 1000), `/r#r=${token}`);
-  assert.ok(!requestReturnDestination(storage, 1000)!.includes("?"));
+  assert.equal(requestLinkFor(token), `/r#r=${token}`);
+  assert.ok(!requestLinkFor(token).includes("?"));
   clearRequestReturn(storage);
   assert.equal(readRequestReturn(storage, 1000), null);
 });
 
 test("a malformed or tampered remembered capability is never followed", () => {
   const storage = memory();
-  rememberRequestReturn(storage, "short", 1);
+  assert.equal(rememberRequestReturn(storage, "short", 1), false);
   assert.equal(
     storage.data.size,
     0,
@@ -247,8 +261,49 @@ test("a malformed or tampered remembered capability is never followed", () => {
   ]) {
     storage.setItem(requestReturnKey, raw);
     assert.equal(readRequestReturn(storage, 2), null, raw);
-    assert.equal(requestReturnDestination(storage, 2), null, raw);
+    storage.setItem(requestWelcomeKey, raw);
+    assert.equal(readRequestWelcome(storage, 2), null, raw);
   }
+});
+
+test("the welcome note is one-shot, short-lived and separate from the return marker", () => {
+  const storage = memory();
+  assert.equal(rememberRequestWelcome(storage, token, 1000), true);
+  assert.equal(readRequestWelcome(storage, 1000 + 119_000), token);
+  assert.equal(
+    readRequestWelcome(storage, 1000 + 121_000),
+    null,
+    "two minutes",
+  );
+  assert.equal(
+    readRequestReturn(storage, 1001),
+    null,
+    "it is not a return marker",
+  );
+  clearRequestWelcome(storage);
+  assert.equal(readRequestWelcome(storage, 1001), null);
+});
+
+test("storage that throws or is missing degrades to nothing remembered, never to an error", () => {
+  const broken = {
+    getItem: () => {
+      throw new Error("SecurityError");
+    },
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
+    removeItem: () => {
+      throw new Error("SecurityError");
+    },
+  };
+  assert.equal(rememberRequestReturn(broken, token), false);
+  assert.equal(readRequestReturn(broken), null);
+  assert.doesNotThrow(() => clearRequestReturn(broken));
+  assert.equal(rememberRequestWelcome(broken, token), false);
+  assert.equal(readRequestWelcome(broken), null);
+  assert.doesNotThrow(() => clearRequestWelcome(broken));
+  assert.equal(canRemember(broken), false);
+  assert.equal(canRemember(memory()), true);
 });
 
 /* ------------------------------------------------------------------ what the visitor sees of the collection */
@@ -468,12 +523,11 @@ test("the public page keeps the capability and the response out of storage, logs
     !/(?<![A-Za-z])fetch\(/.test(page),
     "the page reaches the network only through the resolver",
   );
-  // sessionStorage is touched only to remember the way back, through the return module
-  assert.equal([...page.matchAll(/sessionStorage/g)].length >= 1, true);
-  assert.ok(
-    !/sessionStorage\.(set|get)Item\(["'`]/.test(page),
-    "no ad-hoc storage keys",
-  );
+  // session storage is reached only through the return module's guarded store, never directly (the property itself can
+  // throw), and with no ad-hoc keys
+  assert.ok(!/\bsessionStorage\b/.test(page));
+  assert.match(page, /sessionStore\(\)/);
+  assert.ok(!/Item\(["'`]/.test(page), "no ad-hoc storage keys");
   // closed and expired render through their own component, which has no snapshot, video or catalog input
   assert.match(page, /function Ended\(\{\s*status,\s*title,?\s*\}/);
   assert.match(page, /enabled: open/, "the catalog waits for an open request");
@@ -501,33 +555,258 @@ test("the route is a plain shell: no fixture, no capability, no gate decided on 
   assert.ok(!/ui-lab|fixture|searchParams|headers\(\)|cookies\(\)/.test(route));
 });
 
-test("the real resolver's timestamp shape is accepted, and a malformed one is not an open request", async () => {
-  // jsonb writes a timestamptz with microseconds and a numeric offset; this is what the real route returns.
+/* ------------------------------------------------------------------ the canonical resolver contract */
+
+// A real resolve_strategy_request answer: jsonb built from a timestamptz, in PostgreSQL's own text form. The open body is
+// exactly the public fields; the snapshot is a real projection (two owned forms, points undisclosed).
+const realOpen = (expiresAt: string) => ({
+  id: "01a25cbf-667e-75a0-bd0b-7cebdb1eaed0",
+  title: "Beat the Corrupted Guardian without healing",
+  status: "open",
+  videos: [
+    { id: "dQw4w9WgXcQ", note: "How the first phase should look", start: 75 },
+    { id: "9bZkp7q19f0" },
+  ],
+  snapshot: {
+    forms: [
+      { formId: "aisha", points: null, rarity: 2, awakened: true },
+      { formId: "akane", points: null, rarity: 3, awakened: false },
+    ],
+    version: 1,
+    disclosure: { points: false, rarity: true, stellar: true },
+  },
+  expiresAt,
+  constraints: ["No healer in the formation", "Under 25 turns"],
+  description: "Synthetic request.\n\nNo healer, two enrages.",
+  snapshotVersion: 1,
+});
+
+test("publicRequestSchema accepts every timestamp form PostgreSQL writes into jsonb", () => {
+  for (const expiresAt of [
+    "2027-01-08T12:34:56.789012+00:00", // the form that failed: microseconds and a numeric offset
+    "2027-01-08T12:34:56.78901+00:00", // PostgreSQL trims trailing zeros
+    "2027-01-08T12:34:56.7+00:00",
+    "2027-01-08T12:34:56+00:00", // whole seconds carry no fraction
+    "2027-01-08T12:34:56.789012-05:00", // a session time zone other than UTC
+    "2027-01-08T12:34:56.789012+05:30",
+    "2027-01-08T12:34:56.789Z", // the older form still parses
+  ])
+    assert.equal(
+      publicRequestSchema.safeParse(realOpen(expiresAt)).success,
+      true,
+      expiresAt,
+    );
+});
+
+test("publicRequestSchema still refuses what is not an instant, and anything beyond the public fields", () => {
+  for (const expiresAt of [
+    "2027-01-08 12:34:56+00",
+    "2027-01-08",
+    "soon",
+    "",
+    5,
+    null,
+    undefined,
+  ])
+    assert.equal(
+      publicRequestSchema.safeParse({ ...realOpen("x"), expiresAt }).success,
+      false,
+      String(expiresAt),
+    );
+  for (const extra of [
+    { owner: "someone" },
+    { ownerId: "x" },
+    { linkGeneration: 1 },
+    { revision: 2 },
+  ])
+    assert.equal(
+      publicRequestSchema.safeParse({
+        ...realOpen("2027-01-08T12:34:56+00:00"),
+        ...extra,
+      }).success,
+      false,
+    );
+  assert.equal(
+    publicRequestSchema.safeParse({
+      status: "closed",
+      title: "T",
+      snapshot: { forms: [] },
+    }).success,
+    false,
+  );
+  assert.equal(
+    publicRequestSchema.safeParse({ status: "expired", title: "T", videos: [] })
+      .success,
+    false,
+  );
+  assert.equal(
+    publicRequestSchema.safeParse({ status: "closed", title: "T" }).success,
+    true,
+  );
+  assert.equal(
+    publicRequestSchema.safeParse({ status: "expired", title: "T" }).success,
+    true,
+  );
+});
+
+test("the page's resolver client reads the real answer through that one schema", async () => {
   for (const expiresAt of [
     "2030-01-01T00:00:00.789012+00:00",
     "2030-01-01T00:00:00+00:00",
-    "2030-01-01T00:00:00.789Z",
   ]) {
     const result = await resolveRequest(
       token,
       signal,
-      reply(200, { ...openBody, expiresAt }),
+      reply(200, realOpen(expiresAt)),
     );
     assert.equal(result.status, "open", expiresAt);
   }
-  for (const expiresAt of ["2030-01-01 00:00:00+00", "soon", "", 5, null])
-    await assert.rejects(
-      resolveRequest(token, signal, reply(200, { ...openBody, expiresAt })),
-      RequestUnavailable,
-      String(expiresAt),
-    );
-  // the public fields are exact: anything more is refused rather than rendered
   await assert.rejects(
     resolveRequest(
       token,
       signal,
-      reply(200, { ...openBody, owner: "someone" }),
+      reply(200, realOpen("2030-01-01 00:00:00+00")),
     ),
     RequestUnavailable,
   );
+  await assert.rejects(
+    resolveRequest(
+      token,
+      signal,
+      reply(200, {
+        ...realOpen("2030-01-01T00:00:00+00:00"),
+        owner: "someone",
+      }),
+    ),
+    RequestUnavailable,
+  );
+  // no second definition of the response or of the token shape lives in the page's modules
+  for (const file of [
+    "public-request.ts",
+    "public-return.ts",
+    "public-page.tsx",
+  ]) {
+    const source = readFileSync(
+      "src/features/strategy-requests/" + file,
+      "utf8",
+    );
+    assert.ok(
+      !/z.(strictObject|discriminatedUnion)/.test(source),
+      file + " defines no schema",
+    );
+    assert.ok(
+      !/requestTokenPattern|\[A-Za-z0-9_-\]\{32\}/.test(source),
+      file + " has no token pattern of its own",
+    );
+  }
+});
+
+test("requester command validation is unchanged: a command still takes a UTC instant", () => {
+  const preview = {
+    kind: "create",
+    requestId: "01990000-0000-7000-8000-000000000001",
+    source: "cloud",
+    disclosure: { stellar: true, rarity: true, points: true },
+    expiresInDays: 30,
+  };
+  assert.equal(previewSchema.safeParse(preview).success, true);
+  const command = (expiresAt: string) => ({
+    generation: "01990000-0000-7000-8000-000000000002",
+    commandId: "01990000-0000-7000-8000-000000000003",
+    operation: {
+      kind: "create",
+      requestId: "01990000-0000-7000-8000-000000000001",
+      metadata: { title: "T", description: "D" },
+      disclosure: { stellar: true, rarity: true, points: true },
+      snapshot: {
+        version: 1,
+        disclosure: { stellar: true, rarity: true, points: true },
+        forms: [],
+      },
+      expiresAt,
+      review: "1." + "a".repeat(64),
+      linkNamespace: "01990000-0000-7000-8000-000000000004",
+    },
+  });
+  assert.equal(
+    strategyCommandSchema.safeParse(command("2030-01-01T00:00:00.000Z"))
+      .success,
+    true,
+  );
+  assert.equal(
+    strategyCommandSchema.safeParse(command("2030-01-01T00:00:00.789012+00:00"))
+      .success,
+    false,
+  );
+});
+
+/* ------------------------------------------------------------------ document boundaries */
+
+test("nothing navigates into or out of /r on the client, so its policy never leaks or is skipped", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? files(path) : [path];
+    });
+  const sources = files("src").filter((f) => /\.(tsx?|mjs)$/.test(f));
+  // Entering: only a full navigation (window.location) may target the request page.
+  for (const file of sources) {
+    const source = readFileSync(file, "utf8");
+    assert.ok(
+      !/(router|navigate)\.(push|replace)\(\s*[`"']\/r(?![a-z0-9-])/.test(
+        source,
+      ),
+      `${file} client-navigates into /r`,
+    );
+    assert.ok(
+      !/<Link\b[^>]*href=\{?[`"']\/r(?![a-z0-9-])/.test(source),
+      `${file} links to /r with next/link`,
+    );
+  }
+  // Leaving: the page uses no next/link and no client router at all.
+  const page = readFileSync(
+    "src/features/strategy-requests/public-page.tsx",
+    "utf8",
+  );
+  assert.ok(!/from "next\/link"|from "next\/navigation"|useRouter/.test(page));
+  assert.match(page, /function HardLink/);
+  // The one place that sends a visitor back to the page after signing in is a full navigation.
+  const account = readFileSync("src/features/account/account.tsx", "utf8");
+  assert.match(
+    account,
+    /window\.location\.replace\(requestLinkFor\(requesting\)\)/,
+  );
+  assert.ok(!/router\.(push|replace)\(requestLinkFor/.test(account));
+});
+
+test("players are removed when the document is hidden and when it is restored from the back/forward cache", () => {
+  const page = readFileSync(
+    "src/features/strategy-requests/public-page.tsx",
+    "utf8",
+  );
+  assert.match(page, /addEventListener\("pagehide"/);
+  assert.match(page, /addEventListener\("pageshow"/);
+  assert.match(page, /event\.persisted/);
+  assert.match(page, /key=\{`\$\{playerEpoch\}-\$\{index\}`\}/);
+});
+
+test("the instrumentation hook decides zod's mode before any schema exists, and retires a stale return marker", () => {
+  const hook = readFileSync("src/instrumentation-client.ts", "utf8");
+  const marker = readFileSync(
+    "src/features/strategy-requests/session-marker.ts",
+    "utf8",
+  );
+  // Only zod and the dependency-free marker module are imported: nothing that builds a schema runs first.
+  const imports = [...hook.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(imports, [
+    "zod",
+    "./features/strategy-requests/session-marker",
+  ]);
+  assert.ok(!/^import /m.test(marker), "the marker module has no imports");
+  assert.match(
+    hook,
+    /location\.pathname === "\/r"\) config\(\{ jitless: true \}\)/,
+  );
+  assert.match(hook, /get\("auth"\) !== "complete"/);
+  assert.match(hook, /clearRequestReturn\(sessionStore\(\)\)/);
 });

@@ -428,50 +428,255 @@ for (const name of ["closed", "expired"]) {
   await finish(w, "unexpected body");
 }
 
-/* ---------------------------------------------------------------- 8. guest sign-in and the way back */
+/* ---------------------------------------------------------------- 8. sign-in, the way back, and its lifecycle */
 {
-  const account = { id: "acct-a", name: "Synthetic Traveller A", email: "a@example.test", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
-  const ctx = await open("open", { session: { account: null, cloud: false } });
-  const { page, token, state, log } = ctx;
-  await page.goto(`${origin}/r#r=${token}`);
-  await settled(page);
-  check((await page.locator("main").innerText()).includes("I keep losing"), "guest: a guest can inspect an open request");
-  check((await page.evaluate(() => sessionStorage.getItem("edenforge-request-return"))) === null, "guest: nothing is remembered before the visitor acts");
-  await page.getByRole("button", { name: "Sign in to contribute" }).click();
-  await page.getByRole("button", { name: "Continue with Google" }).waitFor();
-  const remembered = await page.evaluate(() => sessionStorage.getItem("edenforge-request-return"));
-  check(!!remembered && JSON.parse(remembered).token === token, "guest: the way back is kept in this tab's session storage");
-  check(!new URL(page.url()).search && page.url().endsWith(`#r=${token}`), "guest: the address is unchanged by opening sign-in");
-  // the provider answers, the visitor comes back signed in
-  state.session = { account, cloud: false };
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await page.waitForURL(`${origin}/r#r=${token}`, { timeout: 20000 });
-  await settled(page);
-  check(new URL(page.url()).search === "", "return: no query string carries the capability or the callback state");
-  check(!log.requests.some((r) => r.url.includes(token)), "return: the capability appears in no request URL");
-  await page.getByText("Welcome back").waitFor();
-  check(/Nothing has been sent/.test(await page.locator("main").innerText()), "return: the visitor is told nothing was sent");
-  check(await page.getByRole("button", { name: "Start contributing" }).isVisible(), "return: contributing needs an explicit action");
-  const writes = log.apiWrites.filter((w) => !/\/api\/auth\//.test(w.path));
-  check(writes.length === 0, `return: nothing was written to the app after signing in (${JSON.stringify(writes)})`);
-  check(log.resolves.every((r) => JSON.stringify(r.body) === JSON.stringify({ token })), "return: every resolve call carries only the token");
-  // explicit start: no builder exists yet, so it says so and nothing else happens
-  await page.getByRole("button", { name: "Start contributing" }).click();
-  await page.getByText("Contributing isn’t available yet").waitFor();
-  check((await page.evaluate(() => sessionStorage.getItem("edenforge-request-return"))) === null, "return: starting clears the remembered way back");
-  const writesAfter = log.apiWrites.filter((w) => !/\/api\/auth\//.test(w.path));
-  check(writesAfter.length === 0, "return: starting sends nothing");
-  // another account: the notice belongs to the first one
-  state.session = { account: { ...account, id: "acct-b", name: "Synthetic Traveller B" }, cloud: false };
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.getByText(/Signed in as Synthetic Traveller B/).waitFor();
-  check((await page.getByText("Contributing isn’t available yet").count()) === 0, "account change: the first account's state is not inherited");
-  // signed out again
-  state.session = { account: null, cloud: false };
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.getByRole("button", { name: "Sign in to contribute" }).waitFor();
-  check((await page.getByRole("button", { name: "Start contributing" }).count()) === 0, "sign-out: the contribute action is gone");
-  await finish(ctx, "guest sign-in and return", { console: false });
+  const account = (id) => ({
+    account: { id, name: `Synthetic Traveller ${id}`, email: `${id}@example.test`, expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+    cloud: false,
+  });
+  const GUEST = { account: null, cloud: false };
+  const marker = (page) => page.evaluate(() => sessionStorage.getItem("edenforge-request-return"));
+  const welcome = (page) => page.evaluate(() => sessionStorage.getItem("edenforge-request-welcome"));
+  const nonAuthWrites = (log) => log.apiWrites.filter((w) => !/\/api\/auth\//.test(w.path));
+
+  /* 8a. the accepted happy path, and the first lifecycle rules around it */
+  {
+    const ctx = await open("open", { session: GUEST });
+    const { page, token, state, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    check((await page.locator("main").innerText()).includes("I keep losing"), "guest: a guest can inspect an open request");
+    check((await marker(page)) === null, "guest: nothing is remembered before the visitor acts");
+    // a cancelled dialog leaves nothing behind
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Continue with Google" }).waitFor();
+    check((await marker(page)) === null, "cancelled dialog: opening the dialog writes no marker");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Continue with Google" }).waitFor({ state: "detached" });
+    check((await marker(page)) === null, "cancelled dialog: closing it leaves no marker");
+    check(new URL(page.url()).search === "" && page.url().endsWith(`#r=${token}`), "cancelled dialog: the address is unchanged");
+    // choosing a provider is the point of no return: now, and only now, the way back is remembered
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    state.session = account("acct-a");
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(`${origin}/r#r=${token}`, { timeout: 20000 });
+    await settled(page);
+    check(new URL(page.url()).search === "", "return: no query string carries the capability or the callback state");
+    check(!log.requests.some((r) => r.url.includes(token)), "return: the capability appears in no request URL");
+    await page.getByText("Welcome back").waitFor();
+    check(/Nothing has been sent/.test(await page.locator("main").innerText()), "return: the visitor is told nothing was sent");
+    check(await page.getByRole("button", { name: "Start contributing" }).isVisible(), "return: contributing needs an explicit action");
+    check(nonAuthWrites(log).length === 0, `return: nothing was written after signing in (${JSON.stringify(nonAuthWrites(log))})`);
+    check(log.resolves.every((r) => JSON.stringify(r.body) === JSON.stringify({ token })), "return: every resolve call carries only the token");
+    // one-time consumption: the marker and the welcome note are gone, and a reload says nothing more
+    check((await marker(page)) === null && (await welcome(page)) === null, "return: the marker and the note are consumed");
+    await page.reload();
+    await settled(page);
+    await page.getByRole("button", { name: "Start contributing" }).waitFor();
+    check((await page.getByText("Welcome back").count()) === 0, "return: a reload does not welcome the visitor back again");
+    // explicit start: no builder exists yet, so it says so and nothing else happens
+    await page.getByRole("button", { name: "Start contributing" }).click();
+    await page.getByText("Contributing isn’t available yet").waitFor();
+    check(nonAuthWrites(log).length === 0, "return: starting sends nothing");
+    // another account: the notice belongs to the first one
+    state.session = account("acct-b");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText(/Signed in as Synthetic Traveller acct-b/).waitFor();
+    check((await page.getByText("Contributing isn’t available yet").count()) === 0, "account change: the first account's state is not inherited");
+    state.session = account("acct-a");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText(/Signed in as Synthetic Traveller acct-a/).waitFor();
+    check((await page.getByText("Contributing isn’t available yet").count()) === 0, "account change: A→B→A does not bring the notice back");
+    state.session = GUEST;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "Sign in to contribute" }).waitFor();
+    check((await page.getByRole("button", { name: "Start contributing" }).count()) === 0, "sign-out: the contribute action is gone");
+    await finish(ctx, "sign-in and return", { console: false, failures: true });
+  }
+
+  /* 8b. a failed attempt, an explicit retry */
+  {
+    const ctx = await open("open", { session: GUEST });
+    const { page, token, state } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    state.signInReturnsTo = `${origin}/?auth=error`;
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(/\/\?auth=error/, { timeout: 20000 });
+    await page.getByText(/Sign-in couldn’t complete/).waitFor();
+    check((await marker(page)) === null, "failed attempt: the page that reports it retires the marker");
+    // the visitor decides to try again from the request itself
+    state.signInReturnsTo = `${origin}/?auth=complete`;
+    state.session = account("acct-a");
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    await page.getByRole("button", { name: "Start contributing" }).waitFor();
+    check((await page.getByText("Welcome back").count()) === 0, "failed attempt: a signed-in visit on its own is not a return");
+    await finish(ctx, "failed attempt", { console: false, failures: true });
+  }
+  {
+    // the retry itself: fail, then choose a provider again and come back
+    const ctx = await open("open", { session: GUEST });
+    const { page, token, state } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    state.signInReturnsTo = `${origin}/?auth=error`;
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(/\/\?auth=error/, { timeout: 20000 });
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    state.signInReturnsTo = `${origin}/?auth=complete`;
+    state.session = account("acct-a");
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(`${origin}/r#r=${token}`, { timeout: 20000 });
+    await settled(page);
+    await page.getByText("Welcome back").waitFor();
+    check(true, "retry: an explicit second attempt returns to the request");
+    await finish(ctx, "retry", { console: false, failures: true });
+  }
+
+  /* 8c. an abandoned attempt never reopens a request on a later, unrelated sign-in */
+  {
+    const ctx = await open("open", { session: GUEST });
+    const { page, token, state } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    // the visitor chose a provider, then left for somewhere else instead of finishing
+    state.signInReturnsTo = `${origin}/s`;
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(`${origin}/s`, { timeout: 20000 });
+    await page.waitForTimeout(600);
+    check((await marker(page)) === null, "abandoned: the next page load retires the marker");
+    state.session = account("acct-a");
+    await page.goto(`${origin}/?auth=complete`);
+    await page.waitForTimeout(1500);
+    check(new URL(page.url()).pathname === "/", `abandoned: a later unrelated sign-in stays on the start page (${page.url()})`);
+    check((await welcome(page)) === null, "abandoned: and leaves no welcome note");
+    await finish(ctx, "abandoned", { console: false, failures: true });
+  }
+
+  /* 8d. an expired marker, and one that does not validate */
+  for (const [label, value] of [
+    ["expired", (t) => JSON.stringify({ token: t, at: Date.now() - 31 * 60_000 })],
+    ["tampered", () => JSON.stringify({ token: "../../evil", at: Date.now() })],
+    ["not json", () => "{"],
+  ]) {
+    const ctx = await open("open", { session: account("acct-a") });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/s`);
+    await page.evaluate((v) => sessionStorage.setItem("edenforge-request-return", v), value(token));
+    await page.goto(`${origin}/?auth=complete`);
+    await page.waitForTimeout(1500);
+    check(new URL(page.url()).pathname === "/", `${label} marker: sign-in stays on the start page (${page.url()})`);
+    check((await marker(page)) === null, `${label} marker: it is consumed`);
+    await finish(ctx, `${label} marker`, { console: false, failures: true });
+  }
+
+  /* 8e. storage that throws or is unavailable */
+  {
+    const ctx = await open("open", { session: GUEST });
+    const { page, token, state } = ctx;
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "sessionStorage", {
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        },
+      });
+    });
+    await page.goto(`${origin}/r#r=${token}`);
+    await settled(page);
+    check((await stateOf(page)) === "open", "storage blocked: the request still opens");
+    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Continue with Google" }).waitFor();
+    await page.getByText(/won’t let EdenForge remember this page/).waitFor();
+    check(true, "storage blocked: the visitor is told before leaving");
+    state.signInReturnsTo = `${origin}/?auth=complete`;
+    state.session = account("acct-a");
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/(\?.*)?$/, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    check(new URL(page.url()).pathname === "/", "storage blocked: the sign-in returns to the start page, not to a guess");
+    await finish(ctx, "storage blocked", { console: false, failures: true });
+    // and a partially working store: reads fine, writes throw
+    const half = await open("open", { session: GUEST });
+    await half.page.addInitScript(() => {
+      Storage.prototype.setItem = function () {
+        throw new DOMException("QuotaExceededError", "QuotaExceededError");
+      };
+    });
+    await half.page.goto(`${origin}/r#r=${half.token}`);
+    await settled(half.page);
+    await half.page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await half.page.getByText(/won’t let EdenForge remember this page/).waitFor();
+    check(true, "storage read-only: the same notice");
+    await finish(half, "storage read-only", { console: false, failures: true });
+  }
+
+  /* 8f. the existing Team Sharing and Copy markers keep their behavior */
+  {
+    const teamToken = tokenFor("team-share");
+    const seed = (page, entries) =>
+      page.evaluate((e) => Object.entries(e).forEach(([k, v]) => sessionStorage.setItem(k, v)), entries);
+    // copy marker alone: back to the shared team, as before
+    let ctx = await open("open", { session: account("acct-a") });
+    await ctx.page.goto(`${origin}/s`);
+    await seed(ctx.page, { "edenforge-team-copy-return": JSON.stringify({ token: teamToken, at: Date.now() }) });
+    await ctx.page.goto(`${origin}/?auth=complete`);
+    await ctx.page.waitForURL((u) => u.pathname === "/t" && u.hash === `#s=${teamToken}`, { timeout: 20000 });
+    check(true, "team sharing: a copy return still goes back to the shared team");
+    await finish(ctx, "copy marker", { console: false, failures: true });
+    // share marker alone: back to the teams
+    ctx = await open("open", { session: account("acct-a") });
+    await ctx.page.goto(`${origin}/s`);
+    await seed(ctx.page, { "edenforge-team-share-return": JSON.stringify({ libraryId: "device", teamId: "t1", revision: 1, at: Date.now() }) });
+    await ctx.page.goto(`${origin}/?auth=complete`);
+    await ctx.page.waitForURL((u) => u.pathname === "/teams", { timeout: 20000 });
+    check(true, "team sharing: a share return still goes back to the teams");
+    await finish(ctx, "share marker", { console: false, failures: true });
+    // an expired request marker does not shadow a live copy marker
+    ctx = await open("open", { session: account("acct-a") });
+    await ctx.page.goto(`${origin}/s`);
+    await seed(ctx.page, {
+      "edenforge-request-return": JSON.stringify({ token: tokenFor("open"), at: Date.now() - 40 * 60_000 }),
+      "edenforge-team-copy-return": JSON.stringify({ token: teamToken, at: Date.now() }),
+    });
+    await ctx.page.goto(`${origin}/?auth=complete`);
+    await ctx.page.waitForURL((u) => u.pathname === "/t" && u.hash === `#s=${teamToken}`, { timeout: 20000 });
+    check(true, "team sharing: an expired request marker does not shadow the copy return");
+    await finish(ctx, "expired shadow", { console: false, failures: true });
+    // a live request marker is the freshest intent: it wins over a stale copy marker
+    ctx = await open("open", { session: account("acct-a") });
+    await ctx.page.goto(`${origin}/s`);
+    await seed(ctx.page, {
+      "edenforge-request-return": JSON.stringify({ token: tokenFor("open"), at: Date.now() }),
+      "edenforge-team-copy-return": JSON.stringify({ token: teamToken, at: Date.now() - 20 * 60_000 }),
+    });
+    await ctx.page.goto(`${origin}/?auth=complete`);
+    await ctx.page.waitForURL(`${origin}/r#r=${tokenFor("open")}`, { timeout: 20000 });
+    check(true, "request return: a live marker wins over a stale copy marker");
+    await finish(ctx, "request wins", { console: false, failures: true });
+    // loading a page that is not the return retires only the request marker, not Team Sharing's
+    ctx = await open("open", { session: GUEST });
+    await ctx.page.goto(`${origin}/s`);
+    await seed(ctx.page, {
+      "edenforge-request-return": JSON.stringify({ token: tokenFor("open"), at: Date.now() }),
+      "edenforge-team-copy-return": JSON.stringify({ token: teamToken, at: Date.now() }),
+      "edenforge-team-share-return": JSON.stringify({ libraryId: "device", teamId: "t1", revision: 1, at: Date.now() }),
+    });
+    await ctx.page.goto(`${origin}/teams`);
+    await ctx.page.waitForTimeout(800);
+    const left = await ctx.page.evaluate(() => ({
+      request: sessionStorage.getItem("edenforge-request-return"),
+      copy: sessionStorage.getItem("edenforge-team-copy-return") !== null,
+      share: sessionStorage.getItem("edenforge-team-share-return") !== null,
+    }));
+    check(left.request === null && left.copy && left.share, `page load: only the request marker is retired (${JSON.stringify(left)})`);
+    await finish(ctx, "markers coexist", { console: false, failures: true });
+  }
 }
 
 /* ---------------------------------------------------------------- 9. reduced motion */
@@ -540,10 +745,139 @@ for (const name of ["closed", "expired"]) {
   live.log.external.length = 0;
   await finish(live, "csp live", { expected: [/ERR_BLOCKED_BY_CLIENT/, /Content Security Policy/i, /Refused to/i] });
 }
+/* ---------------------------------------------------------------- 11. document boundaries and the route-scoped policy */
+{
+  const header = cspMode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
+  const disposition = cspMode === "enforce" ? "enforce" : "report";
+  // a foreign frame is what the policy exists to refuse; the event says whether a policy is in force in THIS document
+  const foreign = (page) =>
+    page.evaluate(async () => {
+      const seen = [];
+      const listener = (e) => seen.push(e.effectiveDirective + ":" + e.disposition);
+      document.addEventListener("securitypolicyviolation", listener);
+      const f = document.createElement("iframe");
+      f.src = "https://example.invalid/blocked";
+      document.body.appendChild(f);
+      await new Promise((r) => setTimeout(r, 400));
+      f.remove();
+      document.removeEventListener("securitypolicyviolation", listener);
+      window.__violations = [];
+      return seen;
+    });
+  const hasPolicy = async (page) => (await foreign(page)).some((v) => v.startsWith("frame-src") && v.endsWith(disposition));
+  const GUEST = { account: null, cloud: false };
+
+  const ctx = await open("open", { session: GUEST });
+  const { page, token, state } = ctx;
+  const doc = (url) => (r) => r.request().resourceType() === "document" && new URL(r.url()).pathname === url;
+
+  // A normal EdenForge document entering /r by a full navigation receives the /r policy.
+  await page.goto(`${origin}/`);
+  await page.waitForLoadState("load");
+  check(!(await hasPolicy(page)), "boundary: the start page has no request policy");
+  await page.evaluate(() => (window.__doc = "start"));
+  const [entered] = await Promise.all([
+    page.waitForResponse(doc("/r")),
+    page.evaluate((u) => location.assign(u), `${origin}/r#r=${token}`),
+  ]);
+  check(entered.headers()[header] === requestCsp({}) || (cspMode === "enforce" && /frame-src https:\/\/www\.youtube-nocookie\.com/.test(entered.headers()[header] ?? "")), "boundary: entering /r by a full navigation is served with its policy");
+  await settled(page);
+  check((await page.evaluate(() => window.__doc)) === undefined, "boundary: it is a new document, not a client transition");
+  check(await hasPolicy(page), "boundary: and that document enforces the /r policy");
+
+  // Leaving /r through the page's own links is a full navigation too, so the policy does not follow the visitor.
+  await page.evaluate(() => (window.__doc = "request"));
+  await page.getByRole("button", { name: /^Play video from 1:15/ }).click();
+  await page.locator("iframe").waitFor();
+  const [left] = await Promise.all([page.waitForResponse(doc("/")), page.getByRole("link", { name: "Open EdenForge" }).click()]);
+  await page.waitForURL(`${origin}/`);
+  check(!left.headers()["content-security-policy"] && !left.headers()["content-security-policy-report-only"], "boundary: the page it leads to is served without the request policy");
+  check((await page.evaluate(() => window.__doc)) === undefined, "boundary: leaving /r is a new document");
+  check(!(await hasPolicy(page)), "boundary: the restrictive policy does not linger on another route");
+  check((await page.locator("iframe").count()) === 0, "boundary: no player survives leaving");
+
+  // Back returns to /r as a document that carries its policy and does not resume playback.
+  await page.goBack();
+  await settled(page);
+  check(await hasPolicy(page), "boundary: Back to /r has the /r policy");
+  check((await page.locator("iframe").count()) === 0, "boundary: Back does not resume playback");
+  check((await page.getByRole("button", { name: /^Play video from 1:15/ }).count()) === 1, "boundary: Back asks for Play again");
+  // Forward and Back once more
+  await page.goForward();
+  await page.waitForURL(`${origin}/`);
+  check(!(await hasPolicy(page)), "boundary: Forward to the start page has no request policy");
+  await page.goBack();
+  await settled(page);
+  check(await hasPolicy(page), "boundary: Back again has the /r policy");
+
+  // A hash-only change stays in the same document, and so under the same policy.
+  await page.evaluate(() => (window.__doc = "same"));
+  const other = tokenFor("boundary-other");
+  state.resolve[other] = () => ({ body: { ...fixtures.open(), title: "Another request" } });
+  await page.getByRole("button", { name: /^Play video from 1:15/ }).click();
+  await page.locator("iframe").waitFor();
+  await page.evaluate((t) => (location.hash = "#r=" + t), other);
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Another request");
+  check((await page.evaluate(() => window.__doc)) === "same", "boundary: a hash-only change keeps the document");
+  check(await hasPolicy(page), "boundary: and its policy");
+  check((await page.locator("iframe").count()) === 0, "boundary: a hash-only change removes a playing player");
+
+  // The premise: a client-side transition would NOT give /r its policy, which is why nothing in the app makes one.
+  await page.goto(`${origin}/s`);
+  await page.waitForLoadState("load");
+  const clientEntered = await page.evaluate((t) => {
+    const router = window.next?.router;
+    if (!router) return "no-router";
+    router.push("/r#r=" + t);
+    return "pushed";
+  }, token);
+  if (clientEntered === "pushed") {
+    await page.waitForFunction(() => location.pathname === "/r", undefined, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    check(!(await hasPolicy(page)), "premise: a client-side transition into /r keeps the old document's (absent) policy");
+    check((await page.evaluate(() => window.__doc)) !== "gone", "premise: it is the same document");
+  } else results.notes.push("premise: window.next.router is not exposed by this build; the source guard covers it");
+  ctx.log.external.length = 0; // the foreign-frame probes are deliberate
+  await finish(ctx, "document boundaries");
+
+  // bfcache: a page restored from the back/forward cache must not show or resume a player (Chromium only; the
+  // default automation flags disable the cache, so it is enabled for this one browser).
+  if (engine === "chromium") {
+    const bf = await browserType.launch({
+      headless: true,
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+      args: ["--enable-features=BackForwardCache"],
+    });
+    const context = await bf.newContext({ viewport: { width: 1280, height: 900 } });
+    const installed = await install(context, origin, { resolve: { [token]: () => ({ body: fixtures.open() }) }, session: GUEST });
+    const p = await context.newPage();
+    await p.goto(`${origin}/r#r=${token}`);
+    await settled(p);
+    await p.evaluate(() => (window.__doc = "cached"));
+    await p.getByRole("button", { name: /^Play video from 1:15/ }).click();
+    await p.locator("iframe").waitFor();
+    await p.evaluate(() => {
+      window.__events = [];
+      addEventListener("pageshow", (e) => window.__events.push("pageshow:" + e.persisted));
+    });
+    await p.getByRole("link", { name: "Open EdenForge" }).click();
+    await p.waitForURL(`${origin}/`);
+    await p.goBack();
+    await settled(p);
+    const restored = await p.evaluate(() => window.__doc === "cached");
+    check((await p.locator("iframe").count()) === 0, `bfcache: no player after Back (${restored ? "restored from the cache" : "reloaded"})`);
+    check((await p.getByRole("button", { name: /^Play video from 1:15/ }).count()) === 1, "bfcache: Play is required again");
+    results.notes.push(`bfcache: Back ${restored ? "was" : "was not"} served from the back/forward cache in this run`);
+    check(installed.log.youtube.length >= 1 && installed.log.external.length === 0, "bfcache: no traffic beyond the one explicit Play");
+    await context.close();
+    await bf.close();
+  }
+}
+
 check(violationsAll.length === 0, `csp: ${violationsAll.length} violation(s) across every scenario: ${JSON.stringify(violationsAll.slice(0, 5))}`);
 
 await browser.close();
-console.log(JSON.stringify({ engine, csp: cspMode, passed: results.passed, failed: results.failed.length }, null, 0));
+console.log(JSON.stringify({ engine, csp: cspMode, passed: results.passed, failed: results.failed.length, notes: results.notes }, null, 0));
 if (results.failed.length) {
   console.log("FAILED:\n" + results.failed.map((f) => " - " + f).join("\n"));
   process.exit(1);

@@ -6,10 +6,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useReducer,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import Link from "next/link";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
 import { BookOpen, Check, CircleHelp, Hourglass, Lock } from "lucide-react";
@@ -36,9 +37,9 @@ import {
   tileStep,
   type CollectionTile,
 } from "./public-collection";
+import { readRequestToken } from "./api";
 import {
   InstallationUnavailable,
-  readRequestToken,
   RequestUnavailable,
   resolveRequest,
   TransportFailure,
@@ -46,12 +47,34 @@ import {
   type PublicView,
 } from "./public-request";
 import {
-  clearRequestReturn,
-  readRequestReturn,
+  canRemember,
+  clearRequestWelcome,
+  readRequestWelcome,
   rememberRequestReturn,
-  requestReturnKey,
+  sessionStore,
 } from "./public-return";
 import { VideoCard } from "./video-card";
+
+/**
+ * Every way out of this page is a plain anchor, on purpose. A client-side transition keeps this document, and with it
+ * this route's Content-Security-Policy, Referrer-Policy and zod settings; a full navigation gives the next page its own.
+ * (The same holds in reverse for entering this page: nothing in the application navigates to it on the client.)
+ */
+function HardLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  );
+}
 
 const subscribe = (notify: () => void) => {
   window.addEventListener("hashchange", notify);
@@ -61,7 +84,6 @@ const subscribe = (notify: () => void) => {
     window.removeEventListener("popstate", notify);
   };
 };
-const noSubscribe = () => () => {};
 
 /** Everything private to the request is held by this query alone: memory only, dropped when the page goes. */
 function useRequest(token: string | null | undefined) {
@@ -91,12 +113,12 @@ function Header({ action }: { action?: boolean }) {
       </span>
       <span className="flex-1" />
       {action && (
-        <Link
+        <HardLink
           href="/"
           className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-sans text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
         >
           Open EdenForge
-        </Link>
+        </HardLink>
       )}
       <span className="shrink-0">
         <AccountTrigger compact />
@@ -220,28 +242,32 @@ function Centered({
 
 const openLinks = (
   <>
-    <Link href="/teams" className={cn(primaryClass, "px-[18px]")}>
+    <HardLink href="/teams" className={cn(primaryClass, "px-[18px]")}>
       <PrimaryFrame />
       Build a team
-    </Link>
-    <Link href="/" className={buttonClass("secondary")}>
+    </HardLink>
+    <HardLink href="/" className={buttonClass("secondary")}>
       Open my collection
-    </Link>
+    </HardLink>
   </>
 );
 
-/** One page for a missing, malformed, replaced, revoked, deleted or unknown link: nothing tells them apart. */
+/**
+ * One page for a missing, malformed, replaced, revoked, deleted or unknown link: nothing tells them apart. It says only
+ * that this request isn't available. A request its author closed, or one that reached its end, is a different state with
+ * its own page, so nothing here implies "closed".
+ */
 function Unavailable() {
   return (
     <Centered
       state="unavailable"
       icon={<BookOpen size={30} strokeWidth={1.5} />}
-      title="This page has been closed"
+      title="This request isn’t available"
       actions={openLinks}
     >
       <p>
-        The link may have expired, or its author replaced or removed it. Ask
-        whoever shared it for a new link.
+        The link may be incorrect, or its author may have replaced or removed
+        it. Ask whoever shared it for a new link.
       </p>
     </Centered>
   );
@@ -255,9 +281,9 @@ function InstallationNotice() {
       icon={<Hourglass size={30} strokeWidth={1.5} />}
       title="Requests are unavailable right now"
       actions={
-        <Link href="/" className={buttonClass("secondary")}>
+        <HardLink href="/" className={buttonClass("secondary")}>
           Open EdenForge
-        </Link>
+        </HardLink>
       }
     >
       <p>
@@ -360,6 +386,7 @@ export function PublicRequestPage({
     return <Ended status={view.status} title={view.title} />;
   return (
     <OpenView
+      key={token}
       token={token}
       view={view}
       catalog={catalog.data}
@@ -537,25 +564,53 @@ function OpenView({
 }) {
   const { request, constraints } = view;
   const reduced = useReducedMotion() ?? false;
-  const { session, openAccount } = useAccountSession();
+  const { session, openAccountFor } = useAccountSession();
   const heading = useHeadingFocus();
-  const [started, setStarted] = useState<{ account: string } | null>(null);
-  // The "not available yet" notice belongs to the account that asked for it, like a draft would.
-  const [notReady, setNotReady] = useState<string | null>(null);
-  const [returnClosed, setReturnClosed] = useState(false);
-  const returnRaw = useSyncExternalStore(
-    noSubscribe,
-    () => window.sessionStorage.getItem(requestReturnKey),
-    () => null,
-  );
   const account = session.state === "signed-in" ? session.account.id : null;
+  // What the visitor started belongs to one account and one request. It is retired, not hidden, the moment either
+  // changes, the session ends or the view goes away (the view is keyed by the capability, so a different request is a
+  // different instance): an earlier account or request can never regain it, and the builder is only ever shown again
+  // after another explicit action.
+  const [started, setStarted] = useState<{
+    account: string;
+    request: string;
+  } | null>(null);
+  // The "not available yet" notice is the same kind of state.
+  const [notReady, setNotReady] = useState<string | null>(null);
+  if (
+    started &&
+    (started.account !== account || started.request !== request.id)
+  )
+    setStarted(null);
+  if (notReady !== null && notReady !== account) setNotReady(null);
+  const contributing = started;
+  // The way back from signing in, read once. The provider leaves a two-minute note; the page reads it here (a pure read)
+  // and removes it in an effect, so it can say "welcome back" once and never again.
+  const [welcome] = useState(
+    () => readRequestWelcome(sessionStore()) === token,
+  );
+  useEffect(() => {
+    if (welcome) clearRequestWelcome(sessionStore());
+  }, [welcome]);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [cannotRemember, setCannotRemember] = useState(false);
   // Back from signing in. Nothing was sent, and nothing is sent until the visitor chooses to contribute.
-  const returning =
-    !returnClosed &&
-    account !== null &&
-    readRequestReturn({ getItem: () => returnRaw }) === token;
-  // A draft belongs to the account that began it: another account, or none, never inherits it.
-  const contributing = started && started.account === account ? started : null;
+  const returning = welcome && !welcomeDismissed && account !== null;
+  // Players are removed whenever the document is hidden or restored from the back/forward cache, so a page that comes
+  // back never shows a player that was playing and never resumes one: playing needs a new explicit Play.
+  const [playerEpoch, resetPlayers] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const hide = () => flushSync(resetPlayers);
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) resetPlayers();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+    };
+  }, []);
   const rise = {
     initial: { opacity: 0, y: reduced ? 0 : 16 },
     animate: { opacity: 1, y: 0 },
@@ -573,20 +628,18 @@ function OpenView({
   }
 
   function signIn() {
-    // The way back is remembered first; the capability stays out of every URL.
-    rememberRequestReturn(window.sessionStorage, token);
-    openAccount();
+    // Whether the way back can be kept is known before the visitor leaves; the marker itself is written only if a
+    // provider is chosen, so cancelling the dialog leaves nothing behind. The capability stays out of every URL.
+    setCannotRemember(!canRemember(sessionStore()));
+    openAccountFor(() => {
+      rememberRequestReturn(sessionStore(), token);
+    });
   }
   function begin() {
     if (account === null) return;
-    clearRequestReturn(window.sessionStorage);
-    setReturnClosed(true);
-    if (renderBuilder) setStarted({ account });
+    setWelcomeDismissed(true);
+    if (renderBuilder) setStarted({ account, request: request.id });
     else setNotReady(account);
-  }
-  function dismissReturn() {
-    clearRequestReturn(window.sessionStorage);
-    setReturnClosed(true);
   }
 
   const name = session.state === "signed-in" ? session.account.name : "";
@@ -640,7 +693,7 @@ function OpenView({
           <InlineNotice
             tone="info"
             title="Welcome back"
-            onDismiss={dismissReturn}
+            onDismiss={() => setWelcomeDismissed(true)}
           >
             You’re signed in. Nothing has been sent. Choose Start contributing
             when you’re ready.
@@ -667,7 +720,7 @@ function OpenView({
               {request.videos.slice(0, limits.videos).map((video, index) => (
                 // Positional keys are enough: the list is fixed for the life of this resolved request.
                 <VideoCard
-                  key={index}
+                  key={`${playerEpoch}-${index}`}
                   video={video}
                   label={`Video ${index + 1}`}
                 />
@@ -709,6 +762,17 @@ function OpenView({
             </Button>
           )}
         </div>
+        {cannotRemember && account === null && (
+          <div className="mx-auto mt-2 max-w-[960px]">
+            <InlineNotice
+              tone="info"
+              onDismiss={() => setCannotRemember(false)}
+            >
+              This browser won’t let EdenForge remember this page while you sign
+              in. After signing in, open the link again.
+            </InlineNotice>
+          </div>
+        )}
         {notReady !== null && notReady === account && (
           <div className="mx-auto mt-2 max-w-[960px]">
             <InlineNotice

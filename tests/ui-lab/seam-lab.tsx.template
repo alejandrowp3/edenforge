@@ -1,0 +1,56 @@
+"use client";
+
+import { useEffect } from "react";
+import demo from "../../../../public/data/characters.v1.json";
+import { AccountProvider } from "../../../features/account/account";
+import { demoPath } from "../../../features/catalog/schema";
+import type { ContributionHandoff } from "../../../features/strategy-requests/contribution-handoff";
+import { PublicRequestPage } from "../../../features/strategy-requests/public-page";
+
+// GENERATED test scaffolding (see seam-page.tsx.template). An isolated stand-in for the contextual builder (P7): it
+// implements no workflow. It only shows what the RenderBuilder seam hands it and records when it is mounted and removed,
+// so the browser test can prove that no account or request ever regains a started builder.
+type Record_ = { active: number; mounts: number; unmounts: number; log: string[] };
+declare global {
+  interface Window {
+    __builder?: Record_;
+  }
+}
+
+function TestBuilder({ account, request, token, exit }: ContributionHandoff) {
+  useEffect(() => {
+    const state = (window.__builder ??= { active: 0, mounts: 0, unmounts: 0, log: [] });
+    state.active++;
+    state.mounts++;
+    state.log.push(`mount ${account} ${request.id}`);
+    return () => {
+      state.active--;
+      state.unmounts++;
+      state.log.push(`unmount ${account} ${request.id}`);
+    };
+  }, [account, request.id]);
+  return (
+    <main data-test-builder className="p-6 font-sans">
+      <h1>Isolated test builder</h1>
+      <p data-field="account">{account}</p>
+      <p data-field="request">{request.title}</p>
+      {/* The capability is checked for shape and never printed. */}
+      <p data-field="token-shape">{String(/^[A-Za-z0-9_-]{32}$/.test(token))}</p>
+      <button type="button" onClick={exit}>
+        Exit builder
+      </button>
+    </main>
+  );
+}
+
+export function PublicSeamLab() {
+  return (
+    <AccountProvider discord={false}>
+      <PublicRequestPage
+        reference={{ url: demoPath, version: demo.version }}
+        signInAvailable
+        renderBuilder={(handoff) => <TestBuilder {...handoff} />}
+      />
+    </AccountProvider>
+  );
+}

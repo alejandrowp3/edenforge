@@ -30,6 +30,13 @@ const revision = z.number().int().min(1).max(2_147_483_647);
 const snapshotVersion = revision;
 const review = z.string().regex(requestReviewPattern);
 const expiresAt = z.iso.datetime();
+/**
+ * An instant exactly as `edenforge.resolve_strategy_request` returns it. The function builds jsonb from a timestamptz,
+ * and PostgreSQL writes that with a numeric offset and as many fractional digits as the value has
+ * ("2027-01-08T12:34:56.789012+00:00", "…56.78+00:00", "…56+00:00"), never a bare "Z". Commands keep the stricter
+ * `expiresAt` above: a client sends an instant, it does not receive one in this form.
+ */
+const resolvedInstant = z.iso.datetime({ offset: true });
 const expiresInDays = z.union([
   z.literal(requestDurationDays[0]),
   z.literal(requestDurationDays[1]),
@@ -215,7 +222,7 @@ export const publicRequestSchema = z.discriminatedUnion("status", [
     videos: z.array(z.unknown()),
     snapshot: snapshotSchema,
     snapshotVersion,
-    expiresAt,
+    expiresAt: resolvedInstant,
   }),
   z.strictObject({ status: z.literal("closed"), title: z.string() }),
   z.strictObject({ status: z.literal("expired"), title: z.string() }),

@@ -196,3 +196,45 @@ test("the runner has scoped cleanup and no recursive delete or broad process kil
     "isolated worktree requirement documented",
   );
 });
+
+test("the public-seam lab is generated like the first one, is development-only and shares one marker", () => {
+  const page = read("tests/ui-lab/seam-page.tsx.template");
+  const gate = page.indexOf("notFound()");
+  assert.ok(gate > 0 && /process\.env\.NODE_ENV === "production"/.test(page));
+  assert.ok(/process\.env\.EDENFORGE_UI_LAB !== "1"/.test(page));
+  assert.ok(
+    gate < page.indexOf("<PublicSeamLab"),
+    "the gate runs before anything is rendered",
+  );
+  assert.ok(page.includes('dynamic = "force-dynamic"'));
+  // The stand-in builder implements no workflow: it never touches storage, the network or the collection.
+  const lab = read("tests/ui-lab/seam-lab.tsx.template");
+  assert.ok(
+    !/fetch\(|localStorage|sessionStorage|XMLHttpRequest|sendBeacon/.test(lab),
+  );
+  assert.ok(!/console\./.test(lab));
+  const dir = scratch();
+  try {
+    const first = generated.generate(dir);
+    const seam = (generated.generate as (r: string, s: string) => string[])(
+      dir,
+      "public-seam",
+    );
+    assert.equal(seam.length, 2);
+    assert.ok([...first, ...seam].every(existsSync));
+    // Cleaning one set leaves the other and the marker; cleaning the last removes the marker.
+    (generated.cleanup as (r: string, s: string) => void)(dir, "public-seam");
+    assert.ok(seam.every((file) => !existsSync(file)));
+    assert.ok(
+      first.every(existsSync) && existsSync(generated.paths(dir).marker),
+    );
+    generated.cleanup(dir);
+    assert.ok(!existsSync(generated.paths(dir).marker));
+    assert.ok(
+      !existsSync(generated.paths(dir).target),
+      "the directory is removed",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

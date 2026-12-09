@@ -3,7 +3,8 @@
 //   node --conditions=react-server --env-file=<qa.env> tests/browser/run-strategy-public-rehearsal.ts [port]
 //
 // Needs a production build (`next build`) and, in the env file, EDENFORGE_TEST_MIGRATION_DATABASE_URL (owner, direct),
-// EDENFORGE_TEST_DATABASE_URL (edenforge_runtime, pooled), EDENFORGE_P6_DISPOSABLE_COMPUTE and EDENFORGE_P6_PROJECT.
+// EDENFORGE_TEST_DATABASE_URL (edenforge_runtime, pooled), EDENFORGE_P6_DISPOSABLE_COMPUTE and EDENFORGE_QA_PROJECT_ID. The root
+// database of that branch must carry the strategy-p6 marker (docs/strategy-requests-p2-rehearsal.md, step 3).
 // It creates ONE disposable database on that compute, migrates it through the whole journal, creates synthetic requests
 // through the shipped P3 service, starts two servers it owns (feature on, feature off), drives Chromium against them
 // with tests/browser/strategy-public-rehearsal.mjs, and drops the database. Synthetic data only.
@@ -33,21 +34,14 @@ import {
   strategyRequestLink,
 } from "../../src/server/strategy-requests/service.ts";
 import { readRequestToken } from "../../src/features/strategy-requests/api.ts";
+import { verifyDisposableQaTarget } from "../../scripts/disposable-qa/attest.ts";
+import { evaluateTarget } from "../../scripts/disposable-qa/guard.ts";
 
-const originalProject = "icy-silence-96249265";
-const labProject = "long-union-30560157";
-const persistent = ["ep-winter-silence-bbjm78g3", "ep-round-water-bbcg0p0g", "ep-frosty-haze-bbzs6l71"];
-const owner = new URL(process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank");
-const runtimeUrl = new URL(process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank");
-const compute = process.env.EDENFORGE_P6_DISPOSABLE_COMPUTE ?? "";
-const project = process.env.EDENFORGE_P6_PROJECT ?? "";
-assert.match(owner.hostname, /^ep-[a-z0-9-]+\.c-\d+\.us-east-1\.aws\.neon\.tech$/);
-assert.equal(owner.hostname.split(".")[0], compute, "the owner host must be the declared disposable compute");
-assert.ok(!persistent.includes(compute), "refusing a persistent EdenForge endpoint");
-assert.ok(project && ![originalProject, labProject].includes(project), "refusing the original EdenForge and Lab projects");
-assert.equal(runtimeUrl.hostname.replace("-pooler.", "."), owner.hostname);
-assert.equal(decodeURIComponent(runtimeUrl.username), "edenforge_runtime");
-assert.equal(owner.pathname, "/edenforge_test");
+// The shared disposable-QA guard (scripts/disposable-qa) decides whether this is a target at all, before anything is
+// created: the authorized EdenForge-QA project, not a persistent endpoint, the server's own attestation of project and
+// endpoint, and this harness's marker on the root database. There is no weaker parallel check here.
+await verifyDisposableQaTarget(process.env, "strategy-p6");
+const { owner, runtime: runtimeUrl } = evaluateTarget(process.env, "strategy-p6");
 
 type Db = ReturnType<typeof openDatabase>["db"];
 const rows = async (db: Db, statement: ReturnType<typeof sql>) =>
@@ -56,13 +50,6 @@ const rows = async (db: Db, statement: ReturnType<typeof sql>) =>
 const suffix = randomBytes(5).toString("hex");
 const name = "edenforge_p6_" + suffix;
 const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
-// The server itself must report the declared project and endpoint before anything is created.
-const [attest] = await rows(
-  root.db,
-  sql`select current_setting('neon.project_id', true) project, current_setting('neon.endpoint_id', true) endpoint`,
-);
-assert.equal(attest.project, project, "the server reports a different project");
-assert.equal(attest.endpoint, compute, "the server reports a different endpoint");
 
 const servers: { stop: () => void }[] = [];
 let status = 1;
