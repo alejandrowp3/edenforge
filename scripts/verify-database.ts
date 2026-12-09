@@ -169,6 +169,14 @@ try {
     assert.equal(seen.name, "edenforge_runtime");
     assert.equal(seen.forms, state.forms);
     for (const table of tables) {
+      if (table === "strategy_request_deletions") {
+        const [privilege] = await rows(
+          tx,
+          sql`select has_any_column_privilege('edenforge_runtime','edenforge.strategy_request_deletions','select') as allowed`,
+        );
+        assert.equal(privilege.allowed, false);
+        continue;
+      }
       const [visible] = await rows(
         tx,
         sql`select count(*)::int n from ${sql.raw(`edenforge.${table}`)}`,
