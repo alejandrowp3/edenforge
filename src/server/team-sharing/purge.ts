@@ -114,6 +114,15 @@ async function purgeStrategyRows(tx: CollectionTransaction, account: string) {
     ).rows;
     if (row.remaining) throw new Error("strategy-purge-incomplete");
   }
+  const requestIds = (
+    await tx.execute(sql`
+    select id from edenforge.strategy_requests where owner_id=${account} order by id
+  `)
+  ).rows;
+  for (const { id } of requestIds)
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${String(id)},983050))`,
+    );
   const rows = (
     await tx.execute(sql`
     delete from edenforge.strategy_requests where owner_id=${account}

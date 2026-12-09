@@ -719,7 +719,7 @@ export async function restoreSharingDatabase(
     throw new Error("Recovery version mismatch");
   const custody = options ? await options.loadCustody() : undefined;
   if (
-    (prepared.capability === strategyCapability && !custody) ||
+    !custody ||
     (backup.version === strategyCapability &&
       prepared.capability !== strategyCapability) ||
     (backup.version === 3 && (custody?.activatedAt || prepared.activated_at))

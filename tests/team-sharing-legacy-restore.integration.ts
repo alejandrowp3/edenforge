@@ -399,6 +399,12 @@ test(
         { database: target.name, sourceId: target.sourceId },
         async () => ({ encrypted: v3backup, signed: v3ledger }),
         secret,
+        {
+          loadCustody: async () => ({
+            source: legacy.sourceId,
+            activatedAt: null,
+          }),
+        },
       );
       const restored = (
         await target.admin.db.execute(

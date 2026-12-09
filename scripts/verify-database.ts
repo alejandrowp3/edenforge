@@ -168,7 +168,7 @@ try {
     );
     assert.equal(seen.name, "edenforge_runtime");
     assert.equal(seen.forms, state.forms);
-    for (const table of tables) {
+    for (const table of protectedTables) {
       if (table === "strategy_request_deletions") {
         const [privilege] = await rows(
           tx,
