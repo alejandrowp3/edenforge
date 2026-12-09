@@ -30,14 +30,14 @@ export async function purgeAccount(
 ) {
   if (!/^[A-Za-z0-9_-]{1,255}$/.test(account))
     throw new Error("Invalid account ID.");
-  // Sharing schemas require the full purge. The sharing transaction validates
-  // both capabilities before writing.
+  // Capability 4 always needs the full purge, even when Strategy Requests is off.
+  // On S3 the legacy entry point remains fenced; the CLI uses the Sharing purge.
   const [sharing] = (
     await db.execute(
-      sql`select to_regclass('edenforge.team_shares') is not null as sharing`,
+      sql`select to_regclass('edenforge.strategy_requests') is not null as strategy`,
     )
   ).rows;
-  if (sharing.sharing) return purgeTeamSharingAccount(db, account);
+  if (sharing.strategy) return purgeTeamSharingAccount(db, account);
   await db.transaction(async (tx) => {
     const [model] = (
       await tx.execute(
