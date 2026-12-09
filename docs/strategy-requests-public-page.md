@@ -1,0 +1,211 @@
+# Strategy Requests — public request page (P6)
+
+What P6 ships, how to run its evidence, and what that evidence does and does not cover. The approved technical plan
+(`docs/strategy-requests-technical-plan.md`, §11, §13 and §22) remains the design; the requester and contributor
+APIs are unchanged (`docs/strategy-requests-api.md`, `docs/strategy-requests-contributor-api.md`).
+
+Strategy Requests stays disabled in Production. P6 adds a route and a policy; it activates nothing, implements no
+contribution workflow (P7) and starts no performance measurement.
+
+## The route
+
+`/r` is a static shell. The capability lives only in the fragment, `/r#r=<32 base64url characters>`, so the server
+never sees it. The page reads it, validates it client-side (`readRequestToken`: the exact shape and nothing after it),
+and sends it in the body of one `POST /api/strategy-requests/resolve` (`credentials: omit`, `referrerPolicy:
+no-referrer`, `cache: no-store`). The token is never written to a path, a query string, a storage key (except the
+sign-in return below), a log line, an error message, an analytics call or a React Query key (keys are an opaque id per
+link). Nothing about the response is stored: it lives in a `gcTime: 0` query and disappears with the page.
+
+Headers on `/r`: `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow` (the same two as `/s` and `/t`),
+plus the route-scoped CSP below. The resolver's own `private, no-store`, `no-referrer` and `noindex` are unchanged.
+
+### Gates
+
+The page does not decide any gate. The resolver does, and the page distinguishes its answers:
+
+| Answer                                                               | Meaning                                                 | The visitor sees                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 200 `open`                                                           | an open request                                         | the request, its disclosed collection and videos                          |
+| 200 `closed` / `expired`                                             | a state of a link that works                            | the title and one sentence, nothing else                                  |
+| 404 `request-unavailable`, a body this build cannot read, a bad hash | missing, malformed, replaced, deleted, revoked, unknown | **one** page, "This page has been closed", byte-identical for every cause |
+| 503 `strategy-requests-unavailable`                                  | the installation, not the link                          | "Requests are unavailable right now", which does not call the link bad    |
+| 429, network failure, 5xx, unreadable body                           | recoverable                                             | a notice with Try again; nothing is known about the link                  |
+
+A malformed or absent fragment never reaches the network. The parser refuses any body that carries more than the
+public fields (a strict schema), so a server that ever leaked more would render as unavailable rather than leak.
+
+**Finding: P3's `publicRequestSchema` cannot parse the real answer.** `api.ts` types `expiresAt` as a UTC `Z`
+timestamp (`z.iso.datetime()`), but `resolve_strategy_request` returns the `timestamptz` inside `jsonb`, which
+PostgreSQL writes as `2027-01-08T12:34:56.789012+00:00`. With the merged schema every open request would have been shown
+as unavailable. The mocked suite could not have found it; the real-HTTP rehearsal did. The requester API is not modified:
+`public-request.ts` carries its own strict schema that accepts a numeric offset. A follow-up on the P3 side should align
+`publicRequestSchema`; until then nothing imports it.
+
+## States
+
+All text is plain (React text nodes); there is no markup path from request fields.
+
+- **Open.** Challenge (description, constraints), videos (the shared `VideoCard`), "Characters shared with you · N" with
+  a legend (Awakening, Rarity, Points: **shown** or **unknown**), the snapshot version, expiry, and a sticky action bar.
+  Only forms the requester shared as owned are listed; absence says nothing about ownership. An undisclosed value reads
+  "unknown", never "no" or zero, while a disclosed zero reads "0 points". Forms missing from this build's catalog are
+  shown as "Unknown form". Large collections are revealed 96 at a time ("Showing 192 of 632").
+- **Closed / expired.** Title, state, one sentence and "Characters and videos are no longer shown." The catalog is not
+  even requested (`enabled: open`), so no portrait or request-specific material is downloaded.
+- **Unavailable / installation / loading / recoverable failure.** As in the table above. The loading state is a
+  labelled status with skeletons; failures offer Try again.
+
+Requester identity is not in the public response and is not shown.
+
+## Guest and signed-in entry
+
+- A guest can read an open request. Nothing is asked of them to read.
+- The action bar says what will happen: a guest sees "Sign in to contribute"; a signed-in visitor sees "Start
+  contributing"; a session that is loading, expired, offline or unavailable says so; with Managed Auth not configured the
+  action is disabled and explains why.
+- **Sign-in return.** Pressing "Sign in to contribute" remembers the link in **this tab's session storage** (key
+  `edenforge-request-return`, 30 minutes, the validated token only) and opens the account dialog. Sign-in always returns
+  to the start page, where the account provider reads the marker and does a **full navigation** (`window.location.replace`)
+  to `/r#r=<token>`. A full navigation is deliberate: only a fresh document gets the route's CSP and `no-referrer`
+  policy. The capability is never in the callback URL or a query string. This is the same bearer the visitor already holds in
+  the address bar, kept as Team Sharing keeps its own, and it is the only place a capability is persisted client-side.
+- Back on the page, a signed-in visitor sees "Welcome back… Nothing has been sent." **Returning does nothing else:** no
+  contribution, no submission, no read of the collection. Pressing "Start contributing" clears the marker.
+- **Account changes.** The state of "Start contributing" belongs to the account that pressed it. If the session changes to
+  another account or signs out, it is not inherited (verified in the browser suite).
+
+### Handoff to the contextual builder (P7)
+
+`src/features/strategy-requests/contribution-handoff.ts` is the entire contract. P7 supplies a `RenderBuilder`; the page
+calls it only after the explicit action, with `{ account, token, request, exit }`:
+
+- `account` — the signed-in account at the moment of the action; discard the draft if the session's account differs later.
+- `token` — the capability, **in memory only**: usable only as the link capability of the P4 contributor command; never
+  stored, logged, put in a URL path or query, or included in an error report.
+- `request` — the resolved open request, including the disclosed snapshot and its version (`snapshot-stale` is the
+  server's answer if it moves).
+- `exit` — back to the request page.
+
+Without a renderer the page says "Contributing isn't available yet", sends nothing and builds nothing. P6 deliberately
+does not construct a draft, read a collection or submit.
+
+## YouTube
+
+Videos render through the shared `VideoCard` exactly as D-S2-1 requires; P6 changes nothing in it. Verified on the real
+route: nothing is requested from YouTube, Google or any other host before Play (no thumbnail, no hint, no autoplay); the
+iframe is built from the validated id and start only (`https://www.youtube-nocookie.com/embed/<id>?start=<n>`), with
+`referrerpolicy="origin"`, `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"`,
+`allow="fullscreen"` and `loading="lazy"`; the page's own policy stays `no-referrer`; Close, unmount, navigating away and
+switching to another request all remove the iframe and no video traffic follows; going back does not resume playback;
+focus returns to Play; the external link is always present, rebuilt from the stored id and start, and opens with
+`rel="noopener noreferrer"`. Consent is per card and per video (a different video or start needs a new Play).
+
+### Parser correction (§22.2 item 9)
+
+`parseYouTubeReference` now accepts `https://www.youtube-nocookie.com/embed/<id>` in addition to the bare
+`youtube-nocookie.com` it already accepted, and nothing else changes: only `/embed/<id>` on that host, an 11-character id,
+no port, userinfo, look-alike or other nocookie host (`m.`, `www2.`, `foo.`), no markup, and `music.youtube.com` stays
+rejected. `tests/strategy-requests-p6-parser.test.ts` covers acceptance and 25+ rejections.
+
+## CSP
+
+`src/features/strategy-requests/csp.ts`, attached to `/r` only in `next.config.ts` (`/s`, `/t` and every other route keep
+exactly what they had; a test asserts the whole header table):
+
+```
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob: [artwork origin]; font-src 'self' data:; connect-src 'self';
+frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+It was measured in a browser against the production build, not guessed. Findings:
+
+1. `'unsafe-inline'` is needed for `script-src` (the App Router writes inline bootstrap scripts) and `style-src`. The
+   project has no nonce infrastructure and §22.1 asks for none unless P6 demonstrates it is necessary; it is not
+   demonstrated here, so none is added.
+2. **`'unsafe-eval'` is not needed, but only after one fix.** zod 4 probes `new Function` to enable its compiler, and a
+   strict policy reports that caught probe as a violation (thousands per session). `src/instrumentation-client.ts` sets
+   `jitless` for a document loaded at `/r` before any schema exists, which removes the probe. Only that document is
+   affected, other routes are unchanged, and validation is identical (only the compiled fast path is skipped).
+3. The policy still closes what matters for a page that holds a capability: no other frame, no outbound connection, no
+   other image host, no plugin, no re-basing, no framing. The only extra image origin is a published artwork host, and only
+   as a plain `https` origin.
+
+**Report-only first.** `EDENFORGE_REQUEST_CSP` is read at build time: unset or anything unrecognised is `report-only`
+(`Content-Security-Policy-Report-Only`), `enforce` enables the same policy as `Content-Security-Policy`, `off` removes it.
+The default stays report-only. Enforcement is a build-time flip for a later release **after** Preview shows zero unexpected
+violations on the deployed route; the browser suite proves the same flows pass under both modes, and that enforcement blocks
+a foreign frame and a foreign connection (negative control).
+
+WebKit logs a console error for any report-only policy without a `report-uri` ("the policy will have no effect"). That is
+the engine's rule, not a violation. P6 adds no report collector (a new endpoint is a new surface); Preview validation uses
+the browser's own `securitypolicyviolation` event or the console, as this suite does.
+
+## Evidence, and what kind it is
+
+| Kind                       | What                                                                                                                                                                                                                                                                                      | Command                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Unit (no browser, no DB)   | token, resolver client, return storage, collection view model, CSP and headers, source guards, parser                                                                                                                                                                                     | `pnpm test`                                                   |
+| **Mocked UI** (real route) | Playwright drives the **production build** of `/r`; the resolver, the session and the player host are fixtures in the browser. 758 checks per engine across all states, 320/390/768/1280/1440 px, light/dark, keyboard, reduced motion, sign-in and return, CSP report-only then enforced | `pnpm test:strategy-public`                                   |
+| **Real HTTP**              | `next start` over a real disposable database (EdenForge-QA), real migrations 0000–0015, the shipped P3 service creating requests, the real resolver, real headers, feature on and feature off; 82 checks                                                                                  | `pnpm test:strategy-public-rehearsal` (needs `.env.p6.local`) |
+| Real devices               | **none**                                                                                                                                                                                                                                                                                  | —                                                             |
+
+The mocked suite opens no fixture route: no route exists for it, so there is nothing production-accessible to remove. It
+blocks every request that is not same-origin except the exact embed URL, which is answered with a placeholder page, so no
+real playback ever happens.
+
+Engines: Chromium 159 and Firefox 159 pass 758/758 on the report-only build; Chromium also passes 758/758 on the enforced
+build. WebKit 27.2 (Playwright's WebKit, **not Safari**) passes with two documented concessions: it does not Tab to links by
+default, so link order is not asserted there; it cancels in-flight requests with its own wording, which the harness treats as
+the page cancelling its own request. Firefox and WebKit builds on this machine are older than the installed Playwright expects,
+so they are driven through `executablePath` from the local cache; nothing was downloaded.
+
+What the suite asserts on every state: no horizontal scroll or element outside the viewport, every control named, touch
+targets of at least 44 px below 1024 px (36 px from 1024 px), no console error or page error beyond the browser's own line
+about a 404 the contract defines, no failed same-origin request, no external request, and zero CSP violations. On the open
+page also: no iframe, hint, thumbnail or external image before Play; one POST whose URL carries no capability and whose body is the
+token only; no `Referer`; no cookies on the anonymous call; no request, response, title or id in local or session
+storage; the capability only in the fragment. On closed, expired and unavailable pages: no image, frame, video, list or
+action; no catalog or portrait request; and no request-specific text in the document.
+
+### Real-HTTP rehearsal
+
+One disposable database on EdenForge-QA (branch `p6-public-disposable`, 0.25 CU, a few MB), migrated through the whole
+journal, activation by the same fixture P3 uses, requests created by the shipped service. It proves, over the real route:
+the exact public fields (and no requester identity) in the open response; `private, no-store`, `no-referrer` and
+`noindex` on the real response; closed and expired answers of a status and a title only; replaced, deleted, unknown and
+malformed capabilities rendering identical markup; the replacement link opening the same request; the feature-off server
+answering 503 and rendering the installation page; and the real `/r` headers including the report-only policy. Managed Auth
+is not configured there, so it neither signs in nor weakens anything. The branch and database are deleted afterwards.
+
+## Not verified (remaining gates)
+
+- **Real Safari (macOS and iOS), real Android and iOS devices**: playback, timestamp, fullscreen, touch targets. Playwright
+  WebKit loaded the page but is not Safari and starts no media here (the player is a placeholder in every automated run).
+- **Real YouTube**: an embedding-disabled video and a nonexistent id on an HTTPS Preview origin (§22.2 item 5); no
+  third-party host is ever contacted by the suite.
+- **Screen readers**: VoiceOver, TalkBack and NVDA. Automated checks cover names, roles, focus order and status
+  announcements only.
+- **A real Managed Auth sign-in**: the OAuth round trip is simulated in the browser (the provider's answer is a
+  fixture); the real return to `/r` with a real session is untested.
+- **CSP on the deployed Preview**: zero unexpected violations on the real Preview route in report-only before any
+  enforcement, including Safari. Enforcement is therefore not enabled by default.
+- The items §22.2 item 10 lists as unmeasured (consent screens in the EU, ad blockers, strict tracking protection, simultaneous
+  players, PiP, DRM).
+- Contrast ratios were not measured; colours come from the existing semantic tokens.
+
+## Reproducing
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+pnpm test:strategy-public                     # builds twice (report-only, then enforced), Chromium
+node tests/browser/run-strategy-public-page.mjs 3471 --engines=chromium,firefox,webkit --skip-enforce
+pnpm test:strategy-public-rehearsal 3481      # real HTTP; .env.p6.local holds the disposable branch's two URLs,
+                                              # EDENFORGE_P6_DISPOSABLE_COMPUTE and EDENFORGE_P6_PROJECT
+```
+
+Run the browser scripts only in a dedicated worktree: `next build` replaces `.next`. Screenshots and the rehearsal evidence
+go to `.playwright-cli/p6/` (git-ignored, never committed). The rehearsal script refuses the original EdenForge and Lab
+projects and every persistent endpoint, requires the server to report the declared project and endpoint, and only ever
+creates and drops its own `edenforge_p6_<hex>` database.

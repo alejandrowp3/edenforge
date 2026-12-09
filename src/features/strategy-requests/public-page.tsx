@@ -1,0 +1,727 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "motion/react";
+import { BookOpen, Check, CircleHelp, Hourglass, Lock } from "lucide-react";
+import { Symbol } from "../../components/brand/brand";
+import { PortraitArt } from "../../components/codex/portrait";
+import {
+  Button,
+  buttonClass,
+  primaryClass,
+  PrimaryFrame,
+} from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
+import { cn } from "../../lib/cn";
+import { t } from "../../lib/motion";
+import { AccountTrigger, useAccountSession } from "../account/account";
+import { catalogQuery, type CatalogReference } from "../catalog/query";
+import type { Catalog } from "../catalog/schema";
+import { shortDate } from "../team-sharing/format";
+import type { RenderBuilder } from "./contribution-handoff";
+import { limits } from "./limits";
+import {
+  buildCollectionTiles,
+  disclosureLegend,
+  tileStep,
+  type CollectionTile,
+} from "./public-collection";
+import {
+  InstallationUnavailable,
+  readRequestToken,
+  RequestUnavailable,
+  resolveRequest,
+  TransportFailure,
+  type OpenRequest,
+  type PublicView,
+} from "./public-request";
+import {
+  clearRequestReturn,
+  readRequestReturn,
+  rememberRequestReturn,
+  requestReturnKey,
+} from "./public-return";
+import { VideoCard } from "./video-card";
+
+const subscribe = (notify: () => void) => {
+  window.addEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  return () => {
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+  };
+};
+const noSubscribe = () => () => {};
+
+/** Everything private to the request is held by this query alone: memory only, dropped when the page goes. */
+function useRequest(token: string | null | undefined) {
+  // The cache key is an opaque id per link, so the capability is not part of any key.
+  const key = useMemo(() => crypto.randomUUID(), [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useQuery({
+    queryKey: ["strategy-public-request", key],
+    queryFn: ({ signal }) => resolveRequest(token!, signal),
+    enabled: Boolean(token),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+function Header({ action }: { action?: boolean }) {
+  return (
+    <header className="sticky top-0 z-10 flex h-[calc(52px+var(--ef-safe-top))] items-center gap-2 min-[360px]:gap-2.5 border-b border-border bg-plate px-4 pt-[var(--ef-safe-top)] backdrop-blur-md">
+      <Symbol size={24} gold />
+      <span className="font-serif text-[19px] tracking-[0.01em]">
+        EdenForge
+      </span>
+      <span className="min-w-0 truncate whitespace-nowrap font-sans text-[12.5px] text-text-3 max-[479px]:hidden">
+        Request
+      </span>
+      <span className="flex-1" />
+      {action && (
+        <Link
+          href="/"
+          className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-sans text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
+        >
+          Open EdenForge
+        </Link>
+      )}
+      <span className="shrink-0">
+        <AccountTrigger compact />
+      </span>
+    </header>
+  );
+}
+
+type PageState =
+  | "loading"
+  | "open"
+  | "closed"
+  | "expired"
+  | "unavailable"
+  | "installation"
+  | "error";
+
+function Page({
+  state,
+  action,
+  children,
+}: {
+  state: PageState;
+  action?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-public-state={state}
+      className="flex min-h-dvh flex-col ef-canvas text-text"
+    >
+      <Header action={action} />
+      {children}
+    </div>
+  );
+}
+
+/** Moves focus to the heading once, when a state first appears and nothing else holds focus. */
+function useHeadingFocus() {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) ref.current?.focus();
+  }, []);
+  return ref;
+}
+
+function Pending({ children }: { children: string }) {
+  return (
+    <Page state="loading">
+      <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 md:px-6">
+        <p role="status" className="font-sans text-[14px] text-text-2">
+          {children}
+        </p>
+        <div className="mt-4 h-10 w-64 max-w-full animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
+        <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <div
+              key={index}
+              className="aspect-[4/5] animate-pulse rounded-lg bg-skeleton motion-reduce:animate-none"
+            />
+          ))}
+        </div>
+      </main>
+    </Page>
+  );
+}
+
+function Centered({
+  state,
+  icon,
+  title,
+  children,
+  eyebrow,
+  actions,
+}: {
+  state: PageState;
+  icon: ReactNode;
+  title: string;
+  children: ReactNode;
+  eyebrow?: string;
+  actions?: ReactNode;
+}) {
+  const heading = useHeadingFocus();
+  return (
+    <Page state={state}>
+      <main className="grid flex-1 place-items-center px-5 py-8">
+        <div className="flex w-full max-w-[460px] flex-col items-center gap-3.5 text-center">
+          <div
+            aria-hidden="true"
+            className="border border-border-deco bg-surface p-1"
+          >
+            <div className="grid h-[110px] w-[88px] place-items-center border border-dashed border-border-control text-text-3">
+              {icon}
+            </div>
+          </div>
+          {eyebrow && (
+            <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink">
+              {eyebrow}
+            </p>
+          )}
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="font-serif text-[28px] leading-[1.15] [overflow-wrap:anywhere] [text-wrap:balance] focus:outline-none"
+          >
+            {title}
+          </h1>
+          <div className="flex flex-col gap-2 text-[15px] leading-[1.55] text-text-2 [text-wrap:pretty]">
+            {children}
+          </div>
+          {actions && (
+            <div className="mt-1.5 flex flex-wrap justify-center gap-2">
+              {actions}
+            </div>
+          )}
+        </div>
+      </main>
+    </Page>
+  );
+}
+
+const openLinks = (
+  <>
+    <Link href="/teams" className={cn(primaryClass, "px-[18px]")}>
+      <PrimaryFrame />
+      Build a team
+    </Link>
+    <Link href="/" className={buttonClass("secondary")}>
+      Open my collection
+    </Link>
+  </>
+);
+
+/** One page for a missing, malformed, replaced, revoked, deleted or unknown link: nothing tells them apart. */
+function Unavailable() {
+  return (
+    <Centered
+      state="unavailable"
+      icon={<BookOpen size={30} strokeWidth={1.5} />}
+      title="This page has been closed"
+      actions={openLinks}
+    >
+      <p>
+        The link may have expired, or its author replaced or removed it. Ask
+        whoever shared it for a new link.
+      </p>
+    </Centered>
+  );
+}
+
+/** The installation, not the link, is unavailable: the visitor is told to come back, not that the link is bad. */
+function InstallationNotice() {
+  return (
+    <Centered
+      state="installation"
+      icon={<Hourglass size={30} strokeWidth={1.5} />}
+      title="Requests are unavailable right now"
+      actions={
+        <Link href="/" className={buttonClass("secondary")}>
+          Open EdenForge
+        </Link>
+      }
+    >
+      <p>
+        EdenForge isn’t accepting request links at the moment. Your link has not
+        been changed. Try again later.
+      </p>
+    </Centered>
+  );
+}
+
+function Problem({ children, retry }: { children: string; retry: () => void }) {
+  return (
+    <Page state="error">
+      <main className="mx-auto w-full max-w-[640px] flex-1 px-4 py-8">
+        <InlineNotice
+          tone="warning"
+          actions={<Button onClick={retry}>Try again</Button>}
+        >
+          {children}
+        </InlineNotice>
+      </main>
+    </Page>
+  );
+}
+
+/** Closed and expired requests show their title and a sentence, nothing else: no collection, videos or people. */
+function Ended({
+  status,
+  title,
+}: {
+  status: "closed" | "expired";
+  title: string;
+}) {
+  return (
+    <Centered
+      state={status}
+      icon={<Lock size={30} strokeWidth={1.5} />}
+      eyebrow="A request for help"
+      title={title}
+      actions={openLinks}
+    >
+      <p className="inline-flex items-center justify-center gap-1.5 font-sans text-[13px] font-semibold uppercase tracking-[0.08em] text-gold-ink">
+        {status === "closed" ? "Closed" : "Expired"}
+      </p>
+      <p>
+        {status === "closed"
+          ? "The traveller who asked has closed this request. It isn’t accepting new proposals."
+          : "This request reached its end date and isn’t accepting new proposals."}
+      </p>
+      <p className="text-[13.5px] text-text-3">
+        Characters and videos are no longer shown.
+      </p>
+    </Centered>
+  );
+}
+
+export function PublicRequestPage({
+  reference,
+  signInAvailable = false,
+  renderBuilder,
+}: {
+  reference: CatalogReference;
+  /** Account sign-in is configured for this deployment. */
+  signInAvailable?: boolean;
+  /** Supplied by the contextual builder (P7); without it contributing is reported as not available yet. */
+  renderBuilder?: RenderBuilder;
+}) {
+  const hash = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash,
+    () => null,
+  );
+  const token = hash === null ? undefined : readRequestToken(hash);
+  const share = useRequest(token);
+  const open = share.data?.status === "open";
+  // Request-specific material is never downloaded unless the request is open, so the catalog waits for it.
+  const catalog = useQuery({ ...catalogQuery(reference), enabled: open });
+  if (hash === null) return <Pending>Opening request…</Pending>;
+  if (!token) return <Unavailable />;
+  const error = share.error;
+  if (error instanceof RequestUnavailable) return <Unavailable />;
+  if (error instanceof InstallationUnavailable) return <InstallationNotice />;
+  if (error instanceof TransportFailure)
+    return (
+      <Problem retry={() => void share.refetch()}>
+        {error.limited
+          ? "Too many requests. Wait a minute, then try again."
+          : "The request couldn’t be opened. Check your connection and try again."}
+      </Problem>
+    );
+  if (error && !(error instanceof DOMException))
+    return (
+      <Problem retry={() => void share.refetch()}>
+        The request couldn’t be opened. Try again in a moment.
+      </Problem>
+    );
+  if (!share.data) return <Pending>Opening request…</Pending>;
+  const view: PublicView = share.data;
+  if (view.status !== "open")
+    return <Ended status={view.status} title={view.title} />;
+  return (
+    <OpenView
+      token={token}
+      view={view}
+      catalog={catalog.data}
+      catalogFailed={catalog.isError}
+      retryCatalog={() => void catalog.refetch()}
+      signInAvailable={signInAvailable}
+      renderBuilder={renderBuilder}
+    />
+  );
+}
+
+function Section({
+  title,
+  children,
+  id,
+}: {
+  title: string;
+  children: ReactNode;
+  id: string;
+}) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2
+        id={id}
+        className="font-serif text-[22px] leading-tight [text-wrap:balance]"
+      >
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Legend({ items }: { items: ReturnType<typeof disclosureLegend> }) {
+  return (
+    <ul
+      aria-label="What the requester chose to show"
+      className="flex flex-wrap gap-1.5 font-sans"
+    >
+      {items.map((item) => (
+        <li
+          key={item.key}
+          className={cn(
+            "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium",
+            item.shown
+              ? "border-transparent bg-success-tint text-success"
+              : "border-border text-text-2",
+          )}
+        >
+          {item.shown ? (
+            <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+          ) : (
+            <CircleHelp size={13} strokeWidth={1.8} aria-hidden="true" />
+          )}
+          {item.label} {item.shown ? "shown" : "unknown"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Tile({ tile }: { tile: CollectionTile }) {
+  return (
+    <li
+      aria-label={tile.label}
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-2 [contain-intrinsic-size:auto_250px] [content-visibility:auto]"
+    >
+      <PortraitArt
+        name={tile.name}
+        element={tile.element}
+        src={tile.portrait}
+        initialSize={44}
+        glyphSize={18}
+      />
+      <div aria-hidden="true" className="flex min-w-0 flex-col gap-0.5 px-0.5">
+        <b className="font-sans text-[14px] font-semibold leading-tight [overflow-wrap:anywhere]">
+          {tile.name}
+        </b>
+        <span className="font-sans text-[12.5px] leading-tight text-text-3 [overflow-wrap:anywhere]">
+          {tile.detail}
+        </span>
+        <span className="font-sans text-[12.5px] text-text-2">
+          {tile.awakening}
+        </span>
+        <span className="font-sans text-[12.5px] text-text-2">
+          {tile.rarity} · {tile.points}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Collection({
+  request,
+  catalog,
+  failed,
+  retry,
+}: {
+  request: OpenRequest;
+  catalog: Catalog | undefined;
+  failed: boolean;
+  retry: () => void;
+}) {
+  const headingId = useId();
+  const [shown, setShown] = useState(tileStep);
+  const tiles = useMemo(
+    () => (catalog ? buildCollectionTiles(request.snapshot, catalog) : null),
+    [request.snapshot, catalog],
+  );
+  const count = request.snapshot.forms.length;
+  return (
+    <Section id={headingId} title={`Characters shared with you · ${count}`}>
+      <Legend items={disclosureLegend(request.snapshot)} />
+      <p className="font-sans text-[13px] text-text-3">
+        Snapshot v{request.snapshotVersion}. Only forms the requester shared as
+        owned are listed. Anything not marked as shown is unknown, not “no”.
+      </p>
+      {count === 0 ? (
+        <InlineNotice tone="info" live={false}>
+          The requester hasn’t shared any characters.
+        </InlineNotice>
+      ) : failed ? (
+        <InlineNotice
+          tone="warning"
+          actions={<Button onClick={retry}>Try again</Button>}
+        >
+          The character catalog could not be loaded.
+        </InlineNotice>
+      ) : !tiles ? (
+        <p role="status" className="font-sans text-[14px] text-text-2">
+          Loading characters…
+        </p>
+      ) : (
+        <>
+          <ul
+            aria-label="Shared characters"
+            className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+          >
+            {tiles.slice(0, shown).map((tile) => (
+              <Tile key={tile.formId} tile={tile} />
+            ))}
+          </ul>
+          {shown < tiles.length && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={() => setShown((n) => n + tileStep)}>
+                Show more characters
+              </Button>
+              <span role="status" className="font-sans text-[13px] text-text-3">
+                Showing {Math.min(shown, tiles.length)} of {tiles.length}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function OpenView({
+  token,
+  view,
+  catalog,
+  catalogFailed,
+  retryCatalog,
+  signInAvailable,
+  renderBuilder,
+}: {
+  token: string;
+  view: Extract<PublicView, { status: "open" }>;
+  catalog: Catalog | undefined;
+  catalogFailed: boolean;
+  retryCatalog: () => void;
+  signInAvailable: boolean;
+  renderBuilder?: RenderBuilder;
+}) {
+  const { request, constraints } = view;
+  const reduced = useReducedMotion() ?? false;
+  const { session, openAccount } = useAccountSession();
+  const heading = useHeadingFocus();
+  const [started, setStarted] = useState<{ account: string } | null>(null);
+  // The "not available yet" notice belongs to the account that asked for it, like a draft would.
+  const [notReady, setNotReady] = useState<string | null>(null);
+  const [returnClosed, setReturnClosed] = useState(false);
+  const returnRaw = useSyncExternalStore(
+    noSubscribe,
+    () => window.sessionStorage.getItem(requestReturnKey),
+    () => null,
+  );
+  const account = session.state === "signed-in" ? session.account.id : null;
+  // Back from signing in. Nothing was sent, and nothing is sent until the visitor chooses to contribute.
+  const returning =
+    !returnClosed &&
+    account !== null &&
+    readRequestReturn({ getItem: () => returnRaw }) === token;
+  // A draft belongs to the account that began it: another account, or none, never inherits it.
+  const contributing = started && started.account === account ? started : null;
+  const rise = {
+    initial: { opacity: 0, y: reduced ? 0 : 16 },
+    animate: { opacity: 1, y: 0 },
+    transition: t(reduced).dialogIn,
+  };
+
+  if (contributing && renderBuilder) {
+    const builder = renderBuilder({
+      account: contributing.account,
+      token,
+      request,
+      exit: () => setStarted(null),
+    });
+    if (builder) return <>{builder}</>;
+  }
+
+  function signIn() {
+    // The way back is remembered first; the capability stays out of every URL.
+    rememberRequestReturn(window.sessionStorage, token);
+    openAccount();
+  }
+  function begin() {
+    if (account === null) return;
+    clearRequestReturn(window.sessionStorage);
+    setReturnClosed(true);
+    if (renderBuilder) setStarted({ account });
+    else setNotReady(account);
+  }
+  function dismissReturn() {
+    clearRequestReturn(window.sessionStorage);
+    setReturnClosed(true);
+  }
+
+  const name = session.state === "signed-in" ? session.account.name : "";
+  const message =
+    session.state === "loading"
+      ? "Checking your account…"
+      : account !== null
+        ? `${name ? `Signed in as ${name}. ` : ""}Your proposal is private to the requester. Nothing is sent until you choose to.`
+        : !signInAvailable
+          ? "Sign-in isn’t available here, so proposals can’t be sent."
+          : session.state === "expired"
+            ? "Your session ended. Sign in again to propose a team."
+            : session.state === "offline" || session.state === "unavailable"
+              ? "We couldn’t check your account. You can still read this request."
+              : "Sign in to propose a team. Your proposal is private to the requester.";
+
+  return (
+    <Page state="open" action>
+      <div className="ef-band relative isolate overflow-hidden border-b border-border">
+        <motion.div
+          {...rise}
+          className="relative flex flex-col items-center gap-2.5 px-5 pb-8 pt-9 text-center md:pb-10 md:pt-12"
+        >
+          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink">
+            A request for help
+          </p>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="max-w-[22ch] font-serif text-[30px] leading-[1.12] [overflow-wrap:anywhere] [text-wrap:balance] focus:outline-none md:text-[44px]"
+          >
+            {request.title}
+          </h1>
+          <span
+            aria-hidden="true"
+            className="flex items-center gap-3 text-gold"
+          >
+            <span className="h-px w-14 bg-current md:w-[72px]" />
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2.5l2.1 7.4 7.4 2.1-7.4 2.1-2.1 7.4-2.1-7.4L2.5 12l7.4-2.1z" />
+            </svg>
+            <span className="h-px w-14 bg-current md:w-[72px]" />
+          </span>
+          <p className="font-sans text-[14px] text-text-2">
+            Ends {shortDate(request.expiresAt)} · read-only
+          </p>
+        </motion.div>
+      </div>
+      <main className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-8 px-3.5 pb-8 pt-6 md:px-6 md:pt-8">
+        {returning && (
+          <InlineNotice
+            tone="info"
+            title="Welcome back"
+            onDismiss={dismissReturn}
+          >
+            You’re signed in. Nothing has been sent. Choose Start contributing
+            when you’re ready.
+          </InlineNotice>
+        )}
+        <Section id="challenge" title="The challenge">
+          <p className="max-w-[68ch] whitespace-pre-line font-sans text-[16px] leading-[1.6] text-text [overflow-wrap:anywhere]">
+            {request.description}
+          </p>
+          {constraints.length > 0 && (
+            <ul className="m-0 max-w-[68ch] list-disc pl-5 font-sans text-[15px] leading-[1.7] text-text-2 [overflow-wrap:anywhere]">
+              {constraints.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        {request.videos.length > 0 && (
+          <Section
+            id="videos"
+            title={`Videos · ${Math.min(request.videos.length, limits.videos)}`}
+          >
+            <div className="flex max-w-[760px] flex-col gap-3">
+              {request.videos.slice(0, limits.videos).map((video, index) => (
+                // Positional keys are enough: the list is fixed for the life of this resolved request.
+                <VideoCard
+                  key={index}
+                  video={video}
+                  label={`Video ${index + 1}`}
+                />
+              ))}
+            </div>
+          </Section>
+        )}
+        <Collection
+          request={request}
+          catalog={catalog}
+          failed={catalogFailed}
+          retry={retryCatalog}
+        />
+      </main>
+      <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[960px] flex-wrap items-center gap-x-3 gap-y-2">
+          <p
+            role="status"
+            className="min-w-[min(100%,14rem)] flex-1 font-sans text-[13.5px] text-text-2 [text-wrap:pretty]"
+          >
+            {message}
+          </p>
+          {account !== null ? (
+            <Button
+              variant="primary"
+              onClick={begin}
+              className="h-12 shrink-0 px-5 text-[15.5px]"
+            >
+              Start contributing
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={signIn}
+              disabled={!signInAvailable || session.state === "loading"}
+              className="h-12 shrink-0 px-5 text-[15.5px]"
+            >
+              Sign in to contribute
+            </Button>
+          )}
+        </div>
+        {notReady !== null && notReady === account && (
+          <div className="mx-auto mt-2 max-w-[960px]">
+            <InlineNotice
+              tone="info"
+              title="Contributing isn’t available yet"
+              onDismiss={() => setNotReady(null)}
+            >
+              The team builder for proposals is coming soon. Nothing was sent
+              and nothing from your collection has been shared.
+            </InlineNotice>
+          </div>
+        )}
+      </div>
+    </Page>
+  );
+}

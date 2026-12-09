@@ -84,7 +84,11 @@ export function parseYouTubeReference(
         /^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/.exec(
           url.pathname,
         )?.[1] ?? null;
-  } else if (host === "youtube-nocookie.com")
+  } else if (
+    host === "youtube-nocookie.com" ||
+    host === "www.youtube-nocookie.com"
+  )
+    // D-S2-1 §22.2 item 9: exactly these two hosts, and only the /embed/<id> path. No other nocookie host.
     id = /^\/embed\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
   if (!videoId.safeParse(id).success)
     return { ok: false, code: "video-invalid" };

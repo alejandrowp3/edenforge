@@ -21,6 +21,7 @@ import { InlineNotice } from "../../components/ui/feedback";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 import { readCopyReturn } from "../team-sharing/copy-return";
+import { requestReturnDestination } from "../strategy-requests/public-return";
 import { readShareReturn } from "../team-sharing/device-source";
 
 const auth = createAuthClient();
@@ -226,6 +227,13 @@ export function AccountProvider({
         // Back to the shared team being copied. Nothing is copied by signing in.
         const copying = readCopyReturn(window.sessionStorage);
         if (copying) router.replace(`/t#s=${copying}`);
+        else {
+          // Back to the public request being viewed. Nothing is sent by signing in.
+          const requesting = requestReturnDestination(window.sessionStorage);
+          // A full navigation, not a client transition: the request page is served with its own Content-Security-Policy
+          // and Referrer-Policy, which only a fresh document gets.
+          if (requesting) window.location.replace(requesting);
+        }
       }
     }
     const onStorage = (event: StorageEvent) => {
