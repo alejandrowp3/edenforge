@@ -2,7 +2,7 @@
 
 Read first: `docs/strategy-requests-technical-plan.md` (§3, §3.1, §3.2, §4, §6, §7, §8, §9, §12, §14 P2a/P2b, §18), `docs/strategy-requests-discovery.md` (§14), `docs/release-2.0-runbook.md`, `AGENTS.md`. Do not reopen the 2.0 audit; do not change `Team` or `PublicTeam` schemas.
 
-Deliver **two separate PRs, in this order.** P2b must not be merged before P2a is released to Production (the bridge runtime must exist before the schema reaches capability 4).
+Deliver **two PRs, stacked in this order** (plan §20). In **Development** they can be developed and tested together; P2a does not have to be deployed first. In **Production** the bridge runtime (P2a) must be deployed and soaked before migration `0013` (P2b) is applied; merging P2b never applies it.
 
 ## PR P2a — Bridge runtime and recovery v4 tooling
 
@@ -39,6 +39,14 @@ Acceptance
 - F6: extension on day 89 gives total lifetime over 90 days; any `expires_at` more than 90 days ahead is refused by the database trigger even when the service is bypassed; shortening refused; Reopen of an expired closed request requires a window; an expired request restores and reads as expired.
 - Cross-account RLS matrix over every new table and function; purge verification.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:verify`, `pnpm test:db`, `pnpm test:deletion`, `pnpm test:recovery`, and a clone rehearsal of both restore classes (pre- and post-activation).
+
+## Additional acceptance (plan §19)
+
+- Activation provenance immutable and signed; no restore can clear or forge it.
+- `rotate-after-restore` invalidates older-cut tokens, re-derives new ones, required before writers or the flag on an older-cut target.
+- Command replay across restoration is safe (`request-exists`, idempotent target-state commands, `command-expired`).
+- Functional rollback: RB serves Collection, Cloud Team Builder and Team Sharing end to end on S4/S4A with request rows; R2.0 fail-closed is not rollback evidence.
+- Expiry enforcement verified through the SECURITY DEFINER command functions and as the owner role outside recovery, not by `current_user`.
 
 ## Exclusions (both PRs)
 
