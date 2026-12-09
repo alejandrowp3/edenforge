@@ -114,13 +114,20 @@ const maximumShapeBytes: Record<string, number> = {
   controlHeavy: 173_866,
 };
 
+/**
+ * `controlHeavy` is the one shape whose verdict no longer follows its size. P2
+ * narrowed `hasInvalidText` (F25-3), so it is refused as invalid text whatever
+ * the ceiling is; its measured size stays here as the evidence for that change.
+ */
+const refusedAsInvalidText = new Set(["controlHeavy"]);
+
 test("every maximum shape keeps its measured size, and the schema's verdict follows the ceiling", () => {
   for (const [style, expected] of Object.entries(maximumShapeBytes)) {
     const envelope = maximalEnvelope(current, style as never);
     assert.equal(bytes(envelope), expected, style);
     assert.equal(
       proposalEnvelopeSchema.safeParse(envelope).success,
-      expected <= limits.proposalBytes,
+      expected <= limits.proposalBytes && !refusedAsInvalidText.has(style),
       `${style} at proposalBytes=${limits.proposalBytes}`,
     );
   }
@@ -144,10 +151,16 @@ test("the ceiling accepted for S1a covers natural language but not control-chara
       maximumShapeBytes[style] <= acceptedCeiling,
       `${style} must fit the accepted ceiling`,
     );
-  // P1 permits C0 control characters other than NUL, each costing six JSON bytes.
-  // Until that is narrowed, no ceiling the plan contemplates covers the worst case.
+  // P1 permitted C0 control characters other than NUL, each costing six JSON
+  // bytes, and no ceiling the plan contemplates covers that worst case. P2
+  // closed the route at validation instead of raising the ceiling to meet it.
   assert.ok(maximumShapeBytes.controlHeavy > acceptedCeiling);
   assert.ok(maximumShapeBytes.controlHeavy > 131_072);
+  assert.equal(
+    proposalEnvelopeSchema.safeParse(maximalEnvelope(current, "controlHeavy"))
+      .success,
+    false,
+  );
 });
 
 test("the snapshot and public-team byte ceilings are unreachable, so the form and field limits are what bind", () => {
