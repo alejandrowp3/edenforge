@@ -241,6 +241,18 @@ export function RequestDetail({
     setFailure(undefined);
     setBusy(false);
   };
+  /**
+   * Reads the current state before releasing an unresolved command. A read that
+   * does not get through changes nothing: the command stays held, and the owner
+   * is told why, rather than being left to assume it was undone.
+   */
+  const reload = async () => {
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await api.discard();
+    setBusy(false);
+    if (outcome.status === "failed") setFailure(outcome.message);
+  };
   const openSheet = (next: Exclude<Sheet, null>) => {
     if (!api.overview) return;
     setExpected({
@@ -352,11 +364,11 @@ export function RequestDetail({
           actions={
             <>
               {api.canRetry && (
-                <Button onClick={() => void api.retry()}>
+                <Button onClick={() => void api.retry()} disabled={api.busy}>
                   Retry the same attempt
                 </Button>
               )}
-              <Button onClick={() => void api.discard()}>
+              <Button onClick={() => void reload()} disabled={api.busy}>
                 Reload the current state
               </Button>
             </>
@@ -592,11 +604,11 @@ export function RequestDetail({
       {sheet === "edit" && expected && (
         <EditSheet
           detail={detail}
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("edit")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onSave={(metadata) =>
             void command(
@@ -633,11 +645,11 @@ export function RequestDetail({
         <Confirm
           title="Close this request?"
           confirmLabel="Close request"
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("close")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onConfirm={() =>
             void command(
@@ -658,11 +670,11 @@ export function RequestDetail({
       {sheet === "reopen" && expected && (
         <ReopenSheet
           detail={detail}
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("reopen")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onConfirm={(days) =>
             void command(
@@ -682,11 +694,11 @@ export function RequestDetail({
       {sheet === "extend" && expected && (
         <ExtendSheet
           detail={detail}
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("extend")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onConfirm={(days) =>
             void command(
@@ -707,11 +719,11 @@ export function RequestDetail({
         <Confirm
           title="Replace the link?"
           confirmLabel="Replace link"
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("replace")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onConfirm={() =>
             void command(
@@ -746,11 +758,11 @@ export function RequestDetail({
           title="Delete this request?"
           confirmLabel="Delete request"
           destructive
-          busy={busy}
+          busy={busy || api.busy}
           failure={failure}
           conflict={conflict}
           held={heldFor("delete")}
-          onDiscard={() => void api.discard()}
+          onDiscard={() => void reload()}
           onClose={close}
           onConfirm={() =>
             void command(
@@ -1183,6 +1195,14 @@ function RefreshSheet({
   const intent = `refresh:${detail.id}`;
   const held = api.work?.phase === "uncertain" && api.work.intent === intent;
 
+  const reloadHeld = async () => {
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await api.discard();
+    setBusy(false);
+    if (outcome.status === "failed") setFailure(outcome.message);
+  };
+
   const publish = async () => {
     if (!reviewed) return;
     setBusy(true);
@@ -1299,7 +1319,10 @@ function RefreshSheet({
               Change what is shared
             </Button>
             {held && (
-              <Button onClick={() => void api.discard()} disabled={busy}>
+              <Button
+                onClick={() => void reloadHeld()}
+                disabled={busy || api.busy}
+              >
                 Reload the current state
               </Button>
             )}

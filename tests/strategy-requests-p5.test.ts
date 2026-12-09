@@ -266,10 +266,7 @@ test("the same confirmation is recognised however its payload was assembled", ()
   );
   // A property that is simply absent and one explicitly undefined are the
   // same command: `JSON.stringify` would drop both on the wire too.
-  assert.equal(
-    sameCommandInput({ a: 1 }, { a: 1, videos: undefined }),
-    true,
-  );
+  assert.equal(sameCommandInput({ a: 1 }, { a: 1, videos: undefined }), true);
 });
 
 test("reopening collects a new end date exactly when P3 would refuse the old one", () => {

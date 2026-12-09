@@ -186,6 +186,36 @@ export function NewRequestDialog({
     setStage("done");
   };
 
+  /**
+   * Reads the current state instead of assuming the held attempt did nothing.
+   * If the request is already there, the workflow finishes where it would have
+   * finished — with the link — rather than offering to publish it again.
+   */
+  const reload = async () => {
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await api.discard();
+    if (outcome.status === "failed") {
+      setBusy(false);
+      setFailure(outcome.message);
+      return;
+    }
+    if (outcome.status !== "reconciled" || !outcome.committed) {
+      setBusy(false);
+      return;
+    }
+    try {
+      const current = await api.link(requestId);
+      setLink(current.url);
+    } catch {
+      setNotice(
+        "The request was published, but its link could not be read just now. Open the request to copy it.",
+      );
+    }
+    setBusy(false);
+    setStage("done");
+  };
+
   const addVideo = () => {
     const parsed = parseYouTubeReference(videoInput);
     if (!parsed.ok) {
@@ -470,7 +500,7 @@ export function NewRequestDialog({
               Back to the request
             </Button>
             {held && (
-              <Button onClick={() => void api.discard()} disabled={busy}>
+              <Button onClick={() => void reload()} disabled={busy || api.busy}>
                 Reload the current state
               </Button>
             )}

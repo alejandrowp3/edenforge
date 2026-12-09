@@ -14,8 +14,12 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { CatalogReference } from "../../../features/catalog/query";
-import { AccountProvider } from "../../../features/account/account";
+import {
+  AccountProvider,
+  useAccountSession,
+} from "../../../features/account/account";
 import { TeamCatalogReference } from "../../../features/preview/team-route";
+import { useStrategyUnread } from "../../../features/strategy-requests/client";
 import { RequestsWorkspace } from "../../../features/strategy-requests/workspace";
 
 const accounts = {
@@ -241,6 +245,8 @@ export type LabControls = {
   disable: () => void;
   /** Every later strategy call fails in transport: no answer, no proof. */
   offline: (on: boolean) => void;
+  /** Every later strategy call is refused with this status, as the session would. */
+  refuse: (status: number | null) => void;
   /** Changes who is signed in and makes the application re-read its session. */
   signInAs: (which: "a" | "b" | null) => void;
   /** Mutates the store as another device would, behind the open screen. */
@@ -283,6 +289,7 @@ function install(scenario: string) {
   let holdMs = 0;
   let disabled = scenario === "error";
   let offline = false;
+  let refusal: number | null = null;
 
   const controls: LabControls = {
     seen,
@@ -302,6 +309,9 @@ function install(scenario: string) {
     },
     offline: (on) => {
       offline = on;
+    },
+    refuse: (status) => {
+      refusal = status;
     },
     signInAs: (which) => {
       signedIn = which;
@@ -374,6 +384,11 @@ function install(scenario: string) {
     // may already be done. The stand-in has committed by then, as P3 would.
     if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     if (offline) throw new TypeError("Failed to fetch");
+    if (refusal)
+      return json(
+        { error: refusal === 401 ? "session-expired" : "forbidden" },
+        refusal,
+      );
     if (disabled) return json({ error: "strategy-requests-unavailable" }, 503);
     if (!signedIn) return json({ error: "session-expired" }, 401);
 
@@ -534,6 +549,19 @@ function install(scenario: string) {
 }
 
 /** Lets a check ask the application to re-read, instead of waiting out a stale time. */
+function NavigationBadge() {
+  const { session } = useAccountSession();
+  const unread = useStrategyUnread(
+    session.state === "signed-in" ? session.account.id : null,
+    true,
+  );
+  return (
+    <p data-testid="nav-badge" className="font-sans text-[13px] text-text-2">
+      Navigation badge: {unread}
+    </p>
+  );
+}
+
 function LabBridge() {
   const client = useQueryClient();
   useEffect(() => {
@@ -562,6 +590,7 @@ export function RequesterLab({
       <TeamCatalogReference.Provider value={reference}>
         <div data-lab="requester" className="min-h-dvh ef-canvas text-text">
           <LabBridge />
+          <NavigationBadge />
           <RequestsWorkspace />
         </div>
       </TeamCatalogReference.Provider>

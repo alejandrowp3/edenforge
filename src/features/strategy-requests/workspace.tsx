@@ -123,6 +123,17 @@ function Workspace() {
   const account = session.state === "signed-in" ? session.account.id : null;
   const cloud = session.state === "signed-in" && session.cloud;
   const api = useStrategyRequests(account, !!account);
+  const [settleError, setSettleError] = useState<string>();
+  /**
+   * Reads the current state before releasing an unresolved command. If the read
+   * does not get through, the command is still held and the owner is told, so
+   * nothing here claims a change was undone.
+   */
+  const reload = async () => {
+    setSettleError(undefined);
+    const outcome = await api.discard();
+    if (outcome.status === "failed") setSettleError(outcome.message);
+  };
   const [tab, setTab] = useState<Tab>("requests");
   const [creating, setCreating] = useState<Source | null>(null);
   const [askSource, setAskSource] = useState(false);
@@ -244,17 +255,26 @@ function Workspace() {
           actions={
             <>
               {api.canRetry && (
-                <Button onClick={() => void api.retry()}>
+                <Button onClick={() => void api.retry()} disabled={api.busy}>
                   Retry the same attempt
                 </Button>
               )}
-              <Button onClick={() => void api.discard()}>
+              <Button onClick={() => void reload()} disabled={api.busy}>
                 Reload the current state
               </Button>
             </>
           }
         >
           {api.work.message}
+          {settleError && <span className="mt-2 block">{settleError}</span>}
+        </InlineNotice>
+      )}
+
+      {api.stale && (
+        <InlineNotice tone="warning" title="This may not be the latest version">
+          The last attempt to read your requests did not get through, so this is
+          what was read before. It is kept rather than cleared, because a
+          connection failure proves nothing about what is on the server.
         </InlineNotice>
       )}
 

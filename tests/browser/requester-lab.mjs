@@ -572,28 +572,42 @@ for (const kind of ["create", "edit", "replace", "delete", "refresh"]) {
   await page.getByText(sentinel).waitFor();
   const { dialog, confirm } = await workflows.create(page);
   await labCall(page, "reset");
-  await arm(page, "create");
+  // A confirmation that never left the device: the outcome is still unknown,
+  // because losing the connection proves nothing either way.
+  await labCall(page, "offline", true);
   await dialog.getByRole("button", { name: confirm }).click();
   await dialog.getByText(/outcome of your last attempt is unknown/i).waitFor();
-  const held = (await labCommands(page))[0].commandId;
+  check(
+    (await labCommits(page)) === 0,
+    "a confirmation lost in transport commits nothing",
+  );
 
+  await labCall(page, "offline", false);
   await dialog.getByRole("button", { name: "Reload the current state" }).click();
   await dialog
     .getByText(/outcome of your last attempt is unknown/i)
-    .waitFor({ state: "detached", timeout: 10_000 });
+    .waitFor({ state: "detached", timeout: 20_000 });
+  check(
+    (await dialog
+      .getByRole("button", { name: "Retry the same attempt" })
+      .count()) === 0,
+    "a reload that found nothing published releases the attempt instead of offering it again",
+  );
   await dialog.getByRole("button", { name: "Back to the request" }).click();
   await dialog.getByLabel("Challenge").fill("Changed after an explicit reload");
   await dialog.getByRole("button", { name: "Review the snapshot" }).click();
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
-  await dialog.getByText(/already exists/i).waitFor({ timeout: 10_000 });
+  await dialog
+    .getByRole("heading", { name: "Link ready" })
+    .waitFor({ timeout: 20_000 });
   const sent = await labCommands(page);
   check(
-    sent.length === 2 && sent[1].commandId !== held,
-    "after an explicit reload, changed input goes out as a new command",
+    sent.length === 1,
+    "after an explicit reload, changed input goes out as one new command",
   );
   check(
     (await labCommits(page)) === 1,
-    "the changed command was refused, so the request was published only once",
+    "and the request it names was published exactly once",
   );
   await context.close();
 }
@@ -1071,6 +1085,300 @@ for (const theme of ["light", "dark"]) {
     }),
     "reduced motion: a dialog opens in place, with no movement or scaling",
   );
+  await context.close();
+}
+
+
+// ================================================= F31-1b reconciliation
+// A reload that cannot read the server settles nothing, so the held command
+// must still be there afterwards.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByRole("button", { name: "New request" }).waitFor();
+  await labCall(page, "dropAfterCommit", "edit");
+  const { dialog, confirm } = await workflows.edit(page);
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ timeout: 20_000 });
+  const committedBefore = await labCall(page, "commitsOf", "edit");
+
+  await labCall(page, "offline", true);
+  await dialog.getByRole("button", { name: "Reload the current state" }).click();
+  let told = true;
+  try {
+    await dialog
+      .getByText(/still unaccounted for/i)
+      .waitFor({ timeout: 20_000 });
+  } catch {
+    told = false;
+  }
+  check(told, "a reload that cannot read the server says so");
+  check(
+    (await dialog.getByText(/outcome of your last attempt is unknown/i).count()) >
+      0,
+    "a failed reload leaves the unresolved command exactly where it was",
+  );
+  check(
+    (await labCall(page, "commitsOf", "edit")) === committedBefore,
+    "and a failed reload commits nothing of its own",
+  );
+
+  // Back on the network, the same reload now settles it.
+  await labCall(page, "offline", false);
+  await dialog.getByRole("button", { name: "Reload the current state" }).click();
+  let released = true;
+  try {
+    await dialog
+      .getByText(/outcome of your last attempt is unknown/i)
+      .waitFor({ state: "detached", timeout: 20_000 });
+  } catch {
+    released = false;
+  }
+  check(released, "a reload that does read the server releases the command");
+  check(
+    (await labCall(page, "commitsOf", "edit")) === 1,
+    "and the change it was holding is still committed exactly once",
+  );
+  await context.close();
+}
+
+// Reload and Retry cannot race: whichever lands first owns the command, and
+// the other finds it busy rather than starting a second mutation.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByRole("button", { name: "New request" }).waitFor();
+  await labCall(page, "dropAfterCommit", "delete");
+  const { dialog, confirm } = await workflows.delete(page);
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+
+  await labCall(page, "hold", 600);
+  const banner = page.getByText(/outcome of the last change is unknown/i);
+  await banner.waitFor({ timeout: 20_000 });
+  // Both buttons are pressed inside one task, before either can answer.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll("button")];
+    const find = (text) =>
+      buttons.find((button) => button.textContent?.trim().startsWith(text));
+    find("Reload the current state")?.click();
+    find("Retry the same attempt")?.click();
+  });
+  await settle(page);
+  await labCall(page, "hold", 0);
+  check(
+    (await labCall(page, "commitsOf", "delete")) === 1,
+    "concurrent Reload and Retry still leave exactly one committed mutation",
+  );
+  const deleteCommands = (await page.evaluate(() => window.__lab.commands)).filter(
+    (entry) => entry.kind === "delete",
+  );
+  check(
+    new Set(deleteCommands.map((entry) => entry.commandId)).size === 1,
+    "and they never send a second command identity",
+  );
+  await context.close();
+}
+
+// A reload held up by a slow server owns the command while it runs: nothing
+// else may start, and an account change cannot let it write afterwards.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByRole("button", { name: "New request" }).waitFor();
+  await labCall(page, "dropAfterCommit", "edit");
+  const { dialog, confirm } = await workflows.edit(page);
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+
+  await labCall(page, "hold", 1500);
+  await page
+    .getByRole("button", { name: "Reload the current state" })
+    .click();
+  check(
+    await page
+      .getByRole("button", { name: "Reload the current state" })
+      .isDisabled(),
+    "a reload in progress disables itself, so a second one cannot start",
+  );
+  // The account changes while that reload is still waiting for its answer.
+  await labCall(page, "signInAs", "b");
+  // The address still names the previous account's request, so the new account
+  // is told it is not available; either way nothing of the previous one shows.
+  await page
+    .getByText(
+      /The second traveller.s own private request|This request is not available/,
+    )
+    .waitFor({ timeout: 25_000 });
+  await settle(page);
+  await labCall(page, "hold", 0);
+  check(
+    (await page
+      .getByText(/outcome of the last change is unknown/i)
+      .count()) === 0,
+    "a delayed reload from the previous account leaves the new one untouched",
+  );
+  check(
+    (await page.getByText("Edited exactly once").count()) === 0,
+    "and none of the previous account's requests appear in the new one",
+  );
+  await context.close();
+}
+
+// A create whose answer was lost did reach the server. Reading the current
+// state recovers it to the link, instead of offering to publish it again.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "empty",
+  });
+  await page.getByRole("button", { name: "New request" }).waitFor();
+  await labCall(page, "dropAfterCommit", "create");
+  const { dialog, confirm } = await workflows.create(page);
+  await dialog.getByRole("button", { name: confirm }).click();
+  await dialog
+    .getByText(/outcome of your last attempt is unknown/i)
+    .waitFor({ timeout: 20_000 });
+  await dialog.getByRole("button", { name: "Reload the current state" }).click();
+  let recovered = true;
+  try {
+    await dialog
+      .getByRole("heading", { name: "Link ready" })
+      .waitFor({ timeout: 20_000 });
+  } catch {
+    recovered = false;
+  }
+  check(
+    recovered,
+    "a create that already committed is recovered to its link, not published again",
+  );
+  check(
+    (await labCall(page, "commitsOf", "create")) === 1,
+    "and recovering it commits nothing further",
+  );
+  check(
+    (await dialog.getByRole("button", { name: /Confirm and publish/ }).count()) ===
+      0,
+    "the owner is never offered a second publication of the same request",
+  );
+  await shot(page, "create-recovered-1280-light");
+  await context.close();
+}
+
+// ================================================= F31-3b overview and badge
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  const badge = page.getByTestId("nav-badge");
+  const before = await badge.textContent();
+  check(
+    /Navigation badge: [1-9]/.test(before ?? ""),
+    "the navigation badge shows an unread count while the overview is readable",
+  );
+
+  // The installation stops serving the feature: authoritative, not transport.
+  await labCall(page, "disable");
+  await labCall(page, "refetch");
+  await page
+    .getByText(/Requests could not be loaded/i)
+    .waitFor({ timeout: 20_000 });
+  check(
+    (await page.getByText(sentinel).count()) === 0,
+    "an authoritative refusal leaves no stale private request summaries",
+  );
+  check(
+    (await badge.textContent())?.includes("Navigation badge: 0"),
+    "and no stale unread count in the navigation badge",
+  );
+  check(
+    await page.getByRole("button", { name: "New request" }).isDisabled(),
+    "and the mutation entry point is disabled",
+  );
+  const asked = (await page.evaluate(() => window.__lab.seen.length));
+  await settle(page);
+  check(
+    (await page.evaluate(() => window.__lab.seen.length)) - asked <= 1,
+    "a settled refusal is not asked again in a loop",
+  );
+  await shot(page, "overview-unavailable-1280-light");
+  await context.close();
+}
+
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  // The session is refused: the account is signed out, and nothing private of
+  // it stays on screen or in the badge.
+  await labCall(page, "refuse", 401);
+  await labCall(page, "refetch");
+  await page
+    .getByText(/Sign in to continue|Your session expired/i)
+    .waitFor({ timeout: 20_000 });
+  check(
+    (await page.getByText(sentinel).count()) === 0,
+    "a refused session leaves no private request summaries on screen",
+  );
+  check(
+    (await page.getByTestId("nav-badge").textContent())?.includes(
+      "Navigation badge: 0",
+    ),
+    "and the navigation badge drops to nothing",
+  );
+  await context.close();
+}
+
+// A transport failure is the other case: what was read is kept, and labelled.
+{
+  const { context, page } = await session({
+    width: 1280,
+    theme: "light",
+    scenario: "workspace",
+  });
+  await page.getByText(sentinel).waitFor();
+  await labCall(page, "offline", true);
+  await labCall(page, "refetch");
+  let labelled = true;
+  try {
+    await page
+      .getByText(/This may not be the latest version/i)
+      .waitFor({ timeout: 20_000 });
+  } catch {
+    labelled = false;
+  }
+  check(labelled, "a transport failure labels the list as possibly not current");
+  check(
+    (await page.getByText(sentinel).count()) > 0,
+    "and keeps what was read, because a lost connection proves nothing",
+  );
+  await shot(page, "overview-stale-1280-light");
   await context.close();
 }
 

@@ -3,15 +3,19 @@
  *
  * This is deliberately narrow: it exercises only the server behaviour the
  * requester workspace depends on, against the real merged P3 service functions
- * and the real schema, on an isolated Development branch of the EdenForge-Lab
- * project. It is not a second copy of the P3 suite, it does not touch
- * Production or persistent Development data, and it does not exercise Managed
- * Auth, which stays a pre-enablement gate.
+ * and the real schema, on a disposable Development branch. It is not a second
+ * copy of the P3 suite, it does not touch Production or persistent Development
+ * data, and it does not exercise Managed Auth, which stays a pre-enablement
+ * gate.
  *
  *   pnpm test:strategy-p5-rehearsal
  *
- * with EDENFORGE_P5_LAB_DATABASE_URL in .env.p5-lab.local pointing at a
- * disposable lab branch.
+ * with EDENFORGE_P5_LAB_DATABASE_URL in .env.p5-lab.local pointing at a branch
+ * of EdenForge-QA (project rapid-dream-09531232), which is where functional
+ * database tests belong. The host assertion below keeps every run inside that
+ * laboratory estate and away from the EdenForge project itself. The branch this
+ * was first run on, p5-requester-rehearsal in EdenForge-Lab, has been deleted;
+ * create a fresh disposable branch to run it again.
  */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -87,7 +91,7 @@ test("P5 requester assumptions on an isolated lab database", async (t) => {
   assert.match(
     url.hostname,
     /^ep-[a-z0-9-]+\.c-11\.us-east-1\.aws\.neon\.tech$/,
-    "the rehearsal only runs against the EdenForge-Lab project",
+    "the rehearsal only runs against the laboratory estate, never EdenForge",
   );
   // The owner connects directly; the runtime role connects pooled, exactly as
   // the application does.
