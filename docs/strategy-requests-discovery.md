@@ -1,6 +1,8 @@
 # Strategy Requests (EdenForge 2.1) — product discovery
 
-Status: discovery for owner approval. Baseline `6b063ef`. No code, migration, UI or Production change is authorized by this document.
+Status: discovery, direction accepted provisionally by the owner. Baseline `6b063ef`. This document authorizes no code, migration, UI or Production change, and the product decisions in §9 remain open for review. Final design and implementation have not started.
+
+Accepted directions (provisional): explicitly refreshed and versioned Collection snapshots; proposals private to the requester and the respective contributor; public contributor aliases that never expose Google names or email; closing stops new feedback and keeps existing proposals; anonymous visitors see a minimal closed page; a dedicated Requests navigation item; in-app unread indicators; manual Another Force markers with no combat simulation; feature-gated release with compatible recovery and rollback. **Every numeric limit in this document is provisional until supported by measurements** (§8.4).
 Tags: **[Fact]** verified in the repository at the baseline; **[Assumption]** product belief to validate; **[Proposal]** recommended decision; **[Risk]**; **[Later]**.
 
 ## 1. Product brief
@@ -50,8 +52,8 @@ Not in scope: public feeds, chat, ratings, reputation, general moderation toolin
 1. Opens the link anonymously: sees title, description, constraints, expiry, and the shared characters (read-only, reusing the shared collection view). Primary action: **Propose a team**.
 2. Not signed in → sign in (existing auth), return to the same request (existing `copy-return` pattern).
 3. **Contextual builder.** Roster scope defaults to the requester's shared owned characters; Stellar/rarity shown per the requester's toggles; unknown data labelled unknown. An explicit "All characters" scope marks forms as _not shared as owned_.
-4. Add strategy notes, per-slot intent and notes, Main/Sub Sidekicks, optional ordered steps; each step has text, an optional acting slot, and an Another Force marker.
-5. Enter a display name (required, not the account name). Review, submit. The draft lives in this browser until submission.
+4. **Two depths, one flow.** The quick path is the contribution: pick up to six characters, optionally Main/Sub, and write a short explanation. That is enough to submit. Below the explanation an optional **Add a detailed strategy** section opens a plan organized in **phases** (for example "Opening", "Barrier phase", "Burst") that each hold ordered turn steps. Each step has text, an optional acting slot and an Another Force marker. Nothing in the detailed section is ever required, and a contribution with no steps is a first-class proposal, displayed with the same prominence.
+5. Enter an alias (required, not the account name; remembered in this browser as a suggestion only). Minimum to submit: alias plus at least one assigned character; the explanation is encouraged, not mandatory. Review, submit. A draft lives in this browser until submission and stores character IDs and text only, never the requester's snapshot data.
 6. **My contributions** lists their proposals with state; they can edit (closed requests are read-only) or withdraw.
 
 ## 5. Screen and navigation inventory
@@ -123,7 +125,9 @@ strategy_request_blocks
   request_id, contributor_id          -- pk both
 ```
 
-**Proposal envelope (v1).** `{ version: 1, team: PublicTeam, guidance: { summary?: ≤1000, steps?: ≤30 × { text ≤400, actor?: 0..5, anotherForce?: boolean } } }`. Strategy notes stay in `team.strategyNotes`. Turns are the array order; they are never stored as numbers.
+**Proposal envelope (v1, versioned).** `{ version: 1, team: PublicTeam, guidance?: { summary?, phases?: [{ title?, steps: [{ text, actor?: 0..5, anotherForce?: boolean }] }] } }`. The short explanation is `team.strategyNotes` (existing `PublicTeam` field, so the proposal team stays a valid `PublicTeam` and copies into Team Builder with no conversion). `guidance` is entirely optional; a proposal without it is complete. A flat list of steps is one untitled phase, and a plan without phases is the default shape. Turns are array order, never stored numbers. Phase and step counts are provisional limits (§8.4).
+
+**Character Build is an explicit future extension, not dropped.** Builds attach per slot in a later envelope version (`builds[slot]`) or in a later `PublicTeam` version. Rules that keep today's decisions compatible: the envelope and `PublicTeam` stay versioned and strict; DB constraints check only object type, size and a version value, never the shape of future fields; an older reader hides content from a newer version instead of failing; "Save to my teams" drops what the receiving library cannot hold. No table in §7 changes when builds arrive, and nothing in this increment stores equipment IDs.
 
 **Character Build extension path.** A future build attaches to a slot by index inside the envelope (`team.slots[i]` in a later `PublicTeam` version, or `builds[i]` in envelope v2). Versioned envelope, optional additive fields, unknown fields from a newer version are hidden rather than fatal for older readers, and "Save to my teams" ignores what the receiving library cannot hold. Nothing in the tables above changes. Do not store equipment IDs or catalog references in this increment.
 
@@ -131,7 +135,14 @@ strategy_request_blocks
 
 **Proposal lifecycle.** Draft (browser only) → `active` → edited (revision +1, `updated_at`, "edited" marker for the requester) → `withdrawn` (contributor; hidden from the requester, count kept as "withdrawn") or `hidden` (requester; reversible; contributor sees "not shown to requester"? **[Decision D7]**). Edits and withdrawals only while the request is open. A saved library team is unaffected by any later change.
 
-**Snapshots (D1).** Explicitly refreshed snapshot. `snapshot_version` increments on refresh; the snapshot is replaced (no history table). Each proposal keeps the version it was built on; if older than current, the requester sees "built on an earlier collection" and, per form, whether it is still shared as owned.
+**Snapshots (D1) and what a refresh does.**
+
+- A refresh is requested by the owner, shows a new exact preview with a new review digest, and requires confirmation. It increments `snapshot_version` and **replaces** the stored snapshot; no history table. The requester can use a refresh to share more or less than before (toggles can be narrowed).
+- **Existing proposals** keep their `snapshot_version`, stay active and are never deleted or silently edited. A proposal contains only form IDs and author text, so it holds no copy of the requester's collection. The requester sees "built on an earlier collection" and, per form, whether it is still shared as owned in the current version. Nothing is recomputed into the proposal.
+- **Contributor access** is unchanged by a refresh: the same link works, and My contributions is keyed by account and proposal ID, not by the link. The contributor's in-progress draft is rebased when the builder loads the new version: slots are kept, forms no longer shared are flagged (not removed), and the contributor confirms. A submission carrying an older version is rejected with a stable code so the builder can rebase; it is not silently accepted. Editing an old proposal rebases it to the current version.
+- **Previously disclosed data.** The old snapshot disappears from EdenForge's database and from future reads. EdenForge cannot recall what link holders already saw, copied or screenshotted, and the share dialog says so before any narrowing refresh. Contributor drafts never persist snapshot data, so nothing disclosed remains in contributor storage by design; request data only lives in memory and in the query cache for the visit.
+- **Close, expiry and delete** withhold or remove the snapshot from anonymous reads; close and expiry keep it for the owner so the request can reopen. Delete removes it. Blocking a contributor stops writes but not reading; cutting off reading is done by closing, deleting or, if approved, replacing the link (D14 below).
+- **D14 (new, small): replace link.** An owner action that issues a new token and invalidates the old one while keeping the request, snapshot and proposals. It is the only way to cut off a leaked link without closing the request. Needs a `link_generation` counter, no new table.
 
 **Unavailable forms and Stellar.** The contextual roster derives per form: _owned_, _not shared as owned_ (indistinguishable from not owned or excluded, by design), and, when the requester shared awakening, _awakened / eligible not awakened / eligibility unknown_ using the existing tri-state. When the requester did not share awakening, the builder shows "Awakening unknown" and lets the author state an assumption in the step text. The proposal never claims a verified requirement. Rarity and Light/Shadow points work the same way: shown only if shared, otherwise unknown.
 
@@ -168,19 +179,41 @@ Residual risks: harassing text inside a request or proposal display name (bounde
 - **Recovery v4**: backup and restore include the tables; the canonical digest includes them; the fenced ledger records deleted, closed and hidden/withdrawn entities and the ledger is applied on restore so a restore cannot reopen a closed request, resurrect a deleted request, or unhide a hidden proposal; `cloud_team_control` capability is raised; a rollback test proves the previous runtime tolerates the new tables. **[Risk]** this is the largest and most operationally sensitive part of the increment and cannot be deferred past Production enablement.
 - Feature flag `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1`, absent in Production until the recovery gate and the staged release procedure are complete.
 
-### Proposed limits (provisional, to measure)
+### 8.3 Key custody: backup encryption key vs request-token keyring
 
-| Item                                                       | Limit                                                          |
-| ---------------------------------------------------------- | -------------------------------------------------------------- |
-| Title / description / constraints                          | 80 / 2000 / 1000 chars                                         |
-| Snapshot                                                   | ≤512 KB (existing collection ceiling)                          |
-| Open requests / retained per owner                         | 5 / 30                                                         |
-| Active proposals per request / per contributor per request | 40 / 3                                                         |
-| Proposal JSON                                              | ≤48 KB; strategy notes 4000; steps ≤30 × 400; display name ≤40 |
-| Expiry                                                     | 7, 30 (default), 90 days                                       |
-| Writes per account per day                                 | 20 proposal, 10 request                                        |
+These are different secrets with different failure modes and must be tracked separately.
+
+|               | Backup encryption key                                                                                                                                        | Token keyring (`EDENFORGE_TEAM_SHARE_KEYRING`)                                                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Protects      | Confidentiality of backup and ledger files at rest                                                                                                           | Unguessability and re-derivability of share tokens; review MACs                                                                                                                                                                                                                 |
+| Lives in      | DPAPI key file on the owner's machine, plus an independent copy the owner still has to store                                                                 | Sensitive Vercel variable, plus a password-manager copy (runbook F2)                                                                                                                                                                                                            |
+| If **lost**   | Existing encrypted backups become unreadable; live service is unaffected. Recovery requirement: a second independent copy held before relying on any backup. | Live links keep resolving (the database stores only token digests). The owner can no longer re-copy a link or issue new ones until a new key version is added; the old version is needed to re-derive old tokens. Recovery requirement: password-manager copy of every version. |
+| If **leaked** | Backups can be read by whoever holds them as well                                                                                                            | Anyone who also knows the derivation inputs could derive tokens; rotate by adding a new current version and replacing affected links                                                                                                                                            |
+| Rotation      | Re-encrypt backups with a new key; keep the old one until retention ends                                                                                     | Add a version, keep old versions while their links live                                                                                                                                                                                                                         |
+
+Consequences for Strategy Requests **[Proposal]**:
+
+- Use a distinct derivation label for request tokens so a share token can never equal a request token.
+- Current team-share derivation inputs include the control-row `generation`, and the v3 restore creates a new generation and empties the receipt tables. A restored database could therefore not re-derive pre-restore links. For requests, derive from `(owner, request id, link_generation, key version)` and store the key version and generation on the request row, so re-copy needs only the keyring and survives a restore. Verify in increment 3.
+- Enabling Requests in Production is gated on the keyring being generated, stored in the password manager and rehearsed (lost-variable and rotation drills), **and** on the backup-key second copy that is still pending from the 2.0 closure. Neither confirmation substitutes for the other.
+
+### 8.4 Proposed limits (provisional, to measure)
+
+Every figure below is a placeholder chosen from existing precedents (12/64 share quotas, 80 KB and 512 KB payload ceilings). None is a commitment. Before implementation the increments measure realistic proposal and snapshot byte sizes, request and proposal counts in the first Preview rehearsal, p95 write and resolve latency, and per-account write behavior. Limits ship as named constants with tests and may change before Production without a migration, except byte ceilings that are database checks.
+
+| Item                                                       | Placeholder                                                                      |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Title / description / constraints                          | 80 / 2000 / 1000 chars                                                           |
+| Snapshot                                                   | ≤512 KB (existing collection ceiling)                                            |
+| Open requests / retained per owner                         | 5 / 30                                                                           |
+| Active proposals per request / per contributor per request | 40 / 3                                                                           |
+| Proposal JSON                                              | ≤48 KB; explanation 4000; phases ≤6 and steps ≤30 in total, each ≤400; alias ≤40 |
+| Expiry                                                     | 7, 30 (default), 90 days                                                         |
+| Writes per account per day                                 | 20 proposal, 10 request                                                          |
 
 ## 9. Decisions requiring approval
+
+Provisionally accepted by the owner: D1 (explicitly refreshed snapshots), D3 (private proposals), D5 (aliases), D6 (minimal closed page), D8 (Requests navigation), D10 (in-app unread), D12 (feature gate with recovery and rollback), D13 (manual Another Force markers). Still open for review: D2, D4, D7, D9, D11 and the new D14. The pull request description carries every decision with alternatives and consequences.
 
 | #   | Decision                                                 | Recommendation                                                                                                                                                                                                                                         |
 | --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -207,13 +240,15 @@ Residual risks: harassing text inside a request or proposal display name (bounde
 1. Requests workspace: **My requests** grouped Open / Closed; each row shows challenge name, state, expiry, proposal count, unread pill. **My contributions** tab: proposal rows with state (Active, Withdrawn, Not shown, Request closed, Request unavailable). Empty, signed-out and error states.
 2. New request: name, description, constraints, source, three disclosure toggles, exact preview with counts, expiry, publish, link result with native share and copy fallback.
 3. Request detail (requester): link block with copy, snapshot status (version, "refresh available"), proposals list with unread dots, close/reopen/delete, "built on an earlier collection" marker.
-4. Proposal review: team formation (4+2, Main/Sub), strategy, numbered steps with an Another Force marker and optional acting slot, author display name, edited indicator, actions Save to my teams, Hide, Block.
+4. Proposal review: team formation (4+2, Main/Sub), the short explanation, optional phases with numbered steps and Another Force markers (collapsed by default when absent, never rendered as an empty plan), alias, edited indicator, actions Save to my teams, Hide, Block.
 5. Public request: request text, shared characters (read-only), expiry, primary **Propose a team**; closed, expired and unavailable variants.
-6. Proposal builder: contextual roster (requester's characters, per-form status chips: owned, awakened, eligible, unknown, not shared), formation, strategy, **Step list** (new component: add, reorder with keyboard and touch alternatives, remove, Another Force toggle, actor picker), display name, review and submit; draft-saved indicator.
+6. Proposal builder, **two depths in one screen**: (a) quick path: contextual roster (requester's characters, per-form status chips: owned, awakened, eligible, unknown, not shared), formation, one short explanation field, alias, Submit, fully usable on a phone in a few taps; (b) an optional, collapsed **Add a detailed strategy** section with phases and a **Step list** (add phase, add step, reorder with keyboard and touch alternatives, remove, Another Force toggle, acting-slot picker). Show the draft-saved indicator and a snapshot-updated state that rebases the draft. The primary action never depends on the detailed section.
 
-**New components**: `StepList` (ordered, reorderable, announces moves), `AnotherForceMarker` (token-based, not a game asset), `RequestRow`, `ProposalRow`, `StatusPill`, `DisclosurePreview` (adapts the existing shared-view preview).
+**New components**: `PhaseList` and `StepList` (ordered, reorderable, announce moves), `AnotherForceMarker` (token-based, not a game asset), `RequestRow`, `ProposalRow`, `StatusPill`, `DisclosurePreview` (adapts the existing shared-view preview).
 
 **Rules**: plain-text rendering only; every disclosure shows what is and is not shared; unknown is a visible state, never hidden; no social affordances (no likes, comments, follower or ranking visuals); keyboard order and focus return after dialogs; touch targets ≥44px; respect reduced motion; no new colors outside tokens; no invented game art. Use verified sample data (existing catalog forms) and a fictional Superboss name so no asset or copyrighted text is invented.
+
+**Status**: this brief is prepared but design has not started. Final design starts after the open decisions are reviewed.
 
 **Deliverable**: a prototype of the flows above plus a short list of any token or component proposals. Compare against the running app with the existing visual review procedure in `docs/design-system.md`.
 
@@ -225,7 +260,7 @@ Each increment is independently mergeable, tested and dark; Production stays unc
 2. **Data and requester API.** Migration `0013` (three tables, RLS, constraints, resolver functions), token generalization, create/preview/refresh/close/reopen/delete/extend, per-owner quotas, purge-list updates, operator takedown command. _Verify:_ integration tests (authorization, RLS, token digest, tombstones, quotas, account deletion), `db:verify`.
 3. **Recovery v4 and rollback.** Backup/restore/digest/ledger for the three tables, capability bump, rollback test with the previous runtime, clone rehearsal following the runbook. _Verify:_ recovery integration tests and a rehearsal record. Gate for any later Production enablement.
 4. **Requester UI.** Requests nav item, workspace, new-request flow with preview, link actions, detail with empty state, public request page (read-only, all states). _Verify:_ Playwright at 390/768/1280, light and dark, console and requests clean, storage isolation between guest, account and anonymous contexts.
-5. **Contributor flow.** Contextual builder, `StepList`, submit, My contributions edit/withdraw, per-contributor and per-account budgets, block checks. _Verify:_ integration and browser tests including retry, closed-during-edit, blocked contributor, duplicate submission, size limits, keyboard and touch step reordering.
+5. **Contributor flow.** Contextual builder with the quick path first, then the optional phases and steps, submit, My contributions edit/withdraw, per-contributor and per-account budgets, block checks. _Verify:_ integration and browser tests including retry, closed-during-edit, blocked contributor, duplicate submission, size limits, keyboard and touch step reordering.
 6. **Requester review.** Proposals grouped under the request, unread watermark and badge, hide/block, Save to my teams with idempotent copy, close/reopen. _Verify:_ copy-retry and deletion-tombstone behavior, unread arithmetic, edited-after-seen.
 7. **Hardening and release.** Firewall rule, optional BotID on submit, accessibility pass, runbook section, Preview smoke with synthetic accounts, then staged Production release with a post-release recovery checkpoint; smoke includes Collection sharing and a failed OAuth callback. _Verify:_ the runbook gates.
 
@@ -238,7 +273,7 @@ Increments 1, 2 and 3 can run without any UI approval. Increment 4 should wait f
 3. **Disclosure semantics**: "not shared as owned" must never be rendered as "not owned".
 4. **Strict schemas**: guidance outside the `Team` schema is a deliberate constraint; mixing it in would break the rollback guarantee.
 5. **Request text as public content** on EdenForge's origin: takedown path and plain-text rendering are mandatory.
-6. **Token recoverability**: deriving tokens from the keyring (so the owner can re-copy the link) ties request links to key custody. The independent key-custody item from the 2.0 closure is a prerequisite to enable this in Production.
+6. **Two different keys, two different custody problems** (§8.3). Do not treat the 2.0 backup-key custody item as covering request links.
 
 ## 13. Future extensions
 
