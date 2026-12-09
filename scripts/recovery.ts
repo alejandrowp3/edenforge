@@ -5,7 +5,6 @@
 // EDENFORGE_BACKUP_KEY is 32 random bytes, base64. Keep it and the files outside Git and Vercel.
 // Managed Auth identities and the catalog are not included: run db:migrate and db:seed first.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import {
@@ -16,6 +15,7 @@ import {
   recordCheckpoint,
 } from "../src/server/db/recovery-custody.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
+import { verifiedRelease } from "../src/server/db/release-provenance.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
 import {
   backupDatabase,
@@ -72,32 +72,6 @@ const loadCustody = () => {
   return readRecoveryCustody(custodyFile, key);
 };
 
-/**
- * The release the activation runs from. It is taken from the checkout rather
- * than from a free-text flag, and cross-checked against EDENFORGE_RELEASE_SHA
- * when that is set, so provenance records a real commit.
- *
- * Trust limitation: this binds the activation to the operator's checkout, not
- * to the deployment that is actually serving traffic.
- */
-function releaseSha() {
-  const declared = process.env.EDENFORGE_RELEASE_SHA;
-  let head: string | undefined;
-  try {
-    head = execFileSync("git", ["rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    head = undefined;
-  }
-  const sha = z
-    .string()
-    .regex(/^[a-f0-9]{40}$/)
-    .parse(declared ?? head);
-  if (declared && head && declared !== head)
-    throw new Error("EDENFORGE_RELEASE_SHA does not match the checkout");
-  return sha;
-}
 try {
   const sharing = await hasSharingRecovery(db);
   const cloud = await hasCloudRecovery(db);
@@ -128,7 +102,7 @@ try {
           key,
         );
       else if (file === "activate") {
-        const release = releaseSha();
+        const release = verifiedRelease();
         await activateStrategyRequests(db, expected, (lineage, generation) =>
           recordActivation(custodyFile, lineage, key, {
             activationGeneration: generation,
@@ -166,10 +140,14 @@ try {
           signed: await readFile(ledgerFile, "utf8"),
         },
         key,
+        await loadCustody(),
       );
       const custody = await recordCheckpoint(custodyFile, key, verified);
+      const latest = latestCheckpoint(custody);
       console.log(
-        `Checkpoint ${latestCheckpoint(custody)?.ordinal} is the latest verified cut.`,
+        latest?.ledgerDigest === verified.ledgerDigest
+          ? `Cut ${verified.cutAt} is the latest verified checkpoint.`
+          : `Cut ${verified.cutAt} is recorded, and older than the latest verified checkpoint ${latest?.cutAt}.`,
       );
     } else if (action === "fence-ledger") {
       assert.equal(

@@ -285,7 +285,11 @@ test(
     const loadCustody = () => readRecoveryCustody(custodyFile, key);
     // The operator flow: take the pair, verify it, then advance the authority.
     const checkpoint = async (pair: { encrypted: string; signed: string }) =>
-      recordCheckpoint(custodyFile, key, verifySharingCheckpoint(pair, key));
+      recordCheckpoint(
+        custodyFile,
+        key,
+        verifySharingCheckpoint(pair, key, await loadCustody()),
+      );
     async function cloneCut(
       original: Awaited<ReturnType<typeof create>>,
       label: string,
@@ -1844,12 +1848,37 @@ test(
       // The authority, not the operator's memory, decides whether a cut is
       // current. `old` and `latest` are two successive verified checkpoints.
       assert.equal(
-        classifyCheckpoint(activated, "0".repeat(64)).standing,
+        classifyCheckpoint(activated, {
+          ledgerDigest: "0".repeat(64),
+          backupDigest: "0".repeat(64),
+        }).standing,
         "unknown",
       );
       assert.equal(
-        latestCheckpoint(activated)?.ordinal,
+        latestCheckpoint(activated)?.ledgerDigest,
+        activated.checkpoints.at(-1)?.ledgerDigest,
+      );
+      // Verifying `old` again, after `latest` has already advanced the record,
+      // records it as the older cut it is: registration order never decides
+      // which cut is current (F24-3a).
+      const oldPair = verifySharingCheckpoint(old, key, activated);
+      const reregistered = await checkpoint(old);
+      assert.equal(
+        latestCheckpoint(reregistered)?.ledgerDigest,
+        latestCheckpoint(activated)?.ledgerDigest,
+      );
+      assert.equal(
+        reregistered.checkpoints.length,
         activated.checkpoints.length,
+      );
+      assert.equal(classifyCheckpoint(reregistered, oldPair).standing, "older");
+      // One cut's ledger offered with another cut's backup is refused before it
+      // can reach the authority, and again at restore (F24-3b).
+      const mixed = { encrypted: old.encrypted, signed: latest.signed };
+      await reject(
+        (async () =>
+          verifySharingCheckpoint(mixed, key, await loadCustody()))(),
+        /inventory mismatch|does not describe|complete fence/,
       );
       const unauthorized = await create("unauthorized");
       await reject(
@@ -1861,6 +1890,16 @@ test(
           { loadCustody },
         ),
         /older than the latest verified checkpoint/,
+      );
+      await reject(
+        restoreSharingDatabase(
+          unauthorized.admin,
+          unauthorized.target,
+          async () => mixed,
+          key,
+          { loadCustody },
+        ),
+        /inventory mismatch|does not describe|complete fence/,
       );
       await reject(
         restoreSharingDatabase(

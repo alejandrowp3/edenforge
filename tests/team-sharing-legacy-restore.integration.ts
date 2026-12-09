@@ -428,6 +428,7 @@ test(
             activatedAt: null,
             activationGeneration: null,
             activationRelease: null,
+            latest: null,
             checkpoints: [],
           }),
         },

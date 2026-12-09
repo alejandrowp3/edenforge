@@ -765,63 +765,35 @@ function openPair(
 }
 
 /**
- * Verify a pair well enough to make it the authoritative latest checkpoint.
+ * Everything a pair must satisfy on its own, before anything is done with it.
  *
- * This is the step that must succeed before `recordCheckpoint` advances the
- * custody record, so the authority only ever names a pair that has been proven
- * to open, to be signed, and to describe its own contents.
+ * Restore and checkpoint registration ask exactly the same questions here, so
+ * the authority can never name a pair that restore would later reject, and a
+ * pair that restore accepts has been checked as thoroughly as one that advanced
+ * the record (F24-3b). Target state is deliberately not part of this: it is the
+ * caller's to check.
  */
-export function verifySharingCheckpoint(
-  artifacts: { encrypted: string; signed: string },
-  key: Buffer,
+function verifyCutPair(
+  pair: ReturnType<typeof openPair>,
+  custody: RecoveryCustody | undefined,
 ) {
-  const { backup, ledger, backupDigest, ledgerDigest } = openPair(
-    artifacts,
-    key,
-  );
-  if (backup.version === 4 && ledger.version === 4) {
-    if (
-      ledger.digest !== cutDigest({ ...backup.dump, ...backup.strategy }) ||
-      canonicalJson(ledger.strategy) !==
-        canonicalJson(strategyCutInventory(backup.strategy)) ||
-      canonicalJson(ledger.activation) !== canonicalJson(backup.activation)
-    )
-      throw new Error("Checkpoint ledger does not describe its backup");
-  }
-  return { version: ledger.version, backupDigest, ledgerDigest };
-}
-
-export async function restoreSharingDatabase(
-  db: Db,
-  expected: RestoreTarget,
-  loadArtifacts: () => Promise<{ encrypted: string; signed: string }>,
-  key: Buffer,
-  options?: { loadCustody: () => Promise<RecoveryCustody>; rotate?: boolean },
-) {
-  // Commit the closed boundary before invoking any external read.
-  const prepared = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
-    const target = await targetControl(tx, expected);
-    if (
-      target.rotation_pending ||
-      (target.state !== "disabled" && target.state !== "restore-blocked")
-    )
-      throw new Error("Use an empty, disabled restore target");
-    await requireEmpty(tx, target.capability);
-    await tx.execute(
-      sql`update edenforge.cloud_team_control set state='restore-blocked' where singleton`,
-    );
-    return target;
-  });
-  const { backup, ledger, ledgerDigest } = openPair(await loadArtifacts(), key);
-  const custody = options ? await options.loadCustody() : undefined;
+  const { backup, ledger } = pair;
   if (
-    !custody ||
-    (backup.version === strategyCapability &&
-      prepared.capability !== strategyCapability) ||
-    (backup.version === 3 && (custody?.activatedAt || prepared.activated_at))
+    ledger.source !== backup.source ||
+    ledger.endpoint !== backup.endpoint ||
+    ledger.generation !== backup.generation ||
+    Date.parse(ledger.createdAt) < Date.parse(backup.createdAt) ||
+    Date.parse(ledger.createdAt) > Date.now() + 300_000
   )
-    throw new Error("Recovery custody or artifact capability mismatch");
+    throw new Error("No complete fence for this backup source and generation");
+  for (const values of [ledger.deleted, ledger.active, ledger.activeTeamShares])
+    if (new Set(values).size !== values.length)
+      throw new Error("Duplicate recovery ledger entry");
+  const teamKeys = ledger.teams.map((row) =>
+    JSON.stringify([row.user_id, row.team_id]),
+  );
+  if (new Set(teamKeys).size !== teamKeys.length)
+    throw new Error("Duplicate recovery ledger entry");
   if (custody && backup.version === 3 && custody.source !== backup.source)
     throw new Error(
       "Recovery lineage does not match the pre-activation artifact",
@@ -833,15 +805,7 @@ export async function restoreSharingDatabase(
       backup.activation.activatedAt !== custody.activatedAt ||
       backup.activation.generation !== custody.activationGeneration ||
       backup.activation.release !== custody.activationRelease ||
-      canonicalJson(ledger.activation) !== canonicalJson(backup.activation) ||
-      (prepared.lineage && prepared.lineage !== custody.source) ||
-      (prepared.activated_at &&
-        new Date(String(prepared.activated_at)).toISOString() !==
-          custody.activatedAt) ||
-      (prepared.activation_generation &&
-        prepared.activation_generation !== custody.activationGeneration) ||
-      (prepared.activation_release &&
-        prepared.activation_release !== custody.activationRelease)
+      canonicalJson(ledger.activation) !== canonicalJson(backup.activation)
     )
       throw new Error("Recovery activation or lineage mismatch");
     verifyStrategyRows(
@@ -885,6 +849,88 @@ export async function restoreSharingDatabase(
     )
       throw new Error("Legacy inventory differs at the v4 recovery cut");
   }
+  verifyStrictRows(backup.dump);
+  verifyReceipts(backup.dump);
+  verifyShareInventory(backup.dump, backup.generation);
+  return {
+    version: ledger.version,
+    backupDigest: pair.backupDigest,
+    ledgerDigest: pair.ledgerDigest,
+    cutAt: ledger.createdAt,
+    // The lineage, not the database the cut was taken from: a quiet clone has
+    // its own source id, while the installation custody speaks for is the one
+    // inside the signed activation.
+    source: backup.version === 4 ? backup.activation.lineage : backup.source,
+    generation: backup.generation,
+  };
+}
+
+/**
+ * Verify a pair well enough to make it the authoritative latest checkpoint.
+ *
+ * This is the step that must succeed before `recordCheckpoint` advances the
+ * custody record, so the authority only ever names a pair that has been proven
+ * to open, to be signed, to describe its own contents and to belong to this
+ * installation. It returns the authenticated cut time the record orders by.
+ */
+export function verifySharingCheckpoint(
+  artifacts: { encrypted: string; signed: string },
+  key: Buffer,
+  custody: RecoveryCustody,
+) {
+  const pair = openPair(artifacts, key);
+  if (pair.backup.version !== strategyCapability)
+    throw new Error("Only an activated v4 cut can become a checkpoint");
+  return verifyCutPair(pair, custody);
+}
+
+export async function restoreSharingDatabase(
+  db: Db,
+  expected: RestoreTarget,
+  loadArtifacts: () => Promise<{ encrypted: string; signed: string }>,
+  key: Buffer,
+  options?: { loadCustody: () => Promise<RecoveryCustody>; rotate?: boolean },
+) {
+  // Commit the closed boundary before invoking any external read.
+  const prepared = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
+    const target = await targetControl(tx, expected);
+    if (
+      target.rotation_pending ||
+      (target.state !== "disabled" && target.state !== "restore-blocked")
+    )
+      throw new Error("Use an empty, disabled restore target");
+    await requireEmpty(tx, target.capability);
+    await tx.execute(
+      sql`update edenforge.cloud_team_control set state='restore-blocked' where singleton`,
+    );
+    return target;
+  });
+  const pair = openPair(await loadArtifacts(), key);
+  const { backup, ledger, backupDigest, ledgerDigest } = pair;
+  const custody = options ? await options.loadCustody() : undefined;
+  if (
+    !custody ||
+    (backup.version === strategyCapability &&
+      prepared.capability !== strategyCapability) ||
+    (backup.version === 3 && (custody?.activatedAt || prepared.activated_at))
+  )
+    throw new Error("Recovery custody or artifact capability mismatch");
+  // The pair answers for itself first, through the same checks that let a pair
+  // become a checkpoint; only the target's own provenance is compared here.
+  verifyCutPair(pair, custody);
+  if (
+    backup.version === 4 &&
+    ((prepared.lineage && prepared.lineage !== custody.source) ||
+      (prepared.activated_at &&
+        new Date(String(prepared.activated_at)).toISOString() !==
+          custody.activatedAt) ||
+      (prepared.activation_generation &&
+        prepared.activation_generation !== custody.activationGeneration) ||
+      (prepared.activation_release &&
+        prepared.activation_release !== custody.activationRelease))
+  )
+    throw new Error("Recovery activation or lineage mismatch");
   if (
     options?.rotate &&
     (backup.version !== 4 || !backup.activation.activatedAt)
@@ -901,7 +947,10 @@ export async function restoreSharingDatabase(
    */
   let olderCut = options?.rotate === true;
   if (backup.version === strategyCapability && custody) {
-    const standing = classifyCheckpoint(custody, ledgerDigest);
+    const standing = classifyCheckpoint(custody, {
+      ledgerDigest,
+      backupDigest,
+    });
     if (standing.standing === "unknown")
       throw new Error(
         "Recovery checkpoint is not in the authoritative record; refusing to restore",
@@ -916,22 +965,6 @@ export async function restoreSharingDatabase(
         "This cut is the latest verified checkpoint; older-cut authorization does not apply",
       );
   }
-  for (const values of [ledger.deleted, ledger.active, ledger.activeTeamShares])
-    if (new Set(values).size !== values.length)
-      throw new Error("Duplicate recovery ledger entry");
-  const teamKeys = ledger.teams.map((row) =>
-    JSON.stringify([row.user_id, row.team_id]),
-  );
-  if (new Set(teamKeys).size !== teamKeys.length)
-    throw new Error("Duplicate recovery ledger entry");
-  if (
-    ledger.source !== backup.source ||
-    ledger.endpoint !== backup.endpoint ||
-    ledger.generation !== backup.generation ||
-    Date.parse(ledger.createdAt) < Date.parse(backup.createdAt) ||
-    Date.parse(ledger.createdAt) > Date.now() + 300_000
-  )
-    throw new Error("No complete fence for this backup source and generation");
   const deletedAccounts = new Set([
     ...backup.dump.account_deletions.map((row) =>
       digest.parse(row.account_digest),
@@ -946,9 +979,6 @@ export async function restoreSharingDatabase(
       .filter((row) => !deletedAccounts.has(hash(row.user_id)))
       .map((row) => [JSON.stringify([row.user_id, row.team_id]), row]),
   );
-  verifyStrictRows(backup.dump);
-  verifyReceipts(backup.dump);
-  verifyShareInventory(backup.dump, backup.generation);
   const active = new Set(ledger.active);
   const activeTeamShares = new Set(ledger.activeTeamShares);
   const teamRows = backup.dump.teams.map((row) => teamRow.parse(row));
