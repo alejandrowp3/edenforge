@@ -236,6 +236,7 @@ export const strategyTransportCodes = [
   "link-unavailable",
   "receipt-capacity",
   "proposal-unavailable",
+  "proposal-exists",
   "contributor-unavailable",
   "expiry-shortened",
   "strategy-requests-unavailable",
@@ -309,5 +310,14 @@ export const strategyErrorMessages: Record<string, string> = {
   forbidden: "This request was blocked. Reload the page and try again.",
   "strategy-requests-unavailable": "Requests aren't available right now.",
 };
+export const strategyContributorMessages: Record<string, string> = {
+  "not-accepting": "This request is not accepting that right now.",
+  "proposal-conflict": "This proposal changed. Reload it, then try again.",
+  "proposal-exists": "That proposal already exists.",
+  "proposal-unavailable": "That proposal is no longer available.",
+  "contributor-unavailable": "That contributor is no longer available.",
+};
+Object.assign(strategyErrorMessages, strategyContributorMessages);
+
 export const strategyErrorFallback =
   "Requests aren't available right now. Try again in a moment.";

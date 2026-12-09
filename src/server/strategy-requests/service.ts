@@ -44,7 +44,7 @@ export class StrategyFailure extends Error {
     this.detail = detail;
   }
 }
-const fail = (
+export const fail = (
   code: string,
   status = 409,
   detail?: Record<string, unknown>,
@@ -79,6 +79,10 @@ const commandFailures: Record<string, [string, number]> = {
   "expiry-shortened": ["expiry-shortened", 409],
   "expiry-outside-window": ["invalid-input", 400],
   "proposal-unavailable": ["proposal-unavailable", 404],
+  "proposal-exists": ["proposal-exists", 409],
+  "proposal-conflict": ["proposal-conflict", 409],
+  "request-closed": ["request-closed", 409],
+  "not-accepting": ["not-accepting", 409],
   "contributor-unavailable": ["contributor-unavailable", 404],
   "stale-generation": ["stale-generation", 409],
   "strategy-unavailable": ["strategy-requests-unavailable", 503],
@@ -98,7 +102,7 @@ export function strategyCode(error: unknown): [string, number] | null {
     return ["strategy-requests-unavailable", 503];
   return commandFailures[message] ?? null;
 }
-function commandFailure(error: unknown): never {
+export function commandFailure(error: unknown): never {
   if (error instanceof StrategyFailure) throw error;
   const mapped = strategyCode(error);
   if (mapped) return fail(mapped[0], mapped[1]);
@@ -122,7 +126,10 @@ async function requireReadCommitted(tx: CollectionTransaction) {
  * and a fenced or restore-blocked installation are all refused here, before any
  * request row is read, and all with the same code.
  */
-async function state(tx: CollectionTransaction, account: string) {
+export async function strategyState(
+  tx: CollectionTransaction,
+  account: string,
+) {
   await requireReadCommitted(tx);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`);
   const context = (
@@ -177,7 +184,7 @@ async function catalogForms(tx: CollectionTransaction) {
   return catalog;
 }
 
-const isoOf = (value: unknown) => new Date(String(value)).toISOString();
+export const isoOf = (value: unknown) => new Date(String(value)).toISOString();
 
 const requestColumns = sql`r.id, r.title, r.status, r.created_at, r.updated_at, r.expires_at,
   r.revision, r.snapshot_version, r.link_generation, r.key_version, r.link_namespace,
@@ -210,7 +217,7 @@ const summaryOf = (row: Record<string, unknown>) => ({
  * intent; the row is not locked here, because every command re-reads and locks
  * it inside the database.
  */
-async function readOwnedRequest(
+export async function readOwnedRequest(
   tx: CollectionTransaction,
   account: string,
   requestId: string,
@@ -233,11 +240,36 @@ const ownedRequest = async (
   (await readOwnedRequest(tx, account, requestId)) ??
   fail("request-unavailable", 404);
 
+/**
+ * The three facts a review read needs about the owner's own request. A request
+ * that belongs to someone else, never existed or was deleted is one answer.
+ */
+export async function ownedRequestSummary(
+  tx: CollectionTransaction,
+  account: string,
+  requestId: string,
+) {
+  const rows = (
+    await tx.execute(
+      sql`select r.id, r.revision, r.snapshot_version
+        from edenforge.strategy_requests r
+        where r.id=${requestId}::uuid and r.owner_id=${account}`,
+    )
+  ).rows;
+  const row = rows[0];
+  if (!row) return fail("request-unavailable", 404);
+  return {
+    id: z.uuid().parse(row.id),
+    revision: Number(row.revision),
+    snapshotVersion: Number(row.snapshot_version),
+  };
+}
+
 export async function strategyOverview(
   tx: CollectionTransaction,
   account: string,
 ) {
-  const generation = await state(tx, account);
+  const generation = await strategyState(tx, account);
   const rows = (
     await tx.execute(
       sql`select ${requestColumns} from edenforge.strategy_requests r
@@ -261,7 +293,7 @@ export async function strategyRequestDetail(
   requestId: string,
   ring: Keyring = ringFromEnvironment(),
 ) {
-  await state(tx, account);
+  await strategyState(tx, account);
   const row = await ownedRequest(tx, account, requestId);
   return {
     ...summaryOf(row),
@@ -295,7 +327,7 @@ export async function strategyRequestLink(
   origin: string,
   ring: Keyring = ringFromEnvironment(),
 ) {
-  await state(tx, account);
+  await strategyState(tx, account);
   const row = await ownedRequest(tx, account, requestId);
   try {
     return {
@@ -342,7 +374,7 @@ export async function previewStrategySnapshot(
   input: PreviewInput,
   ring: Keyring = ringFromEnvironment(),
 ) {
-  const generation = await state(tx, account);
+  const generation = await strategyState(tx, account);
   const disclosure = disclosureSchema.parse(input.disclosure);
   let collection: unknown;
   let sourceRevision: number | null = null;
@@ -427,7 +459,7 @@ export async function previewStrategySnapshot(
  * widens what a first execution may do: without a receipt, every command is
  * authorized in full.
  */
-async function hasReceipt(
+export async function hasReceipt(
   tx: CollectionTransaction,
   account: string,
   commandId: string,
@@ -498,7 +530,7 @@ export async function runStrategyCommand(
   command: StrategyCommand,
   ring: Keyring = ringFromEnvironment(),
 ) {
-  const generation = await state(tx, account);
+  const generation = await strategyState(tx, account);
   if (command.generation !== generation) return fail("stale-generation", 409);
   const replay = await hasReceipt(tx, account, command.commandId);
   const operation = command.operation;

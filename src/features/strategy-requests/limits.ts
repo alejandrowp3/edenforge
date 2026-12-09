@@ -10,6 +10,7 @@ export const limits = {
   videos: 3,
   videoNote: 200,
   videoStart: 43_199,
+  alias: 40,
   phases: 6,
   phaseTitle: 60,
   stepsPerPhase: 20,
