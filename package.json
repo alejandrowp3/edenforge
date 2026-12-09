@@ -36,7 +36,14 @@
     "measure:payloads": "node scripts/measurements/strategy-requests-payloads.ts",
     "measure:benchmarks": "node scripts/measurements/strategy-requests-benchmarks.ts",
     "measure:ceiling": "node scripts/measurements/strategy-requests-ceiling.ts",
-    "measure:storage": "node scripts/measurements/strategy-requests-storage.ts"
+    "measure:storage": "node scripts/measurements/strategy-requests-storage.ts",
+    "measure:s1b:latency": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area1-latency.ts",
+    "measure:s1b:concurrency": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area2-concurrency.ts",
+    "measure:s1b:resolver": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area3-resolver.ts",
+    "measure:s1b:coldstart": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area3b-coldstart.ts",
+    "measure:s1b:receipts": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area4-receipts.ts",
+    "measure:s1b:storage": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area5-storage.ts",
+    "measure:s1b:recovery": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area7-recovery.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",
