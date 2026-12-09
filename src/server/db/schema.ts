@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
+  date,
+  foreignKey,
+  unique,
   boolean,
   check,
   integer,
@@ -152,18 +155,25 @@ export const cloudTeamControlBacking = edenforge.table(
     generation: uuid().notNull().defaultRandom(),
     state: text().notNull().default("disabled"),
     sourceId: uuid("source_id").notNull().defaultRandom(),
-    schemaCapability: integer("schema_capability").notNull().default(3),
-    recoveryCapability: integer("recovery_capability").notNull().default(3),
+    schemaCapability: integer("schema_capability").notNull().default(4),
+    recoveryCapability: integer("recovery_capability").notNull().default(4),
+    strategyLineageId: uuid("strategy_lineage_id"),
+    strategyRequestsActivatedAt: timestamp("strategy_requests_activated_at", {
+      withTimezone: true,
+    }),
+    strategyRotationPending: boolean("strategy_rotation_pending")
+      .notNull()
+      .default(false),
   },
   (t) => [
     check("cloud_team_control_singleton_check", sql`${t.singleton}`),
     check(
       "cloud_team_control_backing_recovery_capability_check",
-      sql`${t.recoveryCapability} = 3`,
+      sql`${t.recoveryCapability} = 4`,
     ),
     check(
       "cloud_team_control_backing_schema_capability_check",
-      sql`${t.schemaCapability} = 3`,
+      sql`${t.schemaCapability} = 4`,
     ),
     check(
       "cloud_team_control_state_check",
@@ -382,5 +392,201 @@ export const teamShareReceiptCounts = edenforge
         sql`${t.receipts} BETWEEN 0 AND 320`,
       ),
     ],
+  )
+  .enableRLS();
+
+export const strategyRequests = edenforge
+  .table(
+    "strategy_requests",
+    {
+      id: uuid().primaryKey(),
+      ownerId: text("owner_id").notNull(),
+      title: text().notNull(),
+      description: text().notNull(),
+      constraints: jsonb()
+        .notNull()
+        .default(sql`'[]'::jsonb`),
+      videos: jsonb()
+        .notNull()
+        .default(sql`'[]'::jsonb`),
+      status: text().notNull().default("open"),
+      createdAt: timestamp("created_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+      updatedAt: timestamp("updated_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+      closedAt: timestamp("closed_at", { withTimezone: true }),
+      expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+      linkGeneration: integer("link_generation").notNull().default(1),
+      linkNamespace: uuid("link_namespace").notNull().defaultRandom(),
+      keyVersion: smallint("key_version").notNull(),
+      tokenDigest: text("token_digest").notNull().unique(),
+      snapshot: jsonb().notNull(),
+      snapshotVersion: integer("snapshot_version").notNull().default(1),
+      snapshotRefreshedAt: timestamp("snapshot_refreshed_at", {
+        withTimezone: true,
+      })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+      snapshotHistory: jsonb("snapshot_history")
+        .notNull()
+        .default(sql`'[]'::jsonb`),
+      revision: integer().notNull().default(1),
+      nextHandle: integer("next_handle").notNull().default(1),
+    },
+    (t) => [
+      index("strategy_requests_owner_order").on(t.ownerId, t.createdAt.desc()),
+    ],
+  )
+  .enableRLS();
+
+export const strategyRequestContributors = edenforge
+  .table(
+    "strategy_request_contributors",
+    {
+      requestId: uuid("request_id")
+        .notNull()
+        .references(() => strategyRequests.id, { onDelete: "cascade" }),
+      contributorId: text("contributor_id").notNull(),
+      handle: integer().notNull(),
+      aliasHistory: jsonb("alias_history")
+        .notNull()
+        .default(sql`'[]'::jsonb`),
+      createdAt: timestamp("created_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+    },
+    (t) => [
+      primaryKey({ columns: [t.requestId, t.contributorId] }),
+      unique().on(t.requestId, t.handle),
+      index("strategy_request_contributors_account").on(t.contributorId),
+    ],
+  )
+  .enableRLS();
+
+export const strategyProposals = edenforge
+  .table(
+    "strategy_proposals",
+    {
+      id: uuid().primaryKey(),
+      requestId: uuid("request_id").notNull(),
+      contributorId: text("contributor_id").notNull(),
+      alias: text().notNull(),
+      content: jsonb().notNull(),
+      snapshotVersion: integer("snapshot_version").notNull(),
+      revision: integer().notNull().default(1),
+      state: text().notNull().default("active"),
+      hidden: boolean().notNull().default(false),
+      requesterSeenRevision: integer("requester_seen_revision")
+        .notNull()
+        .default(0),
+      requesterSavedAt: timestamp("requester_saved_at", { withTimezone: true }),
+      requesterSavedRevision: integer("requester_saved_revision"),
+      createdAt: timestamp("created_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+      updatedAt: timestamp("updated_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+    },
+    (t) => [
+      foreignKey({
+        columns: [t.requestId, t.contributorId],
+        foreignColumns: [
+          strategyRequestContributors.requestId,
+          strategyRequestContributors.contributorId,
+        ],
+      }).onDelete("cascade"),
+      index("strategy_proposals_request_state").on(
+        t.requestId,
+        t.state,
+        t.hidden,
+      ),
+      index("strategy_proposals_contributor_order").on(
+        t.contributorId,
+        t.updatedAt.desc(),
+      ),
+      index("strategy_proposals_unread")
+        .on(t.requestId)
+        .where(
+          sql`${t.state}='active' AND NOT ${t.hidden} AND ${t.revision}>${t.requesterSeenRevision}`,
+        ),
+    ],
+  )
+  .enableRLS();
+
+export const strategyRequestBlocks = edenforge
+  .table(
+    "strategy_request_blocks",
+    {
+      requestId: uuid("request_id").notNull(),
+      contributorId: text("contributor_id").notNull(),
+      createdAt: timestamp("created_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+    },
+    (t) => [
+      primaryKey({ columns: [t.requestId, t.contributorId] }),
+      foreignKey({
+        columns: [t.requestId, t.contributorId],
+        foreignColumns: [
+          strategyRequestContributors.requestId,
+          strategyRequestContributors.contributorId,
+        ],
+      }).onDelete("cascade"),
+      index("strategy_request_blocks_account").on(t.contributorId),
+    ],
+  )
+  .enableRLS();
+
+export const strategyRequestDeletions = edenforge
+  .table("strategy_request_deletions", {
+    requestDigest: text("request_digest").primaryKey(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true })
+      .notNull()
+      .default(sql`statement_timestamp()`),
+  })
+  .enableRLS();
+
+export const strategyCommands = edenforge
+  .table(
+    "strategy_commands",
+    {
+      ownerId: text("owner_id").notNull(),
+      commandId: uuid("command_id").notNull(),
+      operation: text().notNull(),
+      subjectId: uuid("subject_id").notNull(),
+      requestHash: text("request_hash").notNull(),
+      result: jsonb().notNull(),
+      createdAt: timestamp("created_at", { withTimezone: true })
+        .notNull()
+        .default(sql`statement_timestamp()`),
+      expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    },
+    (t) => [
+      primaryKey({ columns: [t.ownerId, t.commandId] }),
+      index("strategy_commands_expiry").on(t.expiresAt),
+    ],
+  )
+  .enableRLS();
+
+export const strategyCommandCounts = edenforge
+  .table("strategy_command_counts", {
+    ownerId: text("owner_id").primaryKey(),
+    receipts: integer().notNull(),
+  })
+  .enableRLS();
+
+export const strategyWriteBudget = edenforge
+  .table(
+    "strategy_write_budget",
+    {
+      ownerId: text("owner_id").notNull(),
+      day: date().notNull(),
+      kind: text().notNull(),
+      count: integer().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.ownerId, t.day, t.kind] })],
   )
   .enableRLS();

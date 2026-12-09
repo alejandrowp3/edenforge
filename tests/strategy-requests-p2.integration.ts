@@ -1,0 +1,1481 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+import { sql, type SQL } from "drizzle-orm";
+import { migrate } from "drizzle-orm/neon-serverless/migrator";
+import { openDatabase } from "../src/server/db/connection.ts";
+import {
+  withCollectionSession,
+  type CollectionTransaction,
+} from "../src/server/db/collection.ts";
+import { seedCatalog } from "../src/server/db/catalog.ts";
+import { purgeAccount } from "../src/server/db/account-lifecycle.ts";
+import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
+import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
+import {
+  activateStrategyRequests,
+  backupSharingDatabase,
+  fenceAndExportSharingLedger,
+  restoreSharingDatabase,
+  rotateStrategyAfterRestore,
+} from "../src/server/db/sharing-recovery.ts";
+import {
+  initializeRecoveryCustody,
+  readRecoveryCustody,
+  recordActivation,
+} from "../src/server/db/recovery-custody.ts";
+import { decryptBackup, sealBackup } from "../src/server/db/recovery.ts";
+import {
+  deriveRequestToken,
+  requestTokenDigest,
+} from "../src/server/strategy-requests/crypto.ts";
+
+type Handle = ReturnType<typeof openDatabase>;
+type Db = Handle["db"];
+const writer = "synthetic-p2-writer";
+const contributor = "synthetic-p2-contributor";
+const outsider = "synthetic-p2-outsider";
+const disclosure = { stellar: false, rarity: false, points: false };
+const snapshot = { version: 1, disclosure, forms: [] };
+const millis = 86_400_000;
+const uuid7 = (time = Date.now()) => {
+  const stamp = time.toString(16).padStart(12, "0");
+  return (
+    stamp.slice(0, 8) + "-" + stamp.slice(8) + "-7" + randomUUID().slice(15)
+  );
+};
+const future = (days: number) =>
+  new Date(Date.now() + days * millis).toISOString();
+const key = randomBytes(32);
+const key1 = randomBytes(32).toString("base64url");
+const key2 = randomBytes(32).toString("base64url");
+const ring = parseKeyring(JSON.stringify({ current: 1, keys: { 1: key1 } }));
+const rotated = parseKeyring(
+  JSON.stringify({ current: 2, keys: { 1: key1, 2: key2 } }),
+);
+const missing = parseKeyring(JSON.stringify({ current: 2, keys: { 2: key2 } }));
+
+// Drizzle includes SQL parameters in errors. Only compare the underlying PostgreSQL message.
+function databaseMessage(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown error";
+  return error.cause ? databaseMessage(error.cause) : error.message;
+}
+async function reject(work: Promise<unknown>, message: RegExp) {
+  await assert.rejects(work, (error) => {
+    assert.match(databaseMessage(error), message);
+    return true;
+  });
+}
+async function run(db: Pick<Db, "execute">, query: SQL) {
+  try {
+    return (await db.execute(query)).rows;
+  } catch (error) {
+    throw new Error(databaseMessage(error));
+  }
+}
+const as = <T>(
+  db: Db,
+  account: string,
+  work: (tx: CollectionTransaction) => Promise<T>,
+) => withCollectionSession(async () => ({ user: { id: account } }), work, db);
+
+async function runtimeFrom(checkout: string) {
+  const include = (file: string) =>
+    import(pathToFileURL(join(checkout, file)).href);
+  return {
+    session: (await include("src/server/db/collection.ts"))
+      .withCollectionSession as typeof withCollectionSession,
+    cloud: (await include(
+      "src/server/db/cloud.ts",
+    )) as typeof import("../src/server/db/cloud.ts"),
+    teams: (await include(
+      "src/server/db/teams.ts",
+    )) as typeof import("../src/server/db/teams.ts"),
+    sharing: (await include(
+      "src/server/team-sharing/service.ts",
+    )) as typeof import("../src/server/team-sharing/service.ts"),
+    purge: (await include("src/server/team-sharing/purge.ts"))
+      .purgeTeamSharingAccount as typeof purgeTeamSharingAccount,
+  };
+}
+
+async function legacyFeatures(
+  runtime: Awaited<ReturnType<typeof runtimeFrom>>,
+  db: Db,
+  generation: string,
+  label: string,
+) {
+  const account = "matrix-" + label;
+  const session = <T>(
+    fn: (tx: CollectionTransaction, id: string) => Promise<T>,
+  ) => runtime.session(async () => ({ user: { id: account } }), fn, db);
+  await session((tx, id) =>
+    runtime.cloud.mutateCloudCollection(tx, id, {
+      revision: 0,
+      mutationId: randomUUID(),
+      operation: {
+        kind: "patch",
+        patch: { forms: { aldo: { owned: true } }, points: {} },
+      },
+    }),
+  );
+  const collection = await session((tx, id) =>
+    runtime.cloud.readCloudCollection(tx, id),
+  );
+  assert.equal(collection.collection.forms.aldo?.owned, true);
+  await session((tx, id) =>
+    runtime.teams.mutateTeams(tx, id, {
+      commandId: uuid7(),
+      generation,
+      operation: { kind: "create", name: "Synthetic team" },
+    }),
+  );
+  const teams = await session((tx, id) => runtime.teams.readTeams(tx, id));
+  assert.equal(teams.teams.length, 1);
+  const projection = {
+    version: 1 as const,
+    name: "Synthetic team share",
+    slots: Array.from({ length: 6 }, () => ({ assignment: null })),
+    sidekicks: { main: null, sub: null },
+  };
+  const share = await session((tx, id) =>
+    runtime.sharing.mutateTeamShare(
+      tx,
+      id,
+      {
+        commandId: uuid7(),
+        generation,
+        operation: { kind: "create-guest", expiration: "7", projection },
+      },
+      ring,
+    ),
+  );
+  const token = share.token;
+  assert.ok(token);
+  assert.ok(
+    await db.transaction((tx) => runtime.sharing.resolveTeamShare(tx, token)),
+  );
+  process.env.EDENFORGE_TEAM_SHARING_DEVELOPMENT = "1";
+  await runtime.session(
+    async () => ({ user: { id: account + "-reader" } }),
+    (tx, id) =>
+      runtime.teams.mutateTeams(tx, id, {
+        commandId: uuid7(),
+        generation,
+        operation: { kind: "import-share", token },
+      }),
+    db,
+  );
+  return { account, token, session };
+}
+
+test(
+  "P2 foundation on disposable Neon Development databases",
+  { timeout: 360_000 },
+  async (t) => {
+    const ownerUrl = new URL(
+      process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
+    );
+    const runtimeUrl = new URL(
+      process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
+    );
+    assert.match(
+      ownerUrl.hostname,
+      /^ep-[a-z0-9-]+\.c-15\.us-east-1\.aws\.neon\.tech$/,
+    );
+    assert.equal(
+      ownerUrl.hostname.split(".")[0],
+      process.env.EDENFORGE_P2_DISPOSABLE_COMPUTE,
+    );
+    assert.notEqual(ownerUrl.hostname.split(".")[0], "ep-round-water-bbcg0p0g");
+    assert.equal(
+      runtimeUrl.hostname.replace("-pooler.", "."),
+      ownerUrl.hostname,
+    );
+    assert.equal(ownerUrl.pathname, "/edenforge_test");
+    assert.equal(runtimeUrl.pathname, ownerUrl.pathname);
+    const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
+    const temporary = await mkdtemp(join(tmpdir(), "edenforge-p2-"));
+    const custodyFile = join(temporary, "custody");
+    const s3 = join(temporary, "s3");
+    await mkdir(join(s3, "meta"), { recursive: true });
+    const journal = JSON.parse(
+      await readFile("drizzle/meta/_journal.json", "utf8"),
+    ) as {
+      entries: { idx: number; tag: string }[];
+    };
+    journal.entries = journal.entries.filter((entry) => entry.idx <= 12);
+    await writeFile(join(s3, "meta", "_journal.json"), JSON.stringify(journal));
+    for (const entry of journal.entries)
+      await cp(
+        join("drizzle", entry.tag + ".sql"),
+        join(s3, entry.tag + ".sql"),
+      );
+    const names: string[] = [];
+    const handles: Handle[] = [];
+    const suffix = randomBytes(5).toString("hex");
+    const create = async (label: string, capability = 4) => {
+      const name = "edenforge_p2_" + label + "_" + suffix;
+      await run(root.db, sql`create database ${sql.identifier(name)}`);
+      names.push(name);
+      const a = new URL(ownerUrl),
+        r = new URL(runtimeUrl);
+      a.pathname = r.pathname = "/" + name;
+      process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = a.href;
+      process.env.EDENFORGE_TEST_DATABASE_URL = r.href;
+      const admin = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
+      const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 12);
+      handles.push(admin, runtime);
+      await upgrade(admin.db, capability === 3 ? s3 : "drizzle");
+      const [control] = await run(
+        admin.db,
+        sql`select source_id,generation from edenforge.cloud_team_control_backing`,
+      );
+      return {
+        name,
+        admin: admin.db,
+        adminHandle: admin,
+        runtime: runtime.db,
+        endpoint: a.href,
+        environment: {
+          EDENFORGE_MIGRATION_DATABASE_URL: a.href,
+          EDENFORGE_DATABASE_URL: r.href,
+        },
+        target: { database: name, sourceId: String(control.source_id) },
+        generation: String(control.generation),
+      };
+    };
+    async function upgrade(db: Db, migrationsFolder = "drizzle") {
+      try {
+        await migrate(db, {
+          migrationsFolder,
+          migrationsSchema: "edenforge_migrations",
+        });
+      } catch (error) {
+        throw new Error(databaseMessage(error));
+      }
+    }
+    const loadCustody = () => readRecoveryCustody(custodyFile, key);
+    async function cloneCut(
+      original: Awaited<ReturnType<typeof create>>,
+      label: string,
+      capability = 4,
+    ) {
+      const name = "edenforge_p2_" + label + "_" + suffix;
+      // Only a test database generated by this run is eligible as a source.
+      assert.ok(names.includes(original.name));
+      await run(
+        root.db,
+        sql`alter database ${sql.identifier(original.name)} allow_connections false`,
+      );
+      try {
+        await run(
+          root.db,
+          sql`select pg_terminate_backend(pid,5000) from pg_stat_activity
+        where datname=${original.name} and backend_type='client backend'`,
+        );
+        await run(
+          root.db,
+          sql`create database ${sql.identifier(name)} template ${sql.identifier(original.name)}`,
+        );
+        names.push(name);
+      } finally {
+        await run(
+          root.db,
+          sql`alter database ${sql.identifier(original.name)} allow_connections true`,
+        );
+      }
+      const endpoint = new URL(ownerUrl);
+      endpoint.pathname = "/" + name;
+      process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = endpoint.href;
+      const clone = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
+      try {
+        const custody = capability === 4 ? await loadCustody() : undefined;
+        return {
+          encrypted: await backupSharingDatabase(
+            clone.db,
+            key,
+            endpoint.href,
+            custody,
+          ),
+          signed: await fenceAndExportSharingLedger(
+            clone.db,
+            key,
+            endpoint.href,
+            custody,
+          ),
+        };
+      } finally {
+        await clone.close();
+      }
+    }
+    const command = (
+      db: Db,
+      generation: string,
+      kind: string,
+      id: string,
+      revision: number | null,
+      input: object,
+      cmd = uuid7(),
+      actor = writer,
+    ) =>
+      as(
+        db,
+        actor,
+        async (tx) =>
+          (
+            await run(
+              tx,
+              sql`select edenforge.strategy_request_command(
+      ${generation}::uuid,${cmd}::uuid,${kind},${id}::uuid,${revision}::integer,${JSON.stringify(input)}::jsonb
+    ) as result`,
+            )
+          )[0].result,
+      );
+    const maintain = <T>(
+      db: Db,
+      work: (tx: CollectionTransaction) => Promise<T>,
+    ) =>
+      db.transaction(async (tx) => {
+        await run(
+          tx,
+          sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+        );
+        return work(tx);
+      });
+    const resolve = (db: Db, token: string) =>
+      db.transaction(async (tx) => {
+        await run(tx, sql`set local edenforge.runtime_capability='4'`);
+        return (
+          await run(
+            tx,
+            sql`select edenforge.resolve_strategy_request(${requestTokenDigest(token)}) as result`,
+          )
+        )[0].result;
+      });
+    try {
+      const source = await create("source", 3);
+      const s3Target = await create("legacy", 3);
+      await initializeRecoveryCustody(custodyFile, source.target.sourceId, key);
+      const v3 = await cloneCut(source, "v3cut", 3);
+      await restoreSharingDatabase(
+        s3Target.admin,
+        s3Target.target,
+        async () => v3,
+        key,
+        { loadCustody },
+      );
+      await upgrade(source.admin);
+      const target = await create("target");
+      const [capability] = await run(
+        source.admin,
+        sql`select schema_capability,recovery_capability from edenforge.cloud_team_control_backing`,
+      );
+      assert.deepEqual(capability, {
+        schema_capability: 4,
+        recovery_capability: 4,
+      });
+      await restoreSharingDatabase(
+        target.admin,
+        target.target,
+        async () => v3,
+        key,
+        { loadCustody },
+      );
+      assert.equal(
+        (
+          await run(
+            target.admin,
+            sql`select count(*)::int as n from edenforge.strategy_requests`,
+          )
+        )[0].n,
+        0,
+      );
+      t.diagnostic(
+        "S3 → S4 migration; authenticated v3 → S3 and v3 → empty S4 passed",
+      );
+
+      const pre = {
+        encrypted: await backupSharingDatabase(
+          target.admin,
+          key,
+          target.endpoint,
+          await loadCustody(),
+        ),
+        signed: await fenceAndExportSharingLedger(
+          target.admin,
+          key,
+          target.endpoint,
+          await loadCustody(),
+        ),
+      };
+      const negative = await create("negative");
+      await reject(
+        restoreSharingDatabase(
+          negative.admin,
+          negative.target,
+          async () => pre,
+          key,
+        ),
+        /custody/,
+      );
+      await reject(
+        restoreSharingDatabase(
+          s3Target.admin,
+          s3Target.target,
+          async () => pre,
+          key,
+          { loadCustody },
+        ),
+        /capability/,
+      );
+      await reject(
+        restoreSharingDatabase(
+          negative.admin,
+          negative.target,
+          async () => ({ ...pre, signed: v3.signed }),
+          key,
+          { loadCustody },
+        ),
+        /version mismatch/,
+      );
+      await restoreSharingDatabase(
+        negative.admin,
+        negative.target,
+        async () => pre,
+        key,
+        { loadCustody },
+      );
+      await activateStrategyRequests(source.admin, source.target, (lineage) =>
+        recordActivation(custodyFile, lineage, key),
+      );
+      const after = await create("after");
+      await reject(
+        restoreSharingDatabase(after.admin, after.target, async () => v3, key, {
+          loadCustody,
+        }),
+        /custody/,
+      );
+      await reject(
+        restoreSharingDatabase(
+          after.admin,
+          after.target,
+          async () => pre,
+          key,
+          { loadCustody },
+        ),
+        /activation/,
+      );
+      t.diagnostic(
+        "V4 pre-activation restore, mixed/missing provenance refusals, and both pre-activation refusals on a fresh target passed",
+      );
+
+      const id = uuid7(),
+        namespace = randomUUID();
+      const token1 = deriveRequestToken(ring, 1, writer, id, 1, namespace);
+      const createPayload = {
+        title: "Synthetic request",
+        description: "",
+        expiresAt: future(30),
+        keyVersion: 1,
+        linkNamespace: namespace,
+        tokenDigest: requestTokenDigest(token1),
+        snapshot,
+      };
+      const createId = uuid7();
+      const jobs = await Promise.all(
+        Array.from({ length: 50 }, () =>
+          command(
+            source.runtime,
+            source.generation,
+            "create",
+            id,
+            null,
+            createPayload,
+            createId,
+          ),
+        ),
+      );
+      for (const result of jobs) assert.deepEqual(result, jobs[0]);
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "create",
+          id,
+          null,
+          { ...createPayload, title: "different" },
+          createId,
+        ),
+        /command-conflict/,
+      );
+      const [counts] = await run(
+        source.admin,
+        sql`select (select count(*)::int from edenforge.strategy_commands) as receipts,
+      (select count from edenforge.strategy_write_budget where owner_id=${writer}) as budget`,
+      );
+      assert.deepEqual(counts, { receipts: 1, budget: 1 });
+      assert.equal(
+        ((await resolve(source.runtime, token1)) as { status: string }).status,
+        "open",
+      );
+      t.diagnostic(
+        "50 concurrent identical commands returned one result, wrote one receipt, and consumed one quota unit",
+      );
+
+      const old = await cloneCut(source, "old");
+      const closure = async (kind: string, revision: number, input = {}) => {
+        const cmd = uuid7();
+        await command(
+          source.runtime,
+          source.generation,
+          kind,
+          id,
+          revision,
+          input,
+          cmd,
+        );
+        return { kind, revision, input, cmd };
+      };
+      const contributors = Array.from({ length: 5 }, (_, index) =>
+        index === 0 ? contributor : contributor + "-" + index,
+      );
+      const proposalIds = contributors.map(() =>
+        Array.from({ length: 4 }, () => uuid7()),
+      );
+      const submit = (actor: string, proposal: string) =>
+        as(source.runtime, actor, (tx) =>
+          run(
+            tx,
+            sql`
+      select edenforge.strategy_submit_proposal(${source.generation}::uuid,${id}::uuid,
+        ${requestTokenDigest(token1)},1,${proposal}::uuid,'Synthetic alias','{"version":1}'::jsonb) as handle
+    `,
+          ),
+        );
+      const enrollment = await Promise.all(
+        contributors.flatMap((actor, index) =>
+          proposalIds[index].map(async (proposal) => {
+            try {
+              return (await submit(actor, proposal))[0].handle;
+            } catch (error) {
+              assert.match(databaseMessage(error), /limit-reached/);
+              return null;
+            }
+          }),
+        ),
+      );
+      assert.equal(enrollment.filter((handle) => handle !== null).length, 15);
+      assert.deepEqual(
+        [...new Set(enrollment.filter((handle) => handle !== null))].sort(),
+        [1, 2, 3, 4, 5],
+      );
+      const seededContributorRows = await run(
+        source.admin,
+        sql`
+      select contributor_id,handle from edenforge.strategy_request_contributors where request_id=${id}::uuid order by handle`,
+      );
+      assert.equal(seededContributorRows.length, 5);
+      const [proposal] = await run(
+        source.admin,
+        sql`select id from edenforge.strategy_proposals
+      where request_id=${id}::uuid and contributor_id=${contributor} order by id limit 1`,
+      );
+      const proposalId = String(proposal.id);
+      const readable = (actor: string) =>
+        as(
+          source.runtime,
+          actor,
+          async (tx) =>
+            (
+              await run(
+                tx,
+                sql`
+      select id from edenforge.strategy_proposals where id=${proposalId}::uuid
+    `,
+              )
+            ).length,
+        );
+      assert.equal(await readable(writer), 1);
+      assert.equal(await readable(contributor), 1);
+      assert.equal(await readable(outsider), 0);
+
+      const edit = await closure("edit", 1, {
+        title: "Synthetic edited title",
+        description: "edited",
+      });
+      const refresh = await closure("refresh", 2, {
+        expectedSnapshotVersion: 1,
+        snapshot,
+      });
+      const tokens = [token1];
+      const replace = async (revision: number, oldGeneration: number) => {
+        const token = deriveRequestToken(
+          rotated,
+          2,
+          writer,
+          id,
+          oldGeneration + 1,
+          namespace,
+        );
+        tokens.push(token);
+        return closure("replace", revision, {
+          expectedLinkGeneration: oldGeneration,
+          keyVersion: 2,
+          tokenDigest: requestTokenDigest(token),
+        });
+      };
+      const firstReplacement = await replace(3, 1);
+      const close = await closure("close", 4);
+      const reopen = await closure("reopen", 5);
+      const hide = await closure("hide", 6, { proposalId });
+      assert.equal(await readable(writer), 0);
+      assert.equal(await readable(contributor), 1);
+      const restore = await closure("restore", 7, { proposalId });
+      const block = await closure("block", 8, { contributorId: contributor });
+      assert.equal(await readable(writer), 0);
+      assert.equal(await readable(contributor), 1);
+      await reject(
+        as(source.runtime, contributor, (tx) =>
+          run(
+            tx,
+            sql`
+      select edenforge.strategy_enroll_contributor(${source.generation}::uuid,${id}::uuid,
+        ${requestTokenDigest(tokens.at(-1)!)},2)
+    `,
+          ),
+        ),
+        /not-accepting/,
+      );
+      const unblock = await closure("unblock", 9, {
+        contributorId: contributor,
+      });
+      assert.equal(await readable(writer), 1);
+      assert.deepEqual(
+        await command(
+          source.runtime,
+          source.generation,
+          "create",
+          id,
+          null,
+          createPayload,
+          createId,
+        ),
+        jobs[0],
+      );
+      assert.equal(await resolve(source.runtime, token1), null);
+
+      // Age the synthetic receipt and quota day, then execute a fresh command to run pruning.
+      await maintain(source.admin, async (tx) => {
+        await run(
+          tx,
+          sql`update edenforge.strategy_commands set expires_at='2000-01-01' where command_id=${createId}::uuid`,
+        );
+        await run(
+          tx,
+          sql`update edenforge.strategy_write_budget set day=day-1 where owner_id=${writer} and kind='request'`,
+        );
+      });
+      await replace(10, 2);
+      await replace(11, 3);
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "create",
+          id,
+          null,
+          createPayload,
+          createId,
+        ),
+        /request-exists/,
+      );
+      assert.equal(
+        (
+          await run(
+            source.admin,
+            sql`select count(*)::int as n from edenforge.strategy_commands where command_id=${createId}::uuid`,
+          )
+        )[0].n,
+        0,
+      );
+      assert.deepEqual(
+        await run(
+          source.admin,
+          sql`select contributor_id,handle from edenforge.strategy_request_contributors where request_id=${id}::uuid order by handle`,
+        ),
+        seededContributorRows,
+      );
+      for (const stale of tokens.slice(0, -1))
+        assert.equal(await resolve(source.runtime, stale), null);
+
+      const capped = "synthetic-receipt-capacity";
+      const capacityIds = JSON.stringify(
+        Array.from({ length: 256 }, () => uuid7()),
+      );
+      await maintain(source.admin, async (tx) => {
+        await run(
+          tx,
+          sql`insert into edenforge.strategy_commands
+          (owner_id,command_id,operation,subject_id,request_hash,result,expires_at)
+          select ${capped}, command_id::uuid, 'close', ${id}::uuid, ${"a".repeat(64)}, '{}'::jsonb,
+            statement_timestamp()+interval '10 minutes' from jsonb_array_elements_text(${capacityIds}::jsonb) as t(command_id)`,
+        );
+        await run(
+          tx,
+          sql`insert into edenforge.strategy_command_counts values (${capped},256)`,
+        );
+      });
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "create",
+          uuid7(),
+          null,
+          createPayload,
+          uuid7(),
+          capped,
+        ),
+        /receipt-capacity/,
+      );
+      assert.equal(
+        (
+          await run(
+            source.admin,
+            sql`select count(*)::int as n from edenforge.strategy_commands where owner_id=${capped}`,
+          )
+        )[0].n,
+        256,
+      );
+      const expiryActor = "synthetic-expiry";
+      const expiryId = uuid7();
+      const expiryNamespace = randomUUID();
+      const expiryToken = deriveRequestToken(
+        ring,
+        1,
+        expiryActor,
+        expiryId,
+        1,
+        expiryNamespace,
+      );
+      const expiryPayload = {
+        ...createPayload,
+        linkNamespace: expiryNamespace,
+        tokenDigest: requestTokenDigest(expiryToken),
+      };
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "create",
+          expiryId,
+          null,
+          { ...expiryPayload, expiresAt: future(91) },
+          uuid7(),
+          expiryActor,
+        ),
+        /expiry-outside-window/,
+      );
+      await command(
+        source.runtime,
+        source.generation,
+        "create",
+        expiryId,
+        null,
+        expiryPayload,
+        uuid7(),
+        expiryActor,
+      );
+      await maintain(source.admin, (tx) =>
+        run(
+          tx,
+          sql`update edenforge.strategy_requests
+      set created_at=statement_timestamp()-interval '89 days',expires_at=statement_timestamp()+interval '1 day'
+      where id=${expiryId}::uuid`,
+        ),
+      );
+      await command(
+        source.runtime,
+        source.generation,
+        "extend",
+        expiryId,
+        1,
+        { expiresAt: future(30) },
+        uuid7(),
+        expiryActor,
+      );
+      assert.equal(
+        (
+          await run(
+            source.admin,
+            sql`select expires_at-created_at > interval '90 days' as extended
+      from edenforge.strategy_requests where id=${expiryId}::uuid`,
+          )
+        )[0].extended,
+        true,
+      );
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "extend",
+          expiryId,
+          2,
+          { expiresAt: future(7) },
+          uuid7(),
+          expiryActor,
+        ),
+        /expiry-shortened/,
+      );
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "extend",
+          expiryId,
+          2,
+          { expiresAt: future(91) },
+          uuid7(),
+          expiryActor,
+        ),
+        /expiry-outside-window/,
+      );
+      await command(
+        source.runtime,
+        source.generation,
+        "close",
+        expiryId,
+        2,
+        {},
+        uuid7(),
+        expiryActor,
+      );
+      await maintain(source.admin, (tx) =>
+        run(
+          tx,
+          sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
+        ),
+      );
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "reopen",
+          expiryId,
+          3,
+          {},
+          uuid7(),
+          expiryActor,
+        ),
+        /expiry-required/,
+      );
+      await command(
+        source.runtime,
+        source.generation,
+        "reopen",
+        expiryId,
+        3,
+        { expiresAt: future(7) },
+        uuid7(),
+        expiryActor,
+      );
+      await maintain(source.admin, (tx) =>
+        run(
+          tx,
+          sql`update edenforge.strategy_requests set expires_at=statement_timestamp()-interval '1 day' where id=${expiryId}::uuid`,
+        ),
+      );
+      assert.deepEqual(await resolve(source.runtime, expiryToken), {
+        title: "Synthetic request",
+        status: "expired",
+      });
+      t.diagnostic(
+        "Contributor caps and handles, moderation visibility, pruning and replay, and expiry through SECURITY DEFINER passed",
+      );
+
+      // Cross-account and unauthenticated RLS checks, including restricted columns and private helpers.
+      for (const table of [
+        "strategy_requests",
+        "strategy_request_contributors",
+        "strategy_proposals",
+        "strategy_request_blocks",
+        "strategy_commands",
+        "strategy_command_counts",
+        "strategy_write_budget",
+      ]) {
+        const tableRef = sql`edenforge.${sql.identifier(table)}`;
+        assert.equal(
+          (
+            await as(source.runtime, outsider, (tx) =>
+              run(tx, sql`select count(*)::int as n from ${tableRef}`),
+            )
+          )[0].n,
+          0,
+        );
+        await reject(
+          as(source.runtime, outsider, (tx) =>
+            run(tx, sql`delete from ${tableRef}`),
+          ),
+          /permission denied/,
+        );
+      }
+      await reject(
+        as(source.runtime, outsider, (tx) =>
+          run(tx, sql`select * from edenforge.strategy_request_deletions`),
+        ),
+        /permission denied/,
+      );
+      await reject(
+        as(source.runtime, contributor, (tx) =>
+          run(tx, sql`select hidden from edenforge.strategy_proposals`),
+        ),
+        /permission denied/,
+      );
+      await reject(
+        as(source.runtime, outsider, (tx) =>
+          run(
+            tx,
+            sql`select edenforge.strategy_command_actor(${source.generation}::uuid)`,
+          ),
+        ),
+        /permission denied/,
+      );
+      await reject(
+        as(source.runtime, outsider, (tx) =>
+          run(
+            tx,
+            sql`select edenforge.strategy_enroll_contributor(
+      ${source.generation}::uuid,${id}::uuid,${"0".repeat(64)},2)`,
+          ),
+        ),
+        /not-accepting/,
+      );
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "close",
+          id,
+          12,
+          {},
+          uuid7(),
+          outsider,
+        ),
+        /request-unavailable/,
+      );
+
+      const [otherProposal] = await run(
+        source.admin,
+        sql`select id from edenforge.strategy_proposals
+      where request_id=${id}::uuid and contributor_id=${contributors[1]} order by id limit 1`,
+      );
+      await maintain(source.admin, async (tx) => {
+        await run(
+          tx,
+          sql`update edenforge.strategy_proposals set alias='Renamed alias',state='withdrawn',
+        content='{"version":1,"withdrawn":true}'::jsonb where id=${String(otherProposal.id)}::uuid`,
+        );
+        await run(
+          tx,
+          sql`update edenforge.strategy_proposals set hidden=true where id=${proposalId}::uuid`,
+        );
+        await run(
+          tx,
+          sql`insert into edenforge.strategy_request_blocks(request_id,contributor_id) values(${id}::uuid,${contributor})`,
+        );
+        await run(
+          tx,
+          sql`insert into edenforge.strategy_request_deletions(request_digest) values(${"a".repeat(64)})`,
+        );
+      });
+      const latest = await cloneCut(source, "latest");
+      const bad = await create("tampering");
+      const inventory = decryptBackup(latest.encrypted, key) as {
+        strategy: Record<string, Record<string, unknown>[]>;
+      };
+      const variants: Record<
+        string,
+        (rows: typeof inventory.strategy) => void
+      > = {
+        deleted(rows) {
+          rows.strategy_request_deletions.pop();
+        },
+        withdrawn(rows) {
+          rows.strategy_proposals.find(
+            (row) => row.state === "withdrawn",
+          )!.content = { version: 1 };
+        },
+        replaced(rows) {
+          rows.strategy_requests[0].token_digest = "b".repeat(64);
+        },
+        closed(rows) {
+          rows.strategy_requests[0].status = "closed";
+          rows.strategy_requests[0].closed_at = new Date().toISOString();
+        },
+        hidden(rows) {
+          rows.strategy_proposals.find((row) => row.hidden === true)!.hidden =
+            false;
+        },
+        blocked(rows) {
+          rows.strategy_request_blocks.pop();
+        },
+      };
+      for (const change of Object.values(variants)) {
+        const attempt = structuredClone(inventory);
+        change(attempt.strategy);
+        await reject(
+          restoreSharingDatabase(
+            bad.admin,
+            bad.target,
+            async () => ({ ...latest, encrypted: sealBackup(attempt, key) }),
+            key,
+            { loadCustody },
+          ),
+          /inventory|cut/,
+        );
+      }
+      await reject(
+        restoreSharingDatabase(
+          bad.admin,
+          bad.target,
+          async () => ({ ...latest, signed: "{}" }),
+          key,
+          { loadCustody },
+        ),
+        /Invalid|expected/,
+      );
+      assert.deepEqual(
+        (
+          await run(
+            bad.admin,
+            sql`select state,(select count(*)::int from edenforge.strategy_requests) as requests
+      from edenforge.cloud_team_control_backing`,
+          )
+        )[0],
+        { state: "restore-blocked", requests: 0 },
+      );
+
+      // Retire the original synthetic source before recovering, keeping only the signed external custody and clones.
+      await run(
+        root.db,
+        sql`drop database ${sql.identifier(source.name)} with (force)`,
+      );
+      names.splice(names.indexOf(source.name), 1);
+      await reject(
+        restoreSharingDatabase(bad.admin, bad.target, async () => v3, key, {
+          loadCustody,
+        }),
+        /custody/,
+      );
+      await reject(
+        restoreSharingDatabase(bad.admin, bad.target, async () => pre, key, {
+          loadCustody,
+        }),
+        /activation/,
+      );
+      await restoreSharingDatabase(
+        after.admin,
+        after.target,
+        async () => latest,
+        key,
+        { loadCustody },
+      );
+      const latestToken = tokens.at(-1)!;
+      const [persisted] = await run(
+        after.admin,
+        sql`select key_version,link_generation,link_namespace
+      from edenforge.strategy_requests where id=${id}::uuid`,
+      );
+      const rederive = (keyring: typeof ring) =>
+        deriveRequestToken(
+          keyring,
+          Number(persisted.key_version),
+          writer,
+          id,
+          Number(persisted.link_generation),
+          String(persisted.link_namespace),
+        );
+      assert.equal(
+        requestTokenDigest(rederive(rotated)),
+        requestTokenDigest(latestToken),
+      );
+      assert.ok(await resolve(after.runtime, latestToken));
+      assert.throws(() => rederive(ring), /key-unavailable/);
+      assert.ok(await resolve(after.runtime, expiryToken));
+      assert.deepEqual(await resolve(after.runtime, expiryToken), {
+        title: "Synthetic request",
+        status: "expired",
+      });
+      assert.deepEqual(
+        await run(
+          after.admin,
+          sql`select contributor_id,handle from edenforge.strategy_request_contributors where request_id=${id}::uuid order by handle`,
+        ),
+        seededContributorRows,
+      );
+      assert.deepEqual(
+        (
+          await run(
+            after.admin,
+            sql`select
+      (select count(*)::int from edenforge.strategy_commands) as receipts,
+      (select count(*)::int from edenforge.strategy_command_counts) as counts`,
+          )
+        )[0],
+        { receipts: 0, counts: 0 },
+      );
+
+      await restoreSharingDatabase(
+        bad.admin,
+        bad.target,
+        async () => old,
+        key,
+        { loadCustody, rotate: true },
+      );
+      assert.equal(await resolve(bad.runtime, token1), null);
+      await reject(
+        run(
+          bad.admin,
+          sql`update edenforge.cloud_team_control_backing set state='ready'`,
+        ),
+        /constraint/,
+      );
+      assert.equal(
+        await rotateStrategyAfterRestore(
+          bad.admin,
+          bad.target,
+          await loadCustody(),
+          missing,
+        ),
+        1,
+      );
+      const [restored] = await run(
+        bad.admin,
+        sql`select b.generation,r.link_generation,r.link_namespace
+      from edenforge.cloud_team_control_backing b cross join edenforge.strategy_requests r where r.id=${id}::uuid`,
+      );
+      assert.notEqual(restored.generation, source.generation);
+      assert.equal(restored.link_generation, 2);
+      assert.notEqual(restored.link_namespace, namespace);
+      const newToken = deriveRequestToken(
+        missing,
+        2,
+        writer,
+        id,
+        2,
+        String(restored.link_namespace),
+      );
+      assert.ok(await resolve(bad.runtime, newToken));
+      for (const stale of tokens)
+        assert.equal(await resolve(bad.runtime, stale), null);
+
+      // A fresh command after restore changes state before old command attempts. Recovery generation
+      // must be checked before receipts, deadline, subject existence, expected revisions or budget.
+      await command(bad.runtime, String(restored.generation), "edit", id, 2, {
+        title: "After recovery",
+        description: "",
+      });
+      const replayed = [
+        { kind: "create", revision: null, input: createPayload, cmd: createId },
+        edit,
+        refresh,
+        firstReplacement,
+        close,
+        reopen,
+        hide,
+        restore,
+        block,
+        unblock,
+      ];
+      const [beforeReplay] = await run(
+        bad.admin,
+        sql`select
+      (select revision from edenforge.strategy_requests where id=${id}::uuid) as revision,
+      (select count(*)::int from edenforge.strategy_commands) as receipts,
+      (select count from edenforge.strategy_write_budget where owner_id=${writer} and kind='request') as budget`,
+      );
+      for (const item of replayed)
+        await reject(
+          command(
+            bad.runtime,
+            source.generation,
+            item.kind,
+            id,
+            item.revision,
+            item.input,
+            item.cmd,
+          ),
+          /stale-generation/,
+        );
+      assert.deepEqual(
+        (
+          await run(
+            bad.admin,
+            sql`select
+      (select revision from edenforge.strategy_requests where id=${id}::uuid) as revision,
+      (select count(*)::int from edenforge.strategy_commands) as receipts,
+      (select count from edenforge.strategy_write_budget where owner_id=${writer} and kind='request') as budget`,
+          )
+        )[0],
+        beforeReplay,
+      );
+
+      await seedCatalog(after.admin);
+      const verify = execFileSync(
+        process.execPath,
+        ["--conditions=react-server", "scripts/verify-database.ts"],
+        {
+          env: { ...process.env, ...after.environment },
+          encoding: "utf8",
+        },
+      );
+      assert.match(verify, /Database verification passed/);
+      await purgeTeamSharingAccount(after.admin, contributor);
+      const [alloc] = await run(
+        after.admin,
+        sql`select next_handle from edenforge.strategy_requests where id=${id}::uuid`,
+      );
+      const [gen] = await run(
+        after.admin,
+        sql`select generation from edenforge.cloud_team_control_backing`,
+      );
+      const [newContributor] = await as(
+        after.runtime,
+        "synthetic-replacement",
+        (tx) =>
+          run(
+            tx,
+            sql`
+      select edenforge.strategy_enroll_contributor(${String(gen.generation)}::uuid,${id}::uuid,${requestTokenDigest(latestToken)},2) as handle`,
+          ),
+      );
+      assert.equal(newContributor.handle, alloc.next_handle);
+      await reject(
+        as(after.runtime, contributor, async () => true),
+        /deleted/i,
+      );
+      await purgeAccount(after.admin, writer);
+      await purgeAccount(after.admin, writer);
+      assert.equal(await resolve(after.runtime, latestToken), null);
+      assert.equal(
+        (
+          await run(
+            after.admin,
+            sql`select count(*)::int as n from edenforge.strategy_request_deletions`,
+          )
+        )[0].n,
+        2,
+      );
+      t.diagnostic(
+        "Exact-cut tamper refusals, recovery with source deleted, token rotation, ten stale command types, db:verify and both purge paths passed",
+      );
+
+      await t.test("functional rollback matrix", async () => {
+        const bridgePath = process.env.EDENFORGE_P2_BRIDGE_CHECKOUT;
+        const historicalPath = process.env.EDENFORGE_P2_R20_CHECKOUT;
+        assert.ok(bridgePath && historicalPath);
+        const historicalHead = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: historicalPath,
+          encoding: "utf8",
+        }).trim();
+        assert.equal(
+          historicalHead,
+          "ca650d3e09894c48b988461e16265db8b8ac6038",
+        );
+        const rb = await runtimeFrom(bridgePath);
+        const r20 = await runtimeFrom(historicalPath);
+        const compatibility = await create("compat", 3);
+        await seedCatalog(compatibility.admin);
+        await run(
+          compatibility.admin,
+          sql`update edenforge.cloud_team_control_backing set state='ready'`,
+        );
+        const r20s3 = await legacyFeatures(
+          r20,
+          compatibility.runtime,
+          compatibility.generation,
+          "r20-s3",
+        );
+        const rbs3 = await legacyFeatures(
+          rb,
+          compatibility.runtime,
+          compatibility.generation,
+          "rb-s3",
+        );
+        await rb.purge(compatibility.admin, rbs3.account);
+        assert.equal(
+          await compatibility.runtime.transaction((tx) =>
+            rb.sharing.resolveTeamShare(tx, rbs3.token),
+          ),
+          null,
+        );
+        await upgrade(compatibility.admin);
+        const blockedWrite = () =>
+          r20s3.session((tx, id) =>
+            r20.cloud.mutateCloudCollection(tx, id, {
+              revision: 1,
+              mutationId: randomUUID(),
+              operation: {
+                kind: "patch",
+                patch: { forms: { aldo: { owned: false } }, points: {} },
+              },
+            }),
+          );
+        const noLegacyWrite = async () => {
+          const before = await run(
+            compatibility.admin,
+            sql`select
+        (select count(*)::int from edenforge.collection_revisions) as collection,
+        (select count(*)::int from edenforge.teams) as teams,
+        (select count(*)::int from edenforge.team_shares) as shares,
+        (select revision from edenforge.collection_revisions where user_id=${r20s3.account}) as revision`,
+          );
+          await reject(blockedWrite(), /capability-4|recovery fence/);
+          await reject(
+            r20s3.session((tx, id) => r20.cloud.readCloudCollection(tx, id)),
+            /capability-4|recovery fence/,
+          );
+          await reject(
+            r20s3.session((tx, id) => r20.teams.readTeams(tx, id)),
+            /capability-4|recovery fence/,
+          );
+          await reject(
+            compatibility.runtime.transaction((tx) =>
+              r20.sharing.resolveTeamShare(tx, r20s3.token),
+            ),
+            /capability-4|recovery fence/,
+          );
+          await reject(
+            r20.purge(compatibility.admin, r20s3.account),
+            /purge-unavailable/,
+          );
+          assert.deepEqual(
+            await run(
+              compatibility.admin,
+              sql`select
+        (select count(*)::int from edenforge.collection_revisions) as collection,
+        (select count(*)::int from edenforge.teams) as teams,
+        (select count(*)::int from edenforge.team_shares) as shares,
+        (select revision from edenforge.collection_revisions where user_id=${r20s3.account}) as revision`,
+            ),
+            before,
+          );
+        };
+        await noLegacyWrite();
+        const rbs4 = await legacyFeatures(
+          rb,
+          compatibility.runtime,
+          compatibility.generation,
+          "rb-s4",
+        );
+        // The compatibility fixture has a distinct synthetic installation identity.
+        const compatCustody = join(temporary, "compat-custody");
+        await initializeRecoveryCustody(
+          compatCustody,
+          compatibility.target.sourceId,
+          key,
+        );
+        await activateStrategyRequests(
+          compatibility.admin,
+          compatibility.target,
+          (lineage) => recordActivation(compatCustody, lineage, key),
+        );
+        await noLegacyWrite();
+
+        const retainedId = uuid7();
+        const retainedNamespace = randomUUID();
+        const retainedAccount = "matrix-retained-request";
+        const retainedDigest = requestTokenDigest(
+          deriveRequestToken(
+            ring,
+            1,
+            retainedAccount,
+            retainedId,
+            1,
+            retainedNamespace,
+          ),
+        );
+        await command(
+          compatibility.runtime,
+          compatibility.generation,
+          "create",
+          retainedId,
+          null,
+          {
+            ...createPayload,
+            linkNamespace: retainedNamespace,
+            tokenDigest: retainedDigest,
+          },
+          uuid7(),
+          retainedAccount,
+        );
+        const retainedRows = () =>
+          run(
+            compatibility.admin,
+            sql`select to_jsonb(r) as row from edenforge.strategy_requests r where id=${retainedId}::uuid`,
+          );
+        const retainedBefore = await retainedRows();
+        for (const flag of ["1", "0"]) {
+          process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT = flag;
+          await legacyFeatures(
+            rb,
+            compatibility.runtime,
+            compatibility.generation,
+            "rb-s4a-" + flag,
+          );
+        }
+        await run(
+          compatibility.admin,
+          sql`update edenforge.cloud_team_control_backing set state='disabled'`,
+        );
+        assert.deepEqual(await retainedRows(), retainedBefore);
+        const disabled = await rbs4
+          .session((tx, id) => rb.cloud.readCloudCollection(tx, id))
+          .catch(() => null);
+        assert.ok(
+          disabled,
+          "Collection continues in Cloud Teams disabled state",
+        );
+        await reject(
+          rbs4.session((tx, id) => rb.teams.readTeams(tx, id)),
+          /teams-unavailable/,
+        );
+        for (const state of ["restore-blocked", "fenced"]) {
+          await run(
+            compatibility.admin,
+            sql`update edenforge.cloud_team_control_backing set state=${state}`,
+          );
+          await reject(
+            rbs4.session((tx, id) => rb.cloud.readCloudCollection(tx, id)),
+            /recovery fence/,
+          );
+          await reject(
+            rb.purge(compatibility.admin, rbs3.account),
+            /team-share-purge-unavailable/,
+          );
+        }
+        t.diagnostic(
+          "R2.0 S3 and RB S3/S4/S4A exercise Collection, Teams, Sharing and copy; R2.0 S4/S4A fails closed; maintenance states checked",
+        );
+      });
+    } finally {
+      for (const handle of handles.reverse()) await handle.close();
+      try {
+        for (const name of names.reverse())
+          await run(
+            root.db,
+            sql`drop database if exists ${sql.identifier(name)} with (force)`,
+          );
+      } finally {
+        await root.close();
+        await rm(temporary, { recursive: true, force: true });
+      }
+    }
+  },
+);

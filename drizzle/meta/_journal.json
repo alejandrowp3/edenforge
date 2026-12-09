@@ -92,6 +92,13 @@
       "when": 1796470000007,
       "tag": "0012_team_sharing_recovery_v3",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796787791141,
+      "tag": "0013_strategy_requests_foundation",
+      "breakpoints": true
     }
   ]
 }
