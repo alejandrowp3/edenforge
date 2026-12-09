@@ -1483,149 +1483,6 @@ test(
       for (const stale of tokens)
         assert.equal(await resolve(bad.runtime, stale), null);
 
-      // F24-3. The authority, not the operator's memory, decides whether a cut
-      // is current. `old` and `latest` are two successive verified checkpoints.
-      const authority = await loadCustody();
-      assert.equal(
-        classifyCheckpoint(authority, "0".repeat(64)).standing,
-        "unknown",
-      );
-      assert.equal(
-        latestCheckpoint(authority)?.ordinal,
-        authority.checkpoints.length,
-      );
-      const unauthorized = await create("unauthorized");
-      await reject(
-        restoreSharingDatabase(
-          unauthorized.admin,
-          unauthorized.target,
-          async () => old,
-          key,
-          { loadCustody },
-        ),
-        /older than the latest verified checkpoint/,
-      );
-      await reject(
-        restoreSharingDatabase(
-          unauthorized.admin,
-          unauthorized.target,
-          async () => latest,
-          key,
-          { loadCustody, rotate: true },
-        ),
-        /latest verified checkpoint; older-cut authorization does not apply/,
-      );
-      // A pair the authority has never verified is refused, not guessed at.
-      const unknownPair = {
-        encrypted: old.encrypted,
-        signed: await fenceAndExportSharingLedger(
-          bad.admin,
-          key,
-          bad.endpoint,
-          await loadCustody(),
-        ),
-      };
-      await reject(
-        restoreSharingDatabase(
-          unauthorized.admin,
-          unauthorized.target,
-          async () => unknownPair,
-          key,
-          { loadCustody },
-        ),
-        /authoritative record|inventory|cut|activation/,
-      );
-      // Recording the same verified pair again is a safe retry, not a new cut.
-      const before = (await loadCustody()).checkpoints.length;
-      await checkpoint(latest);
-      assert.equal((await loadCustody()).checkpoints.length, before);
-      // Re-running the rotation after it completed is idempotent.
-      assert.equal(
-        await rotateStrategyAfterRestore(
-          bad.admin,
-          bad.target,
-          await loadCustody(),
-          missing,
-        ).catch((error: unknown) => databaseMessage(error)),
-        "No authorized older-cut rotation is pending",
-      );
-      t.diagnostic(
-        "F24-3: unauthorized older cut, misapplied authorization, unknown pair, and safe retries refused or idempotent",
-      );
-
-      // F24-2. Provenance is the agreement of two authorities, and permanent.
-      await reject(
-        run(
-          bad.admin,
-          sql`update edenforge.cloud_team_control_backing
-            set strategy_activation_release=${"0".repeat(40)}`,
-        ),
-        /permanent/,
-      );
-      await reject(
-        run(
-          bad.admin,
-          sql`update edenforge.cloud_team_control_backing
-            set strategy_activation_generation=null,strategy_requests_activated_at=null`,
-        ),
-        /permanent/,
-      );
-      const activated = await loadCustody();
-      assert.ok(activated.activatedAt && activated.activationRelease);
-      assert.equal(activated.activationRelease, releaseSha);
-      // An activation interrupted after the custody write retries safely.
-      assert.deepEqual(
-        await recordActivation(custodyFile, activated.source, key, {
-          activationGeneration: activated.activationGeneration!,
-          activationRelease: releaseSha,
-        }),
-        activated,
-      );
-      await reject(
-        recordActivation(custodyFile, activated.source, key, {
-          activationGeneration: activated.activationGeneration!,
-          activationRelease: "f".repeat(40),
-        }),
-        /provenance differs/,
-      );
-      // Tampered custody fails its signature; mismatched provenance is refused.
-      const tamperedFile = join(temporary, "custody-tampered");
-      const original = JSON.parse(await readFile(custodyFile, "utf8")) as {
-        record: Record<string, unknown>;
-        signature: string;
-      };
-      await writeFile(
-        tamperedFile,
-        JSON.stringify({
-          ...original,
-          record: { ...original.record, activationRelease: "a".repeat(40) },
-        }),
-        { mode: 0o600 },
-      );
-      await reject(readRecoveryCustody(tamperedFile, key), /custody signature/);
-      const mismatchedFile = join(temporary, "custody-mismatched");
-      await initializeRecoveryCustody(
-        mismatchedFile,
-        String(activated.source),
-        key,
-      );
-      await recordActivation(mismatchedFile, String(activated.source), key, {
-        activationGeneration: randomUUID(),
-        activationRelease: "b".repeat(40),
-      });
-      await reject(
-        backupSharingDatabase(
-          bad.admin,
-          key,
-          bad.endpoint,
-          await readRecoveryCustody(mismatchedFile, key),
-        ),
-        /custody does not match/,
-      );
-      t.diagnostic(
-        "F24-2: provenance is immutable in the database, retried safely off it, and refused when tampered or mismatched",
-      );
-
       // A fresh command after restore changes state before old command attempts. Recovery generation
       // must be checked before receipts, deadline, subject existence, expected revisions or budget.
       await command(bad.runtime, String(restored.generation), "edit", id, 2, {
@@ -1943,6 +1800,149 @@ test(
           "R2.0 S3 and RB S3/S4/S4A exercise Collection, Teams, Sharing and copy; R2.0 S4/S4A fails closed; maintenance states checked",
         );
       });
+
+      // F24-2 and F24-3, proven last so their refusals cannot disturb anything.
+      const activated = await loadCustody();
+      assert.ok(activated.activatedAt && activated.activationGeneration);
+      assert.equal(activated.activationRelease, releaseSha);
+
+      // The authority, not the operator's memory, decides whether a cut is
+      // current. `old` and `latest` are two successive verified checkpoints.
+      assert.equal(
+        classifyCheckpoint(activated, "0".repeat(64)).standing,
+        "unknown",
+      );
+      assert.equal(
+        latestCheckpoint(activated)?.ordinal,
+        activated.checkpoints.length,
+      );
+      const unauthorized = await create("unauthorized");
+      await reject(
+        restoreSharingDatabase(
+          unauthorized.admin,
+          unauthorized.target,
+          async () => old,
+          key,
+          { loadCustody },
+        ),
+        /older than the latest verified checkpoint/,
+      );
+      await reject(
+        restoreSharingDatabase(
+          unauthorized.admin,
+          unauthorized.target,
+          async () => latest,
+          key,
+          { loadCustody, rotate: true },
+        ),
+        /latest verified checkpoint; older-cut authorization does not apply/,
+      );
+      // An authority that has never verified this pair cannot authorize it,
+      // however correctly it is signed and whatever provenance it carries.
+      const emptyAuthority = join(temporary, "custody-no-checkpoints");
+      await initializeRecoveryCustody(emptyAuthority, activated.source, key);
+      await recordActivation(emptyAuthority, activated.source, key, {
+        activatedAt: activated.activatedAt,
+        activationGeneration: activated.activationGeneration,
+        activationRelease: activated.activationRelease!,
+      });
+      await reject(
+        restoreSharingDatabase(
+          unauthorized.admin,
+          unauthorized.target,
+          async () => latest,
+          key,
+          { loadCustody: () => readRecoveryCustody(emptyAuthority, key) },
+        ),
+        /not in the authoritative record/,
+      );
+      // Recording a verified pair again is a safe retry, not a new cut.
+      const recorded = activated.checkpoints.length;
+      await checkpoint(latest);
+      assert.equal((await loadCustody()).checkpoints.length, recorded);
+      // Re-running a rotation that already completed is refused, not repeated.
+      assert.equal(
+        await rotateStrategyAfterRestore(
+          bad.admin,
+          bad.target,
+          await loadCustody(),
+          missing,
+        ).catch((error: unknown) => databaseMessage(error)),
+        "No authorized older-cut rotation is pending",
+      );
+      t.diagnostic(
+        "F24-3: an unauthorized older cut, misapplied authorization, an unverified pair and repeated operations are refused or idempotent",
+      );
+
+      // Provenance is the agreement of two authorities, and permanent.
+      await reject(
+        run(
+          after.admin,
+          sql`update edenforge.cloud_team_control_backing
+            set strategy_activation_release=${"0".repeat(40)}`,
+        ),
+        /permanent/,
+      );
+      await reject(
+        run(
+          after.admin,
+          sql`update edenforge.cloud_team_control_backing
+            set strategy_activation_generation=null,strategy_requests_activated_at=null`,
+        ),
+        /permanent/,
+      );
+      // An activation interrupted after the custody write retries safely.
+      assert.deepEqual(
+        await recordActivation(custodyFile, activated.source, key, {
+          activationGeneration: activated.activationGeneration,
+          activationRelease: releaseSha,
+        }),
+        await loadCustody(),
+      );
+      await reject(
+        recordActivation(custodyFile, activated.source, key, {
+          activationGeneration: activated.activationGeneration,
+          activationRelease: "f".repeat(40),
+        }),
+        /provenance differs/,
+      );
+      // Tampered custody fails its signature; mismatched provenance is refused.
+      const tamperedFile = join(temporary, "custody-tampered");
+      const signedRecord = JSON.parse(await readFile(custodyFile, "utf8")) as {
+        record: Record<string, unknown>;
+        signature: string;
+      };
+      await writeFile(
+        tamperedFile,
+        JSON.stringify({
+          ...signedRecord,
+          record: {
+            ...signedRecord.record,
+            activationRelease: "a".repeat(40),
+          },
+        }),
+        { mode: 0o600 },
+      );
+      await reject(readRecoveryCustody(tamperedFile, key), /custody signature/);
+      const mismatchedFile = join(temporary, "custody-mismatched");
+      await initializeRecoveryCustody(mismatchedFile, activated.source, key);
+      await recordActivation(mismatchedFile, activated.source, key, {
+        activatedAt: activated.activatedAt,
+        activationGeneration: randomUUID(),
+        activationRelease: "b".repeat(40),
+      });
+      await reject(
+        backupSharingDatabase(
+          after.admin,
+          key,
+          after.endpoint,
+          await readRecoveryCustody(mismatchedFile, key),
+        ),
+        /custody does not match/,
+      );
+      t.diagnostic(
+        "F24-2: provenance is immutable in the database, retried safely off it, and refused when tampered or mismatched",
+      );
     } finally {
       for (const handle of handles.reverse()) await handle.close();
       try {
