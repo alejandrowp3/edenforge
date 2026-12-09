@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -170,16 +171,10 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   const runtimeUrl = new URL(
     process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
   );
-  assert.match(
-    ownerUrl.hostname,
-    /^ep-[a-z0-9-]+\.c-15\.us-east-1\.aws\.neon\.tech$/,
-  );
-  assert.equal(
-    ownerUrl.hostname.split(".")[0],
-    process.env.EDENFORGE_P4_DISPOSABLE_COMPUTE,
-  );
-  // Never the shared Development compute, and never a sibling session's.
-  assert.notEqual(ownerUrl.hostname.split(".")[0], "ep-round-water-bbcg0p0g");
+  // Before anything is provisioned: the authorized EdenForge-QA project, the
+  // server's own attestation and this harness's disposable marker. See
+  // scripts/disposable-qa/guard.ts.
+  await verifyDisposableQaTarget(process.env, "strategy-p4");
   assert.equal(runtimeUrl.hostname.replace("-pooler.", "."), ownerUrl.hostname);
   assert.equal(ownerUrl.pathname, "/edenforge_test");
   assert.equal(runtimeUrl.pathname, ownerUrl.pathname);
