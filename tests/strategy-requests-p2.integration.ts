@@ -14,7 +14,10 @@ import {
   type CollectionTransaction,
 } from "../src/server/db/collection.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
-import { purgeAccount } from "../src/server/db/account-lifecycle.ts";
+import {
+  AccountDeletedError,
+  purgeAccount,
+} from "../src/server/db/account-lifecycle.ts";
 import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
@@ -176,7 +179,7 @@ async function legacyFeatures(
 
 test(
   "P2 foundation on disposable Neon Development databases",
-  { timeout: 360_000 },
+  { timeout: 480_000 },
   async (t) => {
     const ownerUrl = new URL(
       process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
@@ -1236,6 +1239,38 @@ test(
         },
       );
       assert.match(verify, /Database verification passed/);
+
+      // The restored digest still resolves without its original key. Replace with the current
+      // key of that reduced ring so future copies re-derive normally.
+      const [recovered] = await run(
+        after.admin,
+        sql`select generation,r.revision
+        from edenforge.cloud_team_control_backing cross join edenforge.strategy_requests r
+        where r.id=${id}::uuid`,
+      );
+      const latestGeneration = Number(persisted.link_generation);
+      const reissued = deriveRequestToken(
+        ring,
+        ring.current,
+        writer,
+        id,
+        latestGeneration + 1,
+        String(persisted.link_namespace),
+      );
+      await command(
+        after.runtime,
+        String(recovered.generation),
+        "replace",
+        id,
+        Number(recovered.revision),
+        {
+          expectedLinkGeneration: latestGeneration,
+          keyVersion: ring.current,
+          tokenDigest: requestTokenDigest(reissued),
+        },
+      );
+      assert.equal(await resolve(after.runtime, latestToken), null);
+      assert.ok(await resolve(after.runtime, reissued));
       await purgeTeamSharingAccount(after.admin, contributor);
       const [alloc] = await run(
         after.admin,
@@ -1252,17 +1287,17 @@ test(
           run(
             tx,
             sql`
-      select edenforge.strategy_enroll_contributor(${String(gen.generation)}::uuid,${id}::uuid,${requestTokenDigest(latestToken)},2) as handle`,
+      select edenforge.strategy_enroll_contributor(${String(gen.generation)}::uuid,${id}::uuid,${requestTokenDigest(reissued)},2) as handle`,
           ),
       );
       assert.equal(newContributor.handle, alloc.next_handle);
-      await reject(
+      await assert.rejects(
         as(after.runtime, contributor, async () => true),
-        /deleted/i,
+        AccountDeletedError,
       );
       await purgeAccount(after.admin, writer);
       await purgeAccount(after.admin, writer);
-      assert.equal(await resolve(after.runtime, latestToken), null);
+      assert.equal(await resolve(after.runtime, reissued), null);
       assert.equal(
         (
           await run(
