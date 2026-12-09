@@ -5,6 +5,7 @@
 // and verified as a checkpoint, and the restore runs through
 // restoreSharingDatabase. Disposable Development databases only.
 import assert from "node:assert/strict";
+import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -83,12 +84,9 @@ test(
       process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
     );
     assert.equal(ownerUrl.pathname, "/edenforge_test");
-    assert.equal(
-      ownerUrl.hostname.split(".")[0],
-      process.env.EDENFORGE_P3_DISPOSABLE_COMPUTE,
-      "This rehearsal runs only on the disposable P3 compute",
-    );
-    assert.notEqual(ownerUrl.hostname.split(".")[0], "ep-round-water-bbcg0p0g");
+    // Before anything is provisioned: the authorized EdenForge-QA project, the
+    // server's own attestation and the P3 harness's disposable marker.
+    await verifyDisposableQaTarget(process.env, "strategy-p3");
     assert.equal(
       runtimeUrl.hostname.replace("-pooler.", "."),
       ownerUrl.hostname,

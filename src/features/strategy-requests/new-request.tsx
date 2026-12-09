@@ -1,0 +1,555 @@
+"use client";
+
+import { useState } from "react";
+import { z } from "zod";
+import { Eye, Plus, Trash2 } from "lucide-react";
+import { Dialog } from "../../components/dialog";
+import { Button } from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
+import { readGuestCollection } from "../collection/store";
+import { newStrategyCommandId, type previewResponseSchema } from "./api";
+import type { useStrategyRequests } from "./client";
+import { createOperation } from "./commands";
+import { StrategyError, strategyMessage } from "./client";
+import { defaultDuration, durationChoices, endsOn, shortDate } from "./format";
+import { ChoiceGroup, Field } from "./inputs";
+import { limits, requestDurationDays } from "./limits";
+import {
+  Card,
+  DisclosureSwitch,
+  FieldLabel,
+  LinkField,
+  SheetBody,
+  SheetFooter,
+} from "./pieces";
+import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
+import { parseYouTubeReference, type VideoReference } from "./video";
+
+type Reviewed = z.infer<typeof previewResponseSchema>;
+type Duration = (typeof requestDurationDays)[number];
+type Api = ReturnType<typeof useStrategyRequests>;
+type Source = "cloud" | "guest-published";
+type Stage = "form" | "inspect" | "review" | "done";
+
+/** One line per constraint, blank lines dropped. */
+const splitConstraints = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+export function NewRequestDialog({
+  api,
+  source,
+  onClose,
+  onOpenRequest,
+}: {
+  api: Api;
+  /** Where the published snapshot comes from. The caller resolves this once. */
+  source: Source;
+  onClose: () => void;
+  onOpenRequest: (requestId: string) => void;
+}) {
+  const catalog = useRequestsCatalog();
+  // Both identities are minted once for this dialog and never regenerated, so a
+  // preview, a retry and the confirmation all speak about the same request.
+  const [requestId] = useState(() => newStrategyCommandId());
+  const [linkNamespace] = useState(() => crypto.randomUUID());
+
+  const [stage, setStage] = useState<Stage>("form");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [constraints, setConstraints] = useState("");
+  const [videos, setVideos] = useState<VideoReference[]>([]);
+  const [videoInput, setVideoInput] = useState("");
+  const [videoError, setVideoError] = useState<string>();
+  const [disclosure, setDisclosure] = useState({
+    stellar: true,
+    rarity: true,
+    points: false,
+  });
+  const [expiresInDays, setExpiresInDays] = useState<Duration>(defaultDuration);
+  const [reviewed, setReviewed] = useState<Reviewed | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [tried, setTried] = useState(false);
+  const intent = `create:${requestId}`;
+  /** This dialog's own command, still without an answer from the server. */
+  const held =
+    api.work?.phase === "uncertain" && api.work.intent === intent
+      ? api.work
+      : undefined;
+
+  const titleError =
+    tried && !title.trim()
+      ? "Name the challenge so contributors know what to plan for."
+      : undefined;
+  const descriptionError =
+    tried && !description.trim()
+      ? "Describe what is going wrong, so a proposal can answer it."
+      : undefined;
+  const lines = splitConstraints(constraints);
+  const constraintsError =
+    lines.length > limits.constraints
+      ? `Up to ${limits.constraints} constraints, one per line.`
+      : lines.some((line) => line.length > limits.constraint)
+        ? `Each constraint is at most ${limits.constraint} characters.`
+        : undefined;
+  const valid = !!title.trim() && !!description.trim() && !constraintsError;
+
+  /** Any change to what the snapshot contains retires the reviewed copy. */
+  const retireReview = () => {
+    setReviewed(null);
+    setFailure(undefined);
+  };
+
+  const backToForm = () => {
+    // Returning to the form always requires a new explicit review.
+    retireReview();
+    setStage("form");
+  };
+
+  const runPreview = async (next: Stage) => {
+    setTried(true);
+    if (!valid) return;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      const collection =
+        source === "guest-published"
+          ? readGuestCollection(window.localStorage)
+          : undefined;
+      const result = await api.preview({
+        kind: "create",
+        requestId,
+        source,
+        disclosure,
+        expiresInDays,
+        ...(collection ? { collection } : {}),
+      });
+      setReviewed(result);
+      setStage(next);
+    } catch (error) {
+      setFailure(
+        error instanceof StrategyError
+          ? strategyMessage(error.code)
+          : "The preview could not be built. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async () => {
+    if (!reviewed) return;
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await api.run(
+      intent,
+      reviewed.generation,
+      // Exactly what the server signed: its disclosure, its snapshot, its
+      // expiry and its MAC, copied across without recomputation.
+      createOperation(reviewed, {
+        metadata: {
+          title: title.trim(),
+          description: description.trim(),
+          ...(lines.length ? { constraints: lines } : {}),
+          ...(videos.length ? { videos } : {}),
+        },
+        linkNamespace,
+      }),
+      "Publishing the request",
+    );
+    if (outcome.status !== "ok") {
+      setBusy(false);
+      // Another command of this workspace is already on its way; this click
+      // simply does not start a second one.
+      if (outcome.status === "busy") return;
+      setFailure(outcome.message);
+      // A refused review cannot be confirmed again; the owner reviews afresh.
+      if (outcome.status === "rejected" && outcome.review) backToForm();
+      return;
+    }
+    // Reached by a first attempt and by a replay alike: the request exists, so
+    // the workflow finishes where it always finishes, with the link ready.
+    try {
+      const current = await api.link(requestId);
+      setLink(current.url);
+    } catch {
+      setNotice(
+        "The request was published, but its link could not be read just now. Open the request to copy it.",
+      );
+    }
+    setBusy(false);
+    setStage("done");
+  };
+
+  /**
+   * Reads the current state instead of assuming the held attempt did nothing.
+   * If the request is already there, the workflow finishes where it would have
+   * finished — with the link — rather than offering to publish it again.
+   */
+  const reload = async () => {
+    setBusy(true);
+    setFailure(undefined);
+    const outcome = await api.discard();
+    if (outcome.status === "failed") {
+      setBusy(false);
+      setFailure(outcome.message);
+      return;
+    }
+    if (outcome.status !== "reconciled" || !outcome.committed) {
+      setBusy(false);
+      return;
+    }
+    try {
+      const current = await api.link(requestId);
+      setLink(current.url);
+    } catch {
+      setNotice(
+        "The request was published, but its link could not be read just now. Open the request to copy it.",
+      );
+    }
+    setBusy(false);
+    setStage("done");
+  };
+
+  const addVideo = () => {
+    const parsed = parseYouTubeReference(videoInput);
+    if (!parsed.ok) {
+      setVideoError("That is not a supported YouTube link.");
+      return;
+    }
+    if (videos.some((video) => video.id === parsed.video.id)) {
+      setVideoError("That video is already listed.");
+      return;
+    }
+    setVideos([...videos, parsed.video]);
+    setVideoInput("");
+    setVideoError(undefined);
+  };
+
+  const quota = api.overview
+    ? `${api.overview.requests.filter((request) => request.status === "open").length} of ${api.overview.openLimit} open requests used`
+    : null;
+
+  const heading =
+    stage === "done"
+      ? "Link ready"
+      : stage === "inspect"
+        ? "Public snapshot preview"
+        : stage === "review"
+          ? "Review and publish"
+          : "New request";
+  const subtitle =
+    stage === "done"
+      ? "Anyone with this link can open this request and forward it."
+      : stage === "inspect"
+        ? "Exactly what link holders and contributors see."
+        : stage === "review"
+          ? "This is the snapshot that will be published."
+          : "Describe the challenge and choose what to share.";
+
+  return (
+    <Dialog
+      title={heading}
+      eyebrow={stage === "done" ? "Published" : undefined}
+      placement="sheet"
+      serif={false}
+      closeDisabled={busy}
+      onClose={onClose}
+    >
+      <p className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2">
+        {subtitle}
+      </p>
+
+      {stage === "form" && (
+        <>
+          <SheetBody>
+            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
+            <Field
+              label="Challenge"
+              value={title}
+              onChange={(next) => {
+                setTitle(next);
+                retireReview();
+              }}
+              maxLength={limits.title}
+              placeholder="For example: The Crimson Sentinel, phase two"
+              error={titleError}
+            />
+            <Field
+              label="What is going wrong?"
+              value={description}
+              onChange={(next) => {
+                setDescription(next);
+                retireReview();
+              }}
+              rows={4}
+              maxLength={limits.description}
+              placeholder="Where do you lose, and what have you tried?"
+              error={descriptionError}
+            />
+            <Field
+              label="Constraints"
+              optional
+              value={constraints}
+              onChange={(next) => {
+                setConstraints(next);
+                retireReview();
+              }}
+              rows={2}
+              placeholder="One per line, for example: no pulls this month"
+              hint={`One per line · up to ${limits.constraints}`}
+              error={constraintsError}
+            />
+
+            <div className="flex flex-col gap-2">
+              <FieldLabel>Videos (optional · up to {limits.videos})</FieldLabel>
+              {videos.map((video, index) => (
+                <div
+                  key={video.id}
+                  className="flex items-center gap-2 rounded-md border border-border-control bg-surface px-3 py-2"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-text-2">
+                    youtu.be/{video.id}
+                    {video.start ? ` · from ${video.start}s` : ""}
+                  </span>
+                  <Button
+                    variant="tertiary"
+                    aria-label={`Remove video ${index + 1}`}
+                    icon={
+                      <Trash2 size={16} strokeWidth={1.9} aria-hidden="true" />
+                    }
+                    onClick={() =>
+                      setVideos(videos.filter((other) => other.id !== video.id))
+                    }
+                  />
+                </div>
+              ))}
+              {videos.length < limits.videos && (
+                <div className="flex items-end gap-2">
+                  <span className="min-w-0 flex-1">
+                    <Field
+                      label="Paste a YouTube link"
+                      value={videoInput}
+                      onChange={(next) => {
+                        setVideoInput(next);
+                        setVideoError(undefined);
+                      }}
+                      inputMode="url"
+                      placeholder="https://www.youtube.com/watch?v=…"
+                      error={videoError}
+                      hint="Viewers contact YouTube only when they press Play."
+                    />
+                  </span>
+                  <Button
+                    className="mb-7"
+                    icon={<Plus size={16} strokeWidth={2} aria-hidden="true" />}
+                    onClick={addVideo}
+                  >
+                    Add
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <FieldLabel>What you share</FieldLabel>
+              <DisclosureSwitch
+                checked={disclosure.stellar}
+                onChange={(next) => {
+                  setDisclosure({ ...disclosure, stellar: next });
+                  retireReview();
+                }}
+                label="Stellar Awakening"
+                description="Off shows “Awakening unknown”, never “not awakened”."
+              />
+              <DisclosureSwitch
+                checked={disclosure.rarity}
+                onChange={(next) => {
+                  setDisclosure({ ...disclosure, rarity: next });
+                  retireReview();
+                }}
+                label="Rarity"
+                description="Off shows “Rarity unknown”."
+              />
+              <DisclosureSwitch
+                checked={disclosure.points}
+                onChange={(next) => {
+                  setDisclosure({ ...disclosure, points: next });
+                  retireReview();
+                }}
+                label="Light and Shadow points"
+                description="Off by default. Off shows no points at all."
+              />
+              <Button
+                variant="secondary"
+                loading={busy && stage === "form"}
+                icon={<Eye size={16} strokeWidth={1.9} aria-hidden="true" />}
+                onClick={() => void runPreview("inspect")}
+              >
+                Inspect the full snapshot
+              </Button>
+              <p className="font-sans text-[13px] text-text-3">
+                The snapshot is built by EdenForge, not by this screen. Forms
+                whose ownership you have not recorded are never shared.
+              </p>
+            </div>
+
+            <ChoiceGroup
+              label="Request ends"
+              value={expiresInDays}
+              options={durationChoices.map((choice) => ({
+                ...choice,
+                hint: endsOn(choice.value),
+              }))}
+              onChange={(next) => {
+                setExpiresInDays(next);
+                retireReview();
+              }}
+            />
+            {quota && (
+              <p className="font-sans text-[13px] text-text-2">{quota}</p>
+            )}
+            <InlineNotice tone="warning" live={false}>
+              Anyone with the link can open this request and the forms you chose
+              to share, and can forward it. Proposals stay visible only to you
+              and their authors.
+            </InlineNotice>
+          </SheetBody>
+          <SheetFooter>
+            <Button onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={busy}
+              onClick={() => void runPreview("review")}
+            >
+              Review the snapshot
+            </Button>
+          </SheetFooter>
+        </>
+      )}
+
+      {stage === "inspect" && reviewed && (
+        <>
+          <SheetBody>
+            <SnapshotInspector
+              snapshot={reviewed.snapshot}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
+              version={reviewed.snapshotVersion}
+            />
+          </SheetBody>
+          <SheetFooter>
+            <Button onClick={backToForm}>Back to the request</Button>
+          </SheetFooter>
+        </>
+      )}
+
+      {stage === "review" && reviewed && (
+        <>
+          <SheetBody>
+            {held && (
+              <InlineNotice
+                tone="warning"
+                title="The outcome of your last attempt is unknown"
+                live={false}
+              >
+                It may already have been published. Retry the same attempt — the
+                server answers with the original result rather than publishing a
+                second request — or reload the current state to start again.
+              </InlineNotice>
+            )}
+            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
+            <Card>
+              <FieldLabel>Challenge</FieldLabel>
+              <p className="font-sans text-[15px] font-semibold text-text [overflow-wrap:anywhere]">
+                {title.trim()}
+              </p>
+              <p className="whitespace-pre-wrap font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
+                {description.trim()}
+              </p>
+              {lines.length > 0 && (
+                <ul className="list-disc pl-5 font-sans text-[14px] text-text-2">
+                  {lines.map((line) => (
+                    <li key={line} className="[overflow-wrap:anywhere]">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="font-sans text-[13px] text-text-3">
+                Ends {shortDate(reviewed.expiresAt)} · {videos.length}{" "}
+                {videos.length === 1 ? "video" : "videos"}
+              </p>
+            </Card>
+            <SnapshotInspector
+              snapshot={reviewed.snapshot}
+              catalog={catalog.data}
+              catalogFailed={catalog.failed}
+              version={reviewed.snapshotVersion}
+            />
+          </SheetBody>
+          <SheetFooter>
+            <Button onClick={backToForm} disabled={busy}>
+              Back to the request
+            </Button>
+            {held && (
+              <Button onClick={() => void reload()} disabled={busy || api.busy}>
+                Reload the current state
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={api.busy}
+              onClick={() => void confirm()}
+            >
+              {held ? "Retry the same attempt" : "Confirm and publish"}
+            </Button>
+          </SheetFooter>
+        </>
+      )}
+
+      {stage === "done" && (
+        <>
+          <SheetBody>
+            {notice && <InlineNotice tone="warning">{notice}</InlineNotice>}
+            {link ? (
+              <LinkField
+                url={link}
+                title={title.trim()}
+                onMessage={setNotice}
+              />
+            ) : (
+              <p className="font-sans text-[14px] text-text-2">
+                Open the request to copy its link.
+              </p>
+            )}
+            <InlineNotice tone="info" live={false}>
+              Paste it in Discord, Reddit or a chat. You can replace the link
+              later, which retires the current one.
+            </InlineNotice>
+          </SheetBody>
+          <SheetFooter>
+            <Button onClick={onClose}>Close</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                onOpenRequest(requestId);
+                onClose();
+              }}
+            >
+              Open request
+            </Button>
+          </SheetFooter>
+        </>
+      )}
+    </Dialog>
+  );
+}

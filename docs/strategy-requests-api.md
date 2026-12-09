@@ -101,8 +101,11 @@ visitors; the owner is told to replace it rather than handed a wrong one.
 | `pnpm test`                   | schema, payload, projection and review-MAC units                                                                                                                                          |
 
 `test:strategy-p3` needs `.env.p3.local` with `EDENFORGE_TEST_MIGRATION_DATABASE_URL`,
-`EDENFORGE_TEST_DATABASE_URL` and `EDENFORGE_P3_DISPOSABLE_COMPUTE` pointing at a
-disposable branch; it refuses to run against the shared Development compute,
+`EDENFORGE_TEST_DATABASE_URL`, `EDENFORGE_P3_DISPOSABLE_COMPUTE` and
+`EDENFORGE_QA_PROJECT_ID` pointing at a disposable EdenForge-QA branch whose
+`edenforge_test` carries the `strategy-p3` marker described in
+`docs/strategy-requests-p2-rehearsal.md`; it refuses any other target before
+provisioning anything (`test:strategy-recovery` uses the same file and check),
 creates its own database per run and drops it afterwards. It starts one
 development server of its own, on a port it has checked is free, and reads the
 same database through it as the schema changes underneath, so the capability

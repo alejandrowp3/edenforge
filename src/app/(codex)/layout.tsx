@@ -15,7 +15,14 @@ export default async function CodexLayout({
   const reference = local
     ? { url: "/local-catalog", version: local.version }
     : { url: demoPath, version: demo.version };
-  const shell = <AppShell reference={reference}>{children}</AppShell>;
+  const shell = (
+    <AppShell
+      reference={reference}
+      requests={process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT === "1"}
+    >
+      {children}
+    </AppShell>
+  );
   return authConfig ? (
     <AccountProvider discord={authConfig.discord}>{shell}</AccountProvider>
   ) : (
