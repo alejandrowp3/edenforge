@@ -28,3 +28,7 @@ Environment files, credentials, database or recovery documents, backup material,
 1. Upload the zip to a Claude Design project (private).
 2. Confirm that using the artwork inside that project is acceptable; rights of third parties remain unverified.
 3. Select a design direction; only then does the PR leave Draft and implementation planning continue.
+
+## Refined baseline (selected)
+
+The refined prototype in artifact `7f42380e-13dc-4881-ad0c-07434aab5bd7` is the design baseline, pending Alejandro's final visual confirmation. Hashes, evidence and the technical plan: `docs/strategy-requests-technical-plan.md` §0 and `docs/strategy-requests-design-evidence.md`.
