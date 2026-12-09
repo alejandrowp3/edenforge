@@ -1,0 +1,399 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T17:09:28.161Z",
+    "codeSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "migrationSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-frosty-haze-bbzs6l71",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "areas 2 and 6: concurrent contributors and lock contention",
+    "trials": [
+      [1, 2],
+      [5, 2]
+    ],
+    "quotas": "10 request commands/day/owner, 20 proposals/day/contributor, 40 active proposals/request, 3/contributor/request, 5 open, 30 retained, 256 receipts"
+  },
+  "levels": {
+    "pooled/1": {
+      "mode": "pooled",
+      "contributors": 1,
+      "trials": 2,
+      "operations": 2,
+      "successes": 2,
+      "expectedRefusals": {},
+      "unexpectedFailures": [],
+      "endToEndOk": {
+        "n": 2,
+        "min": 596.064,
+        "p50": 596.064,
+        "p95": 604.698,
+        "p99": 604.698,
+        "max": 604.698,
+        "mean": 600.381
+      },
+      "endToEndRefused": {
+        "n": 0,
+        "min": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "max": null,
+        "mean": 0
+      },
+      "serverOk": {
+        "n": 2,
+        "min": 1.666,
+        "p50": 1.666,
+        "p95": 11.937,
+        "p99": 11.937,
+        "max": 11.937,
+        "mean": 6.802
+      },
+      "burstWallMs": {
+        "n": 2,
+        "min": 596.997,
+        "p50": 596.997,
+        "p95": 604.969,
+        "p99": 604.969,
+        "max": 604.969,
+        "mean": 600.983
+      },
+      "throughputSuccessPerSecond": 1.664,
+      "throughputAllOpsPerSecond": 1.664,
+      "handleAllocation": {
+        "trialsWithDenseHandles": 2,
+        "trialsWithCorrectNextHandle": 2,
+        "trials": 2,
+        "proposalsPerTrial": [1, 1]
+      },
+      "contention": {
+        "maxLockWaiters": 0,
+        "maxAdvisoryWaiters": 0,
+        "maxRowLockWaiters": 0,
+        "meanLockWaitersWhileBusy": {
+          "n": 2,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "samplerSamplesPerTrial": [657, 665],
+        "note": "pg_stat_activity every 5 ms from a server-side sampler; Lock waiters include advisory and row-lock waits."
+      },
+      "raw": {
+        "endToEndMs": [596.064, 604.698],
+        "serverMs": [11.937, 1.666]
+      }
+    },
+    "pooled/5": {
+      "mode": "pooled",
+      "contributors": 5,
+      "trials": 2,
+      "operations": 10,
+      "successes": 10,
+      "expectedRefusals": {},
+      "unexpectedFailures": [],
+      "endToEndOk": {
+        "n": 10,
+        "min": 585.887,
+        "p50": 876.17,
+        "p95": 1194.814,
+        "p99": 1194.814,
+        "max": 1194.814,
+        "mean": 867.869
+      },
+      "endToEndRefused": {
+        "n": 0,
+        "min": null,
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "max": null,
+        "mean": 0
+      },
+      "serverOk": {
+        "n": 10,
+        "min": 1.674,
+        "p50": 103.963,
+        "p95": 354.755,
+        "p99": 354.755,
+        "max": 354.755,
+        "mean": 154.075
+      },
+      "burstWallMs": {
+        "n": 2,
+        "min": 985.252,
+        "p50": 985.252,
+        "p95": 1194.936,
+        "p99": 1194.936,
+        "max": 1194.936,
+        "mean": 1090.094
+      },
+      "throughputSuccessPerSecond": 4.587,
+      "throughputAllOpsPerSecond": 4.587,
+      "handleAllocation": {
+        "trialsWithDenseHandles": 2,
+        "trialsWithCorrectNextHandle": 2,
+        "trials": 2,
+        "proposalsPerTrial": [5, 5]
+      },
+      "contention": {
+        "maxLockWaiters": 4,
+        "maxAdvisoryWaiters": 0,
+        "maxRowLockWaiters": 4,
+        "meanLockWaitersWhileBusy": {
+          "n": 2,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0
+        },
+        "samplerSamplesPerTrial": [663, 663],
+        "note": "pg_stat_activity every 5 ms from a server-side sampler; Lock waiters include advisory and row-lock waits."
+      },
+      "raw": {
+        "endToEndMs": [
+          596.994, 1099.342, 1194.814, 876.17, 988.631, 892.031, 985.028,
+          679.98, 585.887, 779.813
+        ],
+        "serverMs": [
+          1.674, 189.323, 297.239, 4.506, 95.228, 291.04, 354.755, 103.963,
+          1.986, 201.031
+        ]
+      }
+    }
+  },
+  "cases": {
+    "sameContributorFiveWay": [
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      }
+    ],
+    "snapshotRefreshedMidBurst": [
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      }
+    ],
+    "ownerEditWhileTwentyContributorsSubmit": {
+      "idleEndToEnd": {
+        "n": 2,
+        "min": 581.842,
+        "p50": 581.842,
+        "p95": 588.527,
+        "p99": 588.527,
+        "max": 588.527,
+        "mean": 585.184
+      },
+      "loadedEndToEnd": {
+        "n": 2,
+        "min": 1002.961,
+        "p50": 1002.961,
+        "p95": 1196.397,
+        "p99": 1196.397,
+        "max": 1196.397,
+        "mean": 1099.679
+      },
+      "idleServer": {
+        "n": 2,
+        "min": 1.85,
+        "p50": 1.85,
+        "p95": 1.871,
+        "p99": 1.871,
+        "max": 1.871,
+        "mean": 1.861
+      },
+      "loadedServer": {
+        "n": 2,
+        "min": 371.568,
+        "p50": 371.568,
+        "p95": 632.257,
+        "p99": 632.257,
+        "max": 632.257,
+        "mean": 501.912
+      },
+      "note": "The loaded edit starts ~0.9 s into a 20-way burst (after the sampler warm-up and the burst's own session setup)."
+    },
+    "refusalPaths": {
+      "quota-exceeded (proposal, 21st in a day)": {
+        "code": ["quota-exceeded"],
+        "endToEndMs": [617.586]
+      },
+      "quota-exceeded (request command, 11th in a day)": {
+        "code": ["limit-reached"],
+        "endToEndMs": [610.203]
+      },
+      "limit-reached (6th open request)": {
+        "code": ["limit-reached"],
+        "endToEndMs": [601.639]
+      }
+    }
+  },
+  "statementsTop": [
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_submit_proposal($1::uuid,$2::uuid, $3,",
+      "calls": "78",
+      "mean_ms": "542.265",
+      "max_ms": "2055.588",
+      "total_ms": "42296.7"
+    },
+    {
+      "query": "select public.s1b_sample($1,$2) as s",
+      "calls": "10",
+      "mean_ms": "3902.561",
+      "max_ms": "4503.069",
+      "total_ms": "39025.6"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,",
+      "calls": "42",
+      "mean_ms": "26.581",
+      "max_ms": "632.266",
+      "total_ms": "1116.4"
+    },
+    {
+      "query": "select exists( select $2 from edenforge.deleted_accounts where account_digest = encode(sha256(convert_to($1, $3)), $4) ) as deleted",
+      "calls": "172",
+      "mean_ms": "0.254",
+      "max_ms": "3.835",
+      "total_ms": "43.6"
+    },
+    {
+      "query": "set local edenforge.runtime_capability = '4'",
+      "calls": "172",
+      "mean_ms": "0.013",
+      "max_ms": "0.042",
+      "total_ms": "2.2"
+    },
+    {
+      "query": "with fence as materialized (select pg_advisory_xact_lock_shared($1)) select set_config($4, $2, $5), pg_advisory_xact_lock_shared(hashtextext",
+      "calls": "172",
+      "mean_ms": "0.012",
+      "max_ms": "0.020",
+      "total_ms": "2.0"
+    },
+    {
+      "query": "begin",
+      "calls": "172",
+      "mean_ms": "0.005",
+      "max_ms": "0.063",
+      "total_ms": "0.8"
+    },
+    {
+      "query": "commit",
+      "calls": "120",
+      "mean_ms": "0.005",
+      "max_ms": "0.006",
+      "total_ms": "0.6"
+    },
+    {
+      "query": "SET application_name='pkg:npm/%40neondatabase/serverless@1.2.2'",
+      "calls": "21",
+      "mean_ms": "0.027",
+      "max_ms": "0.206",
+      "total_ms": "0.6"
+    },
+    {
+      "query": "select next_handle,(select count(*)::int from edenforge.strategy_proposals where request_id=$1::uuid) n from edenforge.strategy_requests whe",
+      "calls": "10",
+      "mean_ms": "0.038",
+      "max_ms": "0.071",
+      "total_ms": "0.4"
+    },
+    {
+      "query": "select handle from edenforge.strategy_request_contributors where request_id=$1::uuid order by handle",
+      "calls": "10",
+      "mean_ms": "0.024",
+      "max_ms": "0.031",
+      "total_ms": "0.2"
+    },
+    {
+      "query": "rollback",
+      "calls": "52",
+      "mean_ms": "0.004",
+      "max_ms": "0.005",
+      "total_ms": "0.2"
+    },
+    {
+      "query": "select pg_stat_statements_reset()",
+      "calls": "1",
+      "mean_ms": "0.158",
+      "max_ms": "0.158",
+      "total_ms": "0.2"
+    }
+  ],
+  "statementsOver100ms": [
+    {
+      "query": "select public.s1b_sample($1,$2) as s",
+      "calls": "10",
+      "mean_ms": "3902.561",
+      "max_ms": "4503.069",
+      "total_ms": "39025.6"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_submit_proposal($1::uuid,$2::uuid, $3,$4::int,$5::uuid,$7,",
+      "calls": "78",
+      "mean_ms": "542.265",
+      "max_ms": "2055.588",
+      "total_ms": "42296.7"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,$4::uuid,$5::integer",
+      "calls": "42",
+      "mean_ms": "26.581",
+      "max_ms": "632.266",
+      "total_ms": "1116.4"
+    }
+  ]
+}

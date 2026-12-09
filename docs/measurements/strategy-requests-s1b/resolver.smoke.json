@@ -1,0 +1,399 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T17:45:12.021Z",
+    "codeSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "migrationSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-frosty-haze-bbzs6l71",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "area 3: database-level resolver paths",
+    "samplesPerPath": 8,
+    "warmup": 3,
+    "deferred": "End-to-end HTTP resolution (M3) needs the P3 endpoint and is not measured or simulated here."
+  },
+  "observedStatusByPath": {
+    "valid": "open",
+    "valid-empty-snapshot": "open",
+    "replaced": "null (request-unavailable)",
+    "deleted": "null (request-unavailable)",
+    "closed": "closed",
+    "expired": "expired",
+    "unknown": "null (request-unavailable)",
+    "malformed": "null (request-unavailable)"
+  },
+  "summary": {
+    "pooled": {
+      "valid": {
+        "responseBytes": 20282,
+        "endToEnd": {
+          "n": 8,
+          "min": 375.487,
+          "p50": 387.91,
+          "p95": 400.872,
+          "p99": 400.872,
+          "max": 400.872,
+          "mean": 389.042
+        },
+        "server": {
+          "n": 8,
+          "min": 0.432,
+          "p50": 0.458,
+          "p95": 0.556,
+          "p99": 0.556,
+          "max": 0.556,
+          "mean": 0.483
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 6.202,
+            "bootstrap95": [1.149, 15.348],
+            "mannWhitneyZ": 2.415,
+            "p": 0.0157
+          },
+          "server": {
+            "medianDifference": 0.122,
+            "bootstrap95": [0.102, 0.196],
+            "mannWhitneyZ": 3.361,
+            "p": 0.0008
+          }
+        }
+      },
+      "valid-empty-snapshot": {
+        "responseBytes": 353,
+        "endToEnd": {
+          "n": 8,
+          "min": 373.412,
+          "p50": 381.707,
+          "p95": 387.81,
+          "p99": 387.81,
+          "max": 387.81,
+          "mean": 381.239
+        },
+        "server": {
+          "n": 8,
+          "min": 0.326,
+          "p50": 0.336,
+          "p95": 0.353,
+          "p99": 0.353,
+          "max": 0.353,
+          "mean": 0.339
+        },
+        "vsValidEmpty": null
+      },
+      "replaced": {
+        "responseBytes": 4,
+        "endToEnd": {
+          "n": 8,
+          "min": 379.178,
+          "p50": 382.744,
+          "p95": 507.086,
+          "p99": 507.086,
+          "max": 507.086,
+          "mean": 403.257
+        },
+        "server": {
+          "n": 8,
+          "min": 0.282,
+          "p50": 0.297,
+          "p95": 0.312,
+          "p99": 0.312,
+          "max": 0.312,
+          "mean": 0.3
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 1.036,
+            "bootstrap95": [-0.913, 18.249],
+            "mannWhitneyZ": 1.575,
+            "p": 0.1152
+          },
+          "server": {
+            "medianDifference": -0.039,
+            "bootstrap95": [-0.051, -0.029],
+            "mannWhitneyZ": -3.361,
+            "p": 0.0008
+          }
+        }
+      },
+      "deleted": {
+        "responseBytes": 4,
+        "endToEnd": {
+          "n": 8,
+          "min": 380.691,
+          "p50": 382.207,
+          "p95": 391.383,
+          "p99": 391.383,
+          "max": 391.383,
+          "mean": 384.048
+        },
+        "server": {
+          "n": 8,
+          "min": 0.281,
+          "p50": 0.294,
+          "p95": 0.314,
+          "p99": 0.314,
+          "max": 0.314,
+          "mean": 0.298
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 0.499,
+            "bootstrap95": [-2.129, 7.064],
+            "mannWhitneyZ": 1.155,
+            "p": 0.248
+          },
+          "server": {
+            "medianDifference": -0.042,
+            "bootstrap95": [-0.055, -0.032],
+            "mannWhitneyZ": -3.361,
+            "p": 0.0008
+          }
+        }
+      },
+      "closed": {
+        "responseBytes": 56,
+        "endToEnd": {
+          "n": 8,
+          "min": 371.913,
+          "p50": 376.558,
+          "p95": 387.168,
+          "p99": 387.168,
+          "max": 387.168,
+          "mean": 379.092
+        },
+        "server": {
+          "n": 8,
+          "min": 0.322,
+          "p50": 0.33,
+          "p95": 0.347,
+          "p99": 0.347,
+          "max": 0.347,
+          "mean": 0.334
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": -5.149,
+            "bootstrap95": [-8.972, 4.65],
+            "mannWhitneyZ": -1.155,
+            "p": 0.248
+          },
+          "server": {
+            "medianDifference": -0.006,
+            "bootstrap95": [-0.017, 0.006],
+            "mannWhitneyZ": -1.103,
+            "p": 0.2701
+          }
+        }
+      },
+      "expired": {
+        "responseBytes": 57,
+        "endToEnd": {
+          "n": 8,
+          "min": 369.873,
+          "p50": 382.852,
+          "p95": 388.561,
+          "p99": 388.561,
+          "max": 388.561,
+          "mean": 382.558
+        },
+        "server": {
+          "n": 8,
+          "min": 0.314,
+          "p50": 0.333,
+          "p95": 0.358,
+          "p99": 0.358,
+          "max": 0.358,
+          "mean": 0.336
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 1.145,
+            "bootstrap95": [-2.026, 6.406],
+            "mannWhitneyZ": 1.05,
+            "p": 0.2936
+          },
+          "server": {
+            "medianDifference": -0.003,
+            "bootstrap95": [-0.018, 0.009],
+            "mannWhitneyZ": -0.63,
+            "p": 0.5286
+          }
+        }
+      },
+      "unknown": {
+        "responseBytes": 4,
+        "endToEnd": {
+          "n": 8,
+          "min": 376.316,
+          "p50": 384.01,
+          "p95": 457.944,
+          "p99": 457.944,
+          "max": 457.944,
+          "mean": 393.512
+        },
+        "server": {
+          "n": 8,
+          "min": 0.289,
+          "p50": 0.298,
+          "p95": 0.323,
+          "p99": 0.323,
+          "max": 0.323,
+          "mean": 0.301
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 2.303,
+            "bootstrap95": [-1.012, 9.641],
+            "mannWhitneyZ": 1.68,
+            "p": 0.0929
+          },
+          "server": {
+            "medianDifference": -0.038,
+            "bootstrap95": [-0.049, -0.03],
+            "mannWhitneyZ": -3.361,
+            "p": 0.0008
+          }
+        }
+      },
+      "malformed": {
+        "responseBytes": 4,
+        "endToEnd": {
+          "n": 8,
+          "min": 379.82,
+          "p50": 383.01,
+          "p95": 398.182,
+          "p99": 398.182,
+          "max": 398.182,
+          "mean": 385.11
+        },
+        "server": {
+          "n": 8,
+          "min": 0.188,
+          "p50": 0.205,
+          "p95": 0.221,
+          "p99": 0.221,
+          "max": 0.221,
+          "mean": 0.204
+        },
+        "vsValidEmpty": {
+          "endToEnd": {
+            "medianDifference": 1.302,
+            "bootstrap95": [-1.603, 7.319],
+            "mannWhitneyZ": 1.155,
+            "p": 0.248
+          },
+          "server": {
+            "medianDifference": -0.131,
+            "bootstrap95": [-0.148, -0.122],
+            "mannWhitneyZ": -3.361,
+            "p": 0.0008
+          }
+        }
+      }
+    }
+  },
+  "coldConnectionWarmCompute": {
+    "valid": {
+      "n": 4,
+      "min": 777.805,
+      "p50": 779.217,
+      "p95": 794.631,
+      "p99": 794.631,
+      "max": 794.631,
+      "mean": 782.771,
+      "raw": [779.431, 777.805, 794.631, 779.217]
+    },
+    "unknown": {
+      "n": 4,
+      "min": 651.141,
+      "p50": 666.573,
+      "p95": 682.284,
+      "p99": 682.284,
+      "max": 682.284,
+      "mean": 670.143,
+      "raw": [666.573, 680.575, 651.141, 682.284]
+    },
+    "closed": {
+      "n": 4,
+      "min": 654.291,
+      "p50": 665.171,
+      "p95": 692.467,
+      "p99": 692.467,
+      "max": 692.467,
+      "mean": 670.815,
+      "raw": [671.329, 654.291, 665.171, 692.467]
+    }
+  },
+  "raw": {
+    "pooled": {
+      "valid": {
+        "endToEndMs": [
+          400.872, 384.611, 392.248, 397.462, 385.357, 387.91, 388.387, 375.487
+        ],
+        "serverMs": [0.458, 0.432, 0.442, 0.523, 0.452, 0.469, 0.556, 0.532]
+      },
+      "valid-empty-snapshot": {
+        "endToEndMs": [
+          382.114, 381.707, 373.412, 383.474, 380.064, 377.866, 387.81, 383.462
+        ],
+        "serverMs": [0.326, 0.333, 0.336, 0.351, 0.34, 0.353, 0.335, 0.336]
+      },
+      "replaced": {
+        "endToEndMs": [
+          396.114, 379.178, 398.942, 507.086, 382.56, 382.744, 397.885, 381.544
+        ],
+        "serverMs": [0.307, 0.294, 0.297, 0.312, 0.282, 0.305, 0.297, 0.303]
+      },
+      "deleted": {
+        "endToEndMs": [
+          382.207, 391.383, 381.334, 384.62, 384.929, 381.098, 380.691, 386.121
+        ],
+        "serverMs": [0.306, 0.294, 0.314, 0.301, 0.293, 0.281, 0.294, 0.301]
+      },
+      "closed": {
+        "endToEndMs": [
+          379.431, 376.392, 386.764, 376.558, 371.913, 381.365, 373.142, 387.168
+        ],
+        "serverMs": [0.323, 0.346, 0.322, 0.347, 0.329, 0.339, 0.335, 0.33]
+      },
+      "expired": {
+        "endToEndMs": [
+          383.866, 381.436, 382.852, 388.561, 387.466, 384.271, 369.873, 382.141
+        ],
+        "serverMs": [0.335, 0.358, 0.314, 0.33, 0.345, 0.333, 0.332, 0.344]
+      },
+      "unknown": {
+        "endToEndMs": [
+          383.056, 386.753, 391.349, 384.01, 382.451, 457.944, 376.316, 386.219
+        ],
+        "serverMs": [0.3, 0.306, 0.302, 0.295, 0.289, 0.298, 0.323, 0.298]
+      },
+      "malformed": {
+        "endToEndMs": [
+          379.82, 381.471, 387.276, 384.067, 381.87, 383.01, 398.182, 385.185
+        ],
+        "serverMs": [0.205, 0.205, 0.188, 0.221, 0.191, 0.214, 0.207, 0.203]
+      }
+    }
+  }
+}

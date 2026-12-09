@@ -1,0 +1,1091 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T18:34:09.211Z",
+    "codeSha": "a0a5660f08330854d08251ae22c49670a8419a43",
+    "migrationSha": "a0a5660f08330854d08251ae22c49670a8419a43",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-lively-snow-avjqk2k5",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "area 1: latency by tier and connection mode",
+    "samplesPerCell": 8,
+    "warmup": 3,
+    "payloadSizes": {
+      "typical": {
+        "snapshotBytes": 20014,
+        "snapshotForms": 325,
+        "envelopeBytes": 5163
+      },
+      "large": {
+        "snapshotBytes": 159995,
+        "snapshotForms": 2500,
+        "envelopeBytes": 31866
+      },
+      "ceiling": {
+        "snapshotBytes": 335081,
+        "snapshotForms": 2500,
+        "envelopeBytes": 88666
+      }
+    }
+  },
+  "connectionEstablishment": {
+    "pooled": {
+      "n": 5,
+      "min": 378.639,
+      "p50": 381.402,
+      "p95": 402.605,
+      "p99": 402.605,
+      "max": 402.605,
+      "mean": 387.004,
+      "raw": [402.605, 381.402, 378.639, 380.433, 391.941]
+    },
+    "direct": {
+      "n": 5,
+      "min": 389.282,
+      "p50": 400.113,
+      "p95": 422.015,
+      "p99": 422.015,
+      "max": 422.015,
+      "mean": 402.067,
+      "raw": [389.282, 422.015, 391.63, 400.113, 407.292]
+    }
+  },
+  "results": {
+    "pooled/typical": {
+      "cell": {
+        "mode": "pooled",
+        "tier": "typical"
+      },
+      "payload": {
+        "snapshotBytes": 20014,
+        "envelopeBytes": 5163,
+        "createInputBytes": 20319,
+        "proposalListResponseBytes": 58985
+      },
+      "floors": {
+        "roundTripSelect1": {
+          "n": 60,
+          "min": 92.583,
+          "p50": 100.417,
+          "p95": 108.809,
+          "p99": 397.829,
+          "max": 397.829,
+          "mean": 105.227
+        },
+        "emptyApplicationSession": {
+          "n": 100,
+          "min": 478.946,
+          "p50": 501.894,
+          "p95": 526.909,
+          "p99": 538.357,
+          "max": 543.799,
+          "mean": 505.281
+        }
+      },
+      "create": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 595.253,
+          "p50": 602.55,
+          "p95": 637.067,
+          "p99": 637.067,
+          "max": 637.067,
+          "mean": 605.772
+        },
+        "server": {
+          "n": 8,
+          "min": 2.146,
+          "p50": 2.394,
+          "p95": 2.883,
+          "p99": 2.883,
+          "max": 2.883,
+          "mean": 2.485
+        },
+        "raw": {
+          "endToEndMs": [
+            597.01, 604.441, 637.067, 602.55, 595.253, 597.11, 603.278, 609.466
+          ],
+          "serverMs": [2.883, 2.641, 2.783, 2.37, 2.394, 2.146, 2.21, 2.453]
+        }
+      },
+      "resolve": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 394.041,
+          "p50": 408.29,
+          "p95": 422.12,
+          "p99": 422.12,
+          "max": 422.12,
+          "mean": 409.211
+        },
+        "server": {
+          "n": 8,
+          "min": 0.54,
+          "p50": 0.555,
+          "p95": 0.621,
+          "p99": 0.621,
+          "max": 0.621,
+          "mean": 0.566
+        },
+        "raw": {
+          "endToEndMs": [
+            422.12, 417.727, 394.041, 408.29, 400.529, 413.341, 407.81, 409.829
+          ],
+          "serverMs": [0.621, 0.548, 0.581, 0.557, 0.542, 0.586, 0.54, 0.555]
+        }
+      },
+      "refresh": {
+        "attempted": 24,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 21,
+          "min": 582.594,
+          "p50": 605.519,
+          "p95": 623.155,
+          "p99": 625.863,
+          "max": 625.863,
+          "mean": 603.313
+        },
+        "server": {
+          "n": 21,
+          "min": 2.448,
+          "p50": 2.69,
+          "p95": 2.952,
+          "p99": 3.245,
+          "max": 3.245,
+          "mean": 2.705
+        },
+        "raw": {
+          "endToEndMs": [
+            611.898, 582.594, 607.159, 588.402, 598.73, 625.863, 600.689,
+            582.722, 597.707, 623.155, 608.198, 589.67, 619.262, 596.485,
+            614.677, 607.78, 590.375, 594.306, 617.225, 607.16, 605.519
+          ],
+          "serverMs": [
+            2.629, 2.829, 3.245, 2.908, 2.737, 2.575, 2.656, 2.719, 2.706,
+            2.687, 2.533, 2.812, 2.465, 2.73, 2.952, 2.578, 2.69, 2.639, 2.448,
+            2.702, 2.574
+          ]
+        }
+      },
+      "submit": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 596.922,
+          "p50": 609.931,
+          "p95": 630.565,
+          "p99": 630.565,
+          "max": 630.565,
+          "mean": 612.629
+        },
+        "server": {
+          "n": 8,
+          "min": 1.779,
+          "p50": 1.957,
+          "p95": 3.001,
+          "p99": 3.001,
+          "max": 3.001,
+          "mean": 2.093
+        },
+        "raw": {
+          "endToEndMs": [
+            615.969, 596.922, 616.402, 630.565, 607.852, 609.931, 626.294,
+            597.094
+          ],
+          "serverMs": [1.957, 2.265, 2.105, 1.81, 2.01, 1.779, 1.816, 3.001]
+        }
+      },
+      "readProposalList": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 593.567,
+          "p50": 599.966,
+          "p95": 614.65,
+          "p99": 614.65,
+          "max": 614.65,
+          "mean": 602.975
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            612.885, 614.65, 599.966, 594.355, 596.195, 601.354, 593.567,
+            610.825
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        },
+        "serverExplainAnalyzeMs": {
+          "n": 8,
+          "min": 1.257,
+          "p50": 1.366,
+          "p95": 1.561,
+          "p99": 1.561,
+          "max": 1.561,
+          "mean": 1.386
+        }
+      },
+      "readRequestDetail": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 600.697,
+          "p50": 606.329,
+          "p95": 622.156,
+          "p99": 622.156,
+          "max": 622.156,
+          "mean": 608.775
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            613.255, 602.687, 606.329, 601.505, 600.697, 613.59, 622.156,
+            609.978
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      },
+      "readAuthorStatus": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 594.703,
+          "p50": 612.904,
+          "p95": 635.647,
+          "p99": 635.647,
+          "max": 635.647,
+          "mean": 616.522
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            612.904, 602.525, 619.914, 635.647, 635.089, 594.703, 611.99,
+            619.401
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      }
+    },
+    "pooled/large": {
+      "cell": {
+        "mode": "pooled",
+        "tier": "large"
+      },
+      "payload": {
+        "snapshotBytes": 159995,
+        "envelopeBytes": 31866,
+        "createInputBytes": 160300,
+        "proposalListResponseBytes": 352718
+      },
+      "floors": {
+        "roundTripSelect1": {
+          "n": 60,
+          "min": 93.494,
+          "p50": 99.458,
+          "p95": 109.639,
+          "p99": 111.553,
+          "max": 111.553,
+          "mean": 100.984
+        },
+        "emptyApplicationSession": {
+          "n": 100,
+          "min": 470.604,
+          "p50": 500.866,
+          "p95": 521.103,
+          "p99": 531.951,
+          "max": 535.095,
+          "mean": 502.955
+        }
+      },
+      "create": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 597.193,
+          "p50": 612.754,
+          "p95": 649.12,
+          "p99": 649.12,
+          "max": 649.12,
+          "mean": 616.145
+        },
+        "server": {
+          "n": 8,
+          "min": 8.136,
+          "p50": 8.605,
+          "p95": 12.708,
+          "p99": 12.708,
+          "max": 12.708,
+          "mean": 9.053
+        },
+        "raw": {
+          "endToEndMs": [
+            616.275, 612.754, 649.12, 611.264, 615.264, 597.193, 616.188,
+            611.099
+          ],
+          "serverMs": [8.136, 12.708, 8.625, 8.829, 8.197, 8.605, 8.461, 8.86]
+        }
+      },
+      "resolve": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 399.273,
+          "p50": 411.875,
+          "p95": 437.877,
+          "p99": 437.877,
+          "max": 437.877,
+          "mean": 414.859
+        },
+        "server": {
+          "n": 8,
+          "min": 1.849,
+          "p50": 1.88,
+          "p95": 2.05,
+          "p99": 2.05,
+          "max": 2.05,
+          "mean": 1.907
+        },
+        "raw": {
+          "endToEndMs": [
+            421.524, 399.273, 411.875, 419.122, 437.877, 408.951, 401.703,
+            418.549
+          ],
+          "serverMs": [1.937, 1.849, 1.858, 1.859, 2.05, 1.921, 1.9, 1.88]
+        }
+      },
+      "refresh": {
+        "attempted": 24,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 21,
+          "min": 595.619,
+          "p50": 638.795,
+          "p95": 651.874,
+          "p99": 659.246,
+          "max": 659.246,
+          "mean": 635.463
+        },
+        "server": {
+          "n": 21,
+          "min": 10.599,
+          "p50": 11.143,
+          "p95": 12.06,
+          "p99": 13.817,
+          "max": 13.817,
+          "mean": 11.26
+        },
+        "raw": {
+          "endToEndMs": [
+            624.342, 644.941, 641.091, 628.834, 648.289, 632.127, 615.475,
+            630.982, 620.593, 651.874, 632.218, 659.246, 647.49, 640.855,
+            647.313, 638.795, 625.383, 641.842, 645.857, 631.565, 595.619
+          ],
+          "serverMs": [
+            11.171, 11.004, 10.759, 10.599, 11.105, 11.291, 12.06, 10.686,
+            11.099, 11.147, 11.176, 10.944, 11.373, 11.148, 13.817, 10.968,
+            11.072, 11.143, 11.116, 11.17, 11.618
+          ]
+        }
+      },
+      "submit": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 606.226,
+          "p50": 624.556,
+          "p95": 639.114,
+          "p99": 639.114,
+          "max": 639.114,
+          "mean": 625.059
+        },
+        "server": {
+          "n": 8,
+          "min": 3.36,
+          "p50": 3.436,
+          "p95": 3.682,
+          "p99": 3.682,
+          "max": 3.682,
+          "mean": 3.459
+        },
+        "raw": {
+          "endToEndMs": [
+            638.842, 615.245, 627.524, 606.226, 624.556, 629.725, 639.114,
+            619.239
+          ],
+          "serverMs": [3.436, 3.469, 3.365, 3.682, 3.488, 3.492, 3.381, 3.36]
+        }
+      },
+      "readProposalList": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 608.914,
+          "p50": 622.538,
+          "p95": 639.601,
+          "p99": 639.601,
+          "max": 639.601,
+          "mean": 625.802
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            639.601, 638.069, 614.355, 616.239, 632.728, 633.974, 622.538,
+            608.914
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        },
+        "serverExplainAnalyzeMs": {
+          "n": 8,
+          "min": 0.888,
+          "p50": 0.939,
+          "p95": 1.142,
+          "p99": 1.142,
+          "max": 1.142,
+          "mean": 0.981
+        }
+      },
+      "readRequestDetail": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 604.503,
+          "p50": 615.199,
+          "p95": 640.65,
+          "p99": 640.65,
+          "max": 640.65,
+          "mean": 618.315
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            621.047, 640.65, 604.503, 615.93, 625.178, 614.812, 609.203, 615.199
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      },
+      "readAuthorStatus": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 596.45,
+          "p50": 603.344,
+          "p95": 622.146,
+          "p99": 622.146,
+          "max": 622.146,
+          "mean": 608.107
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            596.45, 618.46, 604.596, 602.307, 622.146, 614.791, 602.762, 603.344
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      }
+    },
+    "pooled/ceiling": {
+      "cell": {
+        "mode": "pooled",
+        "tier": "ceiling"
+      },
+      "payload": {
+        "snapshotBytes": 335081,
+        "envelopeBytes": 88666,
+        "createInputBytes": 335386,
+        "proposalListResponseBytes": 977518
+      },
+      "floors": {
+        "roundTripSelect1": {
+          "n": 60,
+          "min": 91.974,
+          "p50": 99.098,
+          "p95": 106.99,
+          "p99": 108.803,
+          "max": 108.803,
+          "mean": 99.522
+        },
+        "emptyApplicationSession": {
+          "n": 100,
+          "min": 468.858,
+          "p50": 506.115,
+          "p95": 530.098,
+          "p99": 548.828,
+          "max": 554.239,
+          "mean": 507.245
+        }
+      },
+      "create": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 609.026,
+          "p50": 627.002,
+          "p95": 655.058,
+          "p99": 655.058,
+          "max": 655.058,
+          "mean": 631.692
+        },
+        "server": {
+          "n": 8,
+          "min": 7.978,
+          "p50": 8.299,
+          "p95": 8.979,
+          "p99": 8.979,
+          "max": 8.979,
+          "mean": 8.342
+        },
+        "raw": {
+          "endToEndMs": [
+            637.79, 614.907, 638.475, 654.564, 609.026, 655.058, 616.712,
+            627.002
+          ],
+          "serverMs": [8.367, 8.206, 8.979, 8.299, 8.085, 8.487, 7.978, 8.338]
+        }
+      },
+      "resolve": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 402.937,
+          "p50": 420.699,
+          "p95": 442.915,
+          "p99": 442.915,
+          "max": 442.915,
+          "mean": 422.843
+        },
+        "server": {
+          "n": 8,
+          "min": 1.184,
+          "p50": 1.201,
+          "p95": 1.251,
+          "p99": 1.251,
+          "max": 1.251,
+          "mean": 1.213
+        },
+        "raw": {
+          "endToEndMs": [
+            434.969, 407.63, 422.054, 438.603, 402.937, 442.915, 412.939,
+            420.699
+          ],
+          "serverMs": [1.249, 1.19, 1.184, 1.251, 1.228, 1.194, 1.206, 1.201]
+        }
+      },
+      "refresh": {
+        "attempted": 24,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 21,
+          "min": 611.211,
+          "p50": 631.156,
+          "p95": 655.836,
+          "p99": 659.334,
+          "max": 659.334,
+          "mean": 633.629
+        },
+        "server": {
+          "n": 21,
+          "min": 10.503,
+          "p50": 10.912,
+          "p95": 14.357,
+          "p99": 15.456,
+          "max": 15.456,
+          "mean": 11.353
+        },
+        "raw": {
+          "endToEndMs": [
+            622.172, 636.872, 623.295, 627.23, 633.542, 628.672, 630.075,
+            621.222, 655.836, 633.017, 659.334, 628.66, 630.933, 638.073,
+            611.211, 635.468, 631.156, 624.953, 650.2, 649.815, 634.463
+          ],
+          "serverMs": [
+            10.912, 15.456, 11.733, 10.687, 11.514, 11.33, 10.503, 10.921,
+            11.368, 14.357, 10.791, 10.871, 10.636, 11.248, 10.894, 10.598,
+            10.934, 10.845, 10.692, 10.865, 11.264
+          ]
+        }
+      },
+      "submit": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 589.793,
+          "p50": 615.611,
+          "p95": 636.621,
+          "p99": 636.621,
+          "max": 636.621,
+          "mean": 615.538
+        },
+        "server": {
+          "n": 8,
+          "min": 3.811,
+          "p50": 3.898,
+          "p95": 4.243,
+          "p99": 4.243,
+          "max": 4.243,
+          "mean": 3.973
+        },
+        "raw": {
+          "endToEndMs": [
+            615.611, 600.086, 621.069, 617.719, 589.793, 636.621, 628.572,
+            614.831
+          ],
+          "serverMs": [4.243, 4.085, 3.898, 3.82, 3.811, 4.143, 3.949, 3.837]
+        }
+      },
+      "readProposalList": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 624.343,
+          "p50": 654.084,
+          "p95": 727.41,
+          "p99": 727.41,
+          "max": 727.41,
+          "mean": 677.946
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            724.306, 715.91, 700.925, 727.41, 646.773, 624.343, 629.817, 654.084
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        },
+        "serverExplainAnalyzeMs": {
+          "n": 8,
+          "min": 0.883,
+          "p50": 0.918,
+          "p95": 1.072,
+          "p99": 1.072,
+          "max": 1.072,
+          "mean": 0.961
+        }
+      },
+      "readRequestDetail": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 602.945,
+          "p50": 608.616,
+          "p95": 621.961,
+          "p99": 621.961,
+          "max": 621.961,
+          "mean": 610.918
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            612.638, 620.453, 602.945, 603.573, 621.961, 613.393, 603.762,
+            608.616
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      },
+      "readAuthorStatus": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 593.071,
+          "p50": 598.155,
+          "p95": 619.359,
+          "p99": 619.359,
+          "max": 619.359,
+          "mean": 601.803
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            619.359, 593.071, 598.155, 598.723, 613.982, 598.161, 597.555,
+            595.417
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      }
+    },
+    "direct/typical": {
+      "cell": {
+        "mode": "direct",
+        "tier": "typical"
+      },
+      "payload": {
+        "snapshotBytes": 20014,
+        "envelopeBytes": 5163,
+        "createInputBytes": 20319,
+        "proposalListResponseBytes": 58985
+      },
+      "floors": {
+        "roundTripSelect1": {
+          "n": 60,
+          "min": 94.028,
+          "p50": 99.85,
+          "p95": 107.186,
+          "p99": 388.746,
+          "max": 388.746,
+          "mean": 104.966
+        },
+        "emptyApplicationSession": {
+          "n": 100,
+          "min": 482.838,
+          "p50": 498.863,
+          "p95": 518.763,
+          "p99": 524.786,
+          "max": 546.669,
+          "mean": 501.465
+        }
+      },
+      "create": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 597.853,
+          "p50": 610.191,
+          "p95": 630.948,
+          "p99": 630.948,
+          "max": 630.948,
+          "mean": 611.8
+        },
+        "server": {
+          "n": 8,
+          "min": 2.123,
+          "p50": 2.194,
+          "p95": 2.783,
+          "p99": 2.783,
+          "max": 2.783,
+          "mean": 2.336
+        },
+        "raw": {
+          "endToEndMs": [
+            630.948, 610.191, 611.511, 601.006, 597.853, 615.553, 601.461,
+            625.879
+          ],
+          "serverMs": [2.446, 2.783, 2.473, 2.193, 2.306, 2.194, 2.123, 2.171]
+        }
+      },
+      "resolve": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 397.722,
+          "p50": 419.016,
+          "p95": 497.228,
+          "p99": 497.228,
+          "max": 497.228,
+          "mean": 431.872
+        },
+        "server": {
+          "n": 8,
+          "min": 0.556,
+          "p50": 0.575,
+          "p95": 0.621,
+          "p99": 0.621,
+          "max": 0.621,
+          "mean": 0.58
+        },
+        "raw": {
+          "endToEndMs": [
+            397.722, 419.016, 420.719, 422.8, 412.775, 484.909, 399.807, 497.228
+          ],
+          "serverMs": [0.579, 0.556, 0.575, 0.596, 0.576, 0.621, 0.567, 0.571]
+        }
+      },
+      "refresh": {
+        "attempted": 24,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 21,
+          "min": 597.565,
+          "p50": 612.238,
+          "p95": 629.225,
+          "p99": 698.9,
+          "max": 698.9,
+          "mean": 613.137
+        },
+        "server": {
+          "n": 21,
+          "min": 2.395,
+          "p50": 2.685,
+          "p95": 6.153,
+          "p99": 6.268,
+          "max": 6.268,
+          "mean": 3.084
+        },
+        "raw": {
+          "endToEndMs": [
+            618.466, 625.716, 599.265, 698.9, 610.006, 617.777, 629.225,
+            599.677, 615.018, 613.402, 598.494, 597.728, 612.838, 597.565,
+            613.299, 599.134, 598.088, 597.88, 614.527, 612.238, 606.624
+          ],
+          "serverMs": [
+            2.734, 2.931, 2.685, 2.551, 2.732, 2.583, 4.565, 3.011, 2.482,
+            2.784, 2.854, 2.436, 2.486, 2.978, 2.556, 2.482, 2.395, 2.496,
+            6.153, 6.268, 2.601
+          ]
+        }
+      },
+      "submit": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 582.512,
+          "p50": 597.258,
+          "p95": 613.063,
+          "p99": 613.063,
+          "max": 613.063,
+          "mean": 597.952
+        },
+        "server": {
+          "n": 8,
+          "min": 1.724,
+          "p50": 1.786,
+          "p95": 2.335,
+          "p99": 2.335,
+          "max": 2.335,
+          "mean": 1.947
+        },
+        "raw": {
+          "endToEndMs": [
+            613.063, 582.512, 597.258, 596.645, 598.229, 600.147, 597.193,
+            598.569
+          ],
+          "serverMs": [2.192, 2.082, 2.335, 1.96, 1.745, 1.786, 1.748, 1.724]
+        }
+      },
+      "readProposalList": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 594.626,
+          "p50": 599.627,
+          "p95": 632.104,
+          "p99": 632.104,
+          "max": 632.104,
+          "mean": 604.306
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            599.627, 632.104, 594.626, 611.454, 602.572, 601.135, 594.962,
+            597.972
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        },
+        "serverExplainAnalyzeMs": {
+          "n": 8,
+          "min": 1.272,
+          "p50": 1.316,
+          "p95": 1.648,
+          "p99": 1.648,
+          "max": 1.648,
+          "mean": 1.409
+        }
+      },
+      "readRequestDetail": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 582.829,
+          "p50": 597.007,
+          "p95": 612.998,
+          "p99": 612.998,
+          "max": 612.998,
+          "mean": 598.034
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            612.998, 589.938, 600.98, 604.79, 597.007, 594.021, 582.829, 601.711
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      },
+      "readAuthorStatus": {
+        "attempted": 11,
+        "failures": [],
+        "warmupDiscarded": 3,
+        "endToEnd": {
+          "n": 8,
+          "min": 594.856,
+          "p50": 597.566,
+          "p95": 600.809,
+          "p99": 600.809,
+          "max": 600.809,
+          "mean": 597.851
+        },
+        "server": {
+          "n": 0,
+          "min": null,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "max": null,
+          "mean": 0
+        },
+        "raw": {
+          "endToEndMs": [
+            596.179, 600.099, 600.809, 594.856, 597.679, 595.498, 597.566,
+            600.123
+          ],
+          "serverMs": [null, null, null, null, null, null, null, null]
+        }
+      }
+    }
+  }
+}

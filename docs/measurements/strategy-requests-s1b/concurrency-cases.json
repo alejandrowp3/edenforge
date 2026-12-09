@@ -1,0 +1,384 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-09T17:29:19.680Z",
+    "codeSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "migrationSha": "ae4b76ffed977ae8a88545555ca303d070465498",
+    "lastMigration": "0013_strategy_requests_foundation",
+    "lastMigrationFileSha256": "17f37d9965eb3626be268e3a2e3715dd9915af67c6b7ed672c020a0af8cd8678",
+    "node": "v24.22.1",
+    "clientOs": "win32/x64",
+    "neon": {
+      "project": "EdenForge (shared project)",
+      "branch": "s1b-measure-disposable (child of development)",
+      "compute": "ep-frosty-haze-bbzs6l71",
+      "region": "aws-us-east-1",
+      "autoscaling": {
+        "minCu": 0.25,
+        "maxCu": 0.25
+      },
+      "suspendTimeout": "project default (modification not permitted on this account)",
+      "driver": "@neondatabase/serverless Pool over WebSocket, the application's own driver"
+    },
+    "postgres": {
+      "version": "PostgreSQL 17.12 (8929cf4) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "max_connections": "112",
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "server_version": "17.12 (8929cf4)"
+    },
+    "scenario": "areas 2 and 6: concurrent contributors and lock contention",
+    "trials": [
+      [1, 40],
+      [5, 25],
+      [20, 15],
+      [50, 10]
+    ],
+    "quotas": "10 request commands/day/owner, 20 proposals/day/contributor, 40 active proposals/request, 3/contributor/request, 5 open, 30 retained, 256 receipts"
+  },
+  "strayConnectionErrors": 0,
+  "cases": {
+    "sameContributorFiveWay": [
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      },
+      {
+        "ok": 3,
+        "refusals": {
+          "limit-reached": 2
+        },
+        "proposals": 3,
+        "dense": true
+      }
+    ],
+    "snapshotRefreshedMidBurst": [
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      },
+      {
+        "refresh": "ok",
+        "ok": 0,
+        "refusals": {
+          "not-accepting": 20
+        },
+        "dense": true,
+        "nextOk": true
+      }
+    ],
+    "ownerEditWhileTwentyContributorsSubmit": {
+      "idleEndToEnd": {
+        "n": 15,
+        "min": 590.588,
+        "p50": 605.823,
+        "p95": 633.916,
+        "p99": 633.916,
+        "max": 633.916,
+        "mean": 611.001
+      },
+      "loadedEndToEnd": {
+        "n": 15,
+        "min": 792.22,
+        "p50": 1185.317,
+        "p95": 1908.223,
+        "p99": 1908.223,
+        "max": 1908.223,
+        "mean": 1178.416
+      },
+      "idleServer": {
+        "n": 15,
+        "min": 1.436,
+        "p50": 1.694,
+        "p95": 1.926,
+        "p99": 1.926,
+        "max": 1.926,
+        "mean": 1.686
+      },
+      "loadedServer": {
+        "n": 15,
+        "min": 203.37,
+        "p50": 581.254,
+        "p95": 1314.954,
+        "p99": 1314.954,
+        "max": 1314.954,
+        "mean": 582.12
+      },
+      "note": "The loaded edit starts ~0.9 s into a 20-way burst (after the sampler warm-up and the burst's own session setup)."
+    },
+    "refusalPaths": {
+      "quota-exceeded (proposal, 21st in a day)": {
+        "code": ["quota-exceeded"],
+        "endToEndMs": [597.785]
+      },
+      "quota-exceeded (request command, 11th in a day)": {
+        "code": ["limit-reached"],
+        "endToEndMs": [612.547]
+      },
+      "limit-reached (6th open request)": {
+        "code": ["limit-reached"],
+        "endToEndMs": [609.934]
+      }
+    }
+  },
+  "statementsTop": [
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_submit_proposal($1::uuid,$2::uuid, $3,",
+      "calls": "350",
+      "mean_ms": "865.655",
+      "max_ms": "2101.107",
+      "total_ms": "302979.3"
+    },
+    {
+      "query": "select public.s1b_sample($1,$2) as s",
+      "calls": "35",
+      "mean_ms": "4217.533",
+      "max_ms": "4505.375",
+      "total_ms": "147613.7"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,",
+      "calls": "101",
+      "mean_ms": "88.693",
+      "max_ms": "1314.963",
+      "total_ms": "8958.0"
+    },
+    {
+      "query": "select exists( select $2 from edenforge.deleted_accounts where account_digest = encode(sha256(convert_to($1, $3)), $4) ) as deleted",
+      "calls": "679",
+      "mean_ms": "0.163",
+      "max_ms": "10.962",
+      "total_ms": "110.4"
+    },
+    {
+      "query": "set local edenforge.runtime_capability = '4'",
+      "calls": "679",
+      "mean_ms": "0.011",
+      "max_ms": "0.098",
+      "total_ms": "7.2"
+    },
+    {
+      "query": "with fence as materialized (select pg_advisory_xact_lock_shared($1)) select set_config($4, $2, $5), pg_advisory_xact_lock_shared(hashtextext",
+      "calls": "679",
+      "mean_ms": "0.010",
+      "max_ms": "0.160",
+      "total_ms": "6.9"
+    },
+    {
+      "query": "begin",
+      "calls": "679",
+      "mean_ms": "0.003",
+      "max_ms": "0.097",
+      "total_ms": "2.2"
+    },
+    {
+      "query": "commit",
+      "calls": "451",
+      "mean_ms": "0.005",
+      "max_ms": "0.034",
+      "total_ms": "2.2"
+    },
+    {
+      "query": "select next_handle,(select count(*)::int from edenforge.strategy_proposals where request_id=$1::uuid) n from edenforge.strategy_requests whe",
+      "calls": "35",
+      "mean_ms": "0.050",
+      "max_ms": "0.086",
+      "total_ms": "1.8"
+    },
+    {
+      "query": "select handle from edenforge.strategy_request_contributors where request_id=$1::uuid order by handle",
+      "calls": "35",
+      "mean_ms": "0.029",
+      "max_ms": "0.070",
+      "total_ms": "1.0"
+    },
+    {
+      "query": "rollback",
+      "calls": "228",
+      "mean_ms": "0.004",
+      "max_ms": "0.094",
+      "total_ms": "0.9"
+    },
+    {
+      "query": "SET application_name='pkg:npm/%40neondatabase/serverless@1.2.2'",
+      "calls": "21",
+      "mean_ms": "0.021",
+      "max_ms": "0.031",
+      "total_ms": "0.4"
+    },
+    {
+      "query": "select pg_stat_statements_reset()",
+      "calls": "1",
+      "mean_ms": "0.154",
+      "max_ms": "0.154",
+      "total_ms": "0.2"
+    }
+  ],
+  "statementsOver100ms": [
+    {
+      "query": "select public.s1b_sample($1,$2) as s",
+      "calls": "35",
+      "mean_ms": "4217.533",
+      "max_ms": "4505.375",
+      "total_ms": "147613.7"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_submit_proposal($1::uuid,$2::uuid, $3,$4::int,$5::uuid,$7,",
+      "calls": "350",
+      "mean_ms": "865.655",
+      "max_ms": "2101.107",
+      "total_ms": "302979.3"
+    },
+    {
+      "query": "with s as materialized (select clock_timestamp() as t0), r as materialized (select edenforge.strategy_request_command( $1::uuid,$2::uuid,$3,$4::uuid,$5::integer",
+      "calls": "101",
+      "mean_ms": "88.693",
+      "max_ms": "1314.963",
+      "total_ms": "8958.0"
+    }
+  ]
+}

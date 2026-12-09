@@ -132,7 +132,7 @@ export const strategyRows = z.strictObject({
     z.strictObject({
       owner_id: account,
       day: z.iso.date(),
-      kind: z.enum(["request", "proposal"]),
+      kind: z.enum(["request", "proposal", "marker"]),
       count: positive,
     }),
   ),

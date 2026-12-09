@@ -1,0 +1,41 @@
+{
+  "note": "Infrastructure of the original S1b measurement compute, captured from the Neon API on 2026-12-09 before the disposable branch was deleted. No credentials.",
+  "project": {
+    "region": "aws-us-east-1",
+    "pg_version": 17,
+    "plan": "free_v3",
+    "history_retention_seconds": 21600,
+    "default_endpoint_settings": {
+      "autoscaling_limit_min_cu": 0.25,
+      "autoscaling_limit_max_cu": 0.25,
+      "suspend_timeout_seconds": 0
+    },
+    "branch_logical_size_limit_bytes": 1073741824
+  },
+  "branch": {
+    "name": "s1b-measure-disposable",
+    "id": "br-calm-poetry-bbaabowr",
+    "parent": "development",
+    "created_at": "2026-12-09T15:20:10Z",
+    "logical_size_bytes_at_stop": 118226944
+  },
+  "compute": {
+    "type": "read_write",
+    "cu_min": 0.25,
+    "cu_max": 0.25,
+    "provisioner": "k8s-neonvm",
+    "compute_release_version": "17887",
+    "pooler_mode": "transaction",
+    "suspend_timeout_seconds": 0
+  },
+  "usage_at_stop": {
+    "project_compute_time_seconds": 29416,
+    "branch_compute_time_seconds": 2020,
+    "branch_active_time_seconds": 8072,
+    "branch_data_transfer_bytes": 2438793251
+  },
+  "observations": [
+    "Concurrent runs that crashed left idle backends open; 35-50 leaked backends coincided with out-of-memory errors at 0.25 CU.",
+    "Neon reported 95% of the project storage quota while this branch held 118 MB logical plus a 6 h history window."
+  ]
+}

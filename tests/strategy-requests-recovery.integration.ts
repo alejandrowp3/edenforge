@@ -39,6 +39,13 @@ import {
   strategyCode,
   strategyRequestLink,
 } from "../src/server/strategy-requests/service.ts";
+import {
+  runContributorCommand,
+  strategyContributionSnapshot,
+} from "../src/server/strategy-requests/contributor.ts";
+import { runReviewCommand } from "../src/server/strategy-requests/review.ts";
+import { readRequestToken } from "../src/features/strategy-requests/api.ts";
+import type { ReviewCommand } from "../src/features/strategy-requests/review-api.ts";
 
 type Handle = ReturnType<typeof openDatabase>;
 type Db = Handle["db"];
@@ -213,6 +220,150 @@ test(
         ),
       );
       assert.equal(deleted.deleted, true);
+
+      // Representative P4 data on the kept request, so the artifacts carry a
+      // stable handle, an alias history, a withdrawal tombstone, a hidden
+      // proposal, a blocked identity, both markers and the marker budget.
+      const keptToken = readRequestToken(new URL(link.url).hash)!;
+      const authors = [
+        "p4r-author-one-" + suffix,
+        "p4r-author-two-" + suffix,
+        "p4r-author-three-" + suffix,
+      ];
+      const proposals = authors.map(() => uuid7());
+      const envelope = (note: string) => ({
+        version: 1 as const,
+        team: {
+          version: 1 as const,
+          name: "Synthetic recovery team",
+          strategyNotes: note,
+          slots: Array.from({ length: 6 }, () => ({ assignment: null })),
+          sidekicks: { main: null, sub: null },
+        },
+      });
+      for (const [index, author] of authors.entries())
+        await as(source.runtime, author, (tx) =>
+          runContributorCommand(tx, author, {
+            generation: source.generation,
+            commandId: uuid7(),
+            operation: {
+              kind: "submit",
+              requestId: kept,
+              proposalId: proposals[index],
+              token: keptToken,
+              expectedSnapshotVersion: 1,
+              alias: ["Alder", "Birch", "Cedar"][index],
+              content: envelope("Before the cut."),
+            },
+          }),
+        );
+      // An alias change keeps the handle and leaves the previous alias behind.
+      await as(source.runtime, authors[0], (tx) =>
+        runContributorCommand(tx, authors[0], {
+          generation: source.generation,
+          commandId: uuid7(),
+          operation: {
+            kind: "revise",
+            requestId: kept,
+            proposalId: proposals[0],
+            expectedRevision: 1,
+            expectedSnapshotVersion: 1,
+            alias: "Alder of the North",
+            content: envelope("Revised before the cut."),
+          },
+        }),
+      );
+      await as(source.runtime, authors[1], (tx) =>
+        runContributorCommand(tx, authors[1], {
+          generation: source.generation,
+          commandId: uuid7(),
+          operation: {
+            kind: "withdraw",
+            requestId: kept,
+            proposalId: proposals[1],
+            expectedRevision: 1,
+          },
+        }),
+      );
+      const moderate = async (operation: ReviewCommand["operation"]) =>
+        as(source.runtime, requester, (tx) =>
+          runReviewCommand(tx, requester, {
+            generation: source.generation,
+            commandId: uuid7(),
+            operation,
+          }),
+        );
+      const keptRevision = async () =>
+        Number(
+          (
+            await run(
+              source.admin,
+              sql`select revision from edenforge.strategy_requests where id=${kept}`,
+            )
+          )[0].revision,
+        );
+      await moderate({
+        kind: "hide",
+        requestId: kept,
+        proposalId: proposals[2],
+        expectedRevision: await keptRevision(),
+      });
+      await moderate({
+        kind: "block",
+        requestId: kept,
+        handle: 2,
+        expectedRevision: await keptRevision(),
+      });
+      await moderate({
+        kind: "seen",
+        requestId: kept,
+        proposalId: proposals[0],
+        revision: 2,
+      });
+      await moderate({
+        kind: "save",
+        requestId: kept,
+        proposalId: proposals[0],
+        revision: 2,
+      });
+      /** The P4 shape of one installation, read the same way on both sides. */
+      const strategyShape = async (db: Db) =>
+        (
+          await run(
+            db,
+            sql`select
+            (select next_handle from edenforge.strategy_requests where id=${kept}) as next_handle,
+            (select jsonb_agg(jsonb_build_array(handle,alias_history) order by handle)
+              from edenforge.strategy_request_contributors where request_id=${kept}) as roster,
+            (select jsonb_agg(jsonb_build_array(c.handle,p.alias,p.state,p.content,p.hidden,
+                p.revision,p.requester_seen_revision,p.requester_saved_revision,
+                p.requester_saved_at is not null) order by c.handle)
+              from edenforge.strategy_proposals p
+              join edenforge.strategy_request_contributors c
+                on (c.request_id,c.contributor_id)=(p.request_id,p.contributor_id)
+              where p.request_id=${kept}) as proposals,
+            (select jsonb_agg(c.handle order by c.handle)
+              from edenforge.strategy_request_blocks b
+              join edenforge.strategy_request_contributors c
+                on (c.request_id,c.contributor_id)=(b.request_id,b.contributor_id)
+              where b.request_id=${kept}) as blocked,
+            (select jsonb_agg(distinct kind) from edenforge.strategy_write_budget) as budget_kinds,
+            (select count(*)::int from edenforge.strategy_commands) as receipts`,
+          )
+        )[0];
+      const beforeCut = await strategyShape(source.admin);
+      assert.equal(Number(beforeCut.next_handle), 4);
+      assert.deepEqual(beforeCut.roster, [
+        [1, ["Alder"]],
+        [2, []],
+        [3, []],
+      ]);
+      assert.deepEqual(beforeCut.blocked, [2]);
+      assert.ok(
+        (beforeCut.budget_kinds as string[]).includes("marker"),
+        "the marker budget was never charged",
+      );
+      assert.ok(Number(beforeCut.receipts) > 0);
       const [keptDigest] = await run(
         source.admin,
         sql`select token_digest from edenforge.strategy_requests where id=${kept}`,
@@ -353,9 +504,113 @@ test(
         (error: unknown) => failureCode(error),
       );
       assert.equal(again, "request-exists");
+
+      // The P4 shape survives the restore exactly, receipts come back empty,
+      // and the restored installation still serves the marker budget kind and
+      // the merged moderation contract.
+      const afterRestore = await strategyShape(target.admin);
+      assert.deepEqual(
+        {
+          next_handle: afterRestore.next_handle,
+          roster: afterRestore.roster,
+          proposals: afterRestore.proposals,
+          blocked: afterRestore.blocked,
+        },
+        {
+          next_handle: beforeCut.next_handle,
+          roster: beforeCut.roster,
+          proposals: beforeCut.proposals,
+          blocked: beforeCut.blocked,
+        },
+      );
+      const restoredProposals = afterRestore.proposals as [
+        number,
+        string,
+        string,
+        Record<string, unknown>,
+        boolean,
+        number,
+        number,
+        number | null,
+        boolean,
+      ][];
+      assert.deepEqual(
+        restoredProposals.map((row) => [row[1], row[2], row[4]]),
+        [
+          ["Alder of the North", "active", false],
+          ["Birch", "withdrawn", false],
+          ["Cedar", "active", true],
+        ],
+      );
+      // The withdrawal tombstone is the stored content, not an empty row.
+      assert.deepEqual(restoredProposals[1][3], {
+        version: 1,
+        withdrawn: true,
+      });
+      assert.deepEqual(restoredProposals[0].slice(5), [2, 2, 2, true]);
+      // Receipts are deliberately not carried across a restore.
+      assert.equal(Number(afterRestore.receipts), 0);
+      assert.ok(
+        (afterRestore.budget_kinds as string[] | null)?.includes("marker") !==
+          undefined,
+      );
+      // The restored schema still accepts the marker kind and the merged
+      // moderation command, through the shipped service.
+      const restoredGeneration = String(restoredControl.generation);
+      const restoredMarker = await as(target.runtime, requester, (tx) =>
+        runReviewCommand(tx, requester, {
+          generation: restoredGeneration,
+          commandId: uuid7(),
+          operation: {
+            kind: "seen",
+            requestId: kept,
+            proposalId: proposals[0],
+            revision: 2,
+          },
+        }),
+      );
+      assert.equal(
+        "seenRevision" in restoredMarker && restoredMarker.seenRevision,
+        2,
+      );
+      const restoredRevision = Number(
+        (
+          await run(
+            target.admin,
+            sql`select revision from edenforge.strategy_requests where id=${kept}`,
+          )
+        )[0].revision,
+      );
+      const restoredModeration = await as(target.runtime, requester, (tx) =>
+        runReviewCommand(tx, requester, {
+          generation: restoredGeneration,
+          commandId: uuid7(),
+          operation: {
+            kind: "unblock",
+            requestId: kept,
+            handle: 2,
+            expectedRevision: restoredRevision,
+          },
+        }),
+      );
+      assert.equal(restoredModeration.kind, "unblock");
+      const [restoredBudget] = await run(
+        target.admin,
+        sql`select count(*)::int as marker from edenforge.strategy_write_budget where kind='marker'`,
+      );
+      assert.ok(Number(restoredBudget.marker) >= 1);
+      // An author of the restored installation still reads their own proposal.
+      const restoredContribution = await as(target.runtime, authors[0], (tx) =>
+        strategyContributionSnapshot(tx, authors[0], proposals[0]),
+      );
+      assert.equal(restoredContribution.handle, 1);
+      assert.equal(restoredContribution.alias, "Alder of the North");
       assert.ok(link.url.includes("/r#r="));
       t.diagnostic(
         "A v4 cut taken after a P3 delete restores the kept request unchanged, carries the tombstone, and still refuses the deleted identity",
+      );
+      t.diagnostic(
+        "The same cut carries the P4 surface: stable handles 1-3 with next_handle 4, one alias in the history, the withdrawal tombstone, a hidden proposal, a blocked identity, both markers and the marker budget kind all restore unchanged, receipts restore empty, and the restored installation still serves a marker, the merged moderation command and an author read",
       );
     } finally {
       await Promise.all(handles.map((handle) => handle.close()));

@@ -37,10 +37,18 @@
     "measure:benchmarks": "node scripts/measurements/strategy-requests-benchmarks.ts",
     "measure:ceiling": "node scripts/measurements/strategy-requests-ceiling.ts",
     "measure:storage": "node scripts/measurements/strategy-requests-storage.ts",
+    "measure:s1b:latency": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area1-latency.ts",
+    "measure:s1b:concurrency": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area2-concurrency.ts",
+    "measure:s1b:resolver": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area3-resolver.ts",
+    "measure:s1b:coldstart": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area3b-coldstart.ts",
+    "measure:s1b:receipts": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area4-receipts.ts",
+    "measure:s1b:storage": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area5-storage.ts",
+    "measure:s1b:recovery": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area7-recovery.ts",
     "test:strategy-p3": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test tests/strategy-requests-p3.integration.ts",
     "test:strategy-recovery": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test --test-timeout=300000 tests/strategy-requests-recovery.integration.ts",
     "test:strategy-p5-rehearsal": "node --conditions=react-server --env-file-if-exists=.env.p5-lab.local --test --test-timeout=600000 tests/strategy-requests-p5.rehearsal.ts",
-    "test:strategy-http": "node --test --test-timeout=300000 tests/strategy-requests-http.integration.ts"
+    "test:strategy-http": "node --test --test-timeout=300000 tests/strategy-requests-http.integration.ts",
+    "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

@@ -174,6 +174,38 @@ try {
     assert.equal(acl.public, false, `PUBLIC can execute ${fn}.`);
     assert.equal(acl.runtime, true, `Runtime cannot execute ${fn}.`);
   }
+  if (strategy) {
+    // Every proposal mutation has to carry a durable command receipt, so the
+    // primitives that write one without a receipt are closed to the runtime and
+    // reachable only from the SECURITY DEFINER command that writes it.
+    for (const fn of [
+      "strategy_submit_proposal(uuid,uuid,text,integer,uuid,text,jsonb)",
+      "strategy_enroll_contributor(uuid,uuid,text,integer)",
+      "strategy_command_actor(uuid)",
+    ]) {
+      const [acl] = await rows(
+        owner.db,
+        sql`select has_function_privilege('edenforge_runtime', ${`edenforge.${fn}`}, 'EXECUTE') runtime,
+          has_function_privilege('public', ${`edenforge.${fn}`}, 'EXECUTE') public`,
+      );
+      assert.equal(acl.public, false, `PUBLIC can execute ${fn}.`);
+      assert.equal(acl.runtime, false, `Runtime can still execute ${fn}.`);
+    }
+    for (const fn of [
+      "strategy_proposal_command(uuid,uuid,text,uuid,text,uuid,integer,jsonb)",
+      "strategy_marker_command(uuid,uuid,text,uuid,uuid,integer,jsonb)",
+      "strategy_request_command(uuid,uuid,text,uuid,integer,jsonb)",
+      "strategy_contribution_snapshot(uuid)",
+    ]) {
+      const [acl] = await rows(
+        owner.db,
+        sql`select has_function_privilege('edenforge_runtime', ${`edenforge.${fn}`}, 'EXECUTE') runtime,
+          has_function_privilege('public', ${`edenforge.${fn}`}, 'EXECUTE') public`,
+      );
+      assert.equal(acl.public, false, `PUBLIC can execute ${fn}.`);
+      assert.equal(acl.runtime, true, `Runtime cannot execute ${fn}.`);
+    }
+  }
 
   // The runtime role itself, through the application connection.
   await runtime.db.transaction(async (tx) => {
