@@ -93,11 +93,12 @@ visitors; the owner is told to replace it rather than handed a wrong one.
 
 ## Evidence
 
-| Suite                     | Covers                                                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm test:strategy-p3`   | the service and the anonymous HTTP resolver against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0013 before activation, then 0014 |
-| `pnpm test:strategy-http` | the routes over real HTTP with no database: the flag, strict parsing, the payload ceilings, resolver parity, rate limiting and the privacy headers                            |
-| `pnpm test`               | schema, payload, projection and review-MAC units                                                                                                                              |
+| Suite                         | Covers                                                                                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test:strategy-p3`       | the service and the anonymous HTTP resolver against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0013 before activation, then 0014             |
+| `pnpm test:strategy-http`     | the routes over real HTTP with no database: the flag, strict parsing, the payload ceilings, resolver parity, rate limiting and the privacy headers                                        |
+| `pnpm test:strategy-recovery` | a real v4 cut, ledger and restore round trip carrying a request deleted through the P3 command: the kept request, its tombstone and the refusal of the deleted identity after the restore |
+| `pnpm test`                   | schema, payload, projection and review-MAC units                                                                                                                                          |
 
 `test:strategy-p3` needs `.env.p3.local` with `EDENFORGE_TEST_MIGRATION_DATABASE_URL`,
 `EDENFORGE_TEST_DATABASE_URL` and `EDENFORGE_P3_DISPOSABLE_COMPUTE` pointing at a
@@ -106,6 +107,12 @@ creates its own database per run and drops it afterwards. It starts one
 development server of its own, on a port it has checked is free, and reads the
 same database through it as the schema changes underneath, so the capability
 matrix and every link state are answered by the real route.
+
+`pnpm db:verify` reads the applied journal from `drizzle/meta/_journal.json` rather
+than a hardcoded count: a capability-3 bridge installation must hold exactly the
+migrations before Strategy Requests, and a capability-4 one must hold the whole
+journal of this checkout. Migration 0013 constrains the control row to
+capability 4, so a capability-3 installation cannot exist past the bridge.
 
 ### Pending
 

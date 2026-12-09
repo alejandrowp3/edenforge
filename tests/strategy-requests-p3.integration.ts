@@ -1304,6 +1304,42 @@ test("P3 requester corrections on a disposable Neon Development database", async
   assert.equal((await resolveHttp(thirdToken)).status, 200);
   assert.equal((await resolveHttp(secondToken)).status, 404);
 
+  // A replacement that expects an older generation is refused outright, and
+  // nothing of it is stored: the digest a replacement derives belongs to the
+  // generation that command produces, never to one the row has moved past.
+  const [beforeStale] = await run(
+    owner.db,
+    sql`select key_version, token_digest, link_generation
+      from edenforge.strategy_requests where id=${first}`,
+  );
+  await refuses(
+    as(requester, (tx) =>
+      runStrategyCommand(
+        tx,
+        requester,
+        {
+          generation,
+          commandId: commandId(),
+          operation: {
+            kind: "replace",
+            requestId: first,
+            expectedRevision: thirdGeneration.revision,
+            expectedLinkGeneration: 2,
+          },
+        },
+        ring,
+      ),
+    ),
+    "link-conflict",
+  );
+  const [afterStale] = await run(
+    owner.db,
+    sql`select key_version, token_digest, link_generation
+      from edenforge.strategy_requests where id=${first}`,
+  );
+  assert.deepEqual(afterStale, beforeStale);
+  assert.equal((await resolveHttp(thirdToken)).status, 200);
+
   // The owner-only link is the way to the current link after a rotation, and a
   // key version that has left the keyring is reported rather than guessed.
   assert.equal(

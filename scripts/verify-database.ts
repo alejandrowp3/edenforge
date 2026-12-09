@@ -13,11 +13,22 @@ import {
 } from "../src/server/db/capability.ts";
 import { strategyTables } from "../src/server/db/strategy-recovery-data.ts";
 
-const journalEntries = (
+const journal = (
   JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8")) as {
-    entries: unknown[];
+    entries: { tag: string }[];
   }
-).entries.length;
+).entries;
+// The schema this release expects, and the one earlier schema the capability
+// bridge still supports, both read from the journal rather than counted by
+// hand, so a new migration cannot leave this check behind.
+const releaseMigrations = journal.length;
+const bridgeMigrations = journal.findIndex((entry) =>
+  entry.tag.endsWith("_strategy_requests_foundation"),
+);
+assert.ok(
+  bridgeMigrations > 0,
+  "The Strategy Requests migration is missing from the journal",
+);
 const owner = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
 const runtime = openDatabase("EDENFORGE_DATABASE_URL");
 const rows = async (
@@ -54,10 +65,15 @@ try {
         control.schema_capability === control.recovery_capability,
     );
   const strategy = control?.schema_capability === strategyCapability;
-  // The applied journal must match this checkout exactly, so the check follows every migration.
+  // The applied journal must match this checkout exactly. A capability-4
+  // installation holds all of it; a capability-3 one is still on the bridge and
+  // holds everything before Strategy Requests and nothing after.
   assert.equal(
     state.migrations,
-    sharing.present ? (strategy ? 14 : 13) : journalEntries,
+    sharing.present && !strategy ? bridgeMigrations : releaseMigrations,
+    sharing.present && !strategy
+      ? "A capability-3 installation must hold exactly the pre-Strategy-Requests schema"
+      : "The applied schema must match this checkout's journal exactly",
   );
   assert.ok(Number(state.forms) >= 322);
   assert.ok(Number(state.identities) >= 211);

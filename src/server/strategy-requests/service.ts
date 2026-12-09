@@ -578,6 +578,11 @@ export async function runStrategyCommand(
       // command already deleted, or whose link was replaced again since, still
       // replays its own original result. Link material the command never
       // reaches is simply absent, and the database refuses it if it is needed.
+      // The new token is derived from the generation this command expects, not
+      // from the one the row happens to show now, so the digest that is stored
+      // always belongs to the generation the command produces: the database
+      // refuses the command outright when the two no longer agree. The
+      // namespace is fixed for the life of the request, so reading it is safe.
       const row = await readOwnedRequest(tx, account, requestId);
       input = {
         expectedLinkGeneration: operation.expectedLinkGeneration,
@@ -590,7 +595,7 @@ export async function runStrategyCommand(
                   ring.current,
                   account,
                   requestId,
-                  Number(row.link_generation) + 1,
+                  operation.expectedLinkGeneration + 1,
                   String(row.link_namespace),
                 ),
               ),
