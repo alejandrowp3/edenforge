@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import config from "../next.config.ts";
@@ -20,6 +21,21 @@ const expected = {
   referrer: "no-referrer",
   robots: "noindex, nofollow",
 };
+
+/**
+ * A port nothing else holds: other sessions on this machine have development
+ * servers of their own, and none of them are disturbed.
+ */
+async function freePort() {
+  for (let candidate = 3800 + Math.floor(Math.random() * 400); ; candidate++) {
+    const free = await new Promise<boolean>((done) => {
+      const probe = createServer();
+      probe.once("error", () => done(false));
+      probe.listen(candidate, "127.0.0.1", () => probe.close(() => done(true)));
+    });
+    if (free) return candidate;
+  }
+}
 
 /** A development server of this worktree, on a port of its own. */
 async function server(flag: string | undefined, port: number) {
@@ -77,7 +93,7 @@ async function server(flag: string | undefined, port: number) {
 }
 
 test("the requester API is dark by default and reveals nothing before a session", async (t) => {
-  const app = await server(undefined, 3187);
+  const app = await server(undefined, await freePort());
   t.after(app.stop);
   for (const response of [
     await app.get("/api/strategy-requests"),
@@ -98,7 +114,7 @@ test("the requester API is dark by default and reveals nothing before a session"
 });
 
 test("the requester API bounds and refuses before a session exists", async (t) => {
-  const app = await server("1", 3188);
+  const app = await server("1", await freePort());
   t.after(app.stop);
 
   for (const body of [

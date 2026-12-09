@@ -136,18 +136,25 @@ async function state(tx: CollectionTransaction, account: string) {
   );
   const rows = (
     await tx.execute(
-      sql`select generation, state, schema_capability, recovery_capability,
-        strategy_requests_activated_at is not null as activated
-      from edenforge.cloud_team_control_backing where singleton`,
+      sql`select generation, state, schema_capability, recovery_capability
+        from edenforge.cloud_team_control_backing where singleton`,
     )
   ).rows;
   if (
     rows.length !== 1 ||
     rows[0].schema_capability !== strategyCapability ||
     rows[0].recovery_capability !== strategyCapability ||
-    rows[0].activated !== true ||
     !["ready", "disabled"].includes(String(rows[0].state))
   )
+    return fail("strategy-requests-unavailable", 503);
+  // Only now, with capability 4 established, is a capability-4 column named.
+  const activation = (
+    await tx.execute(
+      sql`select strategy_requests_activated_at is not null as activated
+        from edenforge.cloud_team_control_backing where singleton`,
+    )
+  ).rows[0];
+  if (activation?.activated !== true)
     return fail("strategy-requests-unavailable", 503);
   return z.uuid().parse(rows[0].generation);
 }
@@ -171,15 +178,6 @@ async function catalogForms(tx: CollectionTransaction) {
 }
 
 const isoOf = (value: unknown) => new Date(String(value)).toISOString();
-
-async function expiryFromNow(tx: CollectionTransaction, days: number) {
-  const row = (
-    await tx.execute(
-      sql`select statement_timestamp() + make_interval(days => ${days}) as at`,
-    )
-  ).rows[0];
-  return isoOf(row.at);
-}
 
 const requestColumns = sql`r.id, r.title, r.status, r.created_at, r.updated_at, r.expires_at,
   r.revision, r.snapshot_version, r.link_generation, r.key_version, r.link_namespace,
@@ -212,7 +210,7 @@ const summaryOf = (row: Record<string, unknown>) => ({
  * intent; the row is not locked here, because every command re-reads and locks
  * it inside the database.
  */
-async function ownedRequest(
+async function readOwnedRequest(
   tx: CollectionTransaction,
   account: string,
   requestId: string,
@@ -225,9 +223,15 @@ async function ownedRequest(
       where r.id=${requestId}::uuid and r.owner_id=${account}`,
     )
   ).rows;
-  if (rows.length !== 1) return fail("request-unavailable", 404);
-  return rows[0];
+  return rows[0] ?? null;
 }
+const ownedRequest = async (
+  tx: CollectionTransaction,
+  account: string,
+  requestId: string,
+) =>
+  (await readOwnedRequest(tx, account, requestId)) ??
+  fail("request-unavailable", 404);
 
 export async function strategyOverview(
   tx: CollectionTransaction,
@@ -371,9 +375,16 @@ export async function previewStrategySnapshot(
       )
     ).rows;
     if (existing.length) return fail("request-exists", 409);
-    expiresAt = await expiryFromNow(
-      tx,
-      z.number().int().positive().parse(input.expiresInDays),
+    // Chosen once, here, and then carried inside the signed review, so the
+    // command that confirms it fingerprints the same value however late it
+    // arrives or however often it is retried.
+    const days = z.literal([7, 30, 90]).parse(input.expiresInDays);
+    expiresAt = isoOf(
+      (
+        await tx.execute(
+          sql`select statement_timestamp() + make_interval(days => ${days}) as at`,
+        )
+      ).rows[0].at,
     );
   } else {
     const row = await ownedRequest(tx, account, input.requestId);
@@ -393,6 +404,7 @@ export async function previewStrategySnapshot(
     expiresAt,
     review: requestReview(
       ring,
+      generation,
       account,
       input.requestId,
       snapshotVersion,
@@ -404,9 +416,37 @@ export async function previewStrategySnapshot(
   };
 }
 
+/**
+ * Whether this owner already holds a live receipt for this command identity.
+ *
+ * It is read only after the recovery generation has been checked, and only to
+ * decide whether a command still has to be authorized from scratch. A replay is
+ * settled by the database, which compares the client's own input against the
+ * receipt and returns the original result, so a retry does not depend on the
+ * keyring still holding the key version its review was signed with. It never
+ * widens what a first execution may do: without a receipt, every command is
+ * authorized in full.
+ */
+async function hasReceipt(
+  tx: CollectionTransaction,
+  account: string,
+  commandId: string,
+) {
+  return (
+    (
+      await tx.execute(
+        sql`select command_id from edenforge.strategy_commands
+          where owner_id=${account} and command_id=${commandId}::uuid
+            and expires_at>statement_timestamp()`,
+      )
+    ).rows.length === 1
+  );
+}
+
 /** The reviewed snapshot, re-validated and proven to be the one that was shown. */
 function reviewedSnapshot(
   ring: Keyring,
+  generation: string,
   account: string,
   operation: {
     requestId: string;
@@ -431,6 +471,7 @@ function reviewedSnapshot(
     !verifyRequestReview(
       ring,
       operation.review,
+      generation,
       account,
       operation.requestId,
       snapshotVersion,
@@ -455,22 +496,23 @@ export async function runStrategyCommand(
   tx: CollectionTransaction,
   account: string,
   command: StrategyCommand,
-  origin: string,
   ring: Keyring = ringFromEnvironment(),
 ) {
   const generation = await state(tx, account);
   if (command.generation !== generation) return fail("stale-generation", 409);
+  const replay = await hasReceipt(tx, account, command.commandId);
   const operation = command.operation;
   const requestId = operation.requestId;
   let input: Record<string, unknown> = {};
   let expectedRevision: number | null = null;
-  let token: string | null = null;
 
   switch (operation.kind) {
     case "create": {
       const metadata = requestMetadataSchema.parse(operation.metadata);
-      const snapshot = reviewedSnapshot(ring, account, operation, 1);
-      token = deriveRequestToken(
+      const snapshot = replay
+        ? operation.snapshot
+        : reviewedSnapshot(ring, generation, account, operation, 1);
+      const token = deriveRequestToken(
         ring,
         ring.current,
         account,
@@ -492,12 +534,15 @@ export async function runStrategyCommand(
     }
     case "refresh": {
       expectedRevision = operation.expectedRevision;
-      const snapshot = reviewedSnapshot(
-        ring,
-        account,
-        operation,
-        operation.expectedSnapshotVersion + 1,
-      );
+      const snapshot = replay
+        ? operation.snapshot
+        : reviewedSnapshot(
+            ring,
+            generation,
+            account,
+            operation,
+            operation.expectedSnapshotVersion + 1,
+          );
       input = {
         expectedSnapshotVersion: operation.expectedSnapshotVersion,
         snapshot,
@@ -521,26 +566,36 @@ export async function runStrategyCommand(
     case "reopen":
       expectedRevision = operation.expectedRevision;
       if (operation.expiresInDays !== undefined)
-        input = { expiresAt: await expiryFromNow(tx, operation.expiresInDays) };
+        input = { expiresInDays: operation.expiresInDays };
       break;
     case "extend":
       expectedRevision = operation.expectedRevision;
-      input = { expiresAt: await expiryFromNow(tx, operation.expiresInDays) };
+      input = { expiresInDays: operation.expiresInDays };
       break;
     case "replace": {
       expectedRevision = operation.expectedRevision;
-      token = deriveRequestToken(
-        ring,
-        ring.current,
-        account,
-        requestId,
-        operation.expectedLinkGeneration + 1,
-        String((await ownedRequest(tx, account, requestId)).link_namespace),
-      );
+      // A replay must not depend on the row still being there: a request this
+      // command already deleted, or whose link was replaced again since, still
+      // replays its own original result. Link material the command never
+      // reaches is simply absent, and the database refuses it if it is needed.
+      const row = await readOwnedRequest(tx, account, requestId);
       input = {
         expectedLinkGeneration: operation.expectedLinkGeneration,
-        keyVersion: ring.current,
-        tokenDigest: requestTokenDigest(token),
+        ...(row
+          ? {
+              keyVersion: ring.current,
+              tokenDigest: requestTokenDigest(
+                deriveRequestToken(
+                  ring,
+                  ring.current,
+                  account,
+                  requestId,
+                  Number(row.link_generation) + 1,
+                  String(row.link_namespace),
+                ),
+              ),
+            }
+          : {}),
       };
       break;
     }
@@ -566,11 +621,6 @@ export async function runStrategyCommand(
     snapshotVersion: Number(result.snapshotVersion),
     linkGeneration: Number(result.linkGeneration),
     deleted: result.deleted === true,
-    // A replayed create or replace re-derives the same link from the stored row,
-    // so repeating a command never produces a second, different link.
-    ...(token && !result.deleted
-      ? { url: strategyRequestUrl(origin, token) }
-      : {}),
   };
 }
 
@@ -591,7 +641,21 @@ export async function resolveStrategyRequest(
   } catch {
     return null;
   }
+
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${teamFenceLock})`);
+  const ready = (
+    await tx.execute(
+      sql`select to_regprocedure('edenforge.resolve_strategy_request(text)') is not null
+        as present`,
+    )
+  ).rows[0];
+  if (ready?.present !== true)
+    return fail("strategy-requests-unavailable", 503);
+  const enabled = (
+    await tx.execute(sql`select edenforge.strategy_enabled() as enabled`)
+  ).rows[0];
+  if (enabled?.enabled !== true)
+    return fail("strategy-requests-unavailable", 503);
   const row = (
     await tx.execute(
       sql`select edenforge.resolve_strategy_request(${digest}) as request`,

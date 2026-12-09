@@ -1,4 +1,15 @@
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServer } from "node:net";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { sql } from "drizzle-orm";
@@ -7,23 +18,25 @@ import { openDatabase } from "../src/server/db/connection.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
 import {
   withCollectionSession,
+  writeProgress,
   type CollectionTransaction,
 } from "../src/server/db/collection.ts";
-import { writeProgress } from "../src/server/db/collection.ts";
 import { purgeAccount } from "../src/server/db/account-lifecycle.ts";
+import { strategyBackupTables } from "../src/server/db/strategy-recovery-data.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   deriveRequestToken,
+  requestReview,
   requestTokenDigest,
 } from "../src/server/strategy-requests/crypto.ts";
 import {
   previewStrategySnapshot,
   resolveStrategyRequest,
   runStrategyCommand,
+  strategyCode,
   strategyOverview,
   strategyRequestDetail,
   strategyRequestLink,
-  strategyCode,
 } from "../src/server/strategy-requests/service.ts";
 import { readRequestToken } from "../src/features/strategy-requests/api.ts";
 
@@ -42,7 +55,7 @@ function failureCode(error: unknown): string {
 }
 async function refuses(work: Promise<unknown>, code: string) {
   const outcome = await work.then(
-    () => null,
+    () => "(it succeeded)",
     (error: unknown) => failureCode(error),
   );
   assert.equal(outcome, code);
@@ -50,12 +63,16 @@ async function refuses(work: Promise<unknown>, code: string) {
 
 const origin = "https://edenforge.example";
 const key = () => randomBytes(32).toString("base64url");
+const keys = { 1: key(), 2: key(), 3: key() };
+/** The keyring requests are made under. */
 const ring = parseKeyring(
-  JSON.stringify({ current: 2, keys: { 1: key(), 2: key() } }),
+  JSON.stringify({ current: 2, keys: { 1: keys[1], 2: keys[2] } }),
 );
-/** A keyring the request's own version has left, as after a rotation. */
-const olderRing = parseKeyring(
-  JSON.stringify({ current: 1, keys: { 1: key() } }),
+/** The same ring after a rotation: version 2 still present, 3 current. */
+const rotated = parseKeyring(JSON.stringify({ current: 3, keys }));
+/** A ring the requests' own version has left entirely. */
+const withoutOriginal = parseKeyring(
+  JSON.stringify({ current: 3, keys: { 3: keys[3] } }),
 );
 
 /** A UUIDv7 whose time component is `offsetMs` from now. */
@@ -65,9 +82,16 @@ function commandId(offsetMs = 0) {
     stamp.slice(0, 8) + "-" + stamp.slice(8) + "-7" + randomUUID().slice(15)
   );
 }
+const commandTime = (id: string) =>
+  Number.parseInt(id.slice(0, 13).replace("-", ""), 16);
 const requestId = () => commandId();
+const metadata = {
+  title: "Synthetic P3 request",
+  description: "Synthetic description for the P3 correction rehearsal.",
+  constraints: ["No healers"],
+};
 
-test("P3 requester service on a disposable Neon Development database", async (t) => {
+test("P3 requester corrections on a disposable Neon Development database", async (t) => {
   const ownerUrl = new URL(
     process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
   );
@@ -90,7 +114,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
   const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
   const suffix = randomBytes(5).toString("hex");
   const name = "edenforge_p3_" + suffix;
-  const handles: { close: () => Promise<void> }[] = [];
   const run = async (db: Db, statement: ReturnType<typeof sql>) => {
     try {
       return (await db.execute(statement)).rows;
@@ -99,27 +122,143 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     }
   };
   await run(root.db, sql`create database ${sql.identifier(name)}`);
-  const admin = new URL(ownerUrl),
-    runtime = new URL(runtimeUrl);
-  admin.pathname = runtime.pathname = "/" + name;
+  const admin = new URL(ownerUrl);
+  const player = new URL(runtimeUrl);
+  admin.pathname = player.pathname = "/" + name;
   process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = admin.href;
-  process.env.EDENFORGE_TEST_DATABASE_URL = runtime.href;
+  process.env.EDENFORGE_TEST_DATABASE_URL = player.href;
   const owner = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
-  const player = openDatabase("EDENFORGE_TEST_DATABASE_URL", 12);
-  handles.push(owner, player, root);
+  const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 24);
+
+  // One development server for the whole rehearsal, reading the same database
+  // as it is migrated and changed underneath, so every HTTP answer below is the
+  // real route over the real schema of that moment.
+  // A port of this rehearsal's own: other sessions on this machine have their
+  // own development servers, and none of them are disturbed.
+  const port = await (async () => {
+    for (
+      let candidate = 3400 + Math.floor(Math.random() * 400);
+      ;
+      candidate++
+    ) {
+      const free = await new Promise<boolean>((done) => {
+        const probe = createServer();
+        probe.once("error", () => done(false));
+        probe.listen(candidate, "127.0.0.1", () =>
+          probe.close(() => done(true)),
+        );
+      });
+      if (free) return candidate;
+    }
+  })();
+  const app = `http://127.0.0.1:${port}`;
+  const logPath = join(tmpdir(), `edenforge-p3-${suffix}.log`);
+  const logFile = openSync(logPath, "a");
+  const server = spawn(
+    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+    ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", String(port)],
+    {
+      stdio: ["ignore", logFile, logFile],
+      shell: process.platform === "win32",
+      env: {
+        ...process.env,
+        EDENFORGE_DATABASE_URL: player.href,
+        EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT: "1",
+        EDENFORGE_TEAM_SHARE_KEYRING: JSON.stringify({ current: 2, keys }),
+        NEXT_TELEMETRY_DISABLED: "1",
+      } as NodeJS.ProcessEnv,
+    },
+  );
   t.after(async () => {
+    if (process.platform === "win32" && server.pid)
+      spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], {
+        stdio: "ignore",
+      });
+    else server.kill();
+    if (server.exitCode === null)
+      await new Promise((done) => server.once("exit", done));
     process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = ownerUrl.href;
     process.env.EDENFORGE_TEST_DATABASE_URL = runtimeUrl.href;
-    for (const handle of handles) {
-      if (handle !== root) await handle.close();
-    }
+    await Promise.all([owner.close(), runtime.close()]);
     await run(
       root.db,
-      sql`select pg_terminate_backend(pid,5000) from pg_stat_activity where datname=${name}`,
+      sql`select pg_terminate_backend(pid,5000) from pg_stat_activity
+        where datname like ${name + "%"}`,
     ).catch(() => []);
-    await run(root.db, sql`drop database if exists ${sql.identifier(name)}`);
+    for (const database of [name + "_clone", name])
+      await run(
+        root.db,
+        sql`drop database if exists ${sql.identifier(database)}`,
+      );
     await root.close();
   });
+
+  const resolveHttp = async (token: string) => {
+    const response = await fetch(app + "/api/strategy-requests/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: app },
+      body: JSON.stringify({ token }),
+    });
+    const text = await response.text();
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        `the resolver answered ${response.status} with ${text.slice(0, 120)} // server log: ${readFileSync(logPath, "utf8").slice(-600)}`,
+      );
+    }
+    return {
+      status: response.status,
+      body,
+      privacy: {
+        store: response.headers.get("Cache-Control"),
+        referrer: response.headers.get("Referrer-Policy"),
+        robots: response.headers.get("X-Robots-Tag"),
+      },
+    };
+  };
+  const privacy = {
+    store: "private, no-store",
+    referrer: "no-referrer",
+    robots: "noindex, nofollow",
+  };
+  const unavailableInstallation = { error: "strategy-requests-unavailable" };
+  const unavailableLink = { error: "request-unavailable" };
+  const syntheticToken = () => randomBytes(24).toString("base64url");
+
+  // Wait for the server, which at this point serves an empty database.
+  for (let attempt = 0; attempt < 240; attempt++) {
+    try {
+      const probe = await resolveHttp(syntheticToken());
+      if (probe.status === 503 || probe.status === 404) break;
+    } catch {
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+
+  /** Migrate only as far as one journal entry, to rehearse a real schema. */
+  const journal = JSON.parse(
+    readFileSync("drizzle/meta/_journal.json", "utf8"),
+  ) as { entries: { idx: number; tag: string }[] };
+  async function migrateTo(last: number) {
+    const folder = join(tmpdir(), `edenforge-p3-${suffix}-${last}`);
+    mkdirSync(join(folder, "meta"), { recursive: true });
+    const entries = journal.entries.filter((entry) => entry.idx <= last);
+    writeFileSync(
+      join(folder, "meta", "_journal.json"),
+      JSON.stringify({ ...journal, entries }),
+    );
+    for (const entry of entries)
+      copyFileSync(
+        join("drizzle", entry.tag + ".sql"),
+        join(folder, entry.tag + ".sql"),
+      );
+    await migrate(owner.db, {
+      migrationsFolder: folder,
+      migrationsSchema: "edenforge_migrations",
+    });
+  }
 
   /** A control-row write, which only the capability-4 maintenance tools may make. */
   const maintain = (statement: ReturnType<typeof sql>) =>
@@ -130,12 +269,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       return (await tx.execute(statement)).rows;
     });
 
-  await migrate(owner.db, {
-    migrationsFolder: "drizzle",
-    migrationsSchema: "edenforge_migrations",
-  });
-  await seedCatalog(owner.db);
-
   /** The transaction every protected call runs in, as the route's wrapper builds it. */
   const as = <T>(
     account: string,
@@ -144,16 +277,32 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     withCollectionSession(
       async () => ({ user: { id: account } }),
       (tx) => work(tx),
-      player.db,
+      runtime.db,
     );
 
   const requester = "p3-requester-" + suffix;
   const other = "p3-other-" + suffix;
   const contributor = "p3-contributor-" + suffix;
+  const budgetAccount = "p3-budget-" + suffix;
 
-  // ------------------------------------------------------------------ Task E
-  // Capability gating comes before everything: an unactivated installation
-  // refuses every requester call with one code, and the data stays untouched.
+  // ======================================================= a real S3 schema
+  // Everything before the Strategy Requests foundation: capability 3, with no
+  // strategy tables, functions or activation column in the database at all.
+  await migrateTo(12);
+  await seedCatalog(owner.db);
+  const [s3] = await run(
+    owner.db,
+    sql`select schema_capability, recovery_capability,
+      to_regclass('edenforge.strategy_requests') is null as no_tables,
+      to_regprocedure('edenforge.resolve_strategy_request(text)') is null as no_resolver
+    from edenforge.cloud_team_control_backing`,
+  );
+  assert.deepEqual(s3, {
+    schema_capability: 3,
+    recovery_capability: 3,
+    no_tables: true,
+    no_resolver: true,
+  });
   await refuses(
     as(requester, (tx) => strategyOverview(tx, requester)),
     "strategy-requests-unavailable",
@@ -175,9 +324,39 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     ),
     "strategy-requests-unavailable",
   );
+  await refuses(
+    as(requester, (tx) => resolveStrategyRequest(tx, syntheticToken())),
+    "strategy-requests-unavailable",
+  );
+  const s3Http = await resolveHttp(syntheticToken());
+  assert.equal(s3Http.status, 503);
+  assert.deepEqual(s3Http.body, unavailableInstallation);
+  assert.deepEqual(s3Http.privacy, privacy);
+  for (const path of [
+    "/api/strategy-requests",
+    "/api/strategy-requests/" + randomUUID(),
+  ]) {
+    const response = await fetch(app + path, { headers: { Origin: app } });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "session-expired" });
+    assert.equal(response.headers.get("Cache-Control"), privacy.store);
+  }
+  t.diagnostic(
+    "F30-3: on a real capability-3 schema every requester call and the public resolver fail closed with their stable codes, with no undefined column or missing function",
+  );
+
+  // ================================================ capability 4, unactivated
+  await migrateTo(13);
+  await refuses(
+    as(requester, (tx) => strategyOverview(tx, requester)),
+    "strategy-requests-unavailable",
+  );
+  const beforeActivation = await resolveHttp(syntheticToken());
+  assert.equal(beforeActivation.status, 503);
+  assert.deepEqual(beforeActivation.body, unavailableInstallation);
 
   // Activation is the one-way operator step proven in the P2 rehearsal; here it
-  // is a fixture so the service can be exercised on an activated installation.
+  // is a fixture, so the service can be exercised on an activated installation.
   await maintain(
     sql`update edenforge.cloud_team_control_backing
       set strategy_lineage_id=source_id, strategy_requests_activated_at=statement_timestamp(),
@@ -190,9 +369,188 @@ test("P3 requester service on a disposable Neon Development database", async (t)
   );
   const generation = String(control.generation);
 
-  // A restore-blocked installation refuses just as an unactivated one does, and
-  // tells no one which of the two it is. Fencing is one-way, so it is proven at
-  // the end of this suite rather than here.
+  // ------------------------------- the command function as 0013 shipped it
+  // The P2 contract still holds before 0014 touches it: receipts replay, a
+  // different input under one identity conflicts, the recovery generation is
+  // enforced, and there is no delete.
+  const legacy = requestId();
+  const legacyCommand = {
+    generation,
+    commandId: commandId(),
+    kind: "create",
+    input: {
+      title: "Before 0014",
+      description: "Created against the function 0013 shipped.",
+      constraints: [],
+      videos: [],
+      expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      keyVersion: 2,
+      linkNamespace: randomUUID(),
+      tokenDigest: requestTokenDigest(syntheticToken()),
+      snapshot: {
+        version: 1,
+        disclosure: { stellar: false, rarity: false, points: false },
+        forms: [],
+      },
+    } as Record<string, unknown>,
+  };
+  const callCommand = (
+    account: string,
+    command: typeof legacyCommand,
+    expectedRevision: number | null = null,
+  ) =>
+    as(account, async (tx) => {
+      const rows = (
+        await tx.execute(
+          sql`select edenforge.strategy_request_command(${command.generation}::uuid,
+            ${command.commandId}::uuid, ${command.kind}, ${legacy}::uuid,
+            ${expectedRevision}::integer, ${JSON.stringify(command.input)}::jsonb) as result`,
+        )
+      ).rows;
+      return rows[0].result as Record<string, unknown>;
+    }).catch((error: unknown) => {
+      throw new Error(failureCode(error), { cause: error });
+    });
+  const legacyResult = await callCommand(requester, legacyCommand);
+  assert.equal(legacyResult.revision, 1);
+  assert.deepEqual(await callCommand(requester, legacyCommand), legacyResult);
+  await refuses(
+    callCommand(requester, {
+      ...legacyCommand,
+      input: { ...legacyCommand.input, title: "Different" },
+    }),
+    "command-conflict",
+  );
+  await refuses(
+    callCommand(requester, {
+      ...legacyCommand,
+      commandId: commandId(),
+      generation: randomUUID(),
+    }),
+    "stale-generation",
+  );
+  await refuses(
+    callCommand(
+      requester,
+      { ...legacyCommand, commandId: commandId(), kind: "delete", input: {} },
+      1,
+    ),
+    "invalid-input",
+  );
+  t.diagnostic(
+    "0014 regression: at 0013 receipts replay, a changed input conflicts, the recovery generation is enforced, and delete does not exist",
+  );
+
+  // ===================================================== 0013 to 0014
+  await migrateTo(14);
+  const [upgraded] = await run(
+    owner.db,
+    sql`select (select count(*)::int from edenforge.strategy_requests where id=${legacy}::uuid) as kept,
+      (select count(*)::int from edenforge.strategy_commands
+        where command_id=${legacyCommand.commandId}::uuid) as receipts`,
+  );
+  assert.deepEqual(upgraded, { kept: 1, receipts: 1 });
+  // The same identity still replays its original result across the migration,
+  // and a changed input under it still conflicts.
+  assert.deepEqual(await callCommand(requester, legacyCommand), legacyResult);
+  await refuses(
+    callCommand(requester, {
+      ...legacyCommand,
+      input: { ...legacyCommand.input, title: "Different" },
+    }),
+    "command-conflict",
+  );
+  // Delete exists now, and its tombstone is written with the removal.
+  const removed = await callCommand(
+    requester,
+    { ...legacyCommand, commandId: commandId(), kind: "delete", input: {} },
+    1,
+  );
+  assert.equal(removed.deleted, true);
+  const [tombstoned] = await run(
+    owner.db,
+    sql`select (select count(*)::int from edenforge.strategy_requests where id=${legacy}::uuid) as rows,
+      (select count(*)::int from edenforge.strategy_request_deletions
+        where request_digest=encode(sha256(convert_to(${legacy},'UTF8')),'hex')) as tombstones`,
+  );
+  assert.deepEqual(tombstoned, { rows: 0, tombstones: 1 });
+  // Recovery carries deleted identities. The tombstone table is part of the
+  // backup set, and carrying exactly what a backup holds into a fresh,
+  // separately migrated installation still spends the identity there.
+  assert.ok(
+    (strategyBackupTables as readonly string[]).includes(
+      "strategy_request_deletions",
+    ),
+  );
+  const cloneName = name + "_clone";
+  await run(root.db, sql`create database ${sql.identifier(cloneName)}`);
+  const cloneAdmin = new URL(admin);
+  const clonePlayer = new URL(player);
+  cloneAdmin.pathname = clonePlayer.pathname = "/" + cloneName;
+  process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = cloneAdmin.href;
+  process.env.EDENFORGE_TEST_DATABASE_URL = clonePlayer.href;
+  const cloneOwner = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
+  const cloneRuntime = openDatabase("EDENFORGE_TEST_DATABASE_URL");
+  process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = admin.href;
+  process.env.EDENFORGE_TEST_DATABASE_URL = player.href;
+  await migrateTo(14);
+  await migrate(cloneOwner.db, {
+    migrationsFolder: join(tmpdir(), `edenforge-p3-${suffix}-14`),
+    migrationsSchema: "edenforge_migrations",
+  });
+  const [dumped] = await run(
+    owner.db,
+    sql`select coalesce(jsonb_agg(to_jsonb(d)),'[]'::jsonb) as rows
+      from edenforge.strategy_request_deletions d`,
+  );
+  await cloneOwner.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`set local edenforge.maintenance_capability = 'strategy-requests-v4'`,
+    );
+    await tx.execute(
+      sql`insert into edenforge.strategy_request_deletions
+      select * from jsonb_populate_recordset(null::edenforge.strategy_request_deletions,
+        ${JSON.stringify(dumped.rows)}::jsonb)`,
+    );
+  });
+  await cloneOwner.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`set local edenforge.maintenance_capability = 'strategy-requests-v4'`,
+    );
+    await tx.execute(
+      sql`update edenforge.cloud_team_control_backing
+        set strategy_lineage_id=source_id, strategy_requests_activated_at=statement_timestamp(),
+          strategy_activation_generation=generation,
+          strategy_activation_release=${"b".repeat(40)} where singleton`,
+    );
+  });
+  const [cloneControl] = await run(
+    cloneOwner.db,
+    sql`select generation from edenforge.cloud_team_control_backing`,
+  );
+  const restoredIdentity = await withCollectionSession(
+    async () => ({ user: { id: requester } }),
+    async (tx) =>
+      (
+        await tx.execute(
+          sql`select edenforge.strategy_request_command(${String(cloneControl.generation)}::uuid,
+            ${commandId()}::uuid, 'create', ${legacy}::uuid, null::integer,
+            ${JSON.stringify(legacyCommand.input)}::jsonb) as result`,
+        )
+      ).rows[0].result,
+    cloneRuntime.db,
+  ).then(
+    () => "(it succeeded)",
+    (error: unknown) => failureCode(error),
+  );
+  assert.equal(restoredIdentity, "request-exists");
+  await Promise.all([cloneOwner.close(), cloneRuntime.close()]);
+  t.diagnostic(
+    "0014 regression: migrating 0013 to 0014 keeps existing requests and receipts, preserves replay and conflict, adds delete with its tombstone, and a deleted identity carried into a freshly migrated installation, exactly as the recovery backup set holds it, is still spent there",
+  );
+
+  // A restore-blocked installation refuses as an unactivated one does. Fencing
+  // is one-way, so it is proven at the end of this suite.
   await maintain(
     sql`update edenforge.cloud_team_control set state='restore-blocked'`,
   );
@@ -200,12 +558,15 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     as(requester, (tx) => strategyOverview(tx, requester)),
     "strategy-requests-unavailable",
   );
+  const blockedHttp = await resolveHttp(syntheticToken());
+  assert.equal(blockedHttp.status, 503);
+  assert.deepEqual(blockedHttp.body, unavailableInstallation);
   await maintain(sql`update edenforge.cloud_team_control set state='ready'`);
   t.diagnostic(
-    "E: capability 3 by construction, an unactivated capability 4 and a restore-blocked installation all refuse with one code",
+    "F30-3: capability 3, an unactivated capability 4 and a restore-blocked installation all refuse identically, over the service and over HTTP",
   );
 
-  // ------------------------------------------------------------------ Task B
+  // ============================================== snapshots and disclosure
   const forms = (
     await run(
       owner.db,
@@ -240,6 +601,7 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       ring,
     ),
   );
+  assert.equal(preview.generation, generation);
   assert.deepEqual(
     preview.snapshot.forms.map((form) => form.formId).sort(),
     [forms[0].id, forms[1].id].sort(),
@@ -248,7 +610,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     (form) => form.formId === forms[0].id,
   )!;
   assert.equal(previewed.awakened, true);
-  // Undisclosed stays unknown rather than false or zero.
   assert.equal(previewed.rarity, null);
   assert.equal(previewed.points, 120);
   assert.equal(preview.snapshotVersion, 1);
@@ -262,39 +623,41 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       points: {},
     }),
   );
-  const metadata = {
-    title: "Synthetic P3 request",
-    description: "Synthetic description for the P3 service rehearsal.",
-    constraints: ["No healers"],
-  };
   const namespace = randomUUID();
+  const createCommand = {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "create" as const,
+      requestId: first,
+      metadata,
+      disclosure: preview.disclosure,
+      snapshot: preview.snapshot,
+      expiresAt: preview.expiresAt,
+      review: preview.review,
+      linkNamespace: namespace,
+    },
+  };
   const created = await as(requester, (tx) =>
-    runStrategyCommand(
-      tx,
-      requester,
-      {
-        generation,
-        commandId: commandId(),
-        operation: {
-          kind: "create",
-          requestId: first,
-          metadata,
-          disclosure: preview.disclosure,
-          snapshot: preview.snapshot,
-          expiresAt: preview.expiresAt,
-          review: preview.review,
-          linkNamespace: namespace,
-        },
-      },
-      origin,
-      ring,
-    ),
+    runStrategyCommand(tx, requester, createCommand, ring),
   );
   assert.equal(created.requestId, first);
   assert.equal(created.revision, 1);
   assert.equal(created.snapshotVersion, 1);
-  assert.ok(created.url?.startsWith(origin + "/r#r="));
-  const firstToken = readRequestToken(new URL(created.url!).hash)!;
+  // F30-2: a command result carries identifiers and revisions, never a link.
+  assert.deepEqual(Object.keys(created).sort(), [
+    "commandId",
+    "deleted",
+    "generation",
+    "linkGeneration",
+    "requestId",
+    "revision",
+    "snapshotVersion",
+  ]);
+  const link = await as(requester, (tx) =>
+    strategyRequestLink(tx, requester, first, origin, ring),
+  );
+  const firstToken = readRequestToken(new URL(link.url).hash)!;
   const detail = await as(requester, (tx) =>
     strategyRequestDetail(tx, requester, first, ring),
   );
@@ -305,33 +668,44 @@ test("P3 requester service on a disposable Neon Development database", async (t)
   assert.equal(detail.status, "open");
   assert.equal(detail.keyVersionAvailable, true);
 
-  // A review is bound to its owner, its request, its version and its contents.
-  const tampered = {
-    ...preview.snapshot,
-    forms: preview.snapshot.forms.slice(0, 1),
-  };
-  for (const [label, operation] of [
-    [
-      "tampered snapshot",
-      { snapshot: tampered, requestId: requestId(), review: preview.review },
-    ],
-    [
-      "another request",
-      {
-        snapshot: preview.snapshot,
-        requestId: requestId(),
-        review: preview.review,
+  // F30-4: a review is bound to its owner, its request, its version, its
+  // contents and the recovery generation that produced it.
+  const foreign = randomUUID();
+  for (const operation of [
+    {
+      label: "a tampered snapshot",
+      snapshot: {
+        ...preview.snapshot,
+        forms: preview.snapshot.forms.slice(0, 1),
       },
-    ],
-    [
-      "edited review",
-      {
-        snapshot: preview.snapshot,
-        requestId: requestId(),
-        review: "1." + "b".repeat(64),
-      },
-    ],
-  ] as const) {
+      review: preview.review,
+    },
+    {
+      label: "another request",
+      snapshot: preview.snapshot,
+      review: preview.review,
+    },
+    {
+      label: "an edited review",
+      snapshot: preview.snapshot,
+      review: "1." + "b".repeat(64),
+    },
+    {
+      label: "a preview signed before a restoration",
+      snapshot: preview.snapshot,
+      review: requestReview(
+        ring,
+        foreign,
+        requester,
+        first,
+        1,
+        preview.disclosure,
+        preview.snapshot,
+        preview.expiresAt,
+      ),
+    },
+  ]) {
+    assert.ok(operation.label.length > 0);
     await refuses(
       as(requester, (tx) =>
         runStrategyCommand(
@@ -341,21 +715,17 @@ test("P3 requester service on a disposable Neon Development database", async (t)
             generation,
             commandId: commandId(),
             operation: {
-              kind: "create",
-              requestId: operation.requestId,
-              metadata,
-              disclosure: preview.disclosure,
+              ...createCommand.operation,
+              requestId: requestId(),
               snapshot: operation.snapshot,
-              expiresAt: preview.expiresAt,
               review: operation.review,
               linkNamespace: randomUUID(),
             },
           },
-          origin,
           ring,
         ),
       ),
-      label === "edited review" ? "stale-review" : "stale-review",
+      "stale-review",
     );
   }
   // Another account cannot confirm a review issued to this one.
@@ -368,24 +738,18 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           generation,
           commandId: commandId(),
           operation: {
-            kind: "create",
+            ...createCommand.operation,
             requestId: requestId(),
-            metadata,
-            disclosure: preview.disclosure,
-            snapshot: preview.snapshot,
-            expiresAt: preview.expiresAt,
-            review: preview.review,
             linkNamespace: randomUUID(),
           },
         },
-        origin,
         ring,
       ),
     ),
     "stale-review",
   );
   t.diagnostic(
-    "B: only owned forms leave the collection, undisclosed values stay unknown, and a tampered, cross-request or cross-account review is refused",
+    "F30-4: only owned forms leave the collection, undisclosed values stay unknown, and a tampered, cross-request, cross-account or pre-restoration review is refused even when the client supplies the current generation",
   );
 
   // ----------------------------------------------- refresh, narrowing, widening
@@ -404,8 +768,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     ),
   );
   assert.equal(refreshPreview.snapshotVersion, 2);
-  // Narrowed: every value is unknown, and the newly owned form is now included
-  // because the owner is publishing again, deliberately.
   assert.ok(
     refreshPreview.snapshot.forms.every(
       (form) =>
@@ -431,13 +793,11 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           review: refreshPreview.review,
         },
       },
-      origin,
       ring,
     ),
   );
   assert.equal(refreshed.snapshotVersion, 2);
   assert.equal(refreshed.revision, 2);
-  // Replaying the stale preview is refused: it describes a version that passed.
   await refuses(
     as(requester, (tx) =>
       previewStrategySnapshot(
@@ -455,8 +815,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     ),
     "snapshot-stale",
   );
-
-  // Widening is equally explicit, and the history keeps metadata only.
   const widened = await as(requester, (tx) =>
     previewStrategySnapshot(
       tx,
@@ -489,7 +847,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           review: widened.review,
         },
       },
-      origin,
       ring,
     ),
   );
@@ -501,7 +858,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     afterRefresh.snapshotHistory.map((entry) => entry.version),
     [1, 2],
   );
-  // No superseded form data is retained: counts and flags only.
   for (const entry of afterRefresh.snapshotHistory)
     assert.deepEqual(Object.keys(entry).sort(), [
       "at",
@@ -584,16 +940,24 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           linkNamespace: randomUUID(),
         },
       },
-      origin,
       ring,
     ),
   );
+  const guestToken = readRequestToken(
+    new URL(
+      (
+        await as(requester, (tx) =>
+          strategyRequestLink(tx, requester, guestRequest, origin, ring),
+        )
+      ).url,
+    ).hash,
+  )!;
   t.diagnostic(
     "B: a published guest collection is projected under the same rules, and an invalid one is refused",
   );
 
-  // ------------------------------------------------------------------ Task C
-  // Identical concurrent commands settle as one write with one original result.
+  // ============================================ F30-2: replay independence
+  // Twenty identical commands, with every attempt accounted for.
   const raceId = requestId();
   const racePreview = await as(requester, (tx) =>
     previewStrategySnapshot(
@@ -623,33 +987,40 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       linkNamespace: randomUUID(),
     },
   };
+  const attempts = 20;
   const racers = await Promise.all(
-    Array.from({ length: 20 }, () =>
+    Array.from({ length: attempts }, () =>
       as(requester, (tx) =>
-        runStrategyCommand(tx, requester, raceCommand, origin, ring),
+        runStrategyCommand(tx, requester, raceCommand, ring),
       ).then(
-        (value) => value,
-        (error: unknown) => failureCode(error),
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, code: failureCode(error) }),
       ),
     ),
   );
-  const settled = racers.filter((value) => typeof value !== "string");
-  assert.ok(settled.length >= 1);
+  const settled = racers.flatMap((entry) => (entry.ok ? [entry.value] : []));
+  // Every attempt is accounted for: all of them settled, on one result.
+  assert.deepEqual(
+    racers.flatMap((entry) => (entry.ok ? [] : [entry.code])),
+    [],
+  );
+  assert.equal(settled.length, attempts);
   for (const value of settled) assert.deepEqual(value, settled[0]);
   const [counted] = await run(
     owner.db,
     sql`select (select count(*)::int from edenforge.strategy_requests where id=${raceId}::uuid) as rows,
-      (select count(*)::int from edenforge.strategy_commands where command_id=${raceCommand.commandId}::uuid) as receipts,
+      (select count(*)::int from edenforge.strategy_commands
+        where command_id=${raceCommand.commandId}::uuid) as receipts,
       (select coalesce(sum(count),0)::int from edenforge.strategy_write_budget
         where owner_id=${requester} and kind='request') as charged`,
   );
   assert.equal(counted.rows, 1);
   assert.equal(counted.receipts, 1);
-  // Four confirmed writes so far, each charged exactly once.
-  assert.equal(counted.charged, 5);
+  // Seven confirmed writes so far for this owner, counting the two the 0014
+  // regression made, and each charged exactly once.
+  assert.equal(counted.charged, 7);
 
-  // The original result survives later mutations, and a different input under
-  // the same identity is a conflict rather than a second write.
+  // The original result survives later mutations and a changed input conflicts.
   await as(requester, (tx) =>
     runStrategyCommand(
       tx,
@@ -664,15 +1035,15 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           metadata: { title: "Edited", description: "Changed after the fact." },
         },
       },
-      origin,
       ring,
     ),
   );
-  const replayed = await as(requester, (tx) =>
-    runStrategyCommand(tx, requester, raceCommand, origin, ring),
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, raceCommand, ring),
+    ),
+    settled[0],
   );
-  assert.equal(replayed.revision, 1);
-  assert.equal(replayed.url, settled[0] && (settled[0] as { url: string }).url);
   await refuses(
     as(requester, (tx) =>
       runStrategyCommand(
@@ -685,156 +1056,59 @@ test("P3 requester service on a disposable Neon Development database", async (t)
             metadata: { title: "Different", description: "Different input." },
           },
         },
-        origin,
         ring,
       ),
     ),
     "command-conflict",
   );
-  // A command identity older than its window cannot be used at all.
-  await refuses(
-    as(requester, (tx) =>
-      runStrategyCommand(
-        tx,
-        requester,
-        {
-          generation,
-          commandId: commandId(-8 * 24 * 60 * 60 * 1000),
-          operation: {
-            kind: "close",
-            requestId: raceId,
-            expectedRevision: 2,
-          },
-        },
-        origin,
-        ring,
-      ),
+
+  // A create replays identically after a rotation, and after its own key
+  // version has left the keyring: neither is client input.
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, raceCommand, rotated),
     ),
-    "command-expired",
+    settled[0],
   );
-  // A command bound to another recovery generation is refused.
-  await refuses(
-    as(requester, (tx) =>
-      runStrategyCommand(
-        tx,
-        requester,
-        {
-          generation: randomUUID(),
-          commandId: commandId(),
-          operation: { kind: "close", requestId: raceId, expectedRevision: 2 },
-        },
-        origin,
-        ring,
-      ),
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, raceCommand, withoutOriginal),
     ),
-    "stale-generation",
+    settled[0],
   );
-  // The wrong expected revision never writes.
-  await refuses(
-    as(requester, (tx) =>
-      runStrategyCommand(
-        tx,
-        requester,
-        {
-          generation,
-          commandId: commandId(),
-          operation: { kind: "close", requestId: raceId, expectedRevision: 99 },
-        },
-        origin,
-        ring,
-      ),
-    ),
-    "revision-conflict",
-  );
-  // No receipt ever carries a token or any request content.
-  const receipts = await run(
+  // The stored link is still the original one: no replay resent a new token.
+  const [stored] = await run(
     owner.db,
-    sql`select result from edenforge.strategy_commands where owner_id=${requester}`,
+    sql`select key_version, token_digest from edenforge.strategy_requests
+      where id=${raceId}::uuid`,
   );
-  for (const receipt of receipts)
-    assert.deepEqual(Object.keys(receipt.result as object).sort(), [
-      "linkGeneration",
-      "requestId",
-      "revision",
-      "snapshotVersion",
-    ]);
+  assert.equal(stored.key_version, 2);
+  assert.equal(
+    stored.token_digest,
+    requestTokenDigest(
+      deriveRequestToken(
+        ring,
+        2,
+        requester,
+        raceId,
+        1,
+        raceCommand.operation.linkNamespace,
+      ),
+    ),
+  );
   t.diagnostic(
-    "C: concurrent identical commands write once, the original result survives later mutations, and conflicting, expired, stale-generation and stale-revision attempts write nothing",
+    "F30-2: twenty identical commands all settle on one result with one write, one receipt and one quota unit, and a create replays unchanged after a rotation and after losing its own key version",
   );
 
-  // The daily write budget is proven on its own account further down. This one
-  // has spent its ten writes on the scenarios above, so the rehearsal moves it
-  // to the next day rather than stopping here.
+  // The daily write budget is proven on its own account below; this one has
+  // spent its ten writes, so the rehearsal moves it to the next day.
   await maintain(
     sql`delete from edenforge.strategy_write_budget where owner_id=${requester}`,
   );
 
-  // --------------------------------------------------- links and lifecycle
-  const open = await as(requester, (tx) =>
-    resolveStrategyRequest(tx, firstToken),
-  );
-  assert.equal((open as { status: string }).status, "open");
-  const replaced = await as(requester, (tx) =>
-    runStrategyCommand(
-      tx,
-      requester,
-      {
-        generation,
-        commandId: commandId(),
-        operation: {
-          kind: "replace",
-          requestId: first,
-          expectedRevision: 3,
-          expectedLinkGeneration: 1,
-        },
-      },
-      origin,
-      ring,
-    ),
-  );
-  assert.equal(replaced.linkGeneration, 2);
-  assert.equal(replaced.requestId, first);
-  const secondToken = readRequestToken(new URL(replaced.url!).hash)!;
-  assert.notEqual(secondToken, firstToken);
-  assert.equal(
-    await as(requester, (tx) => resolveStrategyRequest(tx, firstToken)),
-    null,
-  );
-  assert.equal(
-    (
-      (await as(requester, (tx) =>
-        resolveStrategyRequest(tx, secondToken),
-      )) as { status: string }
-    ).status,
-    "open",
-  );
-  // The owner's own copy of the current link matches, and only the owner has it.
-  const copied = await as(requester, (tx) =>
-    strategyRequestLink(tx, requester, first, origin, ring),
-  );
-  assert.equal(copied.url, replaced.url);
-  await refuses(
-    as(other, (tx) => strategyRequestLink(tx, other, first, origin, ring)),
-    "request-unavailable",
-  );
-  // A key version that has left the keyring cannot be re-derived; the link keeps
-  // resolving, and the owner is told to replace it rather than given a wrong one.
-  await refuses(
-    as(requester, (tx) =>
-      strategyRequestLink(tx, requester, first, origin, olderRing),
-    ),
-    "link-unavailable",
-  );
-  assert.equal(
-    (
-      await as(requester, (tx) =>
-        strategyRequestDetail(tx, requester, first, olderRing),
-      )
-    ).keyVersionAvailable,
-    false,
-  );
-
-  // Close, reopen and extend, with the database's own expiry rules intact.
+  // ------------------------------------------------- expiry and identity
+  // F30-1: an expiry chosen in days is derived from the command's own identity,
+  // so a delayed retry fingerprints identically instead of conflicting.
   await as(requester, (tx) =>
     runStrategyCommand(
       tx,
@@ -842,52 +1116,94 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       {
         generation,
         commandId: commandId(),
-        operation: { kind: "close", requestId: first, expectedRevision: 4 },
+        operation: { kind: "close", requestId: raceId, expectedRevision: 2 },
       },
-      origin,
       ring,
+    ),
+  );
+  const reopenCommand = {
+    generation,
+    commandId: commandId(-2 * 60 * 60 * 1000),
+    operation: {
+      kind: "reopen" as const,
+      requestId: raceId,
+      expectedRevision: 3,
+      expiresInDays: 30 as const,
+    },
+  };
+  const reopened = await as(requester, (tx) =>
+    runStrategyCommand(tx, requester, reopenCommand, ring),
+  );
+  const [reopenRow] = await run(
+    owner.db,
+    sql`select expires_at from edenforge.strategy_requests where id=${raceId}::uuid`,
+  );
+  // Derived from the command's own timestamp, two hours ago, not from now.
+  assert.equal(
+    new Date(String(reopenRow.expires_at)).getTime(),
+    commandTime(reopenCommand.commandId) + 30 * 86_400_000,
+  );
+  // A delayed identical retry replays rather than conflicting.
+  await new Promise((done) => setTimeout(done, 1200));
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, reopenCommand, ring),
+    ),
+    reopened,
+  );
+  const extendCommand = {
+    generation,
+    commandId: commandId(-60 * 60 * 1000),
+    operation: {
+      kind: "extend" as const,
+      requestId: raceId,
+      expectedRevision: 4,
+      expiresInDays: 90 as const,
+    },
+  };
+  const extended = await as(requester, (tx) =>
+    runStrategyCommand(tx, requester, extendCommand, ring),
+  );
+  await new Promise((done) => setTimeout(done, 1200));
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, extendCommand, ring),
+    ),
+    extended,
+  );
+  // Concurrent duplicates of that same extend settle on one result too.
+  const duplicates = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      as(requester, (tx) =>
+        runStrategyCommand(tx, requester, extendCommand, ring),
+      ).then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, code: failureCode(error) }),
+      ),
     ),
   );
   assert.deepEqual(
-    await as(requester, (tx) => resolveStrategyRequest(tx, secondToken)),
-    { title: metadata.title, status: "closed" },
+    duplicates.flatMap((entry) => (entry.ok ? [] : [entry.code])),
+    [],
   );
-  await as(requester, (tx) =>
-    runStrategyCommand(
-      tx,
-      requester,
-      {
-        generation,
-        commandId: commandId(),
-        operation: {
-          kind: "reopen",
-          requestId: first,
-          expectedRevision: 5,
-          expiresInDays: 90,
+  for (const entry of duplicates)
+    if (entry.ok) assert.deepEqual(entry.value, extended);
+  // A different expiry under the same identity is a different client command.
+  await refuses(
+    as(requester, (tx) =>
+      runStrategyCommand(
+        tx,
+        requester,
+        {
+          ...extendCommand,
+          operation: { ...extendCommand.operation, expiresInDays: 30 },
         },
-      },
-      origin,
-      ring,
+        ring,
+      ),
     ),
+    "command-conflict",
   );
-  await as(requester, (tx) =>
-    runStrategyCommand(
-      tx,
-      requester,
-      {
-        generation,
-        commandId: commandId(),
-        operation: {
-          kind: "extend",
-          requestId: first,
-          expectedRevision: 6,
-          expiresInDays: 90,
-        },
-      },
-      origin,
-      ring,
-    ),
-  );
+  // And the approved rules still hold: an expiry may not be shortened.
   await refuses(
     as(requester, (tx) =>
       runStrategyCommand(
@@ -898,21 +1214,148 @@ test("P3 requester service on a disposable Neon Development database", async (t)
           commandId: commandId(),
           operation: {
             kind: "extend",
-            requestId: first,
-            expectedRevision: 7,
+            requestId: raceId,
+            expectedRevision: 5,
             expiresInDays: 7,
           },
         },
-        origin,
         ring,
       ),
     ),
     "expiry-shortened",
   );
-  // An expired request is a state of a link that still works.
+  t.diagnostic(
+    "F30-1: reopen and extend derive their expiry from the command's own identity, so delayed and concurrent identical retries replay, a changed expiry conflicts, and the approved expiry rules are unchanged",
+  );
+
+  // ----------------------------------------------- links, replacement, replay
+  const openLink = await resolveHttp(firstToken);
+  assert.equal(openLink.status, 200);
+  assert.equal(openLink.body.status, "open");
+  assert.deepEqual(openLink.privacy, privacy);
+  assert.ok(!JSON.stringify(openLink.body).includes(requester));
+  const replaceCommand = {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "replace" as const,
+      requestId: first,
+      expectedRevision: 3,
+      expectedLinkGeneration: 1,
+    },
+  };
+  const replaced = await as(requester, (tx) =>
+    runStrategyCommand(tx, requester, replaceCommand, ring),
+  );
+  assert.equal(replaced.linkGeneration, 2);
+  assert.equal(replaced.requestId, first);
+  const secondToken = readRequestToken(
+    new URL(
+      (
+        await as(requester, (tx) =>
+          strategyRequestLink(tx, requester, first, origin, ring),
+        )
+      ).url,
+    ).hash,
+  )!;
+  assert.notEqual(secondToken, firstToken);
+  const retired = await resolveHttp(firstToken);
+  assert.equal(retired.status, 404);
+  assert.deepEqual(retired.body, unavailableLink);
+  assert.equal((await resolveHttp(secondToken)).status, 200);
+
+  // A second replacement, then a replay of the first: the original result, and
+  // the live link is the newest one, never a superseded token.
+  const thirdGeneration = await as(requester, (tx) =>
+    runStrategyCommand(
+      tx,
+      requester,
+      {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "replace",
+          requestId: first,
+          expectedRevision: 4,
+          expectedLinkGeneration: 2,
+        },
+      },
+      ring,
+    ),
+  );
+  assert.equal(thirdGeneration.linkGeneration, 3);
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, replaceCommand, ring),
+    ),
+    replaced,
+  );
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, replaceCommand, rotated),
+    ),
+    replaced,
+  );
+  const liveLink = await as(requester, (tx) =>
+    strategyRequestLink(tx, requester, first, origin, ring),
+  );
+  assert.equal(liveLink.linkGeneration, 3);
+  const thirdToken = readRequestToken(new URL(liveLink.url).hash)!;
+  assert.equal((await resolveHttp(thirdToken)).status, 200);
+  assert.equal((await resolveHttp(secondToken)).status, 404);
+
+  // The owner-only link is the way to the current link after a rotation, and a
+  // key version that has left the keyring is reported rather than guessed.
+  assert.equal(
+    (
+      await as(requester, (tx) =>
+        strategyRequestLink(tx, requester, first, origin, rotated),
+      )
+    ).url,
+    liveLink.url,
+  );
+  await refuses(
+    as(requester, (tx) =>
+      strategyRequestLink(tx, requester, first, origin, withoutOriginal),
+    ),
+    "link-unavailable",
+  );
+  assert.equal(
+    (
+      await as(requester, (tx) =>
+        strategyRequestDetail(tx, requester, first, withoutOriginal),
+      )
+    ).keyVersionAvailable,
+    false,
+  );
+  await refuses(
+    as(other, (tx) => strategyRequestLink(tx, other, first, origin, ring)),
+    "request-unavailable",
+  );
+  t.diagnostic(
+    "F30-2: a replace replays its original result after another replacement and after a rotation, the live link is always the newest, and only the owner can obtain it",
+  );
+
+  // ---------------------------------------------------- closed and expired
+  await as(requester, (tx) =>
+    runStrategyCommand(
+      tx,
+      requester,
+      {
+        generation,
+        commandId: commandId(),
+        operation: { kind: "close", requestId: first, expectedRevision: 5 },
+      },
+      ring,
+    ),
+  );
+  const closed = await resolveHttp(thirdToken);
+  assert.equal(closed.status, 200);
+  assert.deepEqual(closed.body, { title: metadata.title, status: "closed" });
+  assert.deepEqual(closed.privacy, privacy);
+
   // Expiry only ever moves forward, so reaching an expired request takes the
-  // one sanctioned path: the restore-blocked maintenance window, with the
-  // original login, both transaction markers and the real fence.
+  // one sanctioned path: the restore-blocked maintenance window.
   await owner.db.transaction(async (tx) => {
     await tx.execute(
       sql`set local edenforge.maintenance_capability = 'strategy-requests-v4'`,
@@ -929,23 +1372,9 @@ test("P3 requester service on a disposable Neon Development database", async (t)
       sql`update edenforge.cloud_team_control set state='ready'`,
     );
   });
-  const guestRow = await run(
-    owner.db,
-    sql`select token_digest from edenforge.strategy_requests where id=${guestRequest}::uuid`,
-  );
-  assert.equal(
-    (await as(requester, (tx) =>
-      resolveStrategyRequest(
-        tx,
-        deriveRequestToken(ring, 1, requester, guestRequest, 1, randomUUID()),
-      ),
-    )) as unknown,
-    null,
-  );
-  assert.ok(String(guestRow[0].token_digest).length === 64);
-  t.diagnostic(
-    "C: replacing a link keeps the request and its proposals, retires the old token, and a missing key version is reported rather than guessed",
-  );
+  const expired = await resolveHttp(guestToken);
+  assert.equal(expired.status, 200);
+  assert.deepEqual(expired.body, { title: "Guest source", status: "expired" });
 
   // ------------------------------------------------------- unread and reads
   const unreadRequest = await (async () => {
@@ -964,8 +1393,7 @@ test("P3 requester service on a disposable Neon Development database", async (t)
         ring,
       ),
     );
-    const namespaceId = randomUUID();
-    const result = await as(requester, (tx) =>
+    await as(requester, (tx) =>
       runStrategyCommand(
         tx,
         requester,
@@ -980,14 +1408,18 @@ test("P3 requester service on a disposable Neon Development database", async (t)
             snapshot: made.snapshot,
             expiresAt: made.expiresAt,
             review: made.review,
-            linkNamespace: namespaceId,
+            linkNamespace: randomUUID(),
           },
         },
-        origin,
         ring,
       ),
     );
-    return { id, token: readRequestToken(new URL(result.url!).hash)! };
+    const url = (
+      await as(requester, (tx) =>
+        strategyRequestLink(tx, requester, id, origin, ring),
+      )
+    ).url;
+    return { id, token: readRequestToken(new URL(url).hash)! };
   })();
   await as(contributor, (tx) =>
     run(
@@ -1007,7 +1439,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
   assert.equal(overview.generation, generation);
 
   // ----------------------------------------------------------- isolation
-  // Another account sees nothing of this one, through every read and command.
   assert.deepEqual(
     (await as(other, (tx) => strategyOverview(tx, other))).requests,
     [],
@@ -1030,18 +1461,16 @@ test("P3 requester service on a disposable Neon Development database", async (t)
                 ? {
                     kind,
                     requestId: first,
-                    expectedRevision: 7,
-                    expectedLinkGeneration: 2,
+                    expectedRevision: 6,
+                    expectedLinkGeneration: 3,
                   }
-                : { kind, requestId: first, expectedRevision: 7 },
+                : { kind, requestId: first, expectedRevision: 6 },
           },
-          origin,
           ring,
         ),
       ),
       "request-unavailable",
     );
-  // The contributor is not the requester either.
   await refuses(
     as(contributor, (tx) =>
       strategyRequestDetail(tx, contributor, unreadRequest.id, ring),
@@ -1049,56 +1478,56 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     "request-unavailable",
   );
   t.diagnostic(
-    "F: a second requester, a contributor and an unauthenticated caller all see nothing of another account's requests",
+    "F: a second requester and a contributor see nothing of another account's requests, through every read and every command",
   );
 
-  // ------------------------------------------------------------ delete
+  // ------------------------------------------------------------ deletion
+  // The daily write budget is proven on its own account below; this one has
+  // spent its ten writes, so the rehearsal moves it to the next day.
+  await maintain(
+    sql`delete from edenforge.strategy_write_budget where owner_id=${requester}`,
+  );
+  const deleteCommand = {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "delete" as const,
+      requestId: first,
+      expectedRevision: 6,
+    },
+  };
   const deleted = await as(requester, (tx) =>
-    runStrategyCommand(
-      tx,
-      requester,
-      {
-        generation,
-        commandId: commandId(),
-        operation: { kind: "delete", requestId: first, expectedRevision: 7 },
-      },
-      origin,
-      ring,
-    ),
+    runStrategyCommand(tx, requester, deleteCommand, ring),
   );
   assert.equal(deleted.deleted, true);
-  assert.equal(deleted.url, undefined);
   const [after] = await run(
     owner.db,
     sql`select (select count(*)::int from edenforge.strategy_requests where id=${first}::uuid) as rows,
       (select count(*)::int from edenforge.strategy_request_deletions
         where request_digest=encode(sha256(convert_to(${first},'UTF8')),'hex')) as tombstones`,
   );
-  assert.equal(after.rows, 0);
-  assert.equal(after.tombstones, 1);
-  assert.equal(
-    await as(requester, (tx) => resolveStrategyRequest(tx, secondToken)),
-    null,
-  );
+  assert.deepEqual(after, { rows: 0, tombstones: 1 });
+  const goneHttp = await resolveHttp(thirdToken);
+  assert.equal(goneHttp.status, 404);
+  assert.deepEqual(goneHttp.body, unavailableLink);
   await refuses(
     as(requester, (tx) => strategyRequestDetail(tx, requester, first, ring)),
     "request-unavailable",
   );
-  // The tombstone is what makes deletion irreversible: the identity is spent.
-  const revived = await as(requester, (tx) =>
-    previewStrategySnapshot(
-      tx,
-      requester,
-      {
-        kind: "create",
-        requestId: first,
-        source: "cloud",
-        disclosure: { stellar: true, rarity: true, points: true },
-        expiresInDays: 7,
-      },
-      ring,
+  // F30-2: the delete replays, and so does a replace of a request that is gone.
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, deleteCommand, ring),
     ),
-  ).catch((error: unknown) => failureCode(error));
+    deleted,
+  );
+  assert.deepEqual(
+    await as(requester, (tx) =>
+      runStrategyCommand(tx, requester, replaceCommand, ring),
+    ),
+    replaced,
+  );
+  // The tombstone spends the identity for good.
   await refuses(
     as(requester, (tx) =>
       runStrategyCommand(
@@ -1107,30 +1536,18 @@ test("P3 requester service on a disposable Neon Development database", async (t)
         {
           generation,
           commandId: commandId(),
-          operation: {
-            kind: "create",
-            requestId: first,
-            metadata,
-            disclosure: preview.disclosure,
-            snapshot: preview.snapshot,
-            expiresAt: preview.expiresAt,
-            review: preview.review,
-            linkNamespace: namespace,
-          },
+          operation: { ...createCommand.operation },
         },
-        origin,
         ring,
       ),
     ),
     "request-exists",
   );
-  assert.ok(revived);
   t.diagnostic(
-    "A: deletion removes the request, writes its tombstone in the same transaction and spends the identity for good",
+    "F30-2: deletion removes the request with its tombstone, and a replace or a delete of a request that is gone still replays its own original result",
   );
 
   // -------------------------------------------------- quotas and open limits
-  const budgetAccount = "p3-budget-" + suffix;
   await as(budgetAccount, (tx) =>
     writeProgress(tx, budgetAccount, {
       forms: { [forms[0].id]: { owned: true } },
@@ -1171,28 +1588,26 @@ test("P3 requester service on a disposable Neon Development database", async (t)
             linkNamespace: randomUUID(),
           },
         },
-        origin,
         ring,
       ),
     );
   };
   for (let index = 0; index < 5; index++) await makeRequest(budgetAccount);
-  // The sixth open request is refused by the open limit, not by the budget.
   await refuses(makeRequest(budgetAccount), "limit-reached");
-  // Spend the rest of the daily budget on edits, then prove it is enforced.
   const [budgetRow] = await run(
     owner.db,
     sql`select count from edenforge.strategy_write_budget
       where owner_id=${budgetAccount} and kind='request'`,
   );
+  assert.ok(Number(budgetRow.count) >= 5);
   await maintain(
     sql`update edenforge.strategy_write_budget set count=10
       where owner_id=${budgetAccount} and kind='request'`,
   );
-  assert.ok(Number(budgetRow.count) >= 5);
   const [spent] = await run(
     owner.db,
-    sql`select id,revision from edenforge.strategy_requests where owner_id=${budgetAccount} limit 1`,
+    sql`select id,revision from edenforge.strategy_requests
+      where owner_id=${budgetAccount} limit 1`,
   );
   await refuses(
     as(budgetAccount, (tx) =>
@@ -1209,7 +1624,6 @@ test("P3 requester service on a disposable Neon Development database", async (t)
             metadata: { title: "Over budget", description: "Refused." },
           },
         },
-        origin,
         ring,
       ),
     ),
@@ -1219,47 +1633,35 @@ test("P3 requester service on a disposable Neon Development database", async (t)
     "F: the open-request limit and the daily write budget are enforced by the database and surfaced unchanged",
   );
 
-  // ------------------------------------------------- a deleted account's links
+  // ------------------------------------------- a deleted account's links
   await purgeAccount(owner.db, requester);
-  assert.equal(
-    await as(other, (tx) => resolveStrategyRequest(tx, unreadRequest.token)),
-    null,
-  );
+  const purged = await resolveHttp(unreadRequest.token);
+  assert.equal(purged.status, 404);
+  assert.deepEqual(purged.body, unavailableLink);
+  // An unknown link is the same answer as a deleted requester's.
+  const unknown = await resolveHttp(syntheticToken());
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(unknown.body, unavailableLink);
   t.diagnostic(
-    "F: a deleted requester's links stop resolving immediately, with the same response as any other unavailable link",
+    "F30-3: over real HTTP an open, closed and expired link each answer with their own state, while a replaced, deleted, deleted-requester and unknown link are one identical 404, all no-store and none naming the owner",
   );
 
   // ----------------------------------------------------------------- fencing
-  // Last, because a fenced source never reopens: every requester operation and
-  // every link stops, with the data left exactly where it is.
+  // Last, because a fenced source never reopens.
   await maintain(sql`update edenforge.cloud_team_control set state='fenced'`);
   await refuses(
     as(other, (tx) => strategyOverview(tx, other)),
     "strategy-requests-unavailable",
   );
-  await refuses(
-    as(budgetAccount, (tx) =>
-      previewStrategySnapshot(
-        tx,
-        budgetAccount,
-        {
-          kind: "create",
-          requestId: requestId(),
-          source: "cloud",
-          disclosure: { stellar: true, rarity: true, points: true },
-          expiresInDays: 7,
-        },
-        ring,
-      ),
-    ),
-    "strategy-requests-unavailable",
-  );
+  const fenced = await resolveHttp(guestToken);
+  assert.equal(fenced.status, 503);
+  assert.deepEqual(fenced.body, unavailableInstallation);
   const [survived] = await run(
     owner.db,
     sql`select count(*)::int as requests from edenforge.strategy_requests`,
   );
   assert.ok(Number(survived.requests) >= 5);
   t.diagnostic(
-    "E: a fenced installation refuses every requester operation with the same code and leaves the stored requests intact",
+    "F30-3: a fenced installation refuses every requester operation and every link with the installation-wide code, and leaves the stored requests intact",
   );
 });

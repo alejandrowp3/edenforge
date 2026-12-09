@@ -10,7 +10,10 @@ import {
   strategyRequestsEnabled,
   strategyUnavailable,
 } from "../../../../server/strategy-requests/http";
-import { resolveStrategyRequest } from "../../../../server/strategy-requests/service";
+import {
+  resolveStrategyRequest,
+  StrategyFailure,
+} from "../../../../server/strategy-requests/service";
 
 const tokenInput = z.strictObject({
   token: z.string().regex(requestTokenPattern),
@@ -61,17 +64,22 @@ export async function POST(request: Request) {
     await readBoundedJson(request, maxResolveRequestBytes),
   );
   if (!parsed.success) return unavailable();
-  const connection = openDatabase("EDENFORGE_DATABASE_URL");
+  // Opening the connection is inside the boundary too: a missing or unreachable
+  // database is an unavailable installation, never an unhandled failure.
+  let connection: ReturnType<typeof openDatabase> | null = null;
   try {
+    connection = openDatabase("EDENFORGE_DATABASE_URL");
     const result = await connection.db.transaction(async (tx) => {
       await tx.execute(bridgeRuntime);
       return resolveStrategyRequest(tx, parsed.data.token);
     });
     return result ? shareReply(result) : unavailable();
-  } catch {
+  } catch (error) {
+    if (error instanceof StrategyFailure && error.code !== "unexpected")
+      return shareReply({ error: error.code }, error.status);
     console.warn("edenforge.strategy_requests.resolve_unavailable");
     return shareReply({ error: "strategy-requests-unavailable" }, 503);
   } finally {
-    await connection.close();
+    await connection?.close();
   }
 }

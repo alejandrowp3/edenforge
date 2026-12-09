@@ -1,7 +1,12 @@
 -- Drizzle applies this migration in one transaction.
 -- P3 adds the requester's own delete. It reuses the merged command function so
--- receipts, quotas, revisions, limits and recovery fencing stay in one place;
--- nothing else about capability 4 changes.
+-- receipts, quotas, revisions, limits and recovery fencing stay in one place.
+-- It also makes a command's identity independent of the clock and of the
+-- keyring: an expiry may be given in days and is derived from the command's own
+-- timestamp, and the key version and token digest the server derives are kept
+-- out of the fingerprint, so a delayed or post-rotation retry of the same
+-- client command replays instead of conflicting. Everything else about
+-- capability 4, including every existing input shape, is unchanged.
 SELECT pg_advisory_xact_lock(983042);
 DO $$
 BEGIN
@@ -30,6 +35,7 @@ DECLARE
   command_time timestamptz;
   deadline timestamptz;
   fingerprint text;
+  prior_fingerprint text;
   receipt edenforge.strategy_commands%ROWTYPE;
   request edenforge.strategy_requests%ROWTYPE;
   result jsonb;
@@ -42,6 +48,7 @@ DECLARE
   contributor text;
   changed boolean := true;
   requested_expiry timestamptz;
+  requested_days integer;
 BEGIN
   IF cmd IS NULL OR kind IS NULL OR target IS NULL OR
      substring(cmd::text,15,1)<>'7' OR substring(cmd::text,20,1) NOT IN ('8','9','a','b')
@@ -51,11 +58,23 @@ BEGIN
   IF kind='create' THEN PERFORM pg_advisory_xact_lock(hashtextextended(target::text,983050)); END IF;
   command_time := to_timestamp((('x'||substring(replace(cmd::text,'-',''),1,12))::bit(48)::bigint)::double precision/1000);
   deadline := command_time+interval '168 hours';
-  fingerprint := encode(sha256(convert_to(jsonb_build_array(kind,target,expected_revision,input)::text,'UTF8')),'hex');
+  requested_days := (input->>'expiresInDays')::integer;
+  IF requested_days IS NOT NULL AND requested_days NOT IN (7,30,90) THEN RAISE EXCEPTION 'invalid-input'; END IF;
+  -- The key version and token digest are derived by the server from the keyring
+  -- at execution time, so they are not client input: a retry after a rotation
+  -- must replay its original result rather than read as a different command.
+  fingerprint := encode(sha256(convert_to(jsonb_build_array(kind,target,expected_revision,
+    input - 'keyVersion' - 'tokenDigest')::text,'UTF8')),'hex');
+  -- A receipt written before this migration covered the whole input. It is
+  -- still that client's command, so it still replays rather than conflicting.
+  prior_fingerprint := encode(sha256(convert_to(jsonb_build_array(kind,target,expected_revision,
+    input)::text,'UTF8')),'hex');
   SELECT * INTO receipt FROM edenforge.strategy_commands
     WHERE owner_id=actor AND command_id=cmd AND expires_at>observed_at;
   IF FOUND THEN
-    IF receipt.request_hash<>fingerprint THEN RAISE EXCEPTION 'command-conflict'; END IF;
+    IF receipt.request_hash NOT IN (fingerprint,prior_fingerprint) THEN
+      RAISE EXCEPTION 'command-conflict';
+    END IF;
     RETURN receipt.result;
   END IF;
 
@@ -86,6 +105,7 @@ BEGIN
 
   CASE kind
     WHEN 'create' THEN
+      IF input->>'tokenDigest' IS NULL OR input->>'keyVersion' IS NULL THEN RAISE EXCEPTION 'invalid-input'; END IF;
       requested_expiry := (input->>'expiresAt')::timestamptz;
       PERFORM edenforge.strategy_check_expiry(requested_expiry,NULL,false);
       INSERT INTO edenforge.strategy_requests(id,owner_id,title,description,constraints,videos,expires_at,
@@ -109,12 +129,14 @@ BEGIN
             'forms',jsonb_array_length(snapshot->'forms'),'disclosure',snapshot->'disclosure'))
         WHERE id=target;
     WHEN 'replace' THEN
+      IF input->>'tokenDigest' IS NULL OR input->>'keyVersion' IS NULL THEN RAISE EXCEPTION 'invalid-input'; END IF;
       IF request.link_generation IS DISTINCT FROM (input->>'expectedLinkGeneration')::int
         OR request.token_digest IS NOT DISTINCT FROM input->>'tokenDigest' THEN RAISE EXCEPTION 'link-conflict'; END IF;
       UPDATE edenforge.strategy_requests SET link_generation=link_generation+1,
         key_version=(input->>'keyVersion')::smallint,token_digest=input->>'tokenDigest' WHERE id=target;
     WHEN 'extend' THEN
-      requested_expiry := (input->>'expiresAt')::timestamptz;
+      requested_expiry := coalesce(command_time+make_interval(days => requested_days),
+        (input->>'expiresAt')::timestamptz);
       IF requested_expiry IS NULL THEN RAISE EXCEPTION 'expiry-required'; END IF;
       IF requested_expiry=request.expires_at THEN RAISE EXCEPTION 'expiry-shortened'; END IF;
       PERFORM edenforge.strategy_check_expiry(requested_expiry,request.expires_at,false);
@@ -134,13 +156,11 @@ BEGIN
     WHEN 'reopen' THEN
       changed := request.status='closed';
       IF changed THEN
-        requested_expiry := coalesce((input->>'expiresAt')::timestamptz,request.expires_at);
+        requested_expiry := coalesce(command_time+make_interval(days => requested_days),
+          (input->>'expiresAt')::timestamptz,request.expires_at);
         PERFORM edenforge.strategy_check_expiry(requested_expiry,request.expires_at,true);
-        IF input->>'expiresAt' IS NULL THEN
-          UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL WHERE id=target;
-        ELSE
-          UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL,expires_at=requested_expiry WHERE id=target;
-        END IF;
+        UPDATE edenforge.strategy_requests SET status='open',closed_at=NULL,expires_at=requested_expiry
+          WHERE id=target;
       END IF;
     WHEN 'hide','restore' THEN
       proposal_id := (input->>'proposalId')::uuid;
@@ -181,6 +201,11 @@ BEGIN
     ON CONFLICT(owner_id) DO UPDATE SET receipts=excluded.receipts;
   RETURN result;
 END $$;
+
+-- The runtime may ask whether this installation serves Strategy Requests at
+-- all, so an unavailable installation and an unavailable link can be told apart
+-- in the answer. It says nothing about any account or request.
+GRANT EXECUTE ON FUNCTION edenforge.strategy_enabled() TO edenforge_runtime;
 
 REVOKE ALL ON FUNCTION edenforge.strategy_request_command(uuid,uuid,text,uuid,integer,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION edenforge.strategy_request_command(uuid,uuid,text,uuid,integer,jsonb) TO edenforge_runtime;

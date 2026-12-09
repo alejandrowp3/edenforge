@@ -12,8 +12,15 @@ The approved technical plan remains the design; this records the surface.
 
 The flag is only the outermost gate. Underneath it the service still requires
 schema and recovery capability 4, a recorded activation, and an installation
-that is neither fenced nor restore-blocked. All of those refuse identically, so
-none of them can be told apart from outside.
+that is neither fenced nor restore-blocked. All of those refuse identically with
+`strategy-requests-unavailable`, so none of them can be told apart from outside,
+and capability is settled before any capability-4-only column is named — a real
+capability-3 schema refuses with the same code rather than failing on a column
+that does not exist there.
+
+An unavailable **installation** and an unavailable **link** are different
+answers and always have been kept apart: 503 `strategy-requests-unavailable` for
+the first, 404 `request-unavailable` for the second.
 
 ## Endpoints
 
@@ -37,9 +44,11 @@ than served.
 A preview projects the owner's Cloud collection, or a guest collection the
 client publishes explicitly, under the disclosure the owner chose. Only owned
 forms appear and undisclosed values stay unknown. The preview is authenticated
-with a review MAC over the owner, the request, the snapshot version, the
-disclosure, the canonical snapshot and the expiry, and confirmation commits that
-exact snapshot. The server never re-reads the collection to publish it, so a
+with a review MAC over the recovery generation, the owner, the request, the
+snapshot version, the disclosure, the canonical snapshot and the expiry, and
+confirmation commits that exact snapshot. Binding the generation means a preview
+signed before a restoration cannot be confirmed after one, however the client
+labels it. The server never re-reads the collection to publish it, so a
 change made between review and confirmation is not published by accident, and a
 tampered, cross-account, cross-request or superseded preview is refused.
 
@@ -50,7 +59,24 @@ all go through `edenforge.strategy_request_command`, which owns receipts and
 original-result replay, same-identity conflicts, expected revisions, snapshot and
 link generation checks, recovery-generation fencing, the daily write budget and
 the open and retained limits. The service decides what a command says and
-re-implements none of it. Receipts carry identifiers and revisions only.
+re-implements none of it. Receipts carry identifiers and revisions only, and a
+command result never carries a link.
+
+A command's identity is stable, so a retry is a retry:
+
+- An expiry is chosen in days (7, 30 or 90) and derived from the command's own
+  UUIDv7 timestamp, never from the clock, so a delayed `extend` or `reopen`
+  replays instead of conflicting. The approved expiry rules are unchanged: an
+  expiry may not be shortened, must lie ahead, and must stay inside the window.
+- The key version and token digest the server derives from the keyring are not
+  client input and are excluded from the fingerprint, so a retry after a
+  rotation replays. A receipt written before migration `0014` is still matched
+  under its original fingerprint.
+- When a live receipt already exists for a command identity, the command is
+  handed straight to the database rather than authorized again, so a replay does
+  not depend on the keyring still holding the key version its review was signed
+  with, or on a row a later command removed. The database compares the client's
+  own input and returns the original result, or refuses the retry as a conflict.
 
 Deletion is irreversible: migration `0014` adds it to that same function so the
 tombstone is written in the transaction that removes the request, which spends
@@ -67,24 +93,32 @@ visitors; the owner is told to replace it rather than handed a wrong one.
 
 ## Evidence
 
-| Suite                     | Covers                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| `pnpm test:strategy-p3`   | the service against a disposable Neon Development database, end to end                       |
-| `pnpm test:strategy-http` | the routes over real HTTP: the flag, parsing, ceilings, the resolver, rate limiting, headers |
-| `pnpm test`               | schema, payload and projection units                                                         |
+| Suite                     | Covers                                                                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test:strategy-p3`   | the service and the anonymous HTTP resolver against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0013 before activation, then 0014 |
+| `pnpm test:strategy-http` | the routes over real HTTP with no database: the flag, strict parsing, the payload ceilings, resolver parity, rate limiting and the privacy headers                            |
+| `pnpm test`               | schema, payload, projection and review-MAC units                                                                                                                              |
 
 `test:strategy-p3` needs `.env.p3.local` with `EDENFORGE_TEST_MIGRATION_DATABASE_URL`,
 `EDENFORGE_TEST_DATABASE_URL` and `EDENFORGE_P3_DISPOSABLE_COMPUTE` pointing at a
 disposable branch; it refuses to run against the shared Development compute,
-creates its own database per run and drops it afterwards.
+creates its own database per run and drops it afterwards. It starts one
+development server of its own, on a port it has checked is free, and reads the
+same database through it as the schema changes underneath, so the capability
+matrix and every link state are answered by the real route.
 
 ### Pending
 
 These need Managed Auth and a signed-in browser, which this increment could not
-execute. They are **not** covered by the suites above:
+execute. They are **not** covered by the suites above and are not claimed as
+passed:
 
-- A real expired or revoked session on each authenticated route.
+- A real expired or revoked session on each authenticated route. What is proven
+  over HTTP today is that without a session every protected route answers 401
+  `session-expired`, no-store, on every schema state.
 - `X-EdenForge-Account` pinned against a genuine signed-in session, including a
   session that changes account mid-flight.
-- The deleted-account refusal through the HTTP layer rather than the service.
+- The deleted-account refusal on the protected routes through HTTP rather than
+  through the service. Anonymous resolution of a deleted requester's link is
+  proven over HTTP.
 - Guest, anonymous and contributor browser contexts side by side.

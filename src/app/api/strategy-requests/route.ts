@@ -60,7 +60,7 @@ export async function POST(request: Request) {
           return previewStrategySnapshot(tx, account, body.preview);
         if (body.action === "link")
           return strategyRequestLink(tx, account, body.requestId, origin);
-        return runStrategyCommand(tx, account, body.command, origin);
+        return runStrategyCommand(tx, account, body.command);
       }),
     );
   } catch (error) {

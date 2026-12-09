@@ -203,8 +203,6 @@ export const commandResponseSchema = z.strictObject({
   snapshotVersion,
   linkGeneration: revision,
   deleted: z.boolean(),
-  /** Only a create or a replace hands back a link, and only to its owner. */
-  url: z.string().optional(),
 });
 
 export const publicRequestSchema = z.discriminatedUnion("status", [

@@ -35,6 +35,7 @@ export function requestTokenDigest(token: string): string {
 
 export function requestReview(
   ring: Keyring,
+  generation: string,
   owner: string,
   requestId: string,
   snapshotVersion: number,
@@ -49,6 +50,7 @@ export function requestReview(
     requestReviewMac(
       ring,
       version,
+      generation,
       owner,
       requestId,
       snapshotVersion,
@@ -62,6 +64,7 @@ export function requestReview(
 function requestReviewMac(
   ring: Keyring,
   version: number,
+  generation: string,
   owner: string,
   requestId: string,
   snapshotVersion: number,
@@ -74,7 +77,8 @@ function requestReviewMac(
   return createHmac("sha256", key)
     .update(
       canonicalJson([
-        "edenforge-strategy-request-review-v1",
+        "edenforge-strategy-request-review-v2",
+        generation,
         owner,
         z.uuid().parse(requestId),
         z.number().int().nonnegative().parse(snapshotVersion),
@@ -89,6 +93,7 @@ function requestReviewMac(
 export function verifyRequestReview(
   ring: Keyring,
   review: string,
+  generation: string,
   owner: string,
   requestId: string,
   snapshotVersion: number,
@@ -103,6 +108,7 @@ export function verifyRequestReview(
     requestReviewMac(
       ring,
       Number(match[1]),
+      generation,
       owner,
       requestId,
       snapshotVersion,
