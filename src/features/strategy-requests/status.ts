@@ -1,0 +1,45 @@
+import type { Form } from "../catalog/schema.ts";
+import type { StrategySnapshot } from "./schema.ts";
+
+export type FormAvailability =
+  | { ownership: "not-shared-as-owned" }
+  | {
+      ownership: "owned";
+      awakening:
+        | "awakened"
+        | "eligible-not-awakened"
+        | "not-awakened-eligibility-unknown"
+        | "not-eligible"
+        | "unknown";
+      recordedAwakened: boolean | null;
+      rarity: number | null;
+      points: number | null;
+    };
+
+/** Absence never discloses whether a form is unowned or merely not shared. */
+export function formAvailability(
+  snapshot: StrategySnapshot,
+  formId: string,
+  catalog: ReadonlyMap<string, Form>,
+): FormAvailability {
+  const form = snapshot.forms.find((entry) => entry.formId === formId);
+  if (!form) return { ownership: "not-shared-as-owned" };
+  const eligible = catalog.get(formId)?.stellar;
+  const awakening =
+    form.awakened === true
+      ? "awakened"
+      : form.awakened === null
+        ? "unknown"
+        : eligible === true
+          ? "eligible-not-awakened"
+          : eligible === false
+            ? "not-eligible"
+            : "not-awakened-eligibility-unknown";
+  return {
+    ownership: "owned",
+    awakening,
+    recordedAwakened: form.awakened,
+    rarity: form.rarity,
+    points: form.points,
+  };
+}
