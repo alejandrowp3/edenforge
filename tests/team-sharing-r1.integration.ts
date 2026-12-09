@@ -103,7 +103,7 @@ test(
       const corrupt = async (update: ReturnType<typeof sql>) =>
         admin!.db.transaction(async (tx) => {
           await tx.execute(
-            sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+            sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
           );
           await tx.execute(update);
         });
@@ -340,7 +340,7 @@ test(
         acquired();
         await unblockPromise;
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`insert into edenforge.account_deletions(account_digest) values (encode(sha256(convert_to(${staleAccount},'UTF8')),'hex'))`,

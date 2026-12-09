@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { sql } from "drizzle-orm";
+import { bridgeRuntime } from "../src/server/db/capability.ts";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { openDatabase } from "../src/server/db/connection.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
@@ -104,7 +105,15 @@ test(
           fn,
           app!.db,
         );
-      await assert.rejects(purgeAccount(admin.db, "synthetic-old-maintenance"));
+      // At capability 4 the legacy entry point is no longer the incomplete v2
+      // purge it was fenced for being: it routes through the Sharing purge, which
+      // restore itself depends on. It still refuses a malformed account id, and
+      // purging an account that never existed is a safe no-op.
+      await assert.rejects(
+        purgeAccount(admin.db, "bad id"),
+        /Invalid account ID/,
+      );
+      await purgeAccount(admin.db, "synthetic-old-maintenance");
       const account = "synthetic-a2";
       const command = {
         generation,
@@ -368,12 +377,17 @@ test(
         .createHash("sha256")
         .update(existingToken)
         .digest("hex");
+      // Resolution now runs behind the capability-4 guard, so the raw call
+      // declares the runtime the same way the application paths do.
       assert.ok(
-        (
-          await app.db.execute(
-            sql`select edenforge.resolve_collection_share_with_privacy(${existingDigest}) as value`,
-          )
-        ).rows[0].value,
+        await app.db.transaction(async (tx) => {
+          await tx.execute(bridgeRuntime);
+          return (
+            await tx.execute(
+              sql`select edenforge.resolve_collection_share_with_privacy(${existingDigest}) as value`,
+            )
+          ).rows[0].value;
+        }),
       );
       // Cloud publication is bound to the confirmed revision and immutable projection.
       const cloudAccount = "synthetic-cloud";
@@ -472,7 +486,7 @@ test(
       );
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`update edenforge.team_shares set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where user_id=${expiringAccount}`,
@@ -764,7 +778,7 @@ test(
       const expiredId = "00000000-0000-7000-8000-000000000000";
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) values (${expiredAccount},${expiredId}::uuid,${generation}::uuid,repeat('0',64),to_timestamp(0)+interval '7 days','create',${randomUUID()}::uuid,1)`,
@@ -788,7 +802,7 @@ test(
       );
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`update edenforge.team_shares set projection=projection||'{"private":"synthetic"}'::jsonb where user_id=${invalidAccount}`,
@@ -958,7 +972,7 @@ test(
       const retainedAccount = "synthetic-retained";
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`insert into edenforge.team_shares(user_id,token_digest,projection,created_at,expires_at) select ${retainedAccount},encode(sha256(convert_to('retained-'||n::text,'UTF8')),'hex'),${JSON.stringify(projection)}::jsonb,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day' from generate_series(1,63) as n`,
@@ -988,7 +1002,7 @@ test(
       // An inconsistent receipt counter is rejected rather than repaired silently.
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`update edenforge.team_share_receipt_counts set receipts=3 where user_id=${retainedAccount}`,
@@ -1007,7 +1021,7 @@ test(
       const filler = JSON.stringify(Array.from({ length: 244 }, () => uuid7()));
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`insert into edenforge.team_share_receipts(user_id,command_id,generation,request_hash,expires_at,operation,share_id,key_version) select ${quotaAccount},value::uuid,${generation}::uuid,repeat('0',64),to_timestamp((('x'||substring(replace(value,'-',''),1,12))::bit(48)::bigint)::double precision/1000)+interval '7 days','create',${target}::uuid,1 from jsonb_array_elements_text(${filler}::jsonb)`,

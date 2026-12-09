@@ -257,7 +257,7 @@ test(
       const expiring = await publish("7");
       await admin.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('edenforge.maintenance_capability','team-sharing-v3',true)`,
+          sql`select set_config('edenforge.maintenance_capability','strategy-requests-v4',true)`,
         );
         await tx.execute(
           sql`update edenforge.team_shares set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where id=${expiring.shareId}::uuid`,
