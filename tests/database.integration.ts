@@ -8,6 +8,7 @@ import {
   withCollectionSession,
   writeProgress,
 } from "../src/server/db/collection.ts";
+import { bridgeRuntime } from "../src/server/db/capability.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
 import { collectionForms, identityProgress } from "../src/server/db/schema.ts";
 import type { Collection } from "../src/features/collection/model.ts";
@@ -122,9 +123,13 @@ test("Neon development database enforces collection isolation and atomic writes"
     /Authentication required/,
   );
   await assert.rejects(
-    runtime.db
-      .insert(collectionForms)
-      .values({ userId: userA, formId: "aldo", owned: true }),
+    runtime.db.transaction(async (tx) => {
+      // Negotiate the bridge as a guest so this assertion reaches RLS on S4.
+      await tx.execute(bridgeRuntime);
+      return tx
+        .insert(collectionForms)
+        .values({ userId: userA, formId: "aldo", owned: true });
+    }),
     (error) => pgCode(error) === "42501",
   );
 
