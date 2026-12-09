@@ -121,3 +121,46 @@ export const contributionsSchema = z.strictObject({
   perRequestLimit: z.number().int().positive(),
 });
 export type StrategyContributions = z.infer<typeof contributionsSchema>;
+
+/**
+ * The minimal authorized read that lets an author resume and rebase one of
+ * their own proposals (P7).
+ *
+ * Access is derived from the proposal, not from possession of the original
+ * link, so it survives a link replacement. The request material and the current
+ * snapshot are present only while the request can still take an edit; a closed,
+ * expired, withdrawn or unavailable one answers with the status alone. No
+ * requester account, no capability material, no snapshot history and no other
+ * contributor's proposal is ever part of this answer.
+ */
+export const contributionSnapshotSchema = z.strictObject({
+  generation: z.uuid(),
+  proposalId: z.uuid(),
+  requestId: z.uuid(),
+  requestTitle: z.string(),
+  requestStatus: z.enum(["open", "closed", "expired"]),
+  requestExpiresAt: z.iso.datetime(),
+  requestSnapshotVersion: snapshotVersion,
+  handle: z.number().int().positive(),
+  alias: z.string(),
+  /** The author's own stored envelope, ready to load back into the editor. */
+  content: z.unknown(),
+  snapshotVersion,
+  revision,
+  state: z.enum(["active", "withdrawn"]),
+  status: contributionStatusSchema,
+  earlierSnapshot: z.boolean(),
+  editable: z.boolean(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  /** Present only when `editable`; the one snapshot disclosed right now. */
+  request: z
+    .strictObject({
+      description: z.string().nullable(),
+      constraints: z.unknown(),
+      videos: z.unknown(),
+      snapshot: z.unknown(),
+    })
+    .nullable(),
+});
+export type ContributionSnapshot = z.infer<typeof contributionSnapshotSchema>;

@@ -34,6 +34,7 @@ import {
 } from "../src/server/strategy-requests/service.ts";
 import {
   runContributorCommand,
+  strategyContributionSnapshot,
   strategyContributions,
 } from "../src/server/strategy-requests/contributor.ts";
 import {
@@ -837,24 +838,44 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   assert.equal(marked.kind, "seen");
   assert.equal("seenRevision" in marked && marked.seenRevision, 2);
   assert.deepEqual(await review(requesterA, seenCommand), marked);
-  // A later marker naming an older revision never moves the watermark back,
-  // and one naming a revision the row has not reached is clamped to it.
-  for (const [revision, expected] of [
-    [1, 2],
-    [99, 2],
-  ] as const) {
-    const answer = await review(requesterA, {
+  // A later marker naming an older revision never moves the watermark back.
+  const backwardsSeen = await review(requesterA, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "seen",
+      requestId: first.id,
+      proposalId: firstProposal,
+      revision: 1,
+    },
+  });
+  assert.equal(
+    "seenRevision" in backwardsSeen && backwardsSeen.seenRevision,
+    2,
+  );
+  assert.equal("changed" in backwardsSeen && backwardsSeen.changed, false);
+  // A marker naming a revision the proposal has not reached is refused rather
+  // than clamped: clamping would mark the current revision as read on the
+  // strength of a number nobody read.
+  await refuses(
+    review(requesterA, {
       generation,
       commandId: commandId(),
       operation: {
         kind: "seen",
         requestId: first.id,
         proposalId: firstProposal,
-        revision,
+        revision: 99,
       },
-    });
-    assert.equal("seenRevision" in answer && answer.seenRevision, expected);
-  }
+    }),
+    "proposal-conflict",
+  );
+  const [unmoved] = await run(
+    owner.db,
+    sql`select requester_seen_revision from edenforge.strategy_proposals
+      where id=${firstProposal}::uuid`,
+  );
+  assert.equal(Number(unmoved.requester_seen_revision), 2);
   const savedCommand: ReviewCommand = {
     generation,
     commandId: commandId(),
@@ -1075,7 +1096,17 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     ).proposals.length,
     2,
   );
-  // Moderation names a handle that must exist on this request.
+  // Moderation names a handle that must exist on this request. The handle is
+  // resolved inside the command, after the receipt and the expected revision
+  // have settled, so this is the answer a first attempt gets.
+  const firstRevision = Number(
+    (
+      await run(
+        owner.db,
+        sql`select revision from edenforge.strategy_requests where id=${first.id}::uuid`,
+      )
+    )[0].revision,
+  );
   await refuses(
     review(requesterA, {
       generation,
@@ -1084,7 +1115,7 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
         kind: "block",
         requestId: first.id,
         handle: 99,
-        expectedRevision: 1,
+        expectedRevision: firstRevision,
       },
     }),
     "contributor-unavailable",
@@ -1331,7 +1362,7 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
       content: envelopeFor(forms, "Before the close."),
     },
   });
-  await as(requesterA, (tx) =>
+  await as(requesterA, async (tx) =>
     runStrategyCommand(
       tx,
       requesterA,
@@ -1475,7 +1506,7 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     },
   };
   const beforeReplace = await contribute(contributorB, replaceableSubmit);
-  await as(requesterA, (tx) =>
+  await as(requesterA, async (tx) =>
     runStrategyCommand(
       tx,
       requesterA,
@@ -1815,6 +1846,969 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   assert.equal(gone.requests, 0);
   t.diagnostic(
     "F: an author's deletion removes their proposals, contributor rows and receipts without reassigning a handle, and a requester's deletion takes their requests and every proposal on them",
+  );
+
+  // ========================== one serialization contract for the receipts
+  // Request writes, proposal writes and markers all land in the same
+  // `strategy_commands` inventory and the same `strategy_command_counts` row,
+  // so they all take the same per-account lock. These rounds mix the three
+  // families against one authenticated account and account for every attempt.
+  const clearBudget = (account: string) =>
+    maintain(
+      sql`delete from edenforge.strategy_write_budget where owner_id=${account}`,
+    );
+  const receiptState = async (account: string) =>
+    (
+      await run(
+        owner.db,
+        sql`select (select count(*)::int from edenforge.strategy_commands where owner_id=${account}) as receipts,
+          (select receipts from edenforge.strategy_command_counts where owner_id=${account}) as counted`,
+      )
+    )[0];
+  const requestRevision = async (id: string) =>
+    Number(
+      (
+        await run(
+          owner.db,
+          sql`select revision from edenforge.strategy_requests where id=${id}::uuid`,
+        )
+      )[0].revision,
+    );
+  const proposalRevision = async (id: string) =>
+    Number(
+      (
+        await run(
+          owner.db,
+          sql`select revision from edenforge.strategy_proposals where id=${id}::uuid`,
+        )
+      )[0].revision,
+    );
+
+  // A requester of its own, because the account above is already at the open
+  // request limit this rehearsal has been exercising.
+  const hostOwner = "p4-host-owner-" + suffix;
+  const lane = "p4-lane-" + suffix;
+  const laneGuest = "p4-lane-guest-" + suffix;
+  const laneRequest = await makeRequest(lane, "P4 lane request");
+  const host = await makeRequest(hostOwner, "P4 host request");
+  const laneProposal = proposalId();
+  await contribute(lane, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "submit",
+      requestId: host.id,
+      proposalId: laneProposal,
+      token: host.token,
+      expectedSnapshotVersion: 1,
+      alias: "Lane",
+      content: envelopeFor(forms, "A proposal on another account's request."),
+    },
+  });
+  const guestProposal = proposalId();
+  await contribute(laneGuest, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "submit",
+      requestId: laneRequest.id,
+      proposalId: guestProposal,
+      token: laneRequest.token,
+      expectedSnapshotVersion: 1,
+      alias: "Guest",
+      content: envelopeFor(forms, "A proposal on the lane request."),
+    },
+  });
+
+  const laneEdit = (title: string, revision: number, id = commandId()) =>
+    as(lane, (tx) =>
+      runStrategyCommand(
+        tx,
+        lane,
+        {
+          generation,
+          commandId: id,
+          operation: {
+            kind: "edit",
+            requestId: laneRequest.id,
+            expectedRevision: revision,
+            metadata: { title, description: "Synthetic P4 request." },
+          },
+        },
+        ring,
+      ),
+    );
+  const laneRevise = (note: string, revision: number, id = commandId()) =>
+    contribute(lane, {
+      generation,
+      commandId: id,
+      operation: {
+        kind: "revise",
+        requestId: host.id,
+        proposalId: laneProposal,
+        expectedRevision: revision,
+        expectedSnapshotVersion: 1,
+        alias: "Lane",
+        content: envelopeFor(forms, note),
+      },
+    });
+  const laneMarker = (kind: "seen" | "save", revision: number) =>
+    review(lane, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind,
+        requestId: laneRequest.id,
+        proposalId: guestProposal,
+        revision,
+      },
+    });
+
+  await clearBudget(lane);
+  const beforeMixed = await receiptState(lane);
+  const mixed = await Promise.all([
+    outcome(
+      laneEdit(
+        "P4 lane request, edited",
+        await requestRevision(laneRequest.id),
+      ),
+    ),
+    outcome(laneRevise("Revised while the request was edited.", 1)),
+    outcome(laneMarker("seen", 1)),
+    outcome(laneMarker("save", 1)),
+  ]);
+  assert.deepEqual(
+    mixed,
+    ["(it succeeded)", "(it succeeded)", "(it succeeded)", "(it succeeded)"],
+    "a request write, a proposal write and two markers of one account all settled",
+  );
+  const afterMixed = await receiptState(lane);
+  assert.equal(Number(afterMixed.receipts), Number(beforeMixed.receipts) + 4);
+  assert.equal(Number(afterMixed.counted), Number(afterMixed.receipts));
+  const [mixedBudgets] = await run(
+    owner.db,
+    sql`select
+      coalesce((select count from edenforge.strategy_write_budget where owner_id=${lane} and kind='request'),0) as request,
+      coalesce((select count from edenforge.strategy_write_budget where owner_id=${lane} and kind='proposal'),0) as proposal,
+      coalesce((select count from edenforge.strategy_write_budget where owner_id=${lane} and kind='marker'),0) as marker`,
+  );
+  assert.deepEqual(
+    {
+      request: Number(mixedBudgets.request),
+      proposal: Number(mixedBudgets.proposal),
+      marker: Number(mixedBudgets.marker),
+    },
+    { request: 1, proposal: 1, marker: 2 },
+    "each family charged its own quota exactly once",
+  );
+
+  // One command identity offered to two different families at once. Without a
+  // shared lock the loser would reach the receipt primary key; with it, the
+  // loser reads the winner's receipt and refuses on the fingerprint instead.
+  const crossFamily = commandId();
+  const crossOutcomes = await Promise.all([
+    outcome(
+      laneEdit(
+        "P4 lane request, again",
+        await requestRevision(laneRequest.id),
+        crossFamily,
+      ),
+    ),
+    outcome(laneRevise("Revised under a shared identity.", 2, crossFamily)),
+  ]);
+  assert.equal(
+    crossOutcomes.filter((entry) => entry === "(it succeeded)").length,
+    1,
+    "exactly one family kept the shared command identity",
+  );
+  assert.deepEqual(
+    crossOutcomes.filter((entry) => entry !== "(it succeeded)"),
+    ["command-conflict"],
+    "the other was refused as a conflict, never as a duplicate key",
+  );
+  const [crossReceipt] = await run(
+    owner.db,
+    sql`select operation from edenforge.strategy_commands
+      where owner_id=${lane} and command_id=${crossFamily}::uuid`,
+  );
+  assert.ok(["edit", "revise"].includes(String(crossReceipt.operation)));
+  const afterCross = await receiptState(lane);
+  assert.equal(Number(afterCross.receipts), Number(afterMixed.receipts) + 1);
+  assert.equal(Number(afterCross.counted), Number(afterCross.receipts));
+  t.diagnostic(
+    "B: request, proposal and marker commands of one account serialize on a single lock over the shared receipt inventory; a command identity offered to two families applies once and the other is a conflict, with the receipt count and every quota exact",
+  );
+
+  // ================================= distinct commands at the capacity edge
+  const seedReceipts = async (account: string, total: number) => {
+    await maintain(
+      sql`delete from edenforge.strategy_commands where owner_id=${account}`,
+    );
+    if (total > 0)
+      await maintain(
+        sql`insert into edenforge.strategy_commands
+          (owner_id,command_id,operation,subject_id,request_hash,result,expires_at)
+        select ${account},
+          overlay(overlay(gen_random_uuid()::text placing '7' from 15 for 1)
+            placing '8' from 20 for 1)::uuid,
+          'close', gen_random_uuid(),
+          encode(sha256(convert_to(g::text,'UTF8')),'hex'), '{}'::jsonb,
+          statement_timestamp()+interval '100 hours'
+        from generate_series(1,${total}) g`,
+      );
+    await maintain(
+      sql`insert into edenforge.strategy_command_counts(owner_id,receipts) values(${account},${total})
+        on conflict(owner_id) do update set receipts=excluded.receipts`,
+    );
+  };
+
+  await clearBudget(lane);
+  await seedReceipts(lane, 191);
+  await assert.doesNotReject(laneMarker("seen", 1));
+  assert.equal(Number((await receiptState(lane)).receipts), 192);
+  // Markers stop short of the ceiling, so review traffic can never starve the
+  // request and proposal commands, which keep the whole inventory.
+  await refuses(laneMarker("save", 1), "receipt-capacity");
+  await assert.doesNotReject(
+    laneEdit("P4 lane request at 192", await requestRevision(laneRequest.id)),
+  );
+  assert.equal(Number((await receiptState(lane)).receipts), 193);
+  await clearBudget(lane);
+  await seedReceipts(lane, 255);
+  await assert.doesNotReject(
+    laneEdit("P4 lane request at 255", await requestRevision(laneRequest.id)),
+  );
+  const atCeiling = await receiptState(lane);
+  assert.equal(Number(atCeiling.receipts), 256);
+  assert.equal(Number(atCeiling.counted), 256);
+  for (const work of [
+    async () =>
+      laneEdit("P4 lane request at 256", await requestRevision(laneRequest.id)),
+    async () => laneMarker("seen", 1),
+    async () =>
+      laneRevise("Past the ceiling.", await proposalRevision(laneProposal)),
+  ])
+    await refuses(work(), "receipt-capacity");
+  assert.equal(Number((await receiptState(lane)).receipts), 256);
+  await seedReceipts(lane, 0);
+  await clearBudget(lane);
+  t.diagnostic(
+    "B: a marker is refused once an account holds 192 of its 256 receipts while request and proposal commands keep the full ceiling, and at 256 every family is refused without writing a receipt",
+  );
+
+  // ============================================= marker churn, measured
+  const churnRounds = 25;
+  for (let round = 0; round < churnRounds; round++) {
+    const answer = await laneMarker("seen", 1);
+    assert.equal(
+      "changed" in answer && answer.changed,
+      false,
+      `round ${round} moved a watermark that was already there`,
+    );
+  }
+  const [churn] = await run(
+    owner.db,
+    sql`select count(*)::int as receipts,
+      max(extract(epoch from (expires_at-created_at)))::int as longest,
+      min(extract(epoch from (expires_at-created_at)))::int as shortest
+      from edenforge.strategy_commands where owner_id=${lane} and operation='seen'`,
+  );
+  assert.equal(Number(churn.receipts), churnRounds);
+  // A marker receipt lives a day, not the week a request or proposal command
+  // needs, so ordinary review traffic leaves the inventory as it found it.
+  assert.ok(Number(churn.longest) <= 24 * 3600 + 120);
+  assert.ok(Number(churn.shortest) >= 24 * 3600 - 120);
+  const [laneWatermark] = await run(
+    owner.db,
+    sql`select requester_seen_revision from edenforge.strategy_proposals
+      where id=${guestProposal}::uuid`,
+  );
+  assert.equal(Number(laneWatermark.requester_seen_revision), 1);
+  t.diagnostic(
+    `D: ${churnRounds} repeated reads of an already-seen revision each answered unchanged, left the watermark at 1, and consumed ${churnRounds} receipts that expire in 24 hours rather than 168`,
+  );
+  await seedReceipts(lane, 0);
+  await clearBudget(lane);
+
+  // =================================== the lock hierarchy, held and observed
+  // Every Strategy mutation takes the acting account's protection, then the
+  // requester's, then the request row, then the proposal row. An account purge
+  // takes its account's protection exclusively before it removes that
+  // account's requests, so a command that took the row first could invert the
+  // order against it. These probes run on a second connection while the
+  // command's own transaction is still open, so the locks are still held.
+  const hierarchy = await as(lane, async (tx) => {
+    await runContributorCommand(tx, lane, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind: "revise",
+        requestId: host.id,
+        proposalId: laneProposal,
+        expectedRevision: await proposalRevision(laneProposal),
+        expectedSnapshotVersion: 1,
+        alias: "Lane",
+        content: envelopeFor(forms, "Revised while the locks are observed."),
+      },
+    });
+    const probe = async (statement: ReturnType<typeof sql>) =>
+      Object.values((await run(owner.db, statement))[0])[0];
+    return {
+      requesterExclusive: await probe(
+        sql`select pg_try_advisory_xact_lock(hashtextextended(${hostOwner},983041)) as held`,
+      ),
+      requesterShared: await probe(
+        sql`select pg_try_advisory_xact_lock_shared(hashtextextended(${hostOwner},983041)) as held`,
+      ),
+      authorExclusive: await probe(
+        sql`select pg_try_advisory_xact_lock(hashtextextended(${lane},983041)) as held`,
+      ),
+      row: await outcome(
+        run(
+          owner.db,
+          sql`select 1 from edenforge.strategy_requests where id=${host.id}::uuid for update nowait`,
+        ),
+      ),
+    };
+  });
+  assert.equal(
+    hierarchy.requesterExclusive,
+    false,
+    "the requester's protection was not held while its request row was",
+  );
+  assert.equal(hierarchy.requesterShared, true);
+  assert.equal(hierarchy.authorExclusive, false);
+  assert.match(String(hierarchy.row), /lock/);
+  t.diagnostic(
+    "B: a contributor command holds the author's protection, the requester's protection and the request row at once, in that order, so it can never take the row ahead of the protection a purge acquires first",
+  );
+
+  // ============================== contributor commands against a live purge
+  // Each round races one real command against a real purge of the account it
+  // depends on. Every attempt is accounted for, a deadlock is never one of the
+  // answers, and nothing of the purged account survives either way.
+  const purgeRaces: {
+    label: string;
+    outcome: string;
+    survivors: Record<string, unknown>;
+  }[] = [];
+  for (const kind of ["submit", "revise", "withdraw"] as const) {
+    const victim = `p4-purged-host-${kind}-` + suffix;
+    const racer = `p4-purge-racer-${kind}-` + suffix;
+    const target = await makeRequest(victim, `P4 purge race (${kind})`);
+    const racerProposal = proposalId();
+    if (kind !== "submit")
+      await contribute(racer, {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "submit",
+          requestId: target.id,
+          proposalId: racerProposal,
+          token: target.token,
+          expectedSnapshotVersion: 1,
+          alias: "Racer",
+          content: envelopeFor(forms, "Before the purge."),
+        },
+      });
+    const command: ContributorCommand =
+      kind === "submit"
+        ? {
+            generation,
+            commandId: commandId(),
+            operation: {
+              kind: "submit",
+              requestId: target.id,
+              proposalId: racerProposal,
+              token: target.token,
+              expectedSnapshotVersion: 1,
+              alias: "Racer",
+              content: envelopeFor(forms, "During the purge."),
+            },
+          }
+        : kind === "revise"
+          ? {
+              generation,
+              commandId: commandId(),
+              operation: {
+                kind: "revise",
+                requestId: target.id,
+                proposalId: racerProposal,
+                expectedRevision: 1,
+                expectedSnapshotVersion: 1,
+                alias: "Racer",
+                content: envelopeFor(forms, "During the purge."),
+              },
+            }
+          : {
+              generation,
+              commandId: commandId(),
+              operation: {
+                kind: "withdraw",
+                requestId: target.id,
+                proposalId: racerProposal,
+                expectedRevision: 1,
+              },
+            };
+    const [raced] = await Promise.all([
+      outcome(contribute(racer, command)),
+      purgeAccount(owner.db, victim),
+    ]);
+    const [survivors] = await run(
+      owner.db,
+      sql`select (select count(*)::int from edenforge.strategy_requests where owner_id=${victim}) as requests,
+        (select count(*)::int from edenforge.strategy_proposals where request_id=${target.id}::uuid) as proposals,
+        (select count(*)::int from edenforge.strategy_request_contributors where request_id=${target.id}::uuid) as contributors`,
+    );
+    purgeRaces.push({ label: kind, outcome: raced, survivors });
+  }
+  for (const race of purgeRaces) {
+    assert.ok(
+      [
+        "(it succeeded)",
+        "request-unavailable",
+        "not-accepting",
+        "proposal-unavailable",
+        "request-closed",
+      ].includes(race.outcome),
+      `${race.label} answered ${race.outcome}`,
+    );
+    assert.deepEqual(
+      {
+        requests: Number(race.survivors.requests),
+        proposals: Number(race.survivors.proposals),
+        contributors: Number(race.survivors.contributors),
+      },
+      { requests: 0, proposals: 0, contributors: 0 },
+      `${race.label} left rows behind for a purged requester`,
+    );
+  }
+
+  // A contributor purge against moderation of that same contributor.
+  const moderatedHost = await makeRequest(hostOwner, "P4 moderation race");
+  const leaving = "p4-leaving-" + suffix;
+  const leavingProposal = proposalId();
+  await contribute(leaving, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "submit",
+      requestId: moderatedHost.id,
+      proposalId: leavingProposal,
+      token: moderatedHost.token,
+      expectedSnapshotVersion: 1,
+      alias: "Leaving",
+      content: envelopeFor(forms, "Before moderation and a purge."),
+    },
+  });
+  const [moderationRace] = await Promise.all([
+    outcome(
+      review(hostOwner, {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "hide",
+          requestId: moderatedHost.id,
+          proposalId: leavingProposal,
+          expectedRevision: await requestRevision(moderatedHost.id),
+        },
+      }),
+    ),
+    purgeAccount(owner.db, leaving),
+  ]);
+  assert.ok(
+    ["(it succeeded)", "proposal-unavailable", "revision-conflict"].includes(
+      moderationRace,
+    ),
+    `moderation against a contributor purge answered ${moderationRace}`,
+  );
+  const [afterModerationRace] = await run(
+    owner.db,
+    sql`select (select count(*)::int from edenforge.strategy_proposals where contributor_id=${leaving}) as proposals,
+      (select count(*)::int from edenforge.strategy_request_contributors where contributor_id=${leaving}) as rows,
+      (select count(*)::int from edenforge.strategy_request_blocks where contributor_id=${leaving}) as blocks`,
+  );
+  assert.deepEqual(
+    {
+      proposals: Number(afterModerationRace.proposals),
+      rows: Number(afterModerationRace.rows),
+      blocks: Number(afterModerationRace.blocks),
+    },
+    { proposals: 0, rows: 0, blocks: 0 },
+  );
+
+  // Close, refresh, replace and a submission, all at once on one request.
+  const contended = await makeRequest(hostOwner, "P4 contended request");
+  const contender = "p4-contender-" + suffix;
+  const contendedRevision = await requestRevision(contended.id);
+  const contendedPreview = await as(hostOwner, (tx) =>
+    previewStrategySnapshot(
+      tx,
+      hostOwner,
+      {
+        kind: "refresh",
+        requestId: contended.id,
+        source: "guest-published",
+        disclosure: { stellar: true, rarity: false, points: false },
+        expectedSnapshotVersion: 1,
+        collection: {
+          forms: Object.fromEntries(
+            forms.slice(0, 2).map((form) => [form, { owned: true }]),
+          ),
+          points: {},
+        },
+      },
+      ring,
+    ),
+  );
+  await clearBudget(hostOwner);
+  const contention = await Promise.all([
+    outcome(
+      as(hostOwner, (tx) =>
+        runStrategyCommand(
+          tx,
+          hostOwner,
+          {
+            generation,
+            commandId: commandId(),
+            operation: {
+              kind: "close",
+              requestId: contended.id,
+              expectedRevision: contendedRevision,
+            },
+          },
+          ring,
+        ),
+      ),
+    ),
+    outcome(
+      as(hostOwner, (tx) =>
+        runStrategyCommand(
+          tx,
+          hostOwner,
+          {
+            generation,
+            commandId: commandId(),
+            operation: {
+              kind: "refresh",
+              requestId: contended.id,
+              expectedRevision: contendedRevision,
+              expectedSnapshotVersion: 1,
+              disclosure: contendedPreview.disclosure,
+              snapshot: contendedPreview.snapshot,
+              expiresAt: contendedPreview.expiresAt,
+              review: contendedPreview.review,
+            },
+          },
+          ring,
+        ),
+      ),
+    ),
+    outcome(
+      as(hostOwner, (tx) =>
+        runStrategyCommand(
+          tx,
+          hostOwner,
+          {
+            generation,
+            commandId: commandId(),
+            operation: {
+              kind: "replace",
+              requestId: contended.id,
+              expectedRevision: contendedRevision,
+              expectedLinkGeneration: 1,
+            },
+          },
+          ring,
+        ),
+      ),
+    ),
+    outcome(
+      contribute(contender, {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "submit",
+          requestId: contended.id,
+          proposalId: proposalId(),
+          token: contended.token,
+          expectedSnapshotVersion: 1,
+          alias: "Contender",
+          content: envelopeFor(forms, "Into the contention."),
+        },
+      }),
+    ),
+  ]);
+  for (const answer of contention)
+    assert.ok(
+      [
+        "(it succeeded)",
+        "revision-conflict",
+        "snapshot-stale",
+        "link-conflict",
+        "request-closed",
+        "request-unavailable",
+        "not-accepting",
+      ].includes(answer),
+      `contention answered ${answer}`,
+    );
+  assert.equal(
+    contention.filter((answer) => answer === "(it succeeded)").length >= 1,
+    true,
+  );
+  const [contendedState] = await run(
+    owner.db,
+    sql`select revision, status, snapshot_version, link_generation,
+      (select count(*)::int from edenforge.strategy_proposals where request_id=${contended.id}::uuid) as proposals
+      from edenforge.strategy_requests where id=${contended.id}::uuid`,
+  );
+  // Exactly one requester write can take a revision from any one starting
+  // point, so the row never shows two of them applied at once.
+  assert.equal(Number(contendedState.revision), contendedRevision + 1);
+  t.diagnostic(
+    `B, C: submit, revise, withdraw and moderation each raced a real account purge and a close/refresh/replace/submit contention without one deadlock; the answers were ${[
+      ...purgeRaces.map((race) => `${race.label}:${race.outcome}`),
+      `moderation:${moderationRace}`,
+      `contention:${contention.join("|")}`,
+    ].join(", ")}`,
+  );
+
+  // ========================== the legacy submission primitive is internal
+  const [acl] = await run(
+    owner.db,
+    sql`select
+      has_function_privilege('edenforge_runtime','edenforge.strategy_submit_proposal(uuid,uuid,text,integer,uuid,text,jsonb)','EXECUTE') as submit,
+      has_function_privilege('edenforge_runtime','edenforge.strategy_enroll_contributor(uuid,uuid,text,integer)','EXECUTE') as enroll,
+      has_function_privilege('edenforge_runtime','edenforge.strategy_proposal_command(uuid,uuid,text,uuid,text,uuid,integer,jsonb)','EXECUTE') as command,
+      has_function_privilege('public','edenforge.strategy_submit_proposal(uuid,uuid,text,integer,uuid,text,jsonb)','EXECUTE') as anyone`,
+  );
+  assert.deepEqual(acl, {
+    submit: false,
+    enroll: false,
+    command: true,
+    anyone: false,
+  });
+  // A real digest shape, because the primitive is STRICT: a NULL argument
+  // would answer without the call ever being attempted.
+  const bypass = await outcome(
+    as(contributorA, (tx) =>
+      tx.execute(
+        sql`select edenforge.strategy_submit_proposal(${generation}::uuid, ${host.id}::uuid,
+          ${"a".repeat(64)}::text, 1, ${proposalId()}::uuid, 'Bypass', '{"version":1}'::jsonb)`,
+      ),
+    ),
+  );
+  assert.match(bypass, /permission denied/);
+  const [noBypass] = await run(
+    owner.db,
+    sql`select count(*)::int as proposals from edenforge.strategy_proposals
+      where request_id=${host.id}::uuid and alias='Bypass'`,
+  );
+  assert.equal(noBypass.proposals, 0);
+  t.diagnostic(
+    "A, E: the runtime cannot reach the merged submission or enrollment primitives at all, so no proposal can be created without the durable receipt its command writes; only the receipted command is granted",
+  );
+
+  // ================== moderation replays without the rows it acted on
+  const roll = await makeRequest(hostOwner, "P4 moderation replay");
+  const rolled = "p4-rolled-" + suffix;
+  const rolledSecond = "p4-rolled-second-" + suffix;
+  const rolledProposal = proposalId();
+  for (const [account, proposal, alias] of [
+    [rolled, rolledProposal, "Rolled"],
+    [rolledSecond, proposalId(), "Second"],
+  ] as const)
+    await contribute(account, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind: "submit",
+        requestId: roll.id,
+        proposalId: proposal,
+        token: roll.token,
+        expectedSnapshotVersion: 1,
+        alias,
+        content: envelopeFor(forms, "Before moderation."),
+      },
+    });
+  const moderation = (
+    kind: "block" | "unblock",
+    handle: number,
+    expectedRevision: number,
+    id = commandId(),
+  ): ReviewCommand => ({
+    generation,
+    commandId: id,
+    operation: { kind, requestId: roll.id, handle, expectedRevision },
+  });
+  const blockOne = moderation("block", 1, await requestRevision(roll.id));
+  const blockedOnce = await review(hostOwner, blockOne);
+  const unblockOne = moderation("unblock", 1, await requestRevision(roll.id));
+  const unblockedOnce = await review(hostOwner, unblockOne);
+  const blockedState = async () =>
+    Number(
+      (
+        await run(
+          owner.db,
+          sql`select count(*)::int as blocks from edenforge.strategy_request_blocks
+            where request_id=${roll.id}::uuid`,
+        )
+      )[0].blocks,
+    );
+  assert.equal(await blockedState(), 0);
+  // A replay returns the original result and applies nothing a second time.
+  assert.deepEqual(await review(hostOwner, blockOne), blockedOnce);
+  assert.equal(await blockedState(), 0);
+  await review(
+    hostOwner,
+    moderation("block", 1, await requestRevision(roll.id)),
+  );
+  assert.equal(await blockedState(), 1);
+  assert.deepEqual(await review(hostOwner, unblockOne), unblockedOnce);
+  assert.equal(await blockedState(), 1);
+  // The handle is part of the command's identity, so the same identity offered
+  // for a different handle is a conflict rather than a second moderation.
+  await refuses(
+    review(
+      hostOwner,
+      moderation(
+        "block",
+        2,
+        await requestRevision(roll.id),
+        blockOne.commandId,
+      ),
+    ),
+    "command-conflict",
+  );
+  // Another account replaying the same identity reads its own receipts only.
+  const rival = "p4-rival-" + suffix;
+  await refuses(review(rival, blockOne), "request-unavailable");
+  // No account identifier is in a moderation result or the receipt it stored.
+  const storedResults = JSON.stringify(
+    await run(
+      owner.db,
+      sql`select result, operation from edenforge.strategy_commands
+        where owner_id=${hostOwner} and operation in ('block','unblock')`,
+    ),
+  );
+  for (const account of [rolled, rolledSecond, hostOwner])
+    assert.ok(!storedResults.includes(account));
+  assert.ok(!JSON.stringify([blockedOnce, unblockedOnce]).includes(rolled));
+  // The rows the command acted on can disappear entirely and it still replays.
+  await purgeAccount(owner.db, rolled);
+  assert.deepEqual(await review(hostOwner, blockOne), blockedOnce);
+  assert.deepEqual(await review(hostOwner, unblockOne), unblockedOnce);
+  await as(hostOwner, async (tx) =>
+    runStrategyCommand(
+      tx,
+      hostOwner,
+      {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "delete",
+          requestId: roll.id,
+          expectedRevision: await requestRevision(roll.id),
+        },
+      },
+      ring,
+    ),
+  );
+  assert.deepEqual(await review(hostOwner, blockOne), blockedOnce);
+  assert.deepEqual(await review(hostOwner, unblockOne), unblockedOnce);
+  // A first attempt at a handle that is not there is still a clean refusal.
+  await refuses(
+    review(hostOwner, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind: "block",
+        requestId: host.id,
+        handle: 99,
+        expectedRevision: await requestRevision(host.id),
+      },
+    }),
+    "contributor-unavailable",
+  );
+  t.diagnostic(
+    "C: blocking and unblocking name the stable handle, which is part of the command identity, so a replay settles before any contributor row is read and still returns its original result after the contributor was purged and the request deleted; the same identity with another handle conflicts, another account replaying it is refused, and no account identifier reaches a result or a receipt",
+  );
+
+  // ================= the authorized current snapshot for an author's edit
+  const resumed = await as(lane, (tx) =>
+    strategyContributionSnapshot(tx, lane, laneProposal),
+  );
+  assert.equal(resumed.proposalId, laneProposal);
+  assert.equal(resumed.requestId, host.id);
+  assert.equal(resumed.editable, true);
+  assert.equal(resumed.earlierSnapshot, false);
+  assert.ok(resumed.request);
+  assert.deepEqual(
+    resumed.request?.snapshot,
+    (
+      await run(
+        owner.db,
+        sql`select snapshot from edenforge.strategy_requests where id=${host.id}::uuid`,
+      )
+    )[0].snapshot,
+  );
+  const resumedText = JSON.stringify(resumed);
+  for (const secret of [hostOwner, lane, host.token])
+    assert.ok(!resumedText.includes(secret), "the resume read leaked material");
+  assert.ok(!resumedText.includes("snapshot_history"));
+  assert.ok(!resumedText.includes("snapshotHistory"));
+  assert.ok(!resumedText.includes("tokenDigest"));
+
+  // After a refresh the author reads the new snapshot, and only that one.
+  await clearBudget(hostOwner);
+  const hostRefresh = await as(hostOwner, (tx) =>
+    previewStrategySnapshot(
+      tx,
+      hostOwner,
+      {
+        kind: "refresh",
+        requestId: host.id,
+        source: "guest-published",
+        disclosure: { stellar: false, rarity: false, points: false },
+        expectedSnapshotVersion: 1,
+        collection: {
+          forms: Object.fromEntries(
+            forms.slice(0, 4).map((form) => [form, { owned: true }]),
+          ),
+          points: {},
+        },
+      },
+      ring,
+    ),
+  );
+  await as(hostOwner, async (tx) =>
+    runStrategyCommand(
+      tx,
+      hostOwner,
+      {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "refresh",
+          requestId: host.id,
+          expectedRevision: await requestRevision(host.id),
+          expectedSnapshotVersion: 1,
+          disclosure: hostRefresh.disclosure,
+          snapshot: hostRefresh.snapshot,
+          expiresAt: hostRefresh.expiresAt,
+          review: hostRefresh.review,
+        },
+      },
+      ring,
+    ),
+  );
+  const rebasable = await as(lane, (tx) =>
+    strategyContributionSnapshot(tx, lane, laneProposal),
+  );
+  assert.equal(rebasable.requestSnapshotVersion, 2);
+  assert.equal(rebasable.earlierSnapshot, true);
+  assert.deepEqual(rebasable.request?.snapshot, hostRefresh.snapshot);
+  assert.notDeepEqual(rebasable.request?.snapshot, resumed.request?.snapshot);
+  // The author can now rebase with what this read gave them, holding no link.
+  await assert.doesNotReject(
+    contribute(lane, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind: "revise",
+        requestId: host.id,
+        proposalId: laneProposal,
+        expectedRevision: rebasable.revision,
+        expectedSnapshotVersion: rebasable.requestSnapshotVersion,
+        alias: rebasable.alias,
+        content: envelopeFor(forms, "Rebased from the authorized read."),
+      },
+    }),
+  );
+
+  // A replaced link does not take the read away: it is the proposal that
+  // authorizes it, and the author never sees the new link.
+  await clearBudget(hostOwner);
+  await as(hostOwner, async (tx) =>
+    runStrategyCommand(
+      tx,
+      hostOwner,
+      {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "replace",
+          requestId: host.id,
+          expectedRevision: await requestRevision(host.id),
+          expectedLinkGeneration: 1,
+        },
+      },
+      ring,
+    ),
+  );
+  const afterReplacement = await as(lane, (tx) =>
+    strategyContributionSnapshot(tx, lane, laneProposal),
+  );
+  assert.equal(afterReplacement.editable, true);
+  assert.ok(afterReplacement.request);
+  assert.ok(!JSON.stringify(afterReplacement).includes(host.token));
+
+  // Another account cannot read it, and an unknown proposal is the same answer.
+  await refuses(
+    as(contributorB, (tx) =>
+      strategyContributionSnapshot(tx, contributorB, laneProposal),
+    ),
+    "proposal-unavailable",
+  );
+  await refuses(
+    as(lane, (tx) => strategyContributionSnapshot(tx, lane, proposalId())),
+    "proposal-unavailable",
+  );
+  // Moderation never changes the answer, so it cannot be inferred from it.
+  await clearBudget(hostOwner);
+  await review(hostOwner, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "hide",
+      requestId: host.id,
+      proposalId: laneProposal,
+      expectedRevision: await requestRevision(host.id),
+    },
+  });
+  const whileHidden = await as(lane, (tx) =>
+    strategyContributionSnapshot(tx, lane, laneProposal),
+  );
+  assert.equal(whileHidden.status, "not-shown");
+  assert.deepEqual(whileHidden.request, afterReplacement.request);
+  assert.equal(whileHidden.editable, true);
+  // A closed request carries the status and nothing of its material.
+  await clearBudget(hostOwner);
+  await as(hostOwner, async (tx) =>
+    runStrategyCommand(
+      tx,
+      hostOwner,
+      {
+        generation,
+        commandId: commandId(),
+        operation: {
+          kind: "close",
+          requestId: host.id,
+          expectedRevision: await requestRevision(host.id),
+        },
+      },
+      ring,
+    ),
+  );
+  const whileClosed = await as(lane, (tx) =>
+    strategyContributionSnapshot(tx, lane, laneProposal),
+  );
+  assert.equal(whileClosed.requestStatus, "closed");
+  assert.equal(whileClosed.editable, false);
+  assert.equal(whileClosed.request, null);
+  assert.ok(whileClosed.content);
+  t.diagnostic(
+    "A, D: an author resumes and rebases from their own proposal, through a snapshot refresh and a link replacement they never held; the read carries the current disclosed snapshot only, is refused for another account, and shows nothing of the request once it closes",
   );
 
   // ============================================= restore-blocked and fenced

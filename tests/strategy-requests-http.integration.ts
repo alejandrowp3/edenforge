@@ -228,6 +228,7 @@ test("the contributor and review routes are dark by default", async (t) => {
     ),
     await app.get(`/api/strategy-requests/${id}/proposals`),
     await app.get(`/api/strategy-requests/${id}/contributors`),
+    await app.get(`/api/strategy-requests/contributions/${id}`),
     await app.post(
       { action: "command" },
       `/api/strategy-requests/${id}/moderation`,
@@ -254,6 +255,7 @@ test("the contributor and review routes bound and refuse before a session exists
     await app.get("/api/strategy-requests/contributions"),
     await app.get(`/api/strategy-requests/${id}/proposals`),
     await app.get(`/api/strategy-requests/${id}/contributors`),
+    await app.get(`/api/strategy-requests/contributions/${id}`),
   ]) {
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { error: "session-expired" });
@@ -268,6 +270,15 @@ test("the contributor and review routes bound and refuse before a session exists
     const response = await app.get(path);
     assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), { error: "request-unavailable" });
+  }
+  // The resume read names a proposal, so a malformed one is simply not found.
+  {
+    const response = await app.get(
+      "/api/strategy-requests/contributions/not-a-uuid",
+    );
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "not-found" });
+    assert.deepEqual(privacy(response), expected);
   }
 
   // A malformed query is refused before the session is read.

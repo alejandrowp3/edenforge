@@ -20,13 +20,14 @@ All responses are `private, no-store` with `no-referrer` and `noindex, nofollow`
 Errors are `{ "error": "<code>" }` and never carry database text, tokens,
 proposal content or account identifiers.
 
-| Route                                      | Method | Who        | Body                                   | Answers                                             |
-| ------------------------------------------ | ------ | ---------- | -------------------------------------- | --------------------------------------------------- |
-| `/api/strategy-requests/contributions`     | GET    | the author | — (`?before=<uuid>` pages)             | the author's own proposals and their derived status |
-| `/api/strategy-requests/contributions`     | POST   | the author | `{action:"command"}`                   | submit, edit or withdraw one proposal               |
-| `/api/strategy-requests/[id]/proposals`    | GET    | the owner  | — (`?filter=all\|new\|hidden&before=`) | the request's proposals under one filter            |
-| `/api/strategy-requests/[id]/contributors` | GET    | the owner  | —                                      | the moderation roster: handles, aliases, blocks     |
-| `/api/strategy-requests/[id]/moderation`   | POST   | the owner  | `{action:"command"}`                   | hide, restore, block, unblock, seen, save           |
+| Route                                             | Method | Who        | Body                                   | Answers                                               |
+| ------------------------------------------------- | ------ | ---------- | -------------------------------------- | ----------------------------------------------------- |
+| `/api/strategy-requests/contributions`            | GET    | the author | — (`?before=<uuid>` pages)             | the author's own proposals and their derived status   |
+| `/api/strategy-requests/contributions`            | POST   | the author | `{action:"command"}`                   | submit, edit or withdraw one proposal                 |
+| `/api/strategy-requests/contributions/[proposal]` | GET    | the author | —                                      | one proposal with the snapshot it can be rebased onto |
+| `/api/strategy-requests/[id]/proposals`           | GET    | the owner  | — (`?filter=all\|new\|hidden&before=`) | the request's proposals under one filter              |
+| `/api/strategy-requests/[id]/contributors`        | GET    | the owner  | —                                      | the moderation roster: handles, aliases, blocks       |
+| `/api/strategy-requests/[id]/moderation`          | POST   | the owner  | `{action:"command"}`                   | hide, restore, block, unblock, seen, save             |
 
 The session is verified fresh on every call and pinned with the
 `X-EdenForge-Account` header. The P3 requester routes and
@@ -71,6 +72,18 @@ enrollment, caps and the budget.
   `currentRevision`. Both are read through the author's own authorized read
   model, after the refusal, inside a savepoint, so the refusal itself is still
   settled by the database.
+- Resuming an edit is its own authorized read,
+  `GET /api/strategy-requests/contributions/[proposal]`. The proposal is the
+  capability: no link token is accepted or needed, so the read survives a link
+  replacement the author never saw. It carries the author's own stored envelope
+  and, only while the request can still take an edit, the one snapshot the
+  requester discloses right now — never the snapshot history, an earlier
+  snapshot, the requester's live collection, their account, capability material
+  or another contributor's proposal. A closed, expired, withdrawn or unavailable
+  request answers with the status and no request material. Being hidden or
+  blocked does not change the answer, so neither can be inferred from it, and
+  another account reading the same proposal is `proposal-unavailable`. This is
+  the minimal contract P7 needs to resume and rebase.
 - Withdrawal is irreversible: the content, its guidance and its videos are
   replaced by the approved tombstone `{"version":1,"withdrawn":true}` and no edit
   brings them back. The row stays, so accounting and recovery remain
@@ -79,11 +92,17 @@ enrollment, caps and the budget.
 
 ## Moderation and markers
 
-Hiding, restoring, blocking and unblocking reuse the merged
-`strategy_request_command` unchanged, so they keep its receipts, expected
-revisions, quotas and fencing. Blocking names a **stable handle**; the server
-turns it into the identity that handle stands for, so moderation follows the
-account and never the alias, and the account itself never travels on the wire.
+Hiding, restoring, blocking and unblocking go through
+`strategy_request_command`, so they keep its receipts, expected revisions,
+quotas and fencing. Blocking names a **stable handle**, which is part of the
+command fingerprint, and the identity that handle stands for is resolved
+**inside the command**, after the receipt has settled. Moderation therefore
+follows the account and never the alias, the account itself never travels on the
+wire or into a result, and a replay returns its original result even once the
+contributor has been purged or the request deleted. The same identity offered
+for a different handle is `command-conflict`; a first attempt at a handle this
+request does not hold is `contributor-unavailable`, after the expected revision
+has been checked.
 
 Moderation is enforced by the read functions, not by UI filtering: `all` and
 `new` cannot be asked for a hidden proposal or one of a blocked identity at all,
@@ -91,38 +110,84 @@ and only `hidden` returns them. The author is told one thing in either case —
 `not-shown` — so a hide cannot be told from a block.
 
 The two markers go through `edenforge.strategy_marker_command`. `seen` takes the
-greatest revision and never regresses; a marker naming a revision the row has
-not reached is clamped to it. `save` is monotonic and target-state idempotent,
-and records only that a save happened at that revision: whether an independent
-saved team still exists is Save to my teams, which is P9 and out of scope here.
+greatest revision and never regresses. A marker naming a revision the proposal
+has **not** reached is refused with `proposal-conflict` rather than clamped onto
+the current one: clamping would mark as read a revision nobody read. `save` is
+monotonic and target-state idempotent, and records only that a save happened at
+that revision: whether an independent saved team still exists is Save to my
+teams, which is P9 and out of scope here.
+
+Markers share the receipt inventory with every other command, so two bounds keep
+review traffic from crowding it out. A marker receipt lives **24 hours** rather
+than the 168 a request or proposal command needs, because a marker is retried
+within seconds of the read that produced it. And a marker is refused with
+`receipt-capacity` once an account holds **192** of its 256 receipts, so the
+last 64 are always there for a request or proposal command. Neither is a quota
+change: the marker budget is still 200 writes a day and the inventory is still 256.
 
 ## Migration `0015`
 
-Additive only. It widens two check constraints
+Additive against merged `main`, apart from two deliberate restrictions it makes
+to close concrete review findings. It widens two check constraints
 (`strategy_commands.operation` gains `submit`, `revise`, `withdraw`, `seen`,
-`save`; `strategy_write_budget.kind` gains `marker`) and adds five functions:
+`save`; `strategy_write_budget.kind` gains `marker`) and adds six functions:
 `strategy_contributions`, `strategy_request_proposals`,
-`strategy_request_roster`, `strategy_proposal_command` and
-`strategy_marker_command`. It changes no merged function, no table and no
-policy, and it adds no table, so recovery v4 needs no new inventory — only the
-new budget kind in the row schema.
+`strategy_request_roster`, `strategy_contribution_snapshot`,
+`strategy_proposal_command` and `strategy_marker_command`. It adds no table and
+no policy, so recovery v4 needs no new inventory — only the new budget kind in
+the row schema.
 
-Markers get a budget of their own (200 a day) rather than spending the
+The two restrictions:
+
+- `REVOKE EXECUTE ON strategy_submit_proposal FROM edenforge_runtime`. Every
+  proposal mutation now has to carry a durable command receipt, so the merged
+  insertion primitive stops being something the runtime can reach on its own. It
+  keeps working for `strategy_proposal_command`, which is `SECURITY DEFINER` and
+  owned by the migration owner; the enrollment primitive it calls was already
+  closed to the runtime the same way. `scripts/verify-database.ts` asserts the
+  effective ACL on the final schema, and `test:strategy-p4` proves a direct call
+  as the runtime is `permission denied` and writes nothing.
+- `CREATE OR REPLACE` of the merged `strategy_request_command`, changing only
+  `block`/`unblock`: they now take `handle` and resolve it internally rather than
+  taking a `contributorId`. Every other operation, the result of each, and the
+  pre-P3 fingerprint fallback are the merged body unchanged.
+
+Budgets: markers get a budget of their own (200 a day) rather than spending the
 requester's ten request writes; the author's three mutations spend the existing
-proposal budget of twenty.
+proposal budget of twenty. No quota changed in this increment.
 
-Lock order is uniform: every command takes the request row before the proposal
-row, so the author's and the requester's commands cannot deadlock against each
-other. One author's proposal commands are serialized on a per-account advisory
-lock, so concurrent duplicates settle as a replay rather than a key failure.
+**Serialization.** Every command that shares `strategy_commands` and
+`strategy_command_counts` — request writes, proposal writes and markers — takes
+the same per-account advisory lock (983049). One account cannot have two
+families of command interleave inside its receipt inventory, so a command
+identity offered to two families at once applies exactly once and the other is a
+`command-conflict` rather than a primary-key failure.
+
+**Lock hierarchy.** Every Strategy mutation takes, in this order:
+
+1. the acting account's own protection, shared, in `strategy_command_actor`;
+2. the requester's protection, shared, when acting on another account's request;
+3. the request row;
+4. the proposal row.
+
+An account purge takes its account's protection **exclusively** and only then
+removes that account's request rows, so a contributor command that took the
+request row before the requester's protection would invert the order against it.
+`strategy_proposal_command` therefore reads the owner, takes its protection, and
+revalidates the owner once it holds the row. Covered for submit, revise and
+withdraw by live races against a real `purgeAccount`, and by a probe that reads
+the locks from a second connection while the command's own transaction is still
+open.
 
 ## Evidence
 
-| Suite                     | Covers                                                                                                                                                                      |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm test:strategy-p4`   | the contributor and review services against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0015 before activation, then activation |
-| `pnpm test:strategy-http` | the four new routes over real HTTP with no database: the flag, strict parsing, the two ceilings and the privacy headers                                                     |
-| `pnpm test`               | schema, payload, projection and review-MAC units                                                                                                                            |
+| Suite                         | Covers                                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm test:strategy-p4`       | the contributor and review services against a disposable Neon Development database, migrated in stages: a real capability-3 schema, 0015 before activation, then activation          |
+| `pnpm test:strategy-http`     | the four new routes over real HTTP with no database: the flag, strict parsing, the two ceilings and the privacy headers                                                              |
+| `pnpm test`                   | schema, payload, projection and review-MAC units                                                                                                                                     |
+| `pnpm test:strategy-recovery` | a real v4 cut, ledger and restore carrying P4 data: stable handles, alias history, a withdrawal tombstone, a hidden proposal, a blocked identity, both markers and the marker budget |
+| `pnpm db:verify`              | the effective ACL on the final schema, including that the runtime cannot execute the submission or enrollment primitives                                                             |
 
 `test:strategy-p4` needs `.env.p4.local` with
 `EDENFORGE_TEST_MIGRATION_DATABASE_URL`, `EDENFORGE_TEST_DATABASE_URL` and

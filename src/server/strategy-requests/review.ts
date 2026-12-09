@@ -125,35 +125,16 @@ export async function strategyRequestContributors(
 }
 
 /**
- * The account a handle stands for, resolved on the server.
- *
- * Moderation follows identity, never alias, but the identity itself is never
- * put on the wire: the client names a handle and the server turns it into the
- * account the merged block command expects. The mapping is fixed for the life
- * of the request, so a command's fingerprint stays stable.
- */
-async function contributorOfHandle(
-  tx: CollectionTransaction,
-  requestId: string,
-  handle: number,
-) {
-  const rows = (
-    await tx.execute(
-      sql`select c.contributor_id from edenforge.strategy_request_contributors c
-        where c.request_id=${requestId}::uuid and c.handle=${handle}`,
-    )
-  ).rows;
-  if (!rows.length) return fail("contributor-unavailable", 404);
-  return String(rows[0].contributor_id);
-}
-
-/**
  * Run one requester moderation or marker command.
  *
  * Hiding, restoring, blocking and unblocking go through the merged
  * `strategy_request_command`, so they keep its receipts, expected revisions,
- * quotas and recovery fencing. The two markers go through
- * `strategy_marker_command`, which never lets a watermark move backwards.
+ * quotas and recovery fencing. Moderation of an identity names the stable
+ * handle: the account it stands for is resolved inside the command, after the
+ * receipt has settled, so the command replays even once that row is gone and no
+ * account identifier is ever read, sent or stored in a result. The two markers
+ * go through `strategy_marker_command`, which never lets a watermark move
+ * backwards and refuses a revision the proposal has not reached.
  */
 export async function runReviewCommand(
   tx: CollectionTransaction,
@@ -197,13 +178,7 @@ export async function runReviewCommand(
   const input =
     operation.kind === "hide" || operation.kind === "restore"
       ? { proposalId: operation.proposalId }
-      : {
-          contributorId: await contributorOfHandle(
-            tx,
-            requestId,
-            operation.handle,
-          ),
-        };
+      : { handle: operation.handle };
   let result: Record<string, unknown>;
   try {
     result = (

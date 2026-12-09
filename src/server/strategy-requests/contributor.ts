@@ -8,6 +8,7 @@ import {
 } from "../../features/strategy-requests/schema.ts";
 import {
   aliasSchema,
+  type Contribution,
   type ContributorCommand,
 } from "../../features/strategy-requests/contributor-api.ts";
 import { limits } from "../../features/strategy-requests/limits.ts";
@@ -118,6 +119,69 @@ export async function strategyContributions(
         ? contributions[contributions.length - 1].proposalId
         : null,
     perRequestLimit: contributorProposalLimit,
+  };
+}
+
+/**
+ * The one request snapshot an author may read to resume and rebase their own
+ * proposal.
+ *
+ * Authorization comes from the proposal, so this keeps working after the
+ * requester replaces the link and without the author ever holding the new one.
+ * The database decides what is disclosed: the current snapshot only, only while
+ * the request can still take an edit, and never the snapshot history, the
+ * requester, another contributor or any capability material. Being hidden or
+ * blocked does not change the answer, so neither can be inferred from it.
+ */
+export async function strategyContributionSnapshot(
+  tx: CollectionTransaction,
+  account: string,
+  proposalId: string,
+) {
+  const generation = await strategyState(tx, account);
+  const row = (
+    await tx.execute(
+      sql`select edenforge.strategy_contribution_snapshot(${proposalId}::uuid) as view`,
+    )
+  ).rows[0]?.view as Record<string, unknown> | null;
+  if (!row) return fail("proposal-unavailable", 404);
+  const requestStatus = String(row.requestStatus) as
+    "open" | "closed" | "expired";
+  const state = String(row.state) as "active" | "withdrawn";
+  const snapshotVersion = Number(row.snapshotVersion);
+  const requestSnapshotVersion = Number(row.requestSnapshotVersion);
+  const editable = state === "active" && requestStatus === "open";
+  return {
+    generation,
+    proposalId: z.uuid().parse(row.proposalId),
+    requestId: z.uuid().parse(row.requestId),
+    requestTitle: String(row.requestTitle),
+    requestStatus,
+    requestExpiresAt: isoOf(row.requestExpiresAt),
+    requestSnapshotVersion,
+    handle: Number(row.handle),
+    alias: String(row.alias),
+    content: row.content,
+    snapshotVersion,
+    revision: Number(row.revision),
+    state,
+    status: String(row.status) as Contribution["status"],
+    earlierSnapshot: snapshotVersion < requestSnapshotVersion,
+    editable,
+    createdAt: isoOf(row.createdAt),
+    updatedAt: isoOf(row.updatedAt),
+    // The database omits the request material unless it disclosed it, so an
+    // uneditable proposal cannot carry a snapshot by accident.
+    request:
+      editable && "snapshot" in row
+        ? {
+            description:
+              row.description === null ? null : String(row.description),
+            constraints: row.constraints,
+            videos: row.videos,
+            snapshot: row.snapshot,
+          }
+        : null,
   };
 }
 

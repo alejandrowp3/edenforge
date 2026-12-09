@@ -226,20 +226,33 @@ test(
     const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
     const temporary = await mkdtemp(join(tmpdir(), "edenforge-p2-"));
     const custodyFile = join(temporary, "custody");
-    const s3 = join(temporary, "s3");
-    await mkdir(join(s3, "meta"), { recursive: true });
     const journal = JSON.parse(
       await readFile("drizzle/meta/_journal.json", "utf8"),
     ) as {
       entries: { idx: number; tag: string }[];
     };
-    journal.entries = journal.entries.filter((entry) => entry.idx <= 12);
-    await writeFile(join(s3, "meta", "_journal.json"), JSON.stringify(journal));
-    for (const entry of journal.entries)
-      await cp(
-        join("drizzle", entry.tag + ".sql"),
-        join(s3, entry.tag + ".sql"),
+    // This suite is the historical P2 audit. It is pinned to the schema P2
+    // shipped: capability 3 at journal entry 12 and capability 4 at entry 14.
+    // Later migrations are rehearsed by the increment that adds them, and P4
+    // closes `strategy_submit_proposal` to the runtime at entry 15, which is a
+    // deliberate restriction of exactly what this suite exercises directly.
+    const stage = async (label: string, last: number) => {
+      const folder = join(temporary, label);
+      await mkdir(join(folder, "meta"), { recursive: true });
+      const entries = journal.entries.filter((entry) => entry.idx <= last);
+      await writeFile(
+        join(folder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries }),
       );
+      for (const entry of entries)
+        await cp(
+          join("drizzle", entry.tag + ".sql"),
+          join(folder, entry.tag + ".sql"),
+        );
+      return folder;
+    };
+    const s3 = await stage("s3", 12);
+    const s4 = await stage("s4", 14);
     const names: string[] = [];
     const handles: Handle[] = [];
     const suffix = randomBytes(5).toString("hex");
@@ -255,7 +268,7 @@ test(
       const admin = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
       const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 12);
       handles.push(admin, runtime);
-      await upgrade(admin.db, capability === 3 ? s3 : "drizzle");
+      await upgrade(admin.db, capability === 3 ? s3 : s4);
       const [control] = await run(
         admin.db,
         sql`select source_id,generation from edenforge.cloud_team_control_backing`,
