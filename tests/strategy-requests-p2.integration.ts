@@ -19,6 +19,10 @@ import {
   purgeAccount,
 } from "../src/server/db/account-lifecycle.ts";
 import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
+import {
+  buildCatalog,
+  maximalEnvelope,
+} from "./fixtures/strategy-requests-s1a.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   activateStrategyRequests,
@@ -1278,6 +1282,10 @@ test(
         /request-unavailable/,
       );
 
+      const maximalProposal = maximalEnvelope(
+        buildCatalog(1, { key: "catalog-current" }),
+        "japanese",
+      );
       const [otherProposal] = await run(
         source.admin,
         sql`select id from edenforge.strategy_proposals
@@ -1289,9 +1297,13 @@ test(
           sql`update edenforge.strategy_proposals set alias='Renamed alias',state='withdrawn',
         content='{"version":1,"withdrawn":true}'::jsonb where id=${String(otherProposal.id)}::uuid`,
         );
+        // The cut carries a maximum-size accepted proposal, so backup and
+        // restore are proven on the largest payload the editor can produce.
         await run(
           tx,
-          sql`update edenforge.strategy_proposals set hidden=true where id=${proposalId}::uuid`,
+          sql`update edenforge.strategy_proposals
+        set hidden=true,content=${JSON.stringify(maximalProposal)}::jsonb
+        where id=${proposalId}::uuid`,
         );
         await run(
           tx,
@@ -1394,6 +1406,29 @@ test(
         key,
         { loadCustody },
       );
+      // F25-3. The largest payload the editor accepts survives the cut and the
+      // restore unchanged, and the stored jsonb stays inside the column check.
+      const [restoredProposal] = await run(
+        after.admin,
+        sql`select content,octet_length(content::text) as stored
+      from edenforge.strategy_proposals where id=${proposalId}::uuid`,
+      );
+      assert.deepEqual(restoredProposal.content, maximalProposal);
+      assert.equal(
+        Buffer.byteLength(JSON.stringify(restoredProposal.content)),
+        Buffer.byteLength(JSON.stringify(maximalProposal)),
+      );
+      assert.ok(
+        Number(restoredProposal.stored) <= 131_072 &&
+          Number(restoredProposal.stored) >
+            Buffer.byteLength(JSON.stringify(maximalProposal)),
+      );
+      t.diagnostic(
+        "F25-3: a maximum-size proposal persists, backs up and restores byte for byte at " +
+          restoredProposal.stored +
+          " stored jsonb bytes",
+      );
+
       const latestToken = tokens.at(-1)!;
       const [persisted] = await run(
         after.admin,
