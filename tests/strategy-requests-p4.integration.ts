@@ -517,7 +517,6 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   }
 
   const first = await makeRequest(requesterA, "P4 first request");
-  const second = await makeRequest(requesterB, "P4 second request");
 
   // ===================================================== submit and read back
   const firstProposal = proposalId();
