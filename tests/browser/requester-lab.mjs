@@ -1226,10 +1226,15 @@ for (const theme of ["light", "dark"]) {
   await page
     .getByRole("button", { name: "Reload the current state" })
     .click();
+  // Read the state once React has rendered the click, within the held answer.
   check(
     await page
-      .getByRole("button", { name: "Reload the current state" })
-      .isDisabled(),
+      .getByRole("button", { name: "Reload the current state", disabled: true })
+      .waitFor({ timeout: 1000 })
+      .then(
+        () => true,
+        () => false,
+      ),
     "a reload in progress disables itself, so a second one cannot start",
   );
   // The account changes while that reload is still waiting for its answer.
@@ -1431,6 +1436,10 @@ for (const width of [320, 390, 768, 1280, 1440])
       frame: "shell",
     });
     await page.getByText(sentinel).waitFor();
+    // Measure the resting layout, not a frame of an entry animation.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((x) => x.finished.catch(() => {}))),
+    );
     const label = `shell ${width}px ${theme}`;
     const report = await page.evaluate(audit, width);
     check(report.overflow <= 0, `${label}: horizontal overflow ${report.overflow}`);
