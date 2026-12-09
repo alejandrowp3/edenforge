@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  deniedEndpoints,
-  originalProjectId,
-} from "../scripts/historical-p2/guard.ts";
+import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -102,20 +99,10 @@ test("P3 requester corrections on a disposable Neon Development database", async
   const runtimeUrl = new URL(
     process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
   );
-  assert.match(
-    ownerUrl.hostname,
-    /^ep-[a-z0-9-]+\.c-[0-9]+\.us-east-1\.aws\.neon\.tech$/,
-  );
-  assert.equal(
-    ownerUrl.hostname.split(".")[0],
-    process.env.EDENFORGE_P3_DISPOSABLE_COMPUTE,
-  );
-  // The proxy number is infrastructure and differs between projects, so it
-  // establishes nothing on its own. These do: never a persistent compute of the
-  // original EdenForge project, and never that project itself.
-  for (const denied of deniedEndpoints)
-    assert.notEqual(ownerUrl.hostname.split(".")[0], denied);
-  assert.notEqual(process.env.EDENFORGE_QA_PROJECT_ID, originalProjectId);
+  // Before anything is provisioned: the authorized EdenForge-QA project, the
+  // server's own attestation and this harness's disposable marker. See
+  // scripts/disposable-qa/guard.ts.
+  await verifyDisposableQaTarget(process.env, "strategy-p3");
   assert.equal(runtimeUrl.hostname.replace("-pooler.", "."), ownerUrl.hostname);
   assert.equal(ownerUrl.pathname, "/edenforge_test");
   assert.equal(runtimeUrl.pathname, ownerUrl.pathname);

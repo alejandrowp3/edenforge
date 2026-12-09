@@ -191,8 +191,10 @@ open.
 
 `test:strategy-p4` needs `.env.p4.local` with
 `EDENFORGE_TEST_MIGRATION_DATABASE_URL`, `EDENFORGE_TEST_DATABASE_URL` and
-`EDENFORGE_P4_DISPOSABLE_COMPUTE` pointing at a disposable branch; it refuses to
-run against the shared Development compute, creates its own database per run and
+`EDENFORGE_P4_DISPOSABLE_COMPUTE` and `EDENFORGE_QA_PROJECT_ID` pointing at a
+disposable EdenForge-QA branch whose `edenforge_test` carries the `strategy-p4`
+marker described in `docs/strategy-requests-p2-rehearsal.md`; it refuses any
+other target before provisioning anything, creates its own database per run and
 drops it afterwards. It starts one development server of its own, on a port it
 has checked is free.
 
