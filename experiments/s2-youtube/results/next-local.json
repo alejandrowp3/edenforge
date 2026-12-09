@@ -1,0 +1,85 @@
+[
+ {
+  "tag": "local",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [],
+  "state": {
+   "t": 2.5,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "http://127.0.0.1:3190/",
+  "violations": [],
+  "consoleOk": true
+ },
+ {
+  "tag": "local",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 1,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": ""
+  },
+  "embedReferer": "http://127.0.0.1:3190/",
+  "violations": [],
+  "consoleOk": true
+ },
+ {
+  "tag": "local",
+  "browserName": "chromium",
+  "csp": "report",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [],
+  "state": {
+   "t": 2.2,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "http://127.0.0.1:3190/",
+  "violations": [],
+  "consoleOk": true
+ },
+ {
+  "tag": "local",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "none",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Video player configuration error Error 153 Watch video on Yo"
+  },
+  "embedReferer": null,
+  "violations": [],
+  "consoleOk": true
+ },
+ {
+  "tag": "local",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 2,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "This video is unavailable Watch on YouTube"
+  },
+  "error": "Error: page.waitForTimeout: Page crashed"
+ }
+]

@@ -1,0 +1,321 @@
+[
+ {
+  "tag": "preview",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 1,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 2.7,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 1,
+  "externalBeforePlay": 1,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": false,
+   "text": ""
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "chromium",
+  "csp": "report",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 1,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report"
+  ],
+  "state": {
+   "t": 1.5,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "none",
+  "card": 0,
+  "externalBeforePlay": 1,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Video player configuration error Error 153 Watch video on Yo"
+  },
+  "embedReferer": null,
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "chromium",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 2,
+  "externalBeforePlay": 1,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 1.7,
+   "paused": false,
+   "text": "Luis Fonsi - Despacito ft. Daddy Yankee LuisFonsiVEVO LuisFo"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "firefox",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 2.5,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "firefox",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 1,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": false,
+   "text": ""
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "firefox",
+  "csp": "report",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 5,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report",
+   "frame-src|https://vercel.live|report"
+  ],
+  "state": {
+   "t": 2.1,
+   "paused": false,
+   "text": "All right, so here we are, in front of the elephants Me at t"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report",
+   "frame-src|https://vercel.live|report"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "firefox",
+  "csp": "enforce",
+  "iref": "none",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Video player configuration error Error 153 Watch video on Yo"
+  },
+  "embedReferer": null,
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "firefox",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 2,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 1.6,
+   "paused": false,
+   "text": "Luis Fonsi - Despacito ft. Daddy Yankee LuisFonsiVEVO LuisFo"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "webkit",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Me at the zoo jawed Watch on"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "webkit",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 1,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short "
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "webkit",
+  "csp": "report",
+  "iref": "origin",
+  "card": 0,
+  "externalBeforePlay": 3,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report",
+   "frame-src|https://vercel.live|report"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Me at the zoo jawed Watch on"
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|report",
+   "frame-src|https://vercel.live|report"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "webkit",
+  "csp": "enforce",
+  "iref": "none",
+  "card": 0,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Video player configuration error Error 153 Watch video on Yo"
+  },
+  "embedReferer": null,
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ },
+ {
+  "tag": "preview",
+  "browserName": "webkit",
+  "csp": "enforce",
+  "iref": "origin",
+  "card": 2,
+  "externalBeforePlay": 0,
+  "violationsBeforePlay": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "state": {
+   "t": 0,
+   "paused": true,
+   "text": "Luis Fonsi - Despacito ft. Daddy Yankee LuisFonsiVEVO Watch "
+  },
+  "embedReferer": "https://edenforge-git-spike-s-db4d81-alejandro-hincapie-lopezs-projects.vercel.app/",
+  "violations": [
+   "script-src-elem|https://vercel.live/_next-live/feedback/feedback.js|enforce"
+  ],
+  "consoleOk": true
+ }
+]

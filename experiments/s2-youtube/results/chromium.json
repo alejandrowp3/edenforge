@@ -1,0 +1,1648 @@
+{
+ "privacy": [
+  {
+   "case": "idle-10s-then-play-close",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 4,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime",
+    "xhr www.youtube-nocookie.com/api/stats/atr",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "Permissions policy violation: compute-pressure is not allowed in this document.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "playback": [
+  {
+   "case": "card0-fullscreen",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 3,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "yt3.ggpht.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "card1-timestamp-90",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nBlender\n1.26M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 91.8,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nBlender\n1.26M  ub criber \n1:31\nTime elap ed 1 minute, 31  econd \n/1"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr4---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "keyboard",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "tabOrder": [
+    "btn play:Play here",
+    "btn link:Open on YouTube",
+    "btn play:Play here",
+    "btn link:Open on YouTube"
+   ],
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.1,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 4,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/watchtime",
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "xhr www.youtube-nocookie.com/api/stats/atr",
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "yt3.ggpht.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "unavailable-card2",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "referrer": [
+  {
+   "case": "iframe-referrerpolicy=none",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=none",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": null,
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Video player configuration error\nError 153\nWatch video on YouTube\nLearn more\nError 153"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Video player configuration error\nError 153\nWatch video on YouTube\nLearn more\nError 153"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "ssl.gstatic.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": null
+   },
+   "leaks": [],
+   "refererValues": [
+    null,
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "iframe-referrerpolicy=origin",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.4,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "iframe-referrerpolicy=swoc",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=swoc",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "strict-origin-when-cross-origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "sandbox": [
+  {
+   "case": "sandbox=none",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=none",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": null,
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=scripts",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=scripts",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": false,
+    "t": null,
+    "paused": null,
+    "ready": null,
+    "err": "",
+    "title": "YouTube",
+    "text": ""
+   },
+   "stateAfterStart": {
+    "hasVideo": false,
+    "t": null,
+    "paused": null,
+    "ready": null,
+    "err": "",
+    "title": "YouTube",
+    "text": ""
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    null,
+    ""
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=scripts-same-origin",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=scripts-same-origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "yt3.ggpht.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "r1---sn-tn.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=plus-presentation",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=plus-presentation",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-presentation",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.1,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "yt3.ggpht.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=plus-popups",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&sandbox=plus-popups",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "www.gstatic.com",
+    "yt3.ggpht.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "allow": [
+  {
+   "case": "allow=\"\"",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&allow=",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": null,
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters.",
+    "Permissions policy violation: fullscreen is not allowed in this document."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "allow=\"fullscreen\"",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&allow=fullscreen",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "i.ytimg.com",
+    "www.google.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "allow=\"fullscreen; autoplay\"",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin&allow=fullscreen%3B%20autoplay",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen; autoplay",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "csp": [
+  {
+   "case": "csp=off",
+   "browserName": "chromium",
+   "query": "csp=off&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "csp=enforce",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "csp=nofame",
+   "browserName": "chromium",
+   "query": "csp=nofame&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": null,
+   "noFrame": true,
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "frame-src|https://www.youtube-nocookie.com|enforce"
+   ],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "Framing 'https://www.youtube-nocookie.com/' violates the following Content Security Policy directive: \"default-src 'none'\". The request has been blocked. Note that 'frame-src' was not explicitly set, so 'default-src' is used as a fallback.\n"
+   ],
+   "externalHosts": [],
+   "embedRequest": null,
+   "leaks": [],
+   "refererValues": [],
+   "cookies": []
+  },
+  {
+   "case": "csp=report",
+   "browserName": "chromium",
+   "query": "csp=report&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.2,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:01\nTime elap ed 1  econd\n/0:19\nTime durat"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "frame-src|https://www.youtube-nocookie.com|report",
+    "frame-src|https://www.youtube-nocookie.com|report"
+   ],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "viewport": [
+  {
+   "case": "320-light",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 320,
+    "height": 700
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber "
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber "
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 44,
+    "frameW": 262
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "390-light",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 390,
+    "height": 844
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.3,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 332
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "390-dark",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 390,
+    "height": 844
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.4,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 332
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4180/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4180/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+import { start, pw, base, TOKEN } from "./harness.mjs";
+const s = await start();
+const b = await pw.chromium.launch({ headless: true });
+const p = await (await b.newContext({ viewport: { width: 1000, height: 900 }, locale: "en-US" })).newPage();
+await p.goto(`${base}/lab?csp=enforce&iref=origin#r=${TOKEN}`);
+await p.locator(".play").first().click();
+await p.waitForTimeout(4000);
+const f = p.frames().find((x) => /nocookie/.test(x.url()));
+await f.locator(".ytp-large-play-button, .ytmCuedOverlayPlayButton").first().click();
+await p.waitForTimeout(3000);
+await f.locator("video").first().click({ position: { x: 100, y: 100 }, force: true }).catch(() => {});
+await p.waitForTimeout(800);
+console.log(await f.evaluate(() => [...document.querySelectorAll("button")].map((b) => b.className.slice(0, 50) + "|" + (b.getAttribute("aria-label") || b.title || "")).filter((x) => /ull|creen|ytp-fullscreen/i.test(x))));
+await b.close(); s.close();

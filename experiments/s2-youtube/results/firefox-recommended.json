@@ -1,0 +1,248 @@
+{
+ "recommended": [
+  {
+   "case": "card0-fullscreen-close",
+   "browserName": "firefox",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 2.6,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:02\nTime elap ed 2  econd \n/0:19\nTime dura"
+   },
+   "fullscreen": {
+    "fullscreenElement": "IFRAME",
+    "innerW": 1366,
+    "screenW": 1366
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4302}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4302}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4302}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4302}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js line 2 > eval\" line: 4302}]"
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4192/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4192/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "card1-timestamp",
+   "browserName": "firefox",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nBlender\n1.26M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": false,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": ""
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4639}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4639}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4639}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4639}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js line 2 > eval\" line: 4639}]"
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-a5mlrnll.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "referer": "http://127.0.0.1:4192/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4192/",
+    "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "keyboard",
+   "browserName": "firefox",
+   "query": "csp=enforce&iref=origin&sandbox=recommended",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "tabOrder": [
+    "btn play:Play here",
+    "btn link:Open on YouTube",
+    "btn play:Play here",
+    "btn link:Open on YouTube"
+   ],
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\njawed\n6.75M  ub criber \nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 1.7,
+    "paused": false,
+    "ready": 4,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "All right,  o here we are, in front of the\nelephant \nMe at the zoo\njawed\njawed\n6.75M  ub criber \n0:01\nTime elap ed 1  econd\n/0:19\nTime durat"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "fetch www.youtube-nocookie.com/api/stats/qoe",
+    "fetch www.youtube-nocookie.com/api/stats/watchtime"
+   ],
+   "violations": [],
+   "consoleErr": [
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4046}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4046}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4046}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js\" line: 4046}]",
+    "[JavaScript Warning: \"unreachable code after return statement\" {file: \"https://www.google.com/js/th/Q7CpzE9Q6U_GxQJJIXImOSZigJcC3wnpAZVIVfECCbU.js line 2 > eval\" line: 4046}]"
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr1---sn-a5m7lnly.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4192/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4192/",
+    "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}

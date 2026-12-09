@@ -1,0 +1,14 @@
+import { start, pw, base, TOKEN } from "./harness.mjs";
+const s = await start();
+const b = await pw.webkit.launch({ headless: true, executablePath: process.env.S2_WEBKIT });
+const p = await (await b.newContext({ viewport: { width: 1000, height: 900 }, locale: "en-US" })).newPage();
+p.on("console", (m) => console.log("console:", m.type(), m.text().slice(0, 120)));
+await p.goto(`${base}/lab?csp=enforce&iref=origin&sandbox=recommended#r=${TOKEN}`);
+await p.locator(".play").first().click();
+await p.waitForTimeout(5000);
+const f = p.frames().find((x) => /nocookie/.test(x.url()));
+console.log(await f.evaluate(() => [...document.querySelectorAll("button")].map((b) => b.className.slice(0, 40) + "|" + (b.getAttribute("aria-label") || "")).slice(0, 10)));
+await f.locator("button.ytmCuedOverlayPlayButton, .ytp-large-play-button").first().click({ timeout: 4000 }).catch((e) => console.log("click err", String(e).slice(0, 100)));
+await p.waitForTimeout(6000);
+console.log(await f.evaluate(() => { const v = document.querySelector("video"); return [v?.currentTime, v?.paused, v?.readyState, v?.error?.code, v?.error?.message, document.body.innerText.slice(0, 80)]; }));
+await b.close(); s.close();
