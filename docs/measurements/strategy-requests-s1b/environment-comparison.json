@@ -1,0 +1,89 @@
+{
+  "note": "Control: pooled/typical cell, original compute (c-15, N=200) vs EdenForge-Lab compute (c-11, N=100). Same client, same code SHA, same compute release 17887, PG 17, 0.25 CU fixed, suspend_timeout 0.",
+  "rows": {
+    "floors.roundTripSelect1": {
+      "originalP50": 96.793,
+      "labP50": 99.6,
+      "deltaPct": 2.9,
+      "originalP95": 104.628,
+      "labP95": 103.485
+    },
+    "floors.emptyApplicationSession": {
+      "originalP50": 487.023,
+      "labP50": 498.079,
+      "deltaPct": 2.3,
+      "originalP95": 502.306,
+      "labP95": 508.518
+    },
+    "create.endToEnd": {
+      "originalP50": 586.652,
+      "labP50": 598.148,
+      "deltaPct": 2,
+      "originalP95": 607.289,
+      "labP95": 619.627
+    },
+    "create.server": {
+      "originalP50": 1.759,
+      "labP50": 2.245,
+      "deltaPct": 27.6,
+      "originalP95": 1.987,
+      "labP95": 2.607
+    },
+    "resolve.endToEnd": {
+      "originalP50": 389.69,
+      "labP50": 399.87,
+      "deltaPct": 2.6,
+      "originalP95": 405.464,
+      "labP95": 414.187
+    },
+    "resolve.server": {
+      "originalP50": 0.457,
+      "labP50": 0.58,
+      "deltaPct": 26.9,
+      "originalP95": 0.492,
+      "labP95": 0.651
+    },
+    "refresh.endToEnd": {
+      "originalP50": 582.471,
+      "labP50": 597.991,
+      "deltaPct": 2.7,
+      "originalP95": 606.216,
+      "labP95": 615.53
+    },
+    "refresh.server": {
+      "originalP50": 1.991,
+      "labP50": 2.629,
+      "deltaPct": 32,
+      "originalP95": 2.263,
+      "labP95": 2.968
+    },
+    "submit.endToEnd": {
+      "originalP50": 582.608,
+      "labP50": 604.547,
+      "deltaPct": 3.8,
+      "originalP95": 604.957,
+      "labP95": 630.111
+    },
+    "submit.server": {
+      "originalP50": 1.397,
+      "labP50": 1.813,
+      "deltaPct": 29.8,
+      "originalP95": 1.672,
+      "labP95": 2.129
+    },
+    "readProposalList.endToEnd": {
+      "originalP50": 589.904,
+      "labP50": 639.42,
+      "deltaPct": 8.4,
+      "originalP95": 616.136,
+      "labP95": 820.318
+    },
+    "readProposalList.serverExplainAnalyzeMs": {
+      "originalP50": 0.695,
+      "labP50": 1.493,
+      "deltaPct": 114.8,
+      "originalP95": 0.773,
+      "labP95": 1.799
+    }
+  }
+}

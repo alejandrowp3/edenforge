@@ -58,7 +58,7 @@ export function guard() {
     compute === persistentDevelopmentCompute ||
     label !== compute ||
     runtime.hostname.replace("-pooler.", ".") !== owner.hostname ||
-    !/\.c-15\.us-east-1\.aws\.neon\.tech$/.test(owner.hostname) ||
+    !/\.c-[0-9]+\.us-east-1\.aws\.neon\.tech$/.test(owner.hostname) ||
     decodeURIComponent(runtime.username) !== "edenforge_runtime"
   )
     throw new Error("S1b refuses any compute except the disposable one");

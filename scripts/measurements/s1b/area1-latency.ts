@@ -21,9 +21,10 @@ import {
 import { bytes, envelopeTier, snapshotTier, tiers, sizes, type Tier } from "./payloads.ts";
 
 const smoke = process.argv.includes("--smoke");
+const control = process.argv.includes("--control");
 const WARM = smoke ? 3 : 20;
-const N = smoke ? 8 : 200;
-const cells: { mode: "pooled" | "direct"; tier: Tier }[] = [
+const N = smoke ? 8 : control ? 100 : 200;
+const cells: { mode: "pooled" | "direct"; tier: Tier }[] = control ? [{ mode: "pooled", tier: "typical" }] : [
   ...tiers.map((tier) => ({ mode: "pooled" as const, tier })),
   { mode: "direct", tier: "typical" },
   { mode: "direct", tier: "ceiling" },
@@ -215,11 +216,11 @@ try {
       readAuthorStatus: split(authorStatus),
     };
     out.results = results;
-    writeRaw(smoke ? "latency.smoke.json" : "latency.json", { environment, ...out });
+    writeRaw(smoke ? "latency.smoke.json" : control ? "latency-control-lab.json" : "latency.json", { environment, ...out });
   }
   out.statements = await topStatements(p.admin, 20);
   out.statementsOver100ms = await slowStatements(p.admin, 100);
-  writeRaw(smoke ? "latency.smoke.json" : "latency.json", { environment, ...out });
+  writeRaw(smoke ? "latency.smoke.json" : control ? "latency-control-lab.json" : "latency.json", { environment, ...out });
   console.log("written");
 } finally {
   await p.close();
