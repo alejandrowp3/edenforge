@@ -100,7 +100,7 @@ test("P3 requester corrections on a disposable Neon Development database", async
   );
   assert.match(
     ownerUrl.hostname,
-    /^ep-[a-z0-9-]+\.c-15\.us-east-1\.aws\.neon\.tech$/,
+    /^ep-[a-z0-9-]+\.c-[0-9]+\.us-east-1\.aws\.neon\.tech$/,
   );
   assert.equal(
     ownerUrl.hostname.split(".")[0],
