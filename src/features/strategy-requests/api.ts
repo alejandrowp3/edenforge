@@ -274,6 +274,17 @@ export function newStrategyCommandId() {
   );
 }
 
+/**
+ * The execution window `edenforge.strategy_request_command` enforces
+ * (`interval '168 hours'` in migrations 0013 and 0014). A retry outside it is
+ * refused as `command-outside-window`, so the client stops offering one.
+ */
+export const strategyCommandWindowMs = 168 * 60 * 60 * 1000;
+/** The UUIDv7 timestamp a command's deadline is derived from, never the clock. */
+export function strategyCommandTime(commandId: string) {
+  return Number.parseInt(commandId.slice(0, 8) + commandId.slice(9, 13), 16);
+}
+
 /** Plain-language wording for every failure code the routes can return. */
 export const strategyErrorMessages: Record<string, string> = {
   "request-unavailable": "That request is no longer available.",

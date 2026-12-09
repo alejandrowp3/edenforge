@@ -14,6 +14,8 @@ export const paths = {
   cards: "M3 3h7v7H3zM3 14h7v7H3zM14 4h7M14 9h7M14 15h7M14 20h7",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
   importExport: "m3 16 4 4 4-4M7 20V4m14 4-4-4-4 4m4-4v16",
+  requests:
+    "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1",
   sliders:
     "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4",
 } as const;

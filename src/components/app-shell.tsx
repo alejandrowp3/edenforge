@@ -16,6 +16,7 @@ import {
 import type { CatalogReference } from "../features/catalog/query";
 import { useShareFragment } from "../features/collection/hash";
 import { AccountTrigger, useAccountSession } from "../features/account/account";
+import { useStrategyUnread } from "../features/strategy-requests/client";
 import { TeamCatalogReference } from "../features/preview/team-route";
 import { cn } from "../lib/cn";
 import { JumpLink } from "./jump-link";
@@ -31,19 +32,56 @@ const useMounted = () =>
     () => false,
   );
 
-const skipLabel: Record<Screen, string> = {
+/** Navigation keys: the Collection-side screens plus the routed features. */
+type NavKey = Screen | "requests";
+
+const skipLabel: Record<NavKey, string> = {
   collection: "Skip to collection",
   shared: "Skip to shared view",
   team: "Skip to Team Builder",
   build: "Skip to Character Build preview",
+  requests: "Skip to Requests",
 };
 
+/**
+ * Unread proposals from the P3 overview. On the bar it floats over the icon and
+ * on the sidebar it sits at the end of the row, so appearing never reflows the
+ * item or moves anything around it.
+ */
+function UnreadBadge({
+  count,
+  floating = false,
+}: {
+  count: number;
+  floating?: boolean;
+}) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "pointer-events-none flex items-center justify-center rounded-full bg-border-deco px-1 font-sans text-[10.5px] font-semibold text-on-primary",
+        floating
+          ? "absolute -right-2.5 -top-1 h-[17px] min-w-[17px]"
+          : "h-[18px] min-w-[18px]",
+      )}
+    >
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">
+        {count} unread {count === 1 ? "proposal" : "proposals"}
+      </span>
+    </span>
+  );
+}
+
 const items: {
-  key: Screen;
+  key: NavKey;
   label: string;
   short: string;
   icon: keyof typeof paths;
   preview: boolean;
+  /** A routed destination. Items without one switch the Collection-side screen. */
+  href?: string;
+  screen?: Screen;
 }[] = [
   {
     key: "collection",
@@ -51,6 +89,8 @@ const items: {
     short: "Collection",
     icon: "book",
     preview: false,
+    href: "/",
+    screen: "collection",
   },
   {
     key: "shared",
@@ -58,6 +98,7 @@ const items: {
     short: "Shared",
     icon: "eye",
     preview: false,
+    screen: "shared",
   },
   {
     key: "team",
@@ -65,6 +106,15 @@ const items: {
     short: "Team",
     icon: "users",
     preview: false,
+    href: "/teams",
+  },
+  {
+    key: "requests",
+    label: "Requests",
+    short: "Requests",
+    icon: "requests",
+    preview: false,
+    href: "/requests",
   },
   {
     key: "build",
@@ -72,6 +122,7 @@ const items: {
     short: "Build",
     icon: "shield",
     preview: true,
+    screen: "build",
   },
 ];
 
@@ -99,23 +150,31 @@ function NavBar({ id, className }: { id: string; className: string }) {
 export function AppShell({
   reference,
   hostedOnly = false,
+  requests = false,
   children,
 }: {
   reference: CatalogReference;
   hostedOnly?: boolean;
+  /** The Strategy Requests gate. Disabled, the item and its route are absent. */
+  requests?: boolean;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
-  const onTeamsRoute = usePathname() === "/teams";
-  const [visitedCollection, setVisitedCollection] = useState(!onTeamsRoute);
-  if (!onTeamsRoute && !visitedCollection) setVisitedCollection(true);
+  const pathname = usePathname();
+  const onTeamsRoute = pathname === "/teams";
+  const onRequestsRoute = requests && pathname.startsWith("/requests");
+  /** Every routed feature hides the Collection screens the same way. */
+  const onFeatureRoute = onTeamsRoute || onRequestsRoute;
+  const visible = items.filter((item) => item.key !== "requests" || requests);
+  const [visitedCollection, setVisitedCollection] = useState(!onFeatureRoute);
+  if (!onFeatureRoute && !visitedCollection) setVisitedCollection(true);
   const [screen, setScreen] = useState<Screen>("collection");
   // Entering Team Builder resets the Collection-side screen. Done as the route actually changes, never on
   // click, so the previous screen is not swapped for Collection while the destination is still loading.
-  const [seenPath, setSeenPath] = useState(onTeamsRoute);
-  if (seenPath !== onTeamsRoute) {
-    setSeenPath(onTeamsRoute);
-    if (onTeamsRoute) setScreen("collection");
+  const [seenPath, setSeenPath] = useState(onFeatureRoute);
+  if (seenPath !== onFeatureRoute) {
+    setSeenPath(onFeatureRoute);
+    if (onFeatureRoute) setScreen("collection");
   }
   const [saveIssue, setSaveIssue] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<{
@@ -129,6 +188,10 @@ export function AppShell({
     [],
   );
   const { session } = useAccountSession();
+  const unread = useStrategyUnread(
+    session.state === "signed-in" ? session.account.id : null,
+    requests && !hostedOnly,
+  );
   const currentCloudStatus =
     session.state === "signed-in" && cloudStatus?.account === session.account.id
       ? cloudStatus
@@ -167,8 +230,14 @@ export function AppShell({
   const fragment = useShareFragment();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const mounted = useMounted();
-  const current: Screen =
-    fragment || hostedOnly ? "shared" : onTeamsRoute ? "team" : screen;
+  const current: NavKey =
+    fragment || hostedOnly
+      ? "shared"
+      : onRequestsRoute
+        ? "requests"
+        : onTeamsRoute
+          ? "team"
+          : screen;
   const go = (next: Screen) => {
     if (hostedOnly) {
       if (next !== "shared") router.push("/");
@@ -179,7 +248,7 @@ export function AppShell({
       window.dispatchEvent(new PopStateEvent("popstate"));
     }
     setScreen(next);
-    if (onTeamsRoute) router.push("/");
+    if (onFeatureRoute) router.push("/");
     // The scroll reset belongs to the screen change below. Only a repeat tap on the active screen resets it now.
     if (next === current)
       document
@@ -225,15 +294,17 @@ export function AppShell({
     className: string,
     children: React.ReactNode,
   ) =>
-    item.key === "team" || item.key === "collection" ? (
+    item.href ? (
       <Link
         key={item.key}
-        href={item.key === "team" ? "/teams" : "/"}
+        href={item.href}
         aria-current={current === item.key ? "page" : undefined}
         onNavigate={(event) => {
-          if (item.key === "collection" && !onTeamsRoute && !hostedOnly) {
+          // Collection is a route, but from a Collection screen it only swaps
+          // the screen. Team Builder and Requests always navigate.
+          if (item.screen && !onFeatureRoute && !hostedOnly) {
             event.preventDefault();
-            go("collection");
+            go(item.screen);
           }
         }}
         className={className}
@@ -245,7 +316,9 @@ export function AppShell({
         key={item.key}
         type="button"
         aria-current={current === item.key ? "page" : undefined}
-        onClick={() => go(item.key)}
+        onClick={() => {
+          if (item.screen) go(item.screen);
+        }}
         className={className}
       >
         {children}
@@ -277,7 +350,7 @@ export function AppShell({
             </div>
           </div>
           <nav aria-label="Main" className="flex flex-col gap-0.5">
-            {items
+            {visible
               .filter((i) => !i.preview)
               .map((item) =>
                 navButton(
@@ -301,14 +374,15 @@ export function AppShell({
                         current === item.key ? "text-gold-ink" : "text-text-3"
                       }
                     />
-                    <span>{item.label}</span>
+                    <span className="flex-1">{item.label}</span>
+                    {item.key === "requests" && <UnreadBadge count={unread} />}
                   </>,
                 ),
               )}
             <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-3">
               Future reference
             </span>
-            {items
+            {visible
               .filter((i) => i.preview)
               .map((item) =>
                 navButton(
@@ -412,7 +486,7 @@ export function AppShell({
             </button>
           </header>
 
-          {!onTeamsRoute &&
+          {!onFeatureRoute &&
             (session.state === "signed-in" || session.state === "expired") && (
               <p
                 role="status"
@@ -422,7 +496,7 @@ export function AppShell({
               </p>
             )}
 
-          {onTeamsRoute && teamsCollectionMessage && (
+          {onFeatureRoute && teamsCollectionMessage && (
             <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sunken px-4 py-2 text-sm text-text-2 md:px-6">
               <p role="status">{teamsCollectionMessage}</p>
               {collectionSaveState !== "pending" && (
@@ -442,11 +516,11 @@ export function AppShell({
             tabIndex={-1}
             className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
           >
-            {(!onTeamsRoute || visitedCollection || fragment) && (
-              <div hidden={onTeamsRoute && !fragment}>
+            {(!onFeatureRoute || visitedCollection || fragment) && (
+              <div hidden={onFeatureRoute && !fragment}>
                 <CollectionEntry
                   reference={reference}
-                  screen={current}
+                  screen={current === "requests" ? "collection" : current}
                   onScreen={go}
                   onSaveIssue={setSaveIssue}
                   onCloudStatus={reportCloudStatus}
@@ -454,7 +528,7 @@ export function AppShell({
                 />
               </div>
             )}
-            {onTeamsRoute && !fragment && (
+            {onFeatureRoute && !fragment && (
               <TeamCatalogReference.Provider value={reference}>
                 {children}
               </TeamCatalogReference.Provider>
@@ -463,13 +537,17 @@ export function AppShell({
 
           <nav
             aria-label="Primary"
-            className="grid flex-none grid-cols-4 border-t border-border bg-sunken px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden"
+            className={cn(
+              "grid flex-none border-t border-border bg-sunken px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden",
+              requests ? "grid-cols-5" : "grid-cols-4",
+            )}
           >
-            {items.map((item) =>
+            {visible.map((item) =>
               navButton(
                 item,
                 cn(
-                  "relative flex h-14 flex-col items-center justify-center gap-1 font-sans text-[12px]",
+                  "relative flex h-14 flex-col items-center justify-center gap-1 px-0.5 font-sans",
+                  requests ? "text-[11px]" : "text-[12px]",
                   current === item.key
                     ? "font-semibold text-text"
                     : "font-medium text-text-2",
@@ -481,14 +559,19 @@ export function AppShell({
                       className="absolute -top-1 left-[28%] right-[28%] h-0.5 rounded-[2px]"
                     />
                   )}
-                  <NavIcon
-                    name={item.icon}
-                    size={20}
-                    className={
-                      current === item.key ? "text-gold-ink" : "text-text-3"
-                    }
-                  />
-                  {item.short}
+                  <span className="relative">
+                    <NavIcon
+                      name={item.icon}
+                      size={20}
+                      className={
+                        current === item.key ? "text-gold-ink" : "text-text-3"
+                      }
+                    />
+                    {item.key === "requests" && (
+                      <UnreadBadge count={unread} floating />
+                    )}
+                  </span>
+                  <span className="max-w-full truncate">{item.short}</span>
                 </>,
               ),
             )}
