@@ -11,8 +11,19 @@ const time = z.iso.datetime({ offset: true });
 const positive = z.number().int().positive();
 const counter = z.number().int().nonnegative();
 const object = z.record(z.string(), z.unknown());
+/**
+ * Recovery measures the compact JSON of the row the driver already decoded, while
+ * the column check measures `octet_length(content::text)`, the jsonb text form.
+ * jsonb text is never shorter than compact JSON (it adds `": "` and `", "`), so a
+ * validator set to the column ceiling cannot reject a row the database accepted.
+ * Restore validates what the schema permits, never what the editor permits.
+ */
 const sized = (bytes: number) =>
   object.refine((value) => Buffer.byteLength(JSON.stringify(value)) <= bytes);
+/** `strategy_proposals.content` column check in migration 0013. */
+const databaseProposalBytes = 131_072;
+/** `strategy_requests.snapshot` column check in migration 0013. */
+const databaseSnapshotBytes = 524_288;
 const requestState = z.enum(["open", "closed"]);
 const contributorKey = (request: string, contributor: string) =>
   JSON.stringify([request, contributor]);
@@ -57,7 +68,10 @@ export const strategyRows = z.strictObject({
             }),
           ),
         })
-        .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 524288),
+        .refine(
+          (value) =>
+            Buffer.byteLength(JSON.stringify(value)) <= databaseSnapshotBytes,
+        ),
       snapshot_version: positive,
       snapshot_refreshed_at: time,
       snapshot_history: z
@@ -89,7 +103,7 @@ export const strategyRows = z.strictObject({
       request_id: z.uuidv7(),
       contributor_id: account,
       alias: z.string().min(1).max(40),
-      content: sized(81920),
+      content: sized(databaseProposalBytes),
       snapshot_version: positive,
       revision: positive,
       state: z.enum(["active", "withdrawn"]),
