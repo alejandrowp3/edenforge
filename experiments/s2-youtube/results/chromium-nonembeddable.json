@@ -1,0 +1,70 @@
+{
+ "nonembeddable": [
+  {
+   "case": "card3-refused-or-restricted",
+   "browserName": "chromium",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable\nWatch on YouTube"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable\nWatch on YouTube"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Allow attribute will take precedence over 'allowfullscreen'.",
+    "The powerPreference option is currently ignored when calling requestAdapter() on Windows. See https://crbug.com/369219127",
+    "No available adapters."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "ssl.gstatic.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+    "referer": "http://127.0.0.1:4184/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4184/",
+    "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}

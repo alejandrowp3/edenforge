@@ -1,0 +1,1639 @@
+{
+ "privacy": [
+  {
+   "case": "idle-10s-then-play-close",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event",
+    "fetch www.youtube-nocookie.com/api/stats/qoe"
+   ],
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "playback": [
+  {
+   "case": "card0-fullscreen",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event",
+    "fetch www.youtube-nocookie.com/api/stats/qoe"
+   ],
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "card1-timestamp-90",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film - YouTube",
+    "text": "Big Buck Bunny 60fp  4K - Official Blender Foundation Short Film\nBlender\nWatch on\n12:11\nCo mo  Laundromat - Fir t Cycle. Official Blender Fo"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr4---sn-2o5ua5-54.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?start=90&rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "keyboard",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "tabOrder": [
+    "btn play:Play here",
+    "btn play:Play here",
+    "btn play:Play here",
+    "btn play:Play here"
+   ],
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "afterClose": {
+    "iframesInDom": 0,
+    "ytFrames": 0,
+    "focus": "btn play"
+   },
+   "requestsAfterClose": 2,
+   "requestsAfterCloseDetail": [
+    "xhr www.youtube-nocookie.com/youtubei/v1/log_event",
+    "fetch www.youtube-nocookie.com/api/stats/qoe"
+   ],
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "unavailable-card2",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/zzzzzzzzzzz?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "nonembeddable": [
+  {
+   "case": "card3-refused-or-restricted",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable\nWatch on YouTube"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Thi  video i  unavailable\nWatch on YouTube"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "ssl.gstatic.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/kJQP7kiw5Fk?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "referrer": [
+  {
+   "case": "iframe-referrerpolicy=none",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=none",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": null,
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Video player configuration error\nError 153\nWatch video on YouTube\nLearn more\nError 153"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "YouTube",
+    "text": "Video player configuration error\nError 153\nWatch video on YouTube\nLearn more\nError 153"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "ssl.gstatic.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": null
+   },
+   "leaks": [],
+   "refererValues": [
+    null
+   ],
+   "cookies": []
+  },
+  {
+   "case": "iframe-referrerpolicy=origin",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "iframe-referrerpolicy=swoc",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=swoc",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "strict-origin-when-cross-origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "sandbox": [
+  {
+   "case": "sandbox=none",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=none",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": null,
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=scripts",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=scripts",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": false,
+    "t": null,
+    "paused": null,
+    "ready": null,
+    "err": "",
+    "title": "YouTube",
+    "text": ""
+   },
+   "stateAfterStart": {
+    "hasVideo": false,
+    "t": null,
+    "paused": null,
+    "ready": null,
+    "err": "",
+    "title": "YouTube",
+    "text": ""
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=scripts-same-origin",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=scripts-same-origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=plus-presentation",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=plus-presentation",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-presentation",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Error while parsing the 'sandbox' attribute: 'allow-presentation' is an invalid sandbox flag."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "sandbox=plus-popups",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&sandbox=plus-popups",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [
+    "Error while parsing the 'sandbox' attribute: 'allow-presentation' is an invalid sandbox flag."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "allow": [
+  {
+   "case": "allow=\"\"",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&allow=",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": null,
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "allow=\"fullscreen\"",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&allow=fullscreen",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "allow=\"fullscreen; autoplay\"",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin&allow=fullscreen%3B%20autoplay",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen; autoplay",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "fullscreenClickError": "TimeoutError: locator.click: Timeout 4000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.ytp-fu",
+   "fullscreen": {
+    "fullscreenElement": null,
+    "innerW": 1000,
+    "screenW": 1000
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "csp": [
+  {
+   "case": "csp=off",
+   "browserName": "webkit",
+   "query": "csp=off&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "csp=enforce",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [],
+   "consoleErr": [],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "csp=nofame",
+   "browserName": "webkit",
+   "query": "csp=nofame&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": null,
+   "noFrame": true,
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "frame-src|https://www.youtube-nocookie.com|enforce"
+   ],
+   "consoleErr": [
+    "Refused to load https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0 because it appears in neither the frame-src directive nor the default-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [],
+   "embedRequest": null,
+   "leaks": [],
+   "refererValues": [],
+   "cookies": []
+  },
+  {
+   "case": "csp=report",
+   "browserName": "webkit",
+   "query": "csp=report&iref=origin",
+   "viewport": {
+    "width": 1000,
+    "height": 900
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 694
+   },
+   "violations": [
+    "frame-src|https://www.youtube-nocookie.com|report"
+   ],
+   "consoleErr": [
+    "[Report Only] Refused to load https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0 because it does not appear in the frame-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ],
+ "viewport": [
+  {
+   "case": "320-light",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 320,
+    "height": 700
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 44,
+    "frameW": 262
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "jnn-pa.googleapis.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "390-light",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 390,
+    "height": 844
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 332
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  },
+  {
+   "case": "390-dark",
+   "browserName": "webkit",
+   "query": "csp=enforce&iref=origin",
+   "viewport": {
+    "width": 390,
+    "height": 844
+   },
+   "beforePlay": [],
+   "externalBeforePlayCount": 0,
+   "iframeAttrs": {
+    "src": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "sandbox": "allow-scripts allow-same-origin",
+    "allow": "fullscreen",
+    "referrerpolicy": "origin",
+    "loading": "lazy"
+   },
+   "frameUrl": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+   "stateAfterPlayClick": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "stateAfterStart": {
+    "hasVideo": true,
+    "t": 0,
+    "paused": true,
+    "ready": 0,
+    "err": "",
+    "title": "Me at the zoo - YouTube",
+    "text": "Me at the zoo\njawed\nWatch on"
+   },
+   "layout": {
+    "overflowX": false,
+    "minTarget": 46,
+    "frameW": 332
+   },
+   "violations": [
+    "style-src-elem|inline|enforce"
+   ],
+   "consoleErr": [
+    "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy."
+   ],
+   "externalHosts": [
+    "www.youtube-nocookie.com",
+    "fonts.gstatic.com",
+    "www.google.com",
+    "i.ytimg.com",
+    "yt3.ggpht.com",
+    "www.gstatic.com",
+    "rr3---sn-pouxgoxm5-hqxl.googlevideo.com",
+    "jnn-pa.googleapis.com"
+   ],
+   "embedRequest": {
+    "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?rel=0",
+    "referer": "http://127.0.0.1:4182/"
+   },
+   "leaks": [],
+   "refererValues": [
+    "http://127.0.0.1:4182/",
+    "https://www.youtube-nocookie.com/"
+   ],
+   "cookies": []
+  }
+ ]
+}
