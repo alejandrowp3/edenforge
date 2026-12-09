@@ -14,7 +14,7 @@ export const limits = {
   stepText: 400,
   actors: 6,
   turn: 99,
-  proposalBytes: 48 * 1024,
+  proposalBytes: 96 * 1024,
   snapshotBytes: 512_000,
   snapshotForms: 2500,
 } as const;

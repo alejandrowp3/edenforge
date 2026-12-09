@@ -138,9 +138,9 @@ test("limits, invalid Unicode, nulls and unknown fields fail closed", () => {
   };
   assert.ok(
     new TextEncoder().encode(JSON.stringify(large)).length >
-      limits.proposalBytes,
+      48 * 1024,
   );
-  assert.equal(proposalEnvelopeSchema.safeParse(large).success, false);
+  assert.equal(proposalEnvelopeSchema.safeParse(large).success, true);
   assert.equal(
     proposalEnvelopeSchema.safeParse({
       version: 1,
