@@ -11,7 +11,7 @@ export const slots: ActorOption[] = [
   { slot: 2, name: "Vanguard Gamma" },
   { slot: 3, name: "Vanguard Delta" },
   { slot: 4, name: "Reserve Epsilon" },
-  { slot: 5 },
+  { slot: 5, empty: true },
 ];
 
 export const shortRecommendation: Phase[] = [
@@ -53,7 +53,8 @@ export const detailedStrategy: Phase[] = [
         actors: [0],
       },
       { turn: 3, text: "Follow with the finisher.", actors: [1, 2, 3] },
-      { text: "No fixed turn: adapt to the boss pattern." },
+      { text: "No fixed turn: adapt to the boss pattern.", actors: [5] },
+      { turn: 3, text: "Turn 3 again, after a different step: a new group." },
     ],
   },
   { title: "Enrage", steps: [] },

@@ -7,12 +7,16 @@ import { limits } from "../limits.ts";
 import { PhaseHeader } from "./phase-header";
 import { StepEditor } from "./step-editor";
 import {
+  addOpen,
   addPhase,
   addStep,
   canAddPhase,
   canAddStep,
+  moveOpen,
   movePhase,
+  openAt,
   moveStep,
+  removeOpen,
   removePhase,
   removeStep,
   setPhaseTitle,
@@ -28,7 +32,9 @@ const control =
 /**
  * Editor for the ordered strategy phases of a proposal. Controlled: it never stores the guidance itself, it only
  * calls `onChange` with the next P1-shaped `Phase[]`. Persistence, drafts and validation on send belong to the
- * caller (`normalizeProposalDraft` drops empty steps). Only the open/closed state of each phase is local.
+ * caller (`normalizeProposalDraft` drops empty steps). Phases start collapsed. Only the open/closed state of each
+ * phase is local, and it is positional: it follows reorder and removal done here. An updated `phases` value from
+ * outside keeps the open phases by position; to load a different proposal, give the editor a new React `key`.
  */
 export function PhaseEditor({
   phases,
@@ -44,8 +50,8 @@ export function PhaseEditor({
   const id = useId();
   const root = useRef<HTMLElement>(null);
   const focusNext = useRef<string | null>(null);
-  const [open, setOpen] = useState<boolean[]>(() => phases.map(() => true));
-  const isOpen = (i: number) => open[i] ?? true;
+  const [open, setOpen] = useState<boolean[]>(() => phases.map(() => false));
+  const isOpen = (i: number) => openAt(open, i);
   const total = stepCount(phases);
 
   // Focus follows the thing the person just acted on, because reorder and remove re-render by position.
@@ -120,9 +126,10 @@ export function PhaseEditor({
                       disabled={disabled || p === 0}
                       onClick={() => {
                         focusNext.current = `${phaseSel(p - 1)} [data-phase-move="${p - 1 === 0 ? "down" : "up"}"]`;
-                        const o = open.slice();
-                        [o[p - 1], o[p]] = [isOpen(p), isOpen(p - 1)];
-                        commit(movePhase(phases, p, p - 1), o);
+                        commit(
+                          movePhase(phases, p, p - 1),
+                          moveOpen(open, phases.length, p, p - 1),
+                        );
                       }}
                     >
                       <ArrowUp aria-hidden="true" size={18} />
@@ -133,9 +140,10 @@ export function PhaseEditor({
                       disabled={disabled || p === phases.length - 1}
                       onClick={() => {
                         focusNext.current = `${phaseSel(p + 1)} [data-phase-move="${p + 1 === phases.length - 1 ? "up" : "down"}"]`;
-                        const o = open.slice();
-                        [o[p + 1], o[p]] = [isOpen(p), isOpen(p + 1)];
-                        commit(movePhase(phases, p, p + 1), o);
+                        commit(
+                          movePhase(phases, p, p + 1),
+                          moveOpen(open, phases.length, p, p + 1),
+                        );
                       }}
                     >
                       <ArrowDown aria-hidden="true" size={18} />
@@ -147,7 +155,7 @@ export function PhaseEditor({
                         focusNext.current = "[data-add-phase]";
                         commit(
                           removePhase(phases, p),
-                          open.filter((_, i) => i !== p),
+                          removeOpen(open, phases.length, p),
                         );
                       }}
                     >
@@ -256,7 +264,7 @@ export function PhaseEditor({
           onClick={() => {
             const next = addPhase(phases);
             focusNext.current = `${phaseSel(next.length - 1)} [data-phase-toggle]`;
-            commit(next, [...phases.map((_, i) => isOpen(i)), true]);
+            commit(next, addOpen(open, phases.length));
           }}
         >
           Add phase

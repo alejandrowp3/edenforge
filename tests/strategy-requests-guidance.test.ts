@@ -8,14 +8,21 @@ import {
 } from "../src/features/strategy-requests/schema.ts";
 import {
   actorLabel,
+  addOpen,
   addPhase,
   addStep,
   anotherForceCount,
   canAddPhase,
   canAddStep,
+  fitOpen,
+  groupByTurn,
   isEmptyStep,
+  moveOpen,
   movePhase,
   moveStep,
+  openAt,
+  readableSteps,
+  removeOpen,
   removePhase,
   removeStep,
   setPhaseTitle,
@@ -193,4 +200,119 @@ test("a step with only Another Force or only actors is not empty; blank text is"
   assert.equal(isEmptyStep({ actors: [0] }), false);
   assert.equal(isEmptyStep({ text: "   " }), true);
   assert.equal(isEmptyStep({ turn: 3 }), true);
+});
+
+test("consecutive steps of one turn form one group; numbering ignores turns", () => {
+  const groups = groupByTurn([
+    { turn: 1, text: "a" },
+    { turn: 1, text: "b" },
+    { turn: 2, text: "c" },
+    { text: "d" },
+    { text: "e" },
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.turn, g.items.map((i) => i.number)]),
+    [
+      [1, [1, 2]],
+      [2, [3]],
+      [undefined, [4]],
+      [undefined, [5]],
+    ],
+  );
+});
+
+test("a repeated turn that is not consecutive is not grouped", () => {
+  const groups = groupByTurn([
+    { turn: 3, text: "a" },
+    { turn: 3, text: "b" },
+    { text: "between" },
+    { turn: 3, text: "again" },
+    { turn: 9, text: "z" },
+    { turn: 3, text: "later" },
+  ]);
+  assert.deepEqual(
+    groups.map((g) => g.items.length),
+    [2, 1, 1, 1, 1],
+  );
+  assert.deepEqual(
+    groups.map((g) => g.items[0]!.number),
+    [1, 3, 4, 5, 6],
+  );
+  assert.deepEqual(groupByTurn([]), []);
+});
+
+test("the shared fixture contains one real group and one split turn", () => {
+  const transition = detailedStrategy[1]!.steps;
+  const groups = groupByTurn(transition);
+  assert.equal(groups.filter((g) => g.turn === 3).length, 2);
+  assert.equal(groups[0]!.items.length, 2);
+});
+
+test("the reader omits actors on empty slots and drops steps with nothing left to show", () => {
+  const steps = readableSteps(
+    [
+      { text: "x", actors: [0, 5] },
+      { actors: [5] },
+      { actors: [5], anotherForce: true },
+      { text: "no actors" },
+    ],
+    slots,
+  );
+  assert.deepEqual(steps, [
+    { text: "x", actors: [0] },
+    { anotherForce: true },
+    { text: "no actors" },
+  ]);
+  // Without a formation every actor is shown; a slot the formation does not list counts as empty.
+  assert.deepEqual(readableSteps([{ actors: [4] }], []), [{ actors: [4] }]);
+  assert.deepEqual(readableSteps([{ actors: [4] }], [{ slot: 0 }]), []);
+});
+
+test("reading never changes the draft, and the editor keeps selections on empty slots", () => {
+  const before = structuredClone(detailedStrategy);
+  readableSteps(detailedStrategy[1]!.steps, slots);
+  assert.deepEqual(detailedStrategy, before);
+  const empty = detailedStrategy[1]!.steps[2]!;
+  assert.deepEqual(empty.actors, [5]);
+  assert.equal(actorLabel(5, slots), "Slot 6 · empty");
+  // Toggling other actors leaves the empty-slot selection in place.
+  assert.deepEqual(withActorToggled(empty, 1).actors, [1, 5]);
+});
+
+test("expansion state follows reorder, add and remove; a missing entry is collapsed", () => {
+  assert.equal(openAt([], 3), false);
+  assert.deepEqual(fitOpen([true], 3), [true, false, false]);
+  // Collapsed phase 0 moved past expanded phase 1: the open flag travels with the phase.
+  assert.deepEqual(moveOpen([false, true, false], 3, 0, 1), [
+    true,
+    false,
+    false,
+  ]);
+  assert.deepEqual(moveOpen([false, true, true], 3, 2, 0), [true, false, true]);
+  assert.deepEqual(moveOpen([true], 3, 0, 5), [true, false, false]);
+  assert.deepEqual(removeOpen([true, false, true], 3, 1), [true, true]);
+  assert.deepEqual(removeOpen([true], 3, 0), [false, false]);
+  assert.deepEqual(addOpen([false], 2), [false, false, true]);
+});
+
+test("moving steps to the first and last position keeps their content together", () => {
+  const phases: Phase[] = [
+    {
+      steps: [
+        { text: "a", actors: [1], turn: 1 },
+        { text: "b", anotherForce: true },
+        { text: "c", actors: [0, 5], turn: 2 },
+      ],
+    },
+  ];
+  const last = moveStep(phases, 0, 0, 2);
+  assert.deepEqual(
+    last[0]!.steps.map((s) => s.text),
+    ["b", "c", "a"],
+  );
+  assert.deepEqual(last[0]!.steps[2], phases[0]!.steps[0]);
+  const first = moveStep(last, 0, 2, 0);
+  assert.deepEqual(first, phases);
+  const removed = removeStep(removeStep(phases, 0, 0), 0, 1);
+  assert.deepEqual(removed[0]!.steps, [{ text: "b", anotherForce: true }]);
 });

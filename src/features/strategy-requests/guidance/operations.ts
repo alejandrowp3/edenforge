@@ -6,8 +6,11 @@ import type { phaseSchema, stepSchema } from "../schema.ts";
 export type Step = z.infer<typeof stepSchema>;
 export type Phase = z.infer<typeof phaseSchema>;
 
-/** A selectable acting character. `slot` is the formation slot (0–5); `name` is display text only. */
-export type ActorOption = { slot: number; name?: string };
+/**
+ * A selectable acting character. `slot` is the formation slot (0–5); `name` is display text only.
+ * `empty` marks a formation slot with no character: the editor keeps a selection on it, the reader omits it.
+ */
+export type ActorOption = { slot: number; name?: string; empty?: boolean };
 
 export const stepCount = (phases: readonly Phase[]) =>
   phases.reduce((n, p) => n + p.steps.length, 0);
@@ -166,8 +169,100 @@ export const isEmptyStep = (step: Step) =>
 export const anotherForceCount = (phase: Phase) =>
   phase.steps.filter((s) => s.anotherForce === true).length;
 
-/** Display label for a slot: "Slot 2", or "Slot 2 · Name" when the formation has a character there. */
+/** Display label for a slot: "Slot 2", "Slot 2 · Name", or "Slot 2 · empty" when the formation has nobody there. */
 export function actorLabel(slot: number, options: readonly ActorOption[]) {
-  const name = options.find((o) => o.slot === slot)?.name;
-  return name ? `Slot ${slot + 1} · ${name}` : `Slot ${slot + 1}`;
+  const option = options.find((o) => o.slot === slot);
+  if (option?.empty) return `Slot ${slot + 1} · empty`;
+  return option?.name
+    ? `Slot ${slot + 1} · ${option.name}`
+    : `Slot ${slot + 1}`;
 }
+
+/**
+ * Reader rule: an actor is shown unless it points at a slot known to be empty. With a formation supplied
+ * (`options` not empty) a slot the formation does not list is empty too. Nothing is removed from the draft.
+ */
+export function isShownActor(slot: number, options: readonly ActorOption[]) {
+  if (!options.length) return true;
+  const option = options.find((o) => o.slot === slot);
+  return !!option && !option.empty;
+}
+
+/** A step as the reader shows it: actors on empty slots are removed, and a step with nothing left to show is dropped. */
+export function readableSteps(
+  steps: readonly Step[],
+  options: readonly ActorOption[],
+): Step[] {
+  const out: Step[] = [];
+  for (const step of steps) {
+    const actors = step.actors?.filter((slot) => isShownActor(slot, options));
+    const { actors: _actors, ...rest } = step;
+    void _actors;
+    const next: Step = actors?.length ? { ...rest, actors } : rest;
+    if (next.text?.trim() || next.actors?.length || next.anotherForce === true)
+      out.push(next);
+  }
+  return out;
+}
+
+export type TurnGroup = {
+  /** Undefined for a step with no turn; such steps are never grouped. */
+  turn?: number;
+  items: { step: Step; number: number }[];
+};
+
+/**
+ * Consecutive steps that share a turn form one group. A turn that comes back after a different one starts a new
+ * group. `number` is the step's position in the phase (1-based) and never depends on turn numbers.
+ */
+export function groupByTurn(steps: readonly Step[]): TurnGroup[] {
+  const groups: TurnGroup[] = [];
+  steps.forEach((step, index) => {
+    const item = { step, number: index + 1 };
+    const last = groups.at(-1);
+    if (step.turn !== undefined && last && last.turn === step.turn)
+      last.items.push(item);
+    else
+      groups.push({
+        ...(step.turn !== undefined ? { turn: step.turn } : {}),
+        items: [item],
+      });
+  });
+  return groups;
+}
+
+/**
+ * Expansion state is positional and lives beside, not inside, the P1 value. These helpers keep it aligned with the
+ * phases through reorder, add and remove. A missing entry means collapsed.
+ */
+export const openAt = (open: readonly boolean[], index: number) =>
+  open[index] ?? false;
+
+export function fitOpen(open: readonly boolean[], length: number): boolean[] {
+  return Array.from({ length }, (_, i) => openAt(open, i));
+}
+
+export function moveOpen(
+  open: readonly boolean[],
+  length: number,
+  from: number,
+  to: number,
+): boolean[] {
+  const next = fitOpen(open, length);
+  if (from < 0 || to < 0 || from >= length || to >= length) return next;
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item!);
+  return next;
+}
+
+export const removeOpen = (
+  open: readonly boolean[],
+  length: number,
+  index: number,
+) => fitOpen(open, length).filter((_, i) => i !== index);
+
+/** A phase the person just added is open so its title and steps can be written. */
+export const addOpen = (open: readonly boolean[], length: number) => [
+  ...fitOpen(open, length),
+  true,
+];

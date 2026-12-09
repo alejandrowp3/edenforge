@@ -30,18 +30,28 @@ export function VideoCard({
   className?: string;
 }) {
   const ref = validVideo(video);
-  const [playing, setPlaying] = useState(false);
+  // Consent belongs to one video and start time: the key is what the person pressed Play on.
+  const key = ref ? `${ref.id}:${ref.start ?? 0}` : null;
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  // A different video or timestamp (or an invalid one) revokes consent during render, so the old iframe is never
+  // committed for the new reference, and returning to the earlier video does not resume it.
+  if (playingKey !== null && playingKey !== key) setPlayingKey(null);
+  const playing = playingKey !== null && playingKey === key;
   const playRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  const wasPlaying = useRef(false);
   const noteId = useId();
   const discloseId = useId();
 
   // Closing unmounts the focused Close button, so focus is returned to Play after the commit.
+  // Focus also returns when consent is revoked by a prop change and the focused control disappeared.
   useEffect(() => {
-    if (!playing && restoreFocus.current) {
-      restoreFocus.current = false;
-      playRef.current?.focus();
-    }
+    const lost = wasPlaying.current && !playing;
+    wasPlaying.current = playing;
+    if (!lost) return;
+    const focusLost = document.activeElement === document.body;
+    if (restoreFocus.current || focusLost) playRef.current?.focus();
+    restoreFocus.current = false;
   }, [playing]);
 
   const name = label ?? "Video";
@@ -83,7 +93,7 @@ export function VideoCard({
           <button
             ref={playRef}
             type="button"
-            onClick={() => setPlaying(true)}
+            onClick={() => setPlayingKey(key)}
             aria-describedby={discloseId}
             className={buttonClass("secondary", "w-full sm:w-auto")}
           >
@@ -112,7 +122,7 @@ export function VideoCard({
               type="button"
               onClick={() => {
                 restoreFocus.current = true;
-                setPlaying(false);
+                setPlayingKey(null);
               }}
               className={buttonClass("secondary", "w-full sm:w-auto")}
             >

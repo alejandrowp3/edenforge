@@ -7,6 +7,10 @@ import { AnotherForceMarker } from "./another-force-marker";
 import { PhaseHeader } from "./phase-header";
 import {
   actorLabel,
+  fitOpen,
+  groupByTurn,
+  openAt,
+  readableSteps,
   type ActorOption,
   type Phase,
   type Step,
@@ -14,7 +18,11 @@ import {
 
 export type InitialOpen = "all" | "first" | "none";
 
-/** Read-only strategy: phases in order, steps numbered by position, turns as separate labels. */
+/**
+ * Read-only strategy: phases in order, steps numbered by position, consecutive steps of one turn drawn as one turn
+ * group, actors on empty formation slots left out. Expansion is local and positional: to show a different proposal,
+ * give the component a new React `key`; a changed `phases` value with the same key keeps the open phases by position.
+ */
 export function PhaseList({
   phases,
   actors = [],
@@ -34,7 +42,6 @@ export function PhaseList({
       initialOpen === "all" ? true : initialOpen === "first" ? i === 0 : false,
     ),
   );
-  const isOpen = (i: number) => open[i] ?? false;
   const set = (value: boolean) => setOpen(phases.map(() => value));
   if (!phases.length)
     return <p className="font-sans text-[14px] text-text-2">{emptyLabel}</p>;
@@ -56,30 +63,26 @@ export function PhaseList({
       <ol className="flex min-w-0 flex-col gap-3">
         {phases.map((phase, p) => {
           const panel = `${id}-phase-${p}`;
+          const steps = readableSteps(phase.steps, actors);
+          const isOpen = openAt(open, p);
           return (
             <li key={p} className="min-w-0">
               <PhaseHeader
-                phase={phase}
+                phase={{ ...phase, steps }}
                 number={p + 1}
-                open={isOpen(p)}
+                open={isOpen}
                 controls={panel}
-                onToggle={() =>
-                  setOpen(
-                    phases.map((_, i) => (i === p ? !isOpen(p) : isOpen(i))),
-                  )
-                }
+                onToggle={() => {
+                  const next = fitOpen(open, phases.length);
+                  next[p] = !isOpen;
+                  setOpen(next);
+                }}
               />
-              <div id={panel} hidden={!isOpen(p)} className="pt-2">
-                {phase.steps.length ? (
-                  <ol className="flex flex-col gap-2">
-                    {phase.steps.map((step, s) => (
-                      <StepRow
-                        key={s}
-                        step={step}
-                        position={s + 1}
-                        previous={phase.steps[s - 1]}
-                        actors={actors}
-                      />
+              <div id={panel} hidden={!isOpen} className="pt-2">
+                {steps.length ? (
+                  <ol className="flex flex-col gap-3">
+                    {groupByTurn(steps).map((group, g) => (
+                      <TurnGroupView key={g} group={group} actors={actors} />
                     ))}
                   </ol>
                 ) : (
@@ -96,22 +99,46 @@ export function PhaseList({
   );
 }
 
+function TurnGroupView({
+  group,
+  actors,
+}: {
+  group: ReturnType<typeof groupByTurn>[number];
+  actors: readonly ActorOption[];
+}) {
+  const rows = group.items.map(({ step, number }) => (
+    <StepRow key={number} step={step} number={number} actors={actors} />
+  ));
+  if (group.turn === undefined) return <>{rows}</>;
+  const count = group.items.length;
+  return (
+    <li
+      data-turn-group={group.turn}
+      className="flex min-w-0 flex-col gap-2 rounded-md border border-border-control p-2"
+    >
+      <span className="w-fit rounded-[3px] border border-border-control bg-canvas px-1.5 py-[3px] font-sans text-[12px] font-semibold leading-none text-text-2">
+        Turn <span className="font-numeric">{group.turn}</span>
+        <span className="sr-only">
+          , {count} {count === 1 ? "step" : "steps"}
+        </span>
+      </span>
+      <ol className="flex flex-col gap-2">{rows}</ol>
+    </li>
+  );
+}
+
 function StepRow({
   step,
-  position,
-  previous,
+  number,
   actors,
 }: {
   step: Step;
-  position: number;
-  previous?: Step;
+  number: number;
   actors: readonly ActorOption[];
 }) {
-  const sameTurn = step.turn !== undefined && previous?.turn === step.turn;
   return (
     <li
       data-another-force={step.anotherForce ? "true" : undefined}
-      data-same-turn={sameTurn ? "true" : undefined}
       className={cn(
         "flex min-w-0 gap-3 rounded-md border bg-surface p-3",
         step.anotherForce
@@ -123,18 +150,13 @@ function StepRow({
         aria-hidden="true"
         className="grid size-7 shrink-0 place-items-center rounded-full border border-border-deco font-numeric text-[13px] text-gold-ink"
       >
-        {position}
+        {number}
       </span>
+      <span className="sr-only">Step {number}.</span>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {(step.turn !== undefined || step.anotherForce) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {step.turn !== undefined && (
-              <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] font-sans text-[12px] font-semibold leading-none text-text-2">
-                Turn <span className="font-numeric">{step.turn}</span>
-                {sameTurn && <span className="sr-only"> (same turn)</span>}
-              </span>
-            )}
-            {step.anotherForce && <AnotherForceMarker />}
+        {step.anotherForce && (
+          <div>
+            <AnotherForceMarker />
           </div>
         )}
         {step.text && (
