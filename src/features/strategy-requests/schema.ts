@@ -79,15 +79,18 @@ export const snapshotSchema = z
     }
   });
 export type StrategySnapshot = z.infer<typeof snapshotSchema>;
-export const requestInputSchema = z
-  .strictObject({
-    title: text(limits.title),
-    description: text(limits.description),
-    constraints: z
-      .array(text(limits.constraint))
-      .max(limits.constraints)
-      .optional(),
-    videos: videosSchema.optional(),
+/** The fields an owner may edit after creation; the snapshot is refreshed, never edited. */
+export const requestMetadataSchema = z.strictObject({
+  title: text(limits.title),
+  description: text(limits.description),
+  constraints: z
+    .array(text(limits.constraint))
+    .max(limits.constraints)
+    .optional(),
+  videos: videosSchema.optional(),
+});
+export const requestInputSchema = requestMetadataSchema
+  .extend({
     expiresInDays: z.union([
       z.literal(requestDurationDays[0]),
       z.literal(requestDurationDays[1]),
