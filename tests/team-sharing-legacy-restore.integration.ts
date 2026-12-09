@@ -403,6 +403,9 @@ test(
           loadCustody: async () => ({
             source: legacy.sourceId,
             activatedAt: null,
+            activationGeneration: null,
+            activationRelease: null,
+            checkpoints: [],
           }),
         },
       );

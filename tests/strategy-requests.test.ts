@@ -136,10 +136,9 @@ test("limits, invalid Unicode, nulls and unknown fields fail closed", () => {
       ],
     },
   };
-  assert.ok(
-    new TextEncoder().encode(JSON.stringify(large)).length >
-      48 * 1024,
-  );
+  // Larger than the original 48 KiB ceiling, inside the one decided in S1a.
+  const largeBytes = new TextEncoder().encode(JSON.stringify(large)).length;
+  assert.ok(largeBytes > 48 * 1024 && largeBytes <= limits.proposalBytes);
   assert.equal(proposalEnvelopeSchema.safeParse(large).success, true);
   assert.equal(
     proposalEnvelopeSchema.safeParse({

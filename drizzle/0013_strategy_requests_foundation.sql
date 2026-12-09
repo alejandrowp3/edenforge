@@ -19,9 +19,15 @@ ALTER TABLE edenforge.cloud_team_control_backing
   ALTER COLUMN recovery_capability SET DEFAULT 4,
   ADD COLUMN strategy_lineage_id uuid,
   ADD COLUMN strategy_requests_activated_at timestamptz,
+  ADD COLUMN strategy_activation_generation uuid,
+  ADD COLUMN strategy_activation_release text,
   ADD COLUMN strategy_rotation_pending boolean NOT NULL DEFAULT false,
   ADD CONSTRAINT strategy_activation_lineage CHECK (
     strategy_requests_activated_at IS NULL OR strategy_lineage_id IS NOT NULL),
+  ADD CONSTRAINT strategy_activation_provenance CHECK (
+    (strategy_requests_activated_at IS NULL)=(strategy_activation_generation IS NULL)
+    AND (strategy_requests_activated_at IS NULL)=(strategy_activation_release IS NULL)
+    AND (strategy_activation_release IS NULL OR strategy_activation_release ~ '^[0-9a-f]{40}$')),
   ADD CONSTRAINT strategy_rotation_fence CHECK (NOT strategy_rotation_pending OR
     (state='restore-blocked' AND strategy_requests_activated_at IS NOT NULL));
 
@@ -31,7 +37,11 @@ BEGIN
   IF OLD.strategy_lineage_id IS NOT NULL AND
        NEW.strategy_lineage_id IS DISTINCT FROM OLD.strategy_lineage_id OR
      OLD.strategy_requests_activated_at IS NOT NULL AND
-       NEW.strategy_requests_activated_at IS DISTINCT FROM OLD.strategy_requests_activated_at THEN
+       NEW.strategy_requests_activated_at IS DISTINCT FROM OLD.strategy_requests_activated_at OR
+     OLD.strategy_activation_generation IS NOT NULL AND
+       NEW.strategy_activation_generation IS DISTINCT FROM OLD.strategy_activation_generation OR
+     OLD.strategy_activation_release IS NOT NULL AND
+       NEW.strategy_activation_release IS DISTINCT FROM OLD.strategy_activation_release THEN
     RAISE EXCEPTION 'Strategy recovery lineage and activation are permanent';
   END IF;
   IF OLD.strategy_rotation_pending AND NOT NEW.strategy_rotation_pending AND

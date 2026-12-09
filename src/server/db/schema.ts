@@ -161,6 +161,8 @@ export const cloudTeamControlBacking = edenforge.table(
     strategyRequestsActivatedAt: timestamp("strategy_requests_activated_at", {
       withTimezone: true,
     }),
+    strategyActivationGeneration: uuid("strategy_activation_generation"),
+    strategyActivationRelease: text("strategy_activation_release"),
     strategyRotationPending: boolean("strategy_rotation_pending")
       .notNull()
       .default(false),

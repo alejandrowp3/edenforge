@@ -23,7 +23,10 @@ import {
   deriveRequestToken,
   requestTokenDigest,
 } from "../strategy-requests/crypto.ts";
-import { type RecoveryCustody } from "./recovery-custody.ts";
+import {
+  classifyCheckpoint,
+  type RecoveryCustody,
+} from "./recovery-custody.ts";
 import {
   cutDigest,
   strategyBackupTables,
@@ -100,9 +103,18 @@ const dumpSchema = z.strictObject({
     >,
   ),
 });
+/**
+ * Activation provenance travels with every v4 artifact (§19.1): who activated
+ * (the lineage), when, which recovery generation was current at the time, and
+ * the release the activation ran from. The whole object is inside the signed
+ * ledger body, so none of it can be edited without breaking the signature.
+ */
+const releaseSha = z.string().regex(/^[a-f0-9]{40}$/);
 const activationSchema = z.strictObject({
   lineage: z.uuid(),
   activatedAt: z.iso.datetime().nullable(),
+  generation: z.uuid().nullable(),
+  release: releaseSha.nullable(),
 });
 const v4Backup = dumpSchema.extend({
   version: z.literal(4),
@@ -360,6 +372,8 @@ async function selectControl(tx: CollectionTransaction) {
       b.schema_capability, b.recovery_capability,
       to_jsonb(b)->>'strategy_lineage_id' as lineage,
       to_jsonb(b)->>'strategy_requests_activated_at' as activated_at,
+      to_jsonb(b)->>'strategy_activation_generation' as activation_generation,
+      to_jsonb(b)->>'strategy_activation_release' as activation_release,
       coalesce((to_jsonb(b)->>'strategy_rotation_pending')::boolean,false) as rotation_pending,
       pg_get_userbyid((select relowner from pg_class where oid='edenforge.cloud_team_control_backing'::regclass))=current_user
         and current_user=session_user as owner,
@@ -382,6 +396,8 @@ async function selectControl(tx: CollectionTransaction) {
     capability: row.recovery_capability,
     lineage: z.uuid().nullable().parse(row.lineage),
     activated_at: z.string().nullable().parse(row.activated_at),
+    activation_generation: z.uuid().nullable().parse(row.activation_generation),
+    activation_release: releaseSha.nullable().parse(row.activation_release),
     rotation_pending: row.rotation_pending === true,
     now: row.now,
     database: String(row.database),
@@ -395,6 +411,11 @@ async function setMaintenance(tx: CollectionTransaction) {
   return meta;
 }
 
+/**
+ * The provenance an artifact carries is the agreement between two independent
+ * authorities: the database's own immutable columns and the off-database signed
+ * custody record. Every field must match, so neither side can be edited alone.
+ */
 function cutActivation(
   meta: Awaited<ReturnType<typeof selectControl>>,
   custody?: RecoveryCustody,
@@ -406,12 +427,19 @@ function cutActivation(
   if (
     !custody ||
     custody.source !== lineage ||
-    custody.activatedAt !== activatedAt
+    custody.activatedAt !== activatedAt ||
+    custody.activationGeneration !== meta.activation_generation ||
+    custody.activationRelease !== meta.activation_release
   )
     throw new Error(
       "Recovery custody does not match the source lineage and activation",
     );
-  return { lineage: custody.source, activatedAt };
+  return {
+    lineage: custody.source,
+    activatedAt,
+    generation: custody.activationGeneration,
+    release: custody.activationRelease,
+  };
 }
 
 async function readStrategy(
@@ -448,10 +476,19 @@ export async function recoveryCustodySource(db: Db, expected: RestoreTarget) {
   });
 }
 
+/**
+ * Activation is irreversible and its provenance is permanent (§19.1).
+ *
+ * The off-database authority advances first: `record` writes the signed custody
+ * entry, and only then are the columns set. An activation interrupted between
+ * the two is safe to retry, because `record` returns the same provenance and
+ * the columns are written to the same values; a retry that would change them is
+ * refused here, and by the trigger in migration 0013 if it ever got this far.
+ */
 export async function activateStrategyRequests(
   db: Db,
   expected: RestoreTarget,
-  record: (lineage: string) => Promise<RecoveryCustody>,
+  record: (lineage: string, generation: string) => Promise<RecoveryCustody>,
 ) {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
@@ -462,18 +499,32 @@ export async function activateStrategyRequests(
     )
       throw new Error("Activation requires an eligible capability-4 source");
     const lineage = String(target.lineage ?? target.source);
-    const custody = await record(lineage);
-    if (custody.source !== lineage || !custody.activatedAt)
-      throw new Error("Activation custody was not recorded");
+    const generation = String(target.generation);
+    const custody = await record(lineage, generation);
     if (
-      target.activated_at &&
-      new Date(String(target.activated_at)).toISOString() !==
-        custody.activatedAt
+      custody.source !== lineage ||
+      !custody.activatedAt ||
+      !custody.activationGeneration ||
+      !custody.activationRelease
+    )
+      throw new Error("Activation custody was not recorded");
+    if (custody.activationGeneration !== generation)
+      throw new Error("Activation custody records another recovery generation");
+    if (
+      (target.activated_at &&
+        new Date(String(target.activated_at)).toISOString() !==
+          custody.activatedAt) ||
+      (target.activation_generation &&
+        target.activation_generation !== custody.activationGeneration) ||
+      (target.activation_release &&
+        target.activation_release !== custody.activationRelease)
     )
       throw new Error("Activation custody does not match the database");
     await tx.execute(sql`update edenforge.cloud_team_control_backing
       set strategy_lineage_id=${lineage}::uuid,
-        strategy_requests_activated_at=${custody.activatedAt}::timestamptz where singleton`);
+        strategy_requests_activated_at=${custody.activatedAt}::timestamptz,
+        strategy_activation_generation=${custody.activationGeneration}::uuid,
+        strategy_activation_release=${custody.activationRelease} where singleton`);
   });
 }
 
@@ -680,6 +731,66 @@ async function targetControl(
   return target;
 }
 
+/**
+ * Open a backup and ledger pair and prove they belong together, returning the
+ * digests that identify the pair. The digests are over exactly what was written
+ * to disk: the sealed backup text and the signed ledger body.
+ */
+function openPair(
+  artifacts: { encrypted: string; signed: string },
+  key: Buffer,
+) {
+  const backup = backupVersions.parse(openEnvelope(artifacts.encrypted, key));
+  const envelope = z
+    .strictObject({ body: z.string(), signature: digest })
+    .parse(openEnvelope(artifacts.signed, key));
+  const ledger = ledgerVersions.parse(JSON.parse(envelope.body));
+  if (
+    !timingSafeEqual(
+      Buffer.from(envelope.signature, "hex"),
+      Buffer.from(signature(envelope.body, key, ledger.version), "hex"),
+    )
+  )
+    throw new Error("Invalid recovery fence signature");
+  if (backup.version !== ledger.version)
+    throw new Error("Recovery version mismatch");
+  return {
+    backup,
+    ledger,
+    backupDigest: createHash("sha256")
+      .update(artifacts.encrypted)
+      .digest("hex"),
+    ledgerDigest: createHash("sha256").update(envelope.body).digest("hex"),
+  };
+}
+
+/**
+ * Verify a pair well enough to make it the authoritative latest checkpoint.
+ *
+ * This is the step that must succeed before `recordCheckpoint` advances the
+ * custody record, so the authority only ever names a pair that has been proven
+ * to open, to be signed, and to describe its own contents.
+ */
+export function verifySharingCheckpoint(
+  artifacts: { encrypted: string; signed: string },
+  key: Buffer,
+) {
+  const { backup, ledger, backupDigest, ledgerDigest } = openPair(
+    artifacts,
+    key,
+  );
+  if (backup.version === 4 && ledger.version === 4) {
+    if (
+      ledger.digest !== cutDigest({ ...backup.dump, ...backup.strategy }) ||
+      canonicalJson(ledger.strategy) !==
+        canonicalJson(strategyCutInventory(backup.strategy)) ||
+      canonicalJson(ledger.activation) !== canonicalJson(backup.activation)
+    )
+      throw new Error("Checkpoint ledger does not describe its backup");
+  }
+  return { version: ledger.version, backupDigest, ledgerDigest };
+}
+
 export async function restoreSharingDatabase(
   db: Db,
   expected: RestoreTarget,
@@ -702,21 +813,7 @@ export async function restoreSharingDatabase(
     );
     return target;
   });
-  const { encrypted, signed } = await loadArtifacts();
-  const backup = backupVersions.parse(openEnvelope(encrypted, key));
-  const envelope = z
-    .strictObject({ body: z.string(), signature: digest })
-    .parse(openEnvelope(signed, key));
-  const ledger = ledgerVersions.parse(JSON.parse(envelope.body));
-  if (
-    !timingSafeEqual(
-      Buffer.from(envelope.signature, "hex"),
-      Buffer.from(signature(envelope.body, key, ledger.version), "hex"),
-    )
-  )
-    throw new Error("Invalid recovery fence signature");
-  if (backup.version !== ledger.version)
-    throw new Error("Recovery version mismatch");
+  const { backup, ledger, ledgerDigest } = openPair(await loadArtifacts(), key);
   const custody = options ? await options.loadCustody() : undefined;
   if (
     !custody ||
@@ -734,11 +831,17 @@ export async function restoreSharingDatabase(
       !custody ||
       backup.activation.lineage !== custody.source ||
       backup.activation.activatedAt !== custody.activatedAt ||
+      backup.activation.generation !== custody.activationGeneration ||
+      backup.activation.release !== custody.activationRelease ||
       canonicalJson(ledger.activation) !== canonicalJson(backup.activation) ||
       (prepared.lineage && prepared.lineage !== custody.source) ||
       (prepared.activated_at &&
         new Date(String(prepared.activated_at)).toISOString() !==
-          custody.activatedAt)
+          custody.activatedAt) ||
+      (prepared.activation_generation &&
+        prepared.activation_generation !== custody.activationGeneration) ||
+      (prepared.activation_release &&
+        prepared.activation_release !== custody.activationRelease)
     )
       throw new Error("Recovery activation or lineage mismatch");
     verifyStrategyRows(
@@ -787,6 +890,32 @@ export async function restoreSharingDatabase(
     (backup.version !== 4 || !backup.activation.activatedAt)
   )
     throw new Error("Older-cut rotation requires an activated v4 pair");
+  /**
+   * Whether this cut is the latest one is decided by the authoritative custody
+   * record, never by the operator remembering a flag (F24-3). `options.rotate`
+   * is the operator's *authorization* to restore an older cut; it does not and
+   * cannot make an older cut look current.
+   *
+   * A v3 pair predates the checkpoint record and keeps its prior behaviour; a
+   * v4 pair whose standing cannot be established fails closed.
+   */
+  let olderCut = options?.rotate === true;
+  if (backup.version === strategyCapability && custody) {
+    const standing = classifyCheckpoint(custody, ledgerDigest);
+    if (standing.standing === "unknown")
+      throw new Error(
+        "Recovery checkpoint is not in the authoritative record; refusing to restore",
+      );
+    olderCut = standing.standing === "older";
+    if (olderCut && options?.rotate !== true)
+      throw new Error(
+        "This cut is older than the latest verified checkpoint; authorize it explicitly",
+      );
+    if (!olderCut && options?.rotate === true)
+      throw new Error(
+        "This cut is the latest verified checkpoint; older-cut authorization does not apply",
+      );
+  }
   for (const values of [ledger.deleted, ledger.active, ledger.activeTeamShares])
     if (new Set(values).size !== values.length)
       throw new Error("Duplicate recovery ledger entry");
@@ -921,11 +1050,15 @@ export async function restoreSharingDatabase(
         throw new Error("Restored strategy cut differs");
     }
     if (target.capability === strategyCapability) {
+      // The target's recovery generation is new, but activation provenance is
+      // the lineage's and carries across restoration unchanged.
       await tx.execute(sql`update edenforge.cloud_team_control_backing set
-        state=${options?.rotate ? "restore-blocked" : "disabled"},
+        state=${olderCut ? "restore-blocked" : "disabled"},
         generation=gen_random_uuid(),strategy_lineage_id=${custody!.source}::uuid,
         strategy_requests_activated_at=${custody!.activatedAt}::timestamptz,
-        strategy_rotation_pending=${options?.rotate ?? false} where singleton`);
+        strategy_activation_generation=${custody!.activationGeneration}::uuid,
+        strategy_activation_release=${custody!.activationRelease},
+        strategy_rotation_pending=${olderCut} where singleton`);
     } else {
       await tx.execute(
         sql`update edenforge.cloud_team_control set state='disabled',generation=gen_random_uuid()`,

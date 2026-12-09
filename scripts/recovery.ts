@@ -5,12 +5,15 @@
 // EDENFORGE_BACKUP_KEY is 32 random bytes, base64. Keep it and the files outside Git and Vercel.
 // Managed Auth identities and the catalog are not included: run db:migrate and db:seed first.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import {
   initializeRecoveryCustody,
+  latestCheckpoint,
   readRecoveryCustody,
   recordActivation,
+  recordCheckpoint,
 } from "../src/server/db/recovery-custody.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
@@ -41,20 +44,22 @@ import {
   fenceAndExportSharingLedger,
   hasSharingRecovery,
   restoreSharingDatabase,
+  verifySharingCheckpoint,
 } from "../src/server/db/sharing-recovery.ts";
 
 const [action, file, ledgerFile, targetHost, targetDb, targetId, restoreMode] =
   process.argv.slice(2);
 assert.ok(
-  (action === "restore" ? ledgerFile : file) &&
+  (["restore", "checkpoint"].includes(action) ? ledgerFile : file) &&
     [
       "backup",
       "ledger",
       "restore",
       "fence-ledger",
+      "checkpoint",
       "strategy-requests",
     ].includes(action),
-  "Usage: recovery.ts strategy-requests <init-custody|activate|rotate-after-restore> <host> <database> <source-id> | recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
+  "Usage: recovery.ts strategy-requests <init-custody|activate|rotate-after-restore> <host> <database> <source-id> | recovery.ts backup <file> | ledger <file> | fence-ledger <file> <direct-host> | checkpoint <backup> <ledger> | restore <backup> <ledger> <target-host> <target-db> <target-id> | restore <backup> <ledger> --pre-feature",
 );
 const key = readKey();
 const { db, close } = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
@@ -66,6 +71,33 @@ const loadCustody = () => {
     );
   return readRecoveryCustody(custodyFile, key);
 };
+
+/**
+ * The release the activation runs from. It is taken from the checkout rather
+ * than from a free-text flag, and cross-checked against EDENFORGE_RELEASE_SHA
+ * when that is set, so provenance records a real commit.
+ *
+ * Trust limitation: this binds the activation to the operator's checkout, not
+ * to the deployment that is actually serving traffic.
+ */
+function releaseSha() {
+  const declared = process.env.EDENFORGE_RELEASE_SHA;
+  let head: string | undefined;
+  try {
+    head = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    head = undefined;
+  }
+  const sha = z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .parse(declared ?? head);
+  if (declared && head && declared !== head)
+    throw new Error("EDENFORGE_RELEASE_SHA does not match the checkout");
+  return sha;
+}
 try {
   const sharing = await hasSharingRecovery(db);
   const cloud = await hasCloudRecovery(db);
@@ -95,11 +127,15 @@ try {
           await recoveryCustodySource(db, expected),
           key,
         );
-      else if (file === "activate")
-        await activateStrategyRequests(db, expected, (lineage) =>
-          recordActivation(custodyFile, lineage, key),
+      else if (file === "activate") {
+        const release = releaseSha();
+        await activateStrategyRequests(db, expected, (lineage, generation) =>
+          recordActivation(custodyFile, lineage, key, {
+            activationGeneration: generation,
+            activationRelease: release,
+          }),
         );
-      else if (file === "rotate-after-restore")
+      } else if (file === "rotate-after-restore")
         await rotateStrategyAfterRestore(
           db,
           expected,
@@ -120,6 +156,21 @@ try {
         { mode: 0o600, flag: "wx" },
       );
       console.log("Encrypted sharing recovery backup written.");
+    } else if (action === "checkpoint") {
+      // Verify the pair first; only a pair that opens, verifies and describes
+      // its own contents may become the authoritative latest checkpoint.
+      assert.ok(custodyFile, "Configure EDENFORGE_RECOVERY_CUSTODY_FILE");
+      const verified = verifySharingCheckpoint(
+        {
+          encrypted: await readFile(file, "utf8"),
+          signed: await readFile(ledgerFile, "utf8"),
+        },
+        key,
+      );
+      const custody = await recordCheckpoint(custodyFile, key, verified);
+      console.log(
+        `Checkpoint ${latestCheckpoint(custody)?.ordinal} is the latest verified cut.`,
+      );
     } else if (action === "fence-ledger") {
       assert.equal(
         ledgerFile,

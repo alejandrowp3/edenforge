@@ -55,6 +55,8 @@ const uuid7 = (time = Date.now()) => {
 const future = (days: number) =>
   new Date(Date.now() + days * millis).toISOString();
 const key = randomBytes(32);
+// A synthetic release SHA: provenance records a commit, not a label.
+const releaseSha = randomBytes(20).toString("hex");
 const key1 = randomBytes(32).toString("base64url");
 const key2 = randomBytes(32).toString("base64url");
 const ring = parseKeyring(JSON.stringify({ current: 1, keys: { 1: key1 } }));
@@ -485,8 +487,14 @@ test(
         key,
         { loadCustody },
       );
-      await activateStrategyRequests(source.admin, source.target, (lineage) =>
-        recordActivation(custodyFile, lineage, key),
+      await activateStrategyRequests(
+        source.admin,
+        source.target,
+        (lineage, generation) =>
+          recordActivation(custodyFile, lineage, key, {
+            activationGeneration: generation,
+            activationRelease: releaseSha,
+          }),
       );
       const after = await create("after");
       await reject(
@@ -1696,7 +1704,11 @@ test(
         await activateStrategyRequests(
           compatibility.admin,
           compatibility.target,
-          (lineage) => recordActivation(compatCustody, lineage, key),
+          (lineage, generation) =>
+            recordActivation(compatCustody, lineage, key, {
+              activationGeneration: generation,
+              activationRelease: releaseSha,
+            }),
         );
         await noLegacyWrite();
 
