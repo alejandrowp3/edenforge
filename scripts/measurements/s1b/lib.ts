@@ -20,6 +20,15 @@ import { fileURLToPath } from "node:url";
 import { Pool, type PoolClient } from "@neondatabase/serverless";
 import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
+import {
+  assertAttestation,
+  assertBaselineCompatible,
+  assertHarnessDatabaseName,
+  assertHarnessMarker,
+  evaluateGuardConfig,
+  harnessMarkerPrefix,
+  rootDatabase,
+} from "./guard.ts";
 import { sql, type SQL } from "drizzle-orm";
 import {
   withCollectionSession,
@@ -42,28 +51,30 @@ export const resultsDir = "docs/measurements/strategy-requests-s1b";
 
 /* ------------------------------------------------------------------ safety */
 
-const originalCompute = "ep-frosty-haze-bbzs6l71";
-const persistentDevelopmentCompute = "ep-round-water-bbcg0p0g";
-
 export function guard() {
-  const compute = process.env.EDENFORGE_S1B_COMPUTE ?? "";
-  const owner = new URL(
-    process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank",
+  assertBaselineCompatible(repoRoot);
+  return evaluateGuardConfig(process.env);
+}
+
+let attested = false;
+/** Independent server-side check of the target, run before anything is created, terminated or dropped. */
+async function attest(root: Handle) {
+  if (attested) return;
+  const [row] = await run(
+    root.db,
+    sql`select current_setting('neon.project_id', true) as project,
+      current_setting('neon.endpoint_id', true) as endpoint,
+      shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') as marker`,
   );
-  const runtime = new URL(
-    process.env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank",
+  assertAttestation(
+    {
+      project: (row.project as string) || null,
+      endpoint: (row.endpoint as string) || null,
+      marker: (row.marker as string) || null,
+    },
+    process.env,
   );
-  const label = owner.hostname.split(".")[0];
-  if (
-    !/^ep-[a-z0-9-]+$/.test(compute) ||
-    compute === persistentDevelopmentCompute ||
-    label !== compute ||
-    runtime.hostname.replace("-pooler.", ".") !== owner.hostname ||
-    !/\.c-[0-9]+\.us-east-1\.aws\.neon\.tech$/.test(owner.hostname) ||
-    decodeURIComponent(runtime.username) !== "edenforge_runtime"
-  )
-    throw new Error("S1b refuses any compute except the disposable one");
-  return { compute, owner, runtime };
+  attested = true;
 }
 
 /* ------------------------------------------------------------- connections */
@@ -144,7 +155,49 @@ export const releaseSha = () =>
 
 export async function rootHandle() {
   guard();
-  return openUrl(urlFor("edenforge_test", "owner"), 2, "owner-root");
+  const root = openUrl(urlFor(rootDatabase, "owner"), 2, "owner-root");
+  try {
+    await attest(root);
+  } catch (error) {
+    await root.close();
+    throw error;
+  }
+  return root;
+}
+
+const runId = randomBytes(4).toString("hex");
+
+/** Creates a database owned by the harness and marks it so only the harness can drop it. */
+export async function createHarnessDatabase(
+  root: Handle,
+  name: string,
+  template?: string,
+) {
+  assertHarnessDatabaseName(name);
+  if (template) assertHarnessDatabaseName(template);
+  await run(
+    root.db,
+    template
+      ? sql`create database ${sql.identifier(name)} template ${sql.identifier(template)}`
+      : sql`create database ${sql.identifier(name)}`,
+  );
+  await run(
+    root.db,
+    sql`comment on database ${sql.identifier(name)} is ${harnessMarkerPrefix + runId}`,
+  );
+}
+
+/** Terminates the backends of one harness-owned database, never anything else. */
+export async function terminateHarnessBackends(
+  root: Handle,
+  name: string,
+  timeoutMs = 0,
+) {
+  assertHarnessDatabaseName(name);
+  await run(
+    root.db,
+    sql`select pg_terminate_backend(pid, ${timeoutMs}) from pg_stat_activity where datname=${name} and pid<>pg_backend_pid() and backend_type='client backend'`,
+  );
 }
 
 /** One database, fully migrated and activated for Strategy Requests. */
@@ -156,7 +209,7 @@ export async function provision(
 ): Promise<Provisioned> {
   const root = await rootHandle();
   const name = `s1b_${label}_${randomBytes(4).toString("hex")}`;
-  await run(root.db, sql`create database ${sql.identifier(name)}`);
+  await createHarnessDatabase(root, name);
   await root.close();
   const admin = openUrl(urlFor(name, "owner"), 8, "owner");
   await migrate(admin.db, {
@@ -216,12 +269,16 @@ export async function provision(
 }
 
 export async function dropDatabase(name: string) {
+  assertHarnessDatabaseName(name);
   const root = await rootHandle();
   try {
-    await run(
+    const [row] = await run(
       root.db,
-      sql`select pg_terminate_backend(pid) from pg_stat_activity where datname=${name} and pid<>pg_backend_pid()`,
+      sql`select shobj_description(oid, 'pg_database') as marker from pg_database where datname=${name}`,
     );
+    if (!row) return; // nothing to drop
+    assertHarnessMarker((row.marker as string) || null);
+    await terminateHarnessBackends(root, name);
     await run(root.db, sql`drop database if exists ${sql.identifier(name)}`);
   } finally {
     await root.close();
@@ -534,32 +591,14 @@ export async function describeEnvironment(
     ),
     node: process.version,
     clientOs: process.platform + "/" + process.arch,
-    neon:
-      guard().compute === originalCompute
-        ? {
-            project: "EdenForge (shared project)",
-            branch: "s1b-measure-disposable (child of development)",
-            compute: guard().compute,
-            proxy: "c-15",
-            region: "aws-us-east-1",
-            autoscaling: { minCu: 0.25, maxCu: 0.25 },
-            suspendTimeout: "0 (scale to zero disabled on the project default)",
-            driver:
-              "@neondatabase/serverless Pool over WebSocket, the application's own driver",
-          }
-        : {
-            project:
-              "EdenForge-Lab (independent free project, no EdenForge data)",
-            branch:
-              "s1b-measure-disposable (child of main, initialized from migrations)",
-            compute: guard().compute,
-            proxy: "c-11",
-            region: "aws-us-east-1",
-            autoscaling: { minCu: 0.25, maxCu: 0.25 },
-            suspendTimeout: "0 (scale to zero disabled on the project default)",
-            driver:
-              "@neondatabase/serverless Pool over WebSocket, the application's own driver",
-          },
+    neon: {
+      project: `EdenForge-Lab (independent free project, no EdenForge data); attested project ${guard().labProject}`,
+      compute: guard().compute,
+      region: "aws-us-east-1",
+      autoscaling: { minCu: 0.25, maxCu: 0.25 },
+      driver:
+        "@neondatabase/serverless Pool over WebSocket, the application's own driver",
+    },
     postgres: v,
     ...extra,
   };
