@@ -202,6 +202,15 @@ test(
     );
     assert.equal(ownerUrl.pathname, "/edenforge_test");
     assert.equal(runtimeUrl.pathname, ownerUrl.pathname);
+    const bridgePath = process.env.EDENFORGE_P2_BRIDGE_CHECKOUT;
+    const historicalPath = process.env.EDENFORGE_P2_R20_CHECKOUT;
+    assert.ok(bridgePath && historicalPath);
+    const historicalHead = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: historicalPath,
+      encoding: "utf8",
+    }).trim();
+    assert.equal(historicalHead, "ca650d3e09894c48b988461e16265db8b8ac6038");
+    execFileSync("git", ["diff", "--quiet", "HEAD"], { cwd: historicalPath });
     const root = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
     const temporary = await mkdtemp(join(tmpdir(), "edenforge-p2-"));
     const custodyFile = join(temporary, "custody");
@@ -675,6 +684,21 @@ test(
       where request_id=${id}::uuid and contributor_id=${contributor} order by id limit 1`,
       );
       const proposalId = String(proposal.id);
+      const beforeDuplicate = await allocation(contributor);
+      await reject(submit(contributor, proposalId), /proposal-exists/);
+      assert.deepEqual(await allocation(contributor), beforeDuplicate);
+      await reject(
+        command(
+          source.runtime,
+          source.generation,
+          "close",
+          id,
+          1,
+          {},
+          uuid7(Date.now() - 8 * millis),
+        ),
+        /command-expired/,
+      );
       const readable = (actor: string) =>
         as(
           source.runtime,
@@ -1576,17 +1600,6 @@ test(
       );
 
       await t.test("functional rollback matrix", async () => {
-        const bridgePath = process.env.EDENFORGE_P2_BRIDGE_CHECKOUT;
-        const historicalPath = process.env.EDENFORGE_P2_R20_CHECKOUT;
-        assert.ok(bridgePath && historicalPath);
-        const historicalHead = execFileSync("git", ["rev-parse", "HEAD"], {
-          cwd: historicalPath,
-          encoding: "utf8",
-        }).trim();
-        assert.equal(
-          historicalHead,
-          "ca650d3e09894c48b988461e16265db8b8ac6038",
-        );
         const rb = await runtimeFrom(bridgePath);
         const r20 = await runtimeFrom(historicalPath);
         const compatibility = await create("compat", 3);
