@@ -707,6 +707,8 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
     status,
     /** The last read failed for a reason that proves nothing about the state. */
     stale: !!overview && !!query.error && !gone,
+    /** The overview is being read again. */
+    fetching: query.isFetching,
     error: query.error instanceof StrategyError ? query.error : undefined,
     busy: work?.phase === "sending" || !!work?.settling,
     work,
@@ -776,6 +778,8 @@ export function useStrategyRequestDetail(
             : ("unavailable" as const),
     /** The last read failed for a reason that proves nothing about the state. */
     stale: !!detail && !!query.error && !gone,
+    /** The detail is being read again. */
+    fetching: query.isFetching,
     error: query.error instanceof StrategyError ? query.error : undefined,
   };
 }

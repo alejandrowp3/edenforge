@@ -64,6 +64,8 @@ function service(owner) {
   // readDelay/readFail/beforeRead are one-shot per read ("all", "new", "hidden", "contributors").
   const control = { failNext: null, postDelay: 0, lateMs: 4000, quota: false, capacity: false, markerDelay: 0, markerFail: null, readDelay: {}, readFail: {}, beforeRead: {} };
   log.byAccount = [];
+  log.lateAnswers = [];
+  control.markerHold = 0;
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -180,7 +182,15 @@ function service(owner) {
     const method = req.method();
     const p = url.pathname;
     log.byAccount.push(`${account} ${method} ${p.replace(/[0-9a-f-]{36}/g, ":id")}${url.search}`);
-    const readKey = p.endsWith("/proposals") ? (url.searchParams.get("filter") ?? "all") : p.endsWith("/contributors") ? "contributors" : null;
+    const readKey = p.endsWith("/proposals")
+      ? (url.searchParams.get("filter") ?? "all")
+      : p.endsWith("/contributors")
+        ? "contributors"
+        : p === "/api/strategy-requests"
+          ? "overview"
+          : /^\/api\/strategy-requests\/[0-9a-f-]{36}$/.test(p)
+            ? "detail"
+            : null;
     if (readKey && method === "GET") {
       const delay = control.readDelay[readKey];
       delete control.readDelay[readKey];
@@ -228,14 +238,22 @@ function service(owner) {
       const kind = body.command.operation.kind === "seen" ? "marker" : "moderation";
       (kind === "marker" ? log.markers : log.moderation).push(JSON.stringify(body.command));
       if (kind === "marker") {
+        // Captured when the request arrives, so a later marker is not affected by this one's controls.
         const d = control.markerDelay;
-        control.markerDelay = 0;
-        if (d) await wait(d);
         const fail = control.markerFail;
+        const hold = control.markerHold;
+        control.markerDelay = 0;
         control.markerFail = null;
+        control.markerHold = 0;
+        if (d) await wait(d);
         if (fail === "drop") return route.abort("failed");
         if (fail) return route.fulfill({ status: fail.status, json: { error: fail.code } });
+        // markerHold: the server commits now; its answer reaches the browser later.
         const [status, json] = command(account, body, kind);
+        if (hold) {
+          await wait(hold);
+          log.lateAnswers.push(Date.now());
+        }
         return route.fulfill({ status, json });
       }
       return answer(route, () => command(account, body, kind));
@@ -343,7 +361,7 @@ async function start({ width = 1280, height = 900, account = "owner-a", api } = 
 const finish = async (ctx, label) => {
   await ctx.problems.collect();
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
-  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|409|404|429|ERR_FAILED/.test(l));
+  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|409|404|429|ERR_FAILED/.test(l));
   check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
   check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
   await ctx.context.close();
@@ -393,6 +411,18 @@ const ops = (list) => list.map((raw) => JSON.parse(raw));
 const moderate = async (page, kind) => {
   await page.locator(`[data-moderate="${kind}"]`).click();
   await page.locator(`[data-moderation-dialog="${kind}"]`).waitFor();
+};
+// Waits for the reader to say its reads disagree or failed, and asks for a coherent reread. Returns whether it did.
+const reread = async (page, reason) => {
+  const shown = await page.locator(`[data-authority=${reason}]`).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  if (shown) await page.getByRole("button", { name: "Read it again" }).first().click();
+  return shown;
+};
+const markersFor = (api, p) => ops(api.log.markers).filter((m) => m.operation.proposalId === p.proposalId);
+const backTo = async (page, p) => {
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).click();
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 20000 });
 };
 const confirmButton = (page) => page.getByRole("dialog").getByRole("button").last();
 
@@ -845,11 +875,62 @@ await run("f412", "R1 F41-2", async (ctx) => {
   }
 });
 
+/* ------------------------------------------------ R2 F41-6. an earlier generation's marker owns nothing */
+await run("f416", "R2 F41-6", async (ctx) => {
+  const { page, api } = ctx;
+  const gets = () => api.log.byAccount.filter((l) => l.includes(" GET ")).length;
+  const expired = () => page.getByText(/session expired/i).count();
+  for (const late of ["success", "401", "403"]) {
+    const old = api.seed(undefined, "Earlier", `G1 ${late}`);
+    const now = api.seed(undefined, "Current", `G2 after ${late}`);
+    if (late === "success") api.control.markerHold = 12000;
+    else {
+      api.control.markerDelay = 12000;
+      api.control.markerFail = { status: Number(late), code: "unauthorized" };
+    }
+    await openReader(ctx, old);
+    check(await until(() => markersFor(api, old).length === 1), `F41-6 ${late}: the earlier generation's marker is in flight`);
+    const sentAt = Date.now();
+    api.restore();
+    // Same account, no sign-out: the service is restored and the next coherent read is in G2.
+    await backTo(page, now);
+    if (await page.locator("[data-authority=mismatch], [data-authority=failed]").count())
+      await page.getByRole("button", { name: "Read it again" }).first().click();
+    check(await until(() => markersFor(api, now).some((m) => m.generation === api.generation), 11000), `F41-6 ${late}: G2 marks its own proposal`);
+    await settle(page);
+    const before = gets();
+    const left = 12000 - (Date.now() - sentAt);
+    check(left > 0, `F41-6 ${late}: (timing) G2 became authoritative before the old answer arrived`);
+    await wait(Math.max(left, 0) + 2500);
+    check(gets() === before, `F41-6 ${late}: the late G1 answer refreshed nothing in G2 (${gets() - before} reads)`);
+    check((await expired()) === 0, `F41-6 ${late}: and did not end the current session`);
+    check(await page.locator(`[data-proposal-reader="${now.proposalId}"]`).isVisible(), `F41-6 ${late}: the G2 reader stays`);
+  }
+  // A current-generation authorization failure still ends the session.
+  const last = api.seed(undefined, "Final", "G2 unauthorized");
+  await openReader(ctx, last);
+  await settle(page);
+  const already = markersFor(api, last).length;
+  check(already === 1, "F41-6: one marker for the displayed revision");
+  await backTo(page, last);
+  await settle(page);
+  check(markersFor(api, last).length === 1, "F41-6: reopening an already-seen revision sends nothing");
+  const fresh = api.seed(undefined, "Fresh", "G2 401");
+  api.control.markerFail = { status: 401, code: "unauthorized" };
+  await openReader(ctx, fresh);
+  await page.getByText(/session expired/i).first().waitFor({ timeout: 20000 });
+  check(true, "F41-6: a current G2 401 still expires the session");
+});
+
 /* ------------------------------------------------ R1 F41-3. coherent context before moderation */
 await run("f413", "R1 F41-3", async (ctx) => {
   const { page, api } = ctx;
   const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
   const q = api.seed(undefined, "Tidecaller", "Other team");
+  // Unread proposals for the R2 marker checks (F41-5).
+  const r = api.seed(undefined, "Lantern", "Revision split");
+  const g = api.seed(undefined, "Marsh", "Generation split");
+  const t = api.seed(undefined, "Harbor", "Overview failure");
   // Cached proposal opened after withdrawal.
   await openDetail(ctx);
   api.withdraw(p);
@@ -871,25 +952,56 @@ await run("f413", "R1 F41-3", async (ctx) => {
   await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
   check(await until(() => api.log.markers.length === 1), "F41-3: a successful read restores the marker and the actions");
 
-  // All and Hidden read across a moderation elsewhere.
+  // All and Hidden read across a moderation elsewhere; r is unread and its All read matches the overview.
   await page.getByRole("button", { name: "Request", exact: true }).click();
   api.control.readDelay.hidden = 1200;
   // Another tab moderates between the All read and the Hidden read.
   api.control.beforeRead.hidden = () => api.bump();
-  await page.locator(`[data-proposal-row="${q.proposalId}"]`).click();
-  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  await page.locator(`[data-proposal-row="${r.proposalId}"]`).click();
+  await wait(3000);
+  check(markersFor(api, r).length === 0, `F41-5: lists at different revisions send no marker (${markersFor(api, r).length})`);
   check(await page.locator('[data-moderate="hide"]').isDisabled(), "F41-3: lists read at different revisions disable moderation");
-  await page.getByRole("button", { name: "Read it again" }).click();
+  check(await reread(page, "mismatch"), "F41-5: the disagreement is shown with a reread");
   await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  check(await until(() => markersFor(api, r).length === 1), "F41-5: the coherent reread sends the marker");
+  await settle(page);
+  check(markersFor(api, r).length === 1 && markersFor(api, r)[0].operation.revision === r.revision, "F41-5: exactly one marker, for the displayed revision");
   await moderate(page, "hide");
   check(ops([await (async () => { await confirmButton(page).click(); await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 }); return api.log.moderation.at(-1); })()])[0].operation.expectedRevision === api.request.revision - 1, "F41-3: coherent refreshed data authorizes the action at the current revision");
+
+  // All and Hidden read across a restore; g is unread and its All read matches the cached overview.
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  api.control.readDelay.hidden = 1200;
+  api.control.beforeRead.hidden = () => api.restore();
+  await page.locator(`[data-proposal-row="${g.proposalId}"]`).click();
+  await wait(3000);
+  check(markersFor(api, g).length === 0, `F41-5: lists from different generations send no marker (${markersFor(api, g).length})`);
+  check(await reread(page, "mismatch"), "F41-5: the generation split is shown with a reread");
+  await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  check(await until(() => markersFor(api, g).length === 1), "F41-5: after a coherent reread the marker goes out");
+  check(markersFor(api, g)[0].generation === api.generation, "F41-5: under the generation the reads agree on");
+
+  // A failed overview refresh with its cached copy on screen: nothing new is authorized.
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator("[data-proposal-list]").waitFor();
+  api.control.readFail.overview = true;
+  const overviewReads = api.log.byAccount.filter((l) => / GET \/api\/strategy-requests$/.test(l)).length;
+  await refocus(page);
+  check(await until(() => api.log.byAccount.filter((l) => / GET \/api\/strategy-requests$/.test(l)).length > overviewReads), "(fixture) the overview was read again and failed");
+  await page.locator(`[data-proposal-row="${t.proposalId}"]`).click();
+  await wait(3000);
+  check(markersFor(api, t).length === 0, `F41-5: a failed overview refresh authorizes no marker (${markersFor(api, t).length})`);
+  check(await page.locator('[data-moderate="hide"]').isDisabled(), "F41-5: nor a moderation");
+  check(await reread(page, "failed"), "F41-5: the failed overview is shown with a reread");
+  await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  check(await until(() => markersFor(api, t).length === 1), "F41-5: a successful reread restores the marker and the actions");
 
   // Recovery generation changing between reads.
   await page.getByRole("button", { name: "Request", exact: true }).click();
   api.control.readDelay.hidden = 1200;
   api.control.beforeRead.hidden = () => api.restore();
   await page.locator("[data-filter=hidden]").click();
-  await page.locator(`[data-proposal-row="${q.proposalId}"]`).click();
+  await page.locator(`[data-proposal-row="${r.proposalId}"]`).click();
   await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
   check(await page.locator('[data-moderate="restore"]').isDisabled(), "F41-3: reads from different generations disable moderation");
   await page.getByRole("button", { name: "Read it again" }).click();

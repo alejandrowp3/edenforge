@@ -49,15 +49,19 @@ A `seen` marker names the revision that was actually presented
 
 - only after a read made while the reader is open (never from a cached row);
 - never for a withdrawn proposal, and never for a revision already marked;
-- only when the read that delivered the proposal is in the recovery
-  generation the overview reports, and under that generation;
+- only when the reads on screen authorize a command (the same decision as
+  moderation, below), and under the generation they agree on. While they
+  disagree, a refresh failed or one is still in flight, the proposal is shown
+  but not marked;
 - once per proposal revision, so re-renders, remounts and focus refetches send
   nothing. The entries live in the account's query cache
   (`strategySeenKey(account, generation)`), so they are dropped with
   everything else when the account changes or signs out
-  (`clearStrategyAccount`), and a new generation starts empty. An answer that
-  arrives after that cleanup is discarded: it recreates nothing and refreshes
-  nothing for the next session;
+  (`clearStrategyAccount`). Opening a new generation's store removes the
+  earlier generations' stores, and an answer is applied only while its store
+  and entry are still cached and the account's overview is still in its
+  generation. A late answer from an account or generation that has been
+  replaced records nothing, refreshes nothing and ends no session;
 - a marker whose answer is lost is retried under the same identity while
   `strategy_marker_command` would still replay its receipt (24 hours); after
   that a new identity is safe, because the marker watermark is monotonic;
@@ -88,12 +92,14 @@ that with `reconcileVerdict` (`reconcile.ts`), which returns:
   held, nothing is sent, and the requester can retry the same attempt — same
   identity, same bytes — or check again later;
 - **absent** — proven not to have committed: the replay was refused with
-  `revision-conflict`, or the revision did not move and the identity is past
-  the 168-hour receipt window, so it can never apply. The requester is told to
-  make the change again; nothing is reissued silently;
-- **unattributed** — nothing ties the outcome to this command (another recovery
-  generation, checked first; receipt window over after the revision moved; an
-  unknown replay answer).
+  `revision-conflict` (or, for create and delete, the list contradicts it after
+  the identity expired). The requester is told to make the change again;
+  nothing is reissued silently;
+- **unattributed** — nothing ties the outcome to this command: another recovery
+  generation (checked first), an identity past its 168-hour window — whether
+  or not the revision moved, since an expired no-op may have succeeded without
+  moving it — or an unknown replay answer. The identity is released and the
+  requester is asked to check the current state.
 
 Create and delete are read from the list: a listed create, or an unlisted
 delete, is committed; otherwise they are unconfirmed inside the window and
@@ -125,7 +131,8 @@ A moderation is offered only when the reads on screen agree
 the target was read while the screen was open, is not a cached copy whose last
 refresh failed, and carries the same request revision as the detail and the
 same recovery generation as the overview (and, in the reader, as the other
-list). The dialog is pinned to that revision and generation, not to whatever
+list). A failed refresh of the overview or the detail, or a read of either
+still in flight, also withholds authority. The dialog is pinned to that revision and generation, not to whatever
 the detail says at the moment of the click. Otherwise the actions are disabled
 and the screen says why: "Checking for the latest version" while reads are in
 flight, or a warning with "Read it again" when a refresh failed or the reads

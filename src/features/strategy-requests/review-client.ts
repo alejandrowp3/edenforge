@@ -208,6 +208,12 @@ function seenStore(
   const key = strategySeenKey(account, generation);
   const found = client.getQueryData<SeenStore>(key);
   if (found) return found;
+  // A new generation retires every earlier one's store: their identities can
+  // no longer commit, and their late answers must find nothing to own.
+  client.removeQueries({
+    queryKey: strategySeenKey(account, generation).slice(0, 3),
+    predicate: (query) => query.queryKey[3] !== generation,
+  });
   const store: SeenStore = { entries: new Map() };
   // Never collected while the account is signed in; only its lifecycle drops it.
   client.setQueryDefaults(key, { gcTime: Infinity });
@@ -241,10 +247,16 @@ export function useSeenMarker(account: string) {
         state: "inflight",
       };
       store.entries.set(proposal.proposalId, sent);
-      /** Still the store this marker was sent from, and still its entry. */
+      /**
+       * Still the store this marker was sent from, still its entry, and still
+       * the generation the account's overview is in: a marker from an earlier
+       * generation owns nothing once the service has moved on.
+       */
       const owned = () =>
         client.getQueryData<SeenStore>(key) === store &&
-        store.entries.get(proposal.proposalId) === sent;
+        store.entries.get(proposal.proposalId) === sent &&
+        client.getQueryData<{ generation: string }>(strategyOverviewKey(owner))
+          ?.generation === generation;
       let answer: Parameters<typeof settleSeen>[1];
       try {
         const response = await fetch(

@@ -319,11 +319,11 @@ function useModeration(
   /** The request detail shows its own notice for an unresolved command. */
   ownsUncertain = true,
 ) {
-  const { detail, stale: detailStale } = useStrategyRequestDetail(
-    account,
-    requestId,
-    true,
-  );
+  const {
+    detail,
+    stale: detailStale,
+    fetching: detailFetching,
+  } = useStrategyRequestDetail(account, requestId, true);
   const client = useQueryClient();
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [busy, setBusy] = useState(false);
@@ -379,9 +379,13 @@ function useModeration(
       "detailRevision" | "overviewGeneration"
     >,
   ) =>
+    // The detail and the overview are part of every decision: a failed
+    // refresh of either leaves an older copy that authorizes nothing, and a
+    // read of either still in flight is waited for.
     authorize({
       ...input,
-      failed: input.failed || detailStale,
+      failed: input.failed || detailStale || api.stale,
+      fetching: input.fetching || detailFetching || api.fetching,
       detailRevision: detail?.revision,
       overviewGeneration: api.overview?.generation,
     });
@@ -699,19 +703,9 @@ export function ProposalReview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missing, more]);
 
-  // The revision presented, marked once it comes from a fresh read in the
-  // generation the overview is in.
-  const generation = found?.context.generation;
-  const shown =
-    fresh && found && generation === api.overview?.generation
-      ? found.proposal
-      : undefined;
-  useEffect(() => {
-    if (!shown || !generation) return;
-    void markSeen(requestId, generation, shown, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown?.proposalId, shown?.revision, generation]);
-  // Only a coherent, fresh set of reads authorizes a new moderation.
+  // Only a coherent, fresh set of reads authorizes a new command: a
+  // moderation, or the seen marker for the revision on screen. What is shown
+  // while they disagree is display only.
   const authority = mod.authorityOf({
     source: found?.context,
     fresh,
@@ -720,6 +714,13 @@ export function ProposalReview({
     others: [...all.contexts, ...hidden.contexts],
   });
   const canModerate = authority.ready && mod.idle;
+  const generation = authority.ready ? authority.generation : undefined;
+  const shown = authority.ready ? found?.proposal : undefined;
+  useEffect(() => {
+    if (!shown || !generation) return;
+    void markSeen(requestId, generation, shown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown?.proposalId, shown?.revision, generation]);
 
   const entry = roster.contributors?.find((c) => c.handle === proposal?.handle);
   const earlierAliases = (entry?.aliasHistory ?? []).filter(

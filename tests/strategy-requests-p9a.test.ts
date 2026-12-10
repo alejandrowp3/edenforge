@@ -4,6 +4,7 @@ import {
   reconcileVerdict,
   type HeldCommand,
   type ReconcileIO,
+  verdictNotice,
 } from "../src/features/strategy-requests/reconcile.ts";
 import {
   markerDeferMs,
@@ -245,21 +246,77 @@ test("F41-1: an unknown replay outcome keeps the attempt held", async () => {
   );
 });
 
-test("F41-1: expired identities settle without reissuing anything", async () => {
-  const old = idAt(Date.now() - 169 * HOUR);
-  const server = new Server();
-  const edit = command("edit", 3, old);
-  // Unmoved and past its deadline: the server refuses it, so it can never commit.
+/** The unmoved, expired branch of `reconcileVerdict` at 77b2fa0 (R2, F41-7). */
+const r2HeadExpiredUnmoved = (replayable: boolean) =>
+  replayable ? "unconfirmed" : "absent";
+
+test("F41-7: an expired identity on an unmoved revision is unattributed, never absent", async () => {
+  // A no-op hide that committed, whose answer was lost, and whose receipt has expired.
+  const issued = Date.now() - 169 * HOUR;
+  const noop = new Server();
+  noop.hidden = true;
+  const hide = command("hide", 3, idAt(issued));
+  assert.deepEqual(noop.apply(hide, issued + HOUR), { ok: true });
   assert.equal(
-    await reconcileVerdict(edit, server.overview(), server.io(edit, false)),
-    "absent",
+    noop.revision,
+    3,
+    "(fixture) the no-op committed without moving the revision",
   );
-  server.revision = 5;
   assert.equal(
-    await reconcileVerdict(edit, server.overview(), server.io(edit, false)),
+    r2HeadExpiredUnmoved(false),
+    "absent",
+    "77b2fa0 claimed it absent",
+  );
+  const sentBefore = noop.sent.length;
+  assert.equal(
+    await reconcileVerdict(hide, noop.overview(), noop.io(hide, false)),
     "unattributed",
   );
-  assert.equal(server.sent.length, 0, "an expired identity is never sent");
+  // An edit that never ran, unmoved and expired: indistinguishable, so the same honest verdict.
+  const never = new Server();
+  const edit = command("edit", 3, idAt(issued));
+  assert.equal(
+    await reconcileVerdict(edit, never.overview(), never.io(edit, false)),
+    "unattributed",
+  );
+  assert.equal(
+    noop.sent.length,
+    sentBefore,
+    "an expired identity is never sent",
+  );
+  assert.equal(never.sent.length, 0, "nor reissued under a new one");
+  // Moved and expired: still unattributed.
+  never.revision = 5;
+  assert.equal(
+    await reconcileVerdict(edit, never.overview(), never.io(edit, false)),
+    "unattributed",
+  );
+  // A no-op still inside its window stays held.
+  const pending = new Server();
+  pending.hidden = true;
+  const fresh = command("hide", 3);
+  assert.equal(
+    await reconcileVerdict(fresh, pending.overview(), pending.io(fresh)),
+    "unconfirmed",
+  );
+  assert.equal(
+    pending.sent.length,
+    0,
+    "nothing is replayed while the revision still matches",
+  );
+  // revision-conflict on an advanced revision stays the one proof of absence.
+  const moved = new Server();
+  moved.revision = 4;
+  const lost = command("edit", 3);
+  assert.equal(
+    await reconcileVerdict(lost, moved.overview(), moved.io(lost)),
+    "absent",
+  );
+  assert.equal(
+    verdictNotice.unattributed.message.includes("changed"),
+    false,
+    "the wording claims no change",
+  );
 });
 
 test("F41-1: create and delete keep their existence rule but never release a pending attempt", async () => {

@@ -77,8 +77,9 @@ export async function reconcileVerdict(
   const revision = await io.readRevision(operation.requestId);
   if (revision <= operation.expectedRevision)
     // Unmoved: still pending, or a no-op whose receipt was lost. Past its
-    // deadline the server refuses the identity, so it can no longer commit.
-    return io.replayable ? "unconfirmed" : "absent";
+    // deadline the server refuses the identity, so it can no longer commit —
+    // but an expired no-op may have succeeded, and nothing can show it now.
+    return io.replayable ? "unconfirmed" : "unattributed";
   // Moved, by this command or another: only its own receipt can tell.
   if (!io.replayable) return "unattributed";
   const replayed = await io.replay();
@@ -105,6 +106,6 @@ export const verdictNotice: Record<
   unattributed: {
     tone: "warning",
     message:
-      "The request changed, but EdenForge can’t confirm that your last change was part of it. Check the current state before making it again.",
+      "EdenForge can’t confirm whether your last change was applied. Check the current state before making it again.",
   },
 };
