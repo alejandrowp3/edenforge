@@ -13,6 +13,11 @@ import { statusLine } from "./format";
 import { NewRequestDialog } from "./new-request";
 import { Chip, StatePill } from "./pieces";
 import { RequestDetail } from "./request-detail";
+import {
+  ContributionDetail,
+  ContributionsList,
+  EditContribution,
+} from "./builder/my-contributions";
 import type { z } from "zod";
 import type { requestSummarySchema } from "./api";
 
@@ -137,6 +142,9 @@ function Workspace() {
   const params = useSearchParams();
   const base = usePathname();
   const openId = params.get("r");
+  // One of the author's own proposals, read by its id: no link token is involved.
+  const proposalId = params.get("p");
+  const editing = params.get("edit") === "1";
   const { session } = useAccountSession();
   const account = session.state === "signed-in" ? session.account.id : null;
   const cloud = session.state === "signed-in" && session.cloud;
@@ -152,7 +160,9 @@ function Workspace() {
     const outcome = await api.discard();
     if (outcome.status === "failed") setSettleError(outcome.message);
   };
-  const [tab, setTab] = useState<Tab>("requests");
+  const [tab, setTab] = useState<Tab>(() =>
+    params.get("view") === "contributions" ? "contributions" : "requests",
+  );
   const [creating, setCreating] = useState<Source | null>(null);
   const [askSource, setAskSource] = useState(false);
 
@@ -160,6 +170,14 @@ function Workspace() {
   // owns its own address instead of this component assuming one.
   const show = (id: string | null) =>
     router.push(id ? `${base}?r=${encodeURIComponent(id)}` : base);
+  const showContribution = (id: string | null, edit = false) => {
+    if (!id) setTab("contributions");
+    router.push(
+      id
+        ? `${base}?p=${encodeURIComponent(id)}${edit ? "&edit=1" : ""}`
+        : `${base}?view=contributions`,
+    );
+  };
 
   if (session.state === "loading")
     return (
@@ -187,6 +205,30 @@ function Workspace() {
           ask the community for a team, and your requests will be here when you
           return.
         </InlineNotice>
+      </Page>
+    );
+
+  if (proposalId && editing)
+    return (
+      <Page>
+        <EditContribution
+          key={proposalId}
+          account={account}
+          proposalId={proposalId}
+          onDone={() => showContribution(proposalId)}
+        />
+      </Page>
+    );
+  if (proposalId)
+    return (
+      <Page>
+        <ContributionDetail
+          key={proposalId}
+          account={account}
+          proposalId={proposalId}
+          onBack={() => showContribution(null)}
+          onEdit={() => showContribution(proposalId, true)}
+        />
       </Page>
     );
 
@@ -297,11 +339,10 @@ function Workspace() {
       )}
 
       {tab === "contributions" ? (
-        <InlineNotice tone="info" title="Not in this increment">
-          Teams you propose on someone else&rsquo;s request will be listed here.
-          The contributor side is a separate increment, so nothing is shown
-          rather than placeholder entries.
-        </InlineNotice>
+        <ContributionsList
+          account={account}
+          onOpen={(id) => showContribution(id)}
+        />
       ) : api.status === "loading" ? (
         <p role="status" className="font-sans text-text-2">
           Loading your requests…

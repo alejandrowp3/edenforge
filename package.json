@@ -52,7 +52,8 @@
     "test:strategy-public-seam": "node tests/browser/run-strategy-public-seam.mjs",
     "test:strategy-public-rehearsal": "node --conditions=react-server --env-file-if-exists=.env.p6.local tests/browser/run-strategy-public-rehearsal.ts",
     "test:historical-p2": "node --conditions=react-server --env-file-if-exists=.env.historical-p2.local scripts/historical-p2/run.ts",
-    "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts"
+    "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts",
+    "test:strategy-p7": "node tests/browser/run-strategy-contribution.mjs"
   },
   "dependencies": {
     "@neon/auth": "0.8.2",

@@ -22,7 +22,21 @@ export function formAvailability(
   formId: string,
   catalog: ReadonlyMap<string, Form>,
 ): FormAvailability {
-  const form = snapshot.forms.find((entry) => entry.formId === formId);
+  // One lookup is fine here; a view that asks per row builds a SnapshotIndex
+  // (builder/snapshot-index.ts) once and uses availabilityOf instead (S1a).
+  return availabilityOf(
+    snapshot.forms.find((entry) => entry.formId === formId),
+    formId,
+    catalog,
+  );
+}
+
+/** The same derivation for an entry already looked up. */
+export function availabilityOf(
+  form: StrategySnapshot["forms"][number] | undefined,
+  formId: string,
+  catalog: ReadonlyMap<string, Form>,
+): FormAvailability {
   if (!form) return { ownership: "not-shared-as-owned" };
   const eligible = catalog.get(formId)?.stellar;
   const awakening =

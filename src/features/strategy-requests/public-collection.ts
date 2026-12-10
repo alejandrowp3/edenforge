@@ -1,7 +1,7 @@
 import { portraitSource } from "../catalog/portrait.ts";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema.ts";
 import type { StrategySnapshot } from "./schema.ts";
-import { formAvailability } from "./status.ts";
+import { availabilityOf } from "./status.ts";
 
 /**
  * What a visitor sees of the requester's collection. Only forms the requester shared as owned are present, and
@@ -33,7 +33,7 @@ export function disclosureLegend(snapshot: StrategySnapshot): DisclosureLegend {
   ];
 }
 
-const awakeningLabel = {
+export const awakeningLabel = {
   awakened: "Awakened",
   "eligible-not-awakened": "Not awakened",
   "not-awakened-eligibility-unknown": "Not awakened",
@@ -48,7 +48,8 @@ export function buildCollectionTiles(
   const forms = new Map<string, Form>(catalog.forms.map((f) => [f.id, f]));
   const tiles = snapshot.forms.map((entry): CollectionTile => {
     const form = forms.get(entry.formId);
-    const status = formAvailability(snapshot, entry.formId, forms);
+    // The entry is already in hand: no second scan of the snapshot per tile (S1a).
+    const status = availabilityOf(entry, entry.formId, forms);
     // `owned` is the only branch here: every listed form is shared as owned.
     const owned = status.ownership === "owned" ? status : null;
     const awakening = owned
