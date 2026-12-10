@@ -634,10 +634,13 @@ test("P9b Save to my teams on a disposable database", async (t) => {
     await holder;
     return pending;
   }
-  const raceRequest = await makeRequest(requester);
+  // Fresh requesters: an account keeps at most three open requests.
+  const racer = "p9b-racer-" + suffix;
+  const freer = "p9b-freer-" + suffix;
+  const raceRequest = await makeRequest(racer);
   const r1 = await propose(raceRequest, contributor, "Race withdraw.");
   const vsWithdraw = await heldAtLibraryLock(
-    requester,
+    racer,
     () =>
       contribute(contributor, {
         kind: "withdraw",
@@ -645,7 +648,7 @@ test("P9b Save to my teams on a disposable database", async (t) => {
         proposalId: r1,
         expectedRevision: 1,
       }),
-    () => save(requester, raceRequest.id, r1, 1),
+    () => save(racer, raceRequest.id, r1, 1),
   );
   assert.equal(
     vsWithdraw.ok ? "(created)" : vsWithdraw.code,
@@ -654,7 +657,7 @@ test("P9b Save to my teams on a disposable database", async (t) => {
 
   const r2 = await propose(raceRequest, second, "Race revise.");
   const vsRevise = await heldAtLibraryLock(
-    requester,
+    racer,
     () =>
       contribute(second, {
         kind: "revise",
@@ -665,22 +668,22 @@ test("P9b Save to my teams on a disposable database", async (t) => {
         alias: "Alder",
         content: envelope(forms, "Moved on."),
       }),
-    () => save(requester, raceRequest.id, r2, 1),
+    () => save(racer, raceRequest.id, r2, 1),
   );
   assert.equal(vsRevise.ok ? "(created)" : vsRevise.code, "proposal-conflict");
 
-  const r3Request = await makeRequest(requester);
+  const r3Request = await makeRequest(racer);
   const r3 = await propose(r3Request, contributor, "Race hide.");
   const vsHide = await heldAtLibraryLock(
-    requester,
+    racer,
     async () =>
-      review(requester, {
+      review(racer, {
         kind: "hide",
         requestId: r3Request.id,
         proposalId: r3,
-        expectedRevision: await requestRevision(requester, r3Request.id),
+        expectedRevision: await requestRevision(racer, r3Request.id),
       }),
-    () => save(requester, r3Request.id, r3, 1),
+    () => save(racer, r3Request.id, r3, 1),
   );
   assert.equal(vsHide.ok ? "(created)" : vsHide.code, "proposal-unavailable");
   t.diagnostic(
@@ -688,12 +691,12 @@ test("P9b Save to my teams on a disposable database", async (t) => {
   );
 
   // Free-running: every outcome is one of the two serial orders.
-  const freeRequest = await makeRequest(requester);
+  const freeRequest = await makeRequest(freer);
   for (let round = 0; round < 8; round++) {
     const author = round % 2 ? second : contributor;
     const id = await propose(freeRequest, author, `Free ${round}.`);
     const [copy, withdraw] = await Promise.all([
-      settle(save(requester, freeRequest.id, id, 1)),
+      settle(save(freer, freeRequest.id, id, 1)),
       settle(
         contribute(author, {
           kind: "withdraw",
@@ -710,7 +713,7 @@ test("P9b Save to my teams on a disposable database", async (t) => {
         : copy.code === "proposal-unavailable",
       JSON.stringify(copy),
     );
-    const rows = (await libraryOf(requester)).filter(
+    const rows = (await libraryOf(freer)).filter(
       (row) => row.origin === proposalOrigin(freeRequest.id, id, 1),
     );
     assert.equal(rows.length, copy.ok ? 1 : 0);
