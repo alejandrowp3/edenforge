@@ -92,6 +92,7 @@ export function StrategyRequestsLab({
       : editVideos,
   );
   const portraitPhases = scenario === "portraits";
+  const [validity, setValidity] = useState<unknown>(null);
   return (
     <div
       data-lab-ready
@@ -105,9 +106,16 @@ export function StrategyRequestsLab({
       </header>
       {scenario === "video-edit" || scenario === "video-edit-full" ? (
         <>
-          <VideoAttachmentsEditor videos={attached} onChange={setAttached} />
+          <VideoAttachmentsEditor
+            videos={attached}
+            onChange={setAttached}
+            onValidityChange={setValidity}
+          />
           <output data-lab-videos className="sr-only">
             {JSON.stringify(attached)}
+          </output>
+          <output data-lab-video-validity className="sr-only">
+            {JSON.stringify(validity)}
           </output>
         </>
       ) : portraitPhases && mode === "edit" ? (

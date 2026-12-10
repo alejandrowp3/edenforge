@@ -45,6 +45,10 @@ const matrix = [
   ["video-edit-full", "edit"],
 ];
 const results = { passed: 0, failed: [], notes: [] };
+// UI_LAB_ONLY=consent,video-edit runs only the named sections (matrix, motion, keyboard, limits, video, consent,
+// grouping, expansion, p8, screenshots); unset runs everything.
+const only = process.env.UI_LAB_ONLY?.split(",");
+const run = (name) => !only || only.includes(name);
 const check = (ok, message) => {
   if (ok) results.passed++;
   else results.failed.push(message);
@@ -136,6 +140,7 @@ async function open(width, theme, scenario, mode, extra = {}) {
 }
 
 // 1. Layout matrix: widths × themes × scenarios.
+if (run("matrix"))
 for (const [scenario, mode] of matrix)
   for (const width of widths)
     for (const theme of themes) {
@@ -159,7 +164,7 @@ for (const [scenario, mode] of matrix)
     }
 
 // 2. Reduced motion: the chevron does not animate.
-{
+if (run("motion")) {
   const { context, page } = await open(390, "light", "detailed", "read", { reducedMotion: true });
   const tp = await page.evaluate(() => getComputedStyle(document.querySelector("[data-phase-toggle] svg")).transitionProperty);
   check(tp === "none", `reduced motion: chevron transition-property is ${tp}`);
@@ -171,7 +176,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 3. Keyboard and focus in the editor.
-{
+if (run("keyboard")) {
   const { context, page, problems } = await open(390, "light", "detailed", "edit");
   const json = async () => JSON.parse(await page.locator("[data-lab-json]").textContent());
   check((await page.locator("[data-phase-toggle][aria-expanded=true]").count()) === 0, "F29-2: editor starts collapsed");
@@ -238,7 +243,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 4. Limits are reachable and communicated at the maximum.
-{
+if (run("limits")) {
   const { context, page } = await open(390, "light", "maximum", "edit");
   await expandAll(page);
   check(await page.getByRole("button", { name: "Add phase" }).isDisabled(), "limits: Add phase disabled at 6 phases");
@@ -248,7 +253,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 5. VideoCard: no third-party request before Play, exact attributes, Close and unmount cleanup, focus.
-{
+if (run("video")) {
   const { context, page, external } = await open(390, "light", "video", "edit");
   check(external.length === 0, `video: ${external.length} third-party request(s) before Play: ${external.join(", ")}`);
   check((await page.locator("iframe").count()) === 0, "video: no iframe before Play");
@@ -291,13 +296,21 @@ for (const [scenario, mode] of matrix)
 }
 
 // 6. F29-1: playback consent is bound to the video identity and start time.
-{
+if (run("consent")) {
   const { context, page, external } = await open(390, "light", "video-switch", "edit");
   const embeds = () => external.filter((u) => u.startsWith("https://www.youtube-nocookie.com/embed/"));
   const click = (name) => page.getByRole("button", { name, exact: true }).click();
+  // F39-2: the iframe can be attached before its navigation reaches the route handler, so after an explicit Play wait
+  // for the embed response itself (it exists only once the handler has recorded the request), then for the iframe.
+  // A Play that makes no request fails here with a timeout instead of passing or failing on timing.
+  const playAndWait = async (name) => {
+    const response = page.waitForResponse((r) => r.url().startsWith("https://www.youtube-nocookie.com/embed/"), { timeout: 10_000 });
+    await page.getByRole("button", { name }).click();
+    await response;
+    await page.waitForSelector("iframe");
+  };
   check(external.length === 0, "F29-1: no third-party request before Play");
-  await page.getByRole("button", { name: /Play video from 1:15/ }).click();
-  await page.waitForSelector("iframe");
+  await playAndWait(/Play video from 1:15/);
   check(embeds().length === 1, `F29-1: one embed request after Play (${embeds().length})`);
   await page.screenshot({ path: path.join(review, "video-playing-390-light.png"), fullPage: true });
   // Note-only change: same iframe element, no new request.
@@ -318,8 +331,7 @@ for (const [scenario, mode] of matrix)
   check((await page.locator("iframe").count()) === 0, "F29-1: returning to an earlier video does not resume playback");
   check(embeds().length === 1, "F29-1: no request on return");
   // Different start while playing.
-  await page.getByRole("button", { name: /Play video from 1:15/ }).click();
-  await page.waitForSelector("iframe");
+  await playAndWait(/Play video from 1:15/);
   check(embeds().length === 2, "F29-1: Play after return is a new explicit request");
   await click("Different start");
   check((await page.locator("iframe").count()) === 0, "F29-1: iframe removed when the start changes");
@@ -327,8 +339,7 @@ for (const [scenario, mode] of matrix)
   check(embeds().length === 2, "F29-1: no request for the new start before Play");
   check(await page.getByRole("button", { name: /Play video from 1:30/ }).isVisible(), "F29-1: new start offered");
   // Valid → invalid → valid.
-  await page.getByRole("button", { name: /Play video from 1:30/ }).click();
-  await page.waitForSelector("iframe");
+  await playAndWait(/Play video from 1:30/);
   check(embeds().length === 3, "F29-1: third explicit Play");
   await click("Make invalid");
   check((await page.locator("iframe").count()) === 0, "F29-1: valid→invalid removes the iframe");
@@ -351,7 +362,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 7. F29-2: grouping, numbering, empty slots, preserved selections.
-{
+if (run("grouping")) {
   const { context, page } = await open(390, "light", "detailed", "read");
   const groups = page.locator("[data-turn-group='3']");
   check((await groups.count()) === 2, `F29-2: turn 3 appears as two separate groups (${await groups.count()})`);
@@ -374,7 +385,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 8. F29-3: expansion, content, focus through reorder, removal, replacement and external updates.
-{
+if (run("expansion")) {
   const { context, page } = await open(390, "light", "detailed", "edit");
   const json = async () => JSON.parse(await page.locator("[data-lab-json]").textContent());
   const toggle = (n) => page.locator(`[data-phase="${n}"] [data-phase-toggle]`);
@@ -433,7 +444,7 @@ for (const [scenario, mode] of matrix)
 }
 
 // 10. P8-A: Same turn, collapsible sections, actor portraits, reader summary and video attachment editing.
-{
+if (run("p8")) {
   const { context, page, problems } = await open(320, "light", "detailed", "edit");
   const json = async () => JSON.parse(await page.locator("[data-lab-json]").textContent());
   await expandAll(page);
@@ -447,7 +458,7 @@ for (const [scenario, mode] of matrix)
   check(problems.length === 0, `P8 same turn: ${problems.join(" | ")}`);
   await context.close();
 }
-{
+if (run("p8")) {
   const { context, page, problems, external } = await open(320, "light", "portraits", "edit");
   const section = page.locator("[data-section-toggle]");
   check((await section.getAttribute("aria-expanded")) === "false", "P8 section: guidance collapsed by default");
@@ -467,7 +478,7 @@ for (const [scenario, mode] of matrix)
   check(problems.length === 0, `P8 section: ${problems.join(" | ")}`);
   await context.close();
 }
-{
+if (run("p8")) {
   const { context, page, problems } = await open(320, "light", "portraits", "read");
   const pills = await page.locator("section[aria-label='Combat strategy'] > div").first().textContent();
   check(/3\s*phases/.test(pills) && /7\s*steps/.test(pills) && /1\s*Another Force/.test(pills), `P8 reader summary: ${pills}`);
@@ -478,10 +489,16 @@ for (const [scenario, mode] of matrix)
   check(problems.length === 0, `P8 reader: ${problems.join(" | ")}`);
   await context.close();
 }
-{
+if (run("video-edit")) {
   const { context, page, problems, external } = await open(320, "light", "video-edit", "edit");
   const vids = async () => JSON.parse(await page.locator("[data-lab-videos]").textContent());
   const url = page.getByLabel("Paste a YouTube link");
+  const validity = async () => JSON.parse(await page.locator("[data-lab-video-validity]").textContent());
+  check((await validity())?.valid === true, "F39-1: validity reported on mount");
+  await url.fill("https://youtu.be/9bZkp7q19f0");
+  check(JSON.stringify(await validity()) === '{"valid":false,"invalidStarts":[],"pendingLink":true}', `F39-1: a typed, unadded link is unresolved (${JSON.stringify(await validity())})`);
+  await url.fill("");
+  check((await validity()).valid === true, "F39-1: clearing the link resolves it");
   const focused = () => page.evaluate(() => document.activeElement?.id === document.querySelector("label[for]")?.htmlFor || document.activeElement?.getAttribute("data-video-note") || document.activeElement?.getAttribute("type"));
   await url.fill("<iframe src=x></iframe>");
   await url.press("Enter");
@@ -501,7 +518,10 @@ for (const [scenario, mode] of matrix)
   check((await start.inputValue()) === "1:30", "P8 video: start shown as m:ss");
   await start.fill("1:7");
   check((await start.getAttribute("aria-invalid")) === "true" && (await vids())[1].start === 90, "P8 video: invalid start keeps the stored value");
+  check(JSON.stringify(await validity()) === '{"valid":false,"invalidStarts":[2],"pendingLink":false}', `F39-1: invalid start reported to the parent (${JSON.stringify(await validity())})`);
+  check((await page.locator("[data-video-editor-valid=false]").count()) === 1, "F39-1: editor root marks the invalid state");
   await start.fill("125");
+  check((await validity()).valid === true, "F39-1: a valid start resolves the error");
   await start.blur();
   check((await vids())[1].start === 125 && (await start.inputValue()) === "2:05", "P8 video: valid start stored and normalized on blur");
   await start.fill("");
@@ -521,6 +541,7 @@ for (const [scenario, mode] of matrix)
   void focused;
   await context.close();
 }
+if (run("screenshots"))
 for (const [name, w, theme, scenario, mode, prep] of [
   ["p8-editor-320-light", 320, "light", "portraits", "edit", "open"],
   ["p8-editor-1280-dark", 1280, "dark", "portraits", "edit", "open"],
@@ -542,6 +563,7 @@ for (const [name, w, theme, scenario, mode, prep] of [
 }
 
 // 9. Review screenshots (synthetic content, no third-party frames).
+if (run("screenshots"))
 for (const [name, w, theme, scenario, mode, expand] of [
   ["detailed-editor-390-light", 390, "light", "detailed", "edit", true],
   ["detailed-editor-390-dark", 390, "dark", "detailed", "edit", true],
@@ -558,7 +580,7 @@ for (const [name, w, theme, scenario, mode, expand] of [
   await page.screenshot({ path: path.join(review, `${name}.png`), fullPage: true });
   await context.close();
 }
-{
+if (run("screenshots")) {
   const { context, page } = await open(1440, "dark", "video-switch", "edit");
   await page.getByRole("button", { name: /Play video/ }).click();
   await page.waitForSelector("iframe");

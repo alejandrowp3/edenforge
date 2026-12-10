@@ -13,6 +13,8 @@ import {
   removeVideo,
   setVideoNote,
   setVideoStart,
+  videoEditorValidity,
+  type VideoEditorValidity,
 } from "./video-operations.ts";
 
 const control =
@@ -39,19 +41,24 @@ const messages = {
  * start time as editable fields, a YouTube link and Remove; below, "Paste a YouTube link" with Add until the limit.
  * Controlled: `onChange` always receives a list valid for `videosSchema`. Nothing is loaded from YouTube here; the
  * player stays in `VideoCard`, behind an explicit Play. Typed start text that does not parse stays in the field with
- * an error and the stored start is left unchanged.
+ * an error and the stored start is left unchanged; `onValidityChange` reports that, and a typed link that was never
+ * added, so the parent can refuse to send (see docs/strategy-requests-p8.md, "Video editor validity"). Local state
+ * (typed link, start text) belongs to this instance: give the editor a new React `key` to load another proposal.
  */
 export function VideoAttachmentsEditor({
   videos,
   onChange,
   disabled = false,
   owner = "proposal",
+  onValidityChange,
 }: {
   videos: readonly VideoReference[];
   onChange: (videos: VideoReference[]) => void;
   disabled?: boolean;
   /** Used in the limit message: "Three videos is the most a proposal can hold." */
   owner?: "proposal" | "request";
+  /** Called on mount and whenever the validity changes. Send only while `valid` is true. */
+  onValidityChange?: (validity: VideoEditorValidity) => void;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -62,6 +69,18 @@ export function VideoAttachmentsEditor({
   // Start text being typed, by video id (ids are unique in the list), and which of them do not parse.
   const [startText, setStartText] = useState<Record<string, string>>({});
   const [startInvalid, setStartInvalid] = useState<Record<string, boolean>>({});
+
+  const full = !canAddVideo(videos);
+  // A link left in the field is unresolved only while the field is shown (below the limit).
+  const validity = videoEditorValidity(videos, startInvalid, full ? "" : input);
+  const report = useRef(onValidityChange);
+  useEffect(() => {
+    report.current = onValidityChange;
+  });
+  const validityKey = JSON.stringify(validity);
+  useEffect(() => {
+    report.current?.(JSON.parse(validityKey) as VideoEditorValidity);
+  }, [validityKey]);
 
   useEffect(() => {
     const selector = focusNext.current;
@@ -105,10 +124,10 @@ export function VideoAttachmentsEditor({
     if (result.ok) onChange(result.videos);
   };
 
-  const full = !canAddVideo(videos);
   return (
     <div
       ref={root}
+      data-video-editor-valid={validity.valid}
       role="group"
       aria-labelledby={`${id}-heading`}
       className="flex min-w-0 flex-col gap-2.5"

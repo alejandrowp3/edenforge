@@ -83,3 +83,33 @@ export function setVideoStart(
   const next = seconds === 0 ? rest : { ...rest, start: seconds };
   return { ok: true, videos: videos.map((v, i) => (i === index ? next : v)) };
 }
+
+/**
+ * What the video editor shows that its `videos` value does not contain yet. A parent form must not send while
+ * `valid` is false: an invalid start field still shows its text while the list keeps the previous valid start, and a
+ * typed link that was never added is not in the list at all.
+ */
+export type VideoEditorValidity = {
+  valid: boolean;
+  /** 1-based numbers of the videos whose start field holds text that does not parse. */
+  invalidStarts: number[];
+  /** "Paste a YouTube link" holds text that has not been added. */
+  pendingLink: boolean;
+};
+
+export function videoEditorValidity(
+  videos: readonly VideoReference[],
+  invalidStartById: Readonly<Record<string, boolean>>,
+  pendingInput: string,
+): VideoEditorValidity {
+  // Only videos still in the list count: a removed or replaced video has no field on screen.
+  const invalidStarts = videos.flatMap((video, i) =>
+    invalidStartById[video.id] === true ? [i + 1] : [],
+  );
+  const pendingLink = pendingInput.trim() !== "";
+  return {
+    valid: !invalidStarts.length && !pendingLink,
+    invalidStarts,
+    pendingLink,
+  };
+}

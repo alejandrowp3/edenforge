@@ -29,6 +29,7 @@ import {
   removeVideo,
   setVideoNote,
   setVideoStart,
+  videoEditorValidity,
 } from "../src/features/strategy-requests/guidance/video-operations.ts";
 import {
   detailedStrategy,
@@ -277,4 +278,41 @@ test("videos: remove and move keep the others in order", () => {
     ["aqz-KE-bpKQ", "dQw4w9WgXcQ", "jNQXAC9IVRw"],
   );
   assert.deepEqual(moveVideo(list, 0, 5), list);
+});
+
+test("F39-1: validity reports invalid start text and an unadded link; removed videos no longer count", () => {
+  const list = [{ id: "dQw4w9WgXcQ", start: 90 }, { id: "jNQXAC9IVRw" }];
+  assert.deepEqual(videoEditorValidity(list, {}, ""), {
+    valid: true,
+    invalidStarts: [],
+    pendingLink: false,
+  });
+  // The stored start stays 90 while the field shows "1:7": the parent must not send.
+  const shown = setVideoStart(list, 0, "1:7");
+  assert.equal(shown.ok, false);
+  assert.equal(shown.videos[0]!.start, 90);
+  assert.deepEqual(
+    videoEditorValidity(shown.videos, { dQw4w9WgXcQ: true }, ""),
+    {
+      valid: false,
+      invalidStarts: [1],
+      pendingLink: false,
+    },
+  );
+  assert.deepEqual(videoEditorValidity(list, {}, "  https://youtu.be/x "), {
+    valid: false,
+    invalidStarts: [],
+    pendingLink: true,
+  });
+  assert.equal(videoEditorValidity(list, {}, "   ").valid, true);
+  assert.deepEqual(
+    videoEditorValidity(removeVideo(list, 0), { dQw4w9WgXcQ: true }, "")
+      .invalidStarts,
+    [],
+  );
+  assert.deepEqual(
+    videoEditorValidity(moveVideo(list, 0, 1), { dQw4w9WgXcQ: true }, "")
+      .invalidStarts,
+    [2],
+  );
 });
