@@ -20,7 +20,10 @@ import {
 } from "../src/features/strategy-requests/builder/storage.ts";
 import { newStrategyCommandId } from "../src/features/strategy-requests/api.ts";
 import type { Phase } from "../src/features/strategy-requests/guidance/operations.ts";
-import { videoEditorValidity } from "../src/features/strategy-requests/guidance/video-operations.ts";
+import {
+  setVideoNote,
+  videoEditorValidity,
+} from "../src/features/strategy-requests/guidance/video-operations.ts";
 
 const catalog = catalogSchema.parse(
   JSON.parse(readFileSync("public/data/characters.v1.json", "utf8")),
@@ -421,4 +424,83 @@ test("F40-1: an intentionally cleared strategy stays cleared", () => {
   assert.deepEqual(restored.kept.guidance, { phases: [] });
   const built = buildEnvelope(restored);
   assert.ok(built.ok && !("guidance" in built.envelope));
+});
+
+/* ---------------------------------------------------------------- R2 F40-4: a partial write is not a complete one */
+const scopeP = { kind: "proposal", proposalId: "p" } as const;
+const identityP = () => ({
+  proposalId: newStrategyCommandId(),
+  baseRevision: 1,
+});
+
+test("F40-4: valid guidance and videos are stored completely", () => {
+  const store = memoryStore();
+  let draft = draftReducer(team(), guidance(twoSteps));
+  draft = draftReducer(draft, {
+    type: "videos",
+    videos: [{ id: "dQw4w9WgXcQ", note: "Watch", start: 30 }],
+  });
+  assert.equal(writeDraft(store, "acc", scopeP, draft, identityP()), true);
+  const read = readDraft(store, "acc", scopeP)!;
+  assert.equal(read.videos?.[0]?.note, "Watch");
+  assert.equal(read.guidance?.phases.length, 1);
+});
+
+test("F40-4: a video note the editor accepts but the schema rejects is not reported as kept", () => {
+  const store = memoryStore();
+  let draft = draftReducer(team(), guidance(twoSteps));
+  // Reachable through the editor: setVideoNote keeps pasted control characters.
+  const videos = setVideoNote([{ id: "dQw4w9WgXcQ" }], 0, "bad\u0001note");
+  assert.equal(videos[0]?.note, "bad\u0001note");
+  draft = draftReducer(draft, { type: "videos", videos });
+  assert.equal(
+    writeDraft(store, "acc", scopeP, draft, identityP()),
+    false,
+    "not a complete write",
+  );
+  // Unrelated valid content is still recoverable.
+  const read = readDraft(store, "acc", scopeP)!;
+  assert.ok(read, "the rest of the draft was written");
+  assert.equal(read.videos, undefined);
+  assert.equal(
+    read.guidance?.phases[0]?.steps[0]?.text,
+    twoSteps[0]!.steps[0]!.text,
+  );
+  assert.equal(read.alias, draft.alias);
+});
+
+test("F40-4: an unknown review point is not authored content and stays conservative", () => {
+  const store = memoryStore();
+  const saved = buildEnvelope(draftReducer(team(), guidance(twoSteps)));
+  assert.ok(saved.ok);
+  const server = draftFromEnvelope(saved.envelope, "Mira", 1);
+  const local = draftReducer(
+    server,
+    guidance([{ steps: [{ text: "Local", actors: [0] }] }]),
+  );
+  const unknown = restoreDraft(
+    storedFor(local, { guidanceBase: undefined }),
+    server,
+  );
+  assert.equal(
+    writeDraft(store, "acc", scopeP, unknown, identityP()),
+    true,
+    "dropping the unknown base is a complete write",
+  );
+  const again = restoreDraft(readDraft(store, "acc", scopeP)!, server);
+  assert.deepEqual(
+    guidanceAffected(again).map((x) => x.number),
+    [0],
+    "still asks for review",
+  );
+});
+
+test("F40-4: explicitly cleared guidance and videos stay cleared", () => {
+  const store = memoryStore();
+  let draft = draftReducer(team(), guidance([]));
+  draft = draftReducer(draft, { type: "videos", videos: [] });
+  assert.equal(writeDraft(store, "acc", scopeP, draft, identityP()), true);
+  const read = readDraft(store, "acc", scopeP)!;
+  assert.deepEqual(read.guidance, { phases: [] });
+  assert.deepEqual(read.videos, []);
 });

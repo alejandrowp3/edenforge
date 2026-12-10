@@ -633,17 +633,19 @@ export function ContributionBuilder({
         removeDraft(store, account, { kind: "proposal", proposalId });
       return { same, kept: true };
     }
-    const kept =
-      keep() &&
-      (!outcome.revision ||
-        writeDraft(
-          store,
-          account,
-          { kind: "proposal", proposalId },
-          latest.current,
-          { proposalId, baseRevision: outcome.revision },
-        ));
-    return { same, kept };
+    // Both writes run: an incomplete first write must not skip the copy at the
+    // confirmed revision, which still holds the rest of the draft (F40-4).
+    const here = keep();
+    const atRevision =
+      !outcome.revision ||
+      writeDraft(
+        store,
+        account,
+        { kind: "proposal", proposalId },
+        latest.current,
+        { proposalId, baseRevision: outcome.revision },
+      );
+    return { same, kept: here && atRevision };
   }
 
   function showSent(saved: string, outcome: { same: boolean; kept: boolean }) {
@@ -957,8 +959,8 @@ export function ContributionBuilder({
             className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
           >
             What was saved is the attempt you sent earlier. Changes you made
-            after it weren’t part of it, and this browser couldn’t keep them on
-            this device.
+            after it weren’t part of it, and they couldn’t all be kept on this
+            device.
           </p>
         )}
         {phase.laterKept && !phase.notKept && (
@@ -1015,7 +1017,7 @@ export function ContributionBuilder({
     : awaiting === "input"
       ? "Already saved · resolve the video field, then press Continue above"
       : awaiting === "storage"
-        ? "Already saved · your later changes aren’t kept on this device"
+        ? "Already saved · your later changes aren’t all kept on this device"
         : tried && filled === 0
           ? "Choose at least one character to send."
           : tried && !draft.alias.trim()
@@ -1303,14 +1305,14 @@ export function ContributionBuilder({
                   yet: add it, correct it or clear it, then continue.{" "}
                   {holdKept
                     ? "Anything else you changed since stays in your draft on this device."
-                    : "This browser couldn’t keep the other changes you made since, so copy anything you need before you leave."}
+                    : "The other changes you made since couldn’t all be kept on this device, so copy anything you need before you leave."}
                 </>
               ) : (
                 <>
-                  What you sent earlier was saved. This browser couldn’t keep
-                  the changes you made after it, so they will be lost when you
-                  leave this screen. Copy anything you want to keep, then
-                  continue.
+                  What you sent earlier was saved. The changes you made after it
+                  couldn’t all be kept on this device, so what wasn’t kept will
+                  be lost when you leave this screen. Copy anything you want to
+                  keep, then continue.
                 </>
               )}
             </InlineNotice>

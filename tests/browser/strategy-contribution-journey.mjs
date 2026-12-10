@@ -1815,7 +1815,7 @@ await p8("R1 F40-2 storage refusal is never reported as kept", async (ctx) => {
   await page.waitForTimeout(300);
   api.control.postDelay = 0;
   check((await page.locator("[data-later-kept]").count()) === 0, "R1 F40-2 storage: no false 'changes kept' confirmation");
-  check((await page.locator("[data-awaiting='storage']").count()) === 1 && /couldn’t keep/.test(await page.locator("[data-awaiting]").innerText().catch(() => "")), "R1 F40-2 storage: the author is told and the content stays on screen");
+  check((await page.locator("[data-awaiting='storage']").count()) === 1 && /couldn’t all be kept/.test(await page.locator("[data-awaiting]").innerText().catch(() => "")), "R1 F40-2 storage: the author is told and the content stays on screen");
   check((await stepText(page, 1).inputValue().catch(() => "")) === "Unkept change", "R1 F40-2 storage: the change is still on screen to copy");
   await page.getByRole("button", { name: "Continue" }).click().catch(() => undefined);
   await page.locator("[data-later-not-kept]").waitFor({ timeout: 10000 }).catch(() => undefined);
@@ -1845,6 +1845,38 @@ await p8("R1 F40-3 an invalid field in collapsed Videos receives focus", async (
   check(seen, "R1 F40-3: the focused field is visible above the action bar");
   check(api.log.commands.length === 0, "R1 F40-3: nothing was sent");
   await page.screenshot({ path: path.join(p8shots, "r1-focus-1280.png") });
+});
+
+await p8("R2 F40-4 an authored note that cannot be stored is not reported as kept", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Note Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  api.control.postDelay = 1500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await startField(page, 0).fill("9:99:99");
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  const id = api.log.commands[0].command.operation.proposalId;
+  await page.locator("[data-video-note='0']").fill("Pasted\u0001note");
+  await page.waitForTimeout(300);
+  check((await page.locator("[data-video-note='0']").inputValue()).includes("\u0001"), "R2 F40-4: the editor holds the pasted note");
+  check(/couldn’t all be kept/.test(await page.locator("[data-awaiting]").innerText()), "R2 F40-4: the hold says the other changes are not all kept");
+  const stored = await draftStorage(page);
+  const kept = JSON.parse(stored[proposalKey(stored, id)] ?? "null");
+  check(kept?.alias === "Note Author" && kept?.videos === undefined, "R2 F40-4: the rest is stored; the rejected list is not");
+  await startField(page, 0).fill("");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("[data-awaiting='storage']").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check((await page.locator("[data-awaiting='storage']").count()) === 1, "R2 F40-4: Continue holds once more instead of claiming it was kept");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("[data-later-not-kept]").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check((await page.locator("[data-later-not-kept]").count()) === 1 && (await page.locator("[data-later-kept]").count()) === 0, "R2 F40-4: the receipt never says the later changes were kept");
+  check(api.log.commands.length === 1, "R2 F40-4: nothing resubmitted");
 });
 
 /* ---------------------------------------------------------------- P8-B layouts, themes and edge actors */

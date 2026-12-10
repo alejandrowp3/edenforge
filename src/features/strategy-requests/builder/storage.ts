@@ -173,7 +173,7 @@ export function readDraft(
   }
 }
 
-/** Persists the editable fields only. Returns false when the browser would not keep it. */
+/** Persists the editable fields only. Returns true only when the browser kept all of it: false when the write was refused, or when authored guidance or videos had to be left out. */
 export function writeDraft(
   store: Store | null,
   account: string,
@@ -208,10 +208,17 @@ export function writeDraft(
       draftKey(account, scope),
       JSON.stringify({ ...value.data, ...extra }),
     );
-    return true;
   } catch {
     return false;
   }
+  // The rest of the draft is written either way, so it stays recoverable, but
+  // authored content left out by its schema is not reported as kept (F40-4).
+  // The review point is not authored: an unknown one is left out on purpose and
+  // restores as a conservative review.
+  return (
+    (!draft.kept.guidance || "guidance" in extra) &&
+    (!draft.kept.videos || "videos" in extra)
+  );
 }
 
 export function removeDraft(

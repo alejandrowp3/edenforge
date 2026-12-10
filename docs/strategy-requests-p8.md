@@ -92,6 +92,7 @@ P8-B places the P8-A editors in P7's contribution builder: in a new proposal (`/
 
 - A quick draft is stored exactly as P7 stored it, and P7 entries still restore.
 - Each optional field is validated on its own. An invalid field is dropped without dropping the rest of the draft.
+- A write counts as kept only when all of it was kept (F40-4). If authored guidance or videos fail their schema on the way in (for example a pasted video note with a control character, which P1 rejects), the rest of the draft is still written, but `writeDraft` returns false, so the receipt hold and the receipt never claim the later changes were kept. Leaving out an unknown review point is not a loss: it restores as a conservative review.
 - The entry never holds validity flags, typed links, unparsed start text, actor lists, portraits, snapshot data, capabilities or credentials.
 - Scope, the 30-day lifetime and account cleanup are unchanged.
 
