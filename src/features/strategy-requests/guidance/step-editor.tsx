@@ -47,6 +47,7 @@ export function StepEditor({
   sameTurnAs,
   disabled,
   stepKey,
+  notice,
 }: {
   step: Step;
   /** Strategy-wide step number (1-based), used for the badge and every control name. */
@@ -65,6 +66,8 @@ export function StepEditor({
   disabled?: boolean;
   /** Lets a parent restore focus: `data-step-key` plus `data-move`, `data-same-turn`, `data-remove`, `textarea`. */
   stepKey?: string;
+  /** Why this step needs the author's review (a slot it refers to changed). Nothing in the step is changed. */
+  notice?: string;
 }) {
   const id = useId();
   const empty = isEmptyStep(step);
@@ -75,6 +78,7 @@ export function StepEditor({
     <li
       data-step-key={stepKey}
       data-same-turn-as={sameTurnAs}
+      data-guidance-affected={notice ? true : undefined}
       className="flex min-w-0 flex-col gap-2 border-t border-border py-3 first:border-t-0"
     >
       <div className="flex min-w-0 items-start gap-2">
@@ -163,6 +167,14 @@ export function StepEditor({
           )}
 
           <div className="flex min-w-0 flex-col gap-1.5">
+            {notice && (
+              <p
+                id={`${id}-notice`}
+                className="rounded-md border border-[color-mix(in_oklab,var(--ef-warning)_35%,transparent)] bg-warning-tint px-2.5 py-1.5 font-sans text-[13px] text-text [overflow-wrap:anywhere]"
+              >
+                {notice}
+              </p>
+            )}
             <span
               id={`${id}-actors`}
               className="font-sans text-[13px] font-semibold text-text"

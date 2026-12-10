@@ -30,7 +30,7 @@ export function PhaseHeader({
   return (
     <div
       className={cn(
-        "sticky top-[var(--sr-sticky-top,0px)] z-10 flex flex-wrap items-center gap-x-1 border-b border-border bg-secondary pr-1",
+        "sticky top-[var(--sr-sticky-top,0px)] z-[3] flex flex-wrap items-center gap-x-1 border-b border-border bg-secondary pr-1",
         open ? "rounded-t-lg" : "rounded-lg border-b-transparent",
       )}
     >

@@ -59,3 +59,34 @@ export function availabilityText(status: FormAvailability) {
     detail: `${status.rarity !== null ? `${status.rarity}★` : "Rarity unknown"} · ${status.points !== null ? `${status.points} points` : "Points unknown"}`,
   };
 }
+
+/**
+ * The acting characters a strategy can name, read from the live formation on
+ * every render (P8-B). A filled slot carries what the builder already shows for
+ * it; a form this catalog does not know stays a filled slot with no name (the
+ * chip reads "Slot N"), never "empty"; an empty slot is marked empty. Steps keep
+ * their slot numbers whatever happens to the formation.
+ */
+export function actorOptions(
+  slots: readonly (string | null)[],
+  forms: ReadonlyMap<string, Form>,
+  catalog: Catalog | undefined,
+): {
+  slot: number;
+  name?: string;
+  portrait?: string;
+  element?: string;
+  empty?: boolean;
+}[] {
+  return slots.map((formId, slot) => {
+    if (!formId) return { slot, empty: true };
+    const view = formView(formId, forms, catalog);
+    if (!view.known) return { slot };
+    return {
+      slot,
+      name: view.name,
+      ...(view.portrait ? { portrait: view.portrait } : {}),
+      ...(view.element ? { element: view.element } : {}),
+    };
+  });
+}

@@ -42,7 +42,9 @@ import {
   type Held,
 } from "./contributor-client";
 import { contributorMessage } from "./messages";
-import { formView } from "./present";
+import { PhaseList } from "../guidance";
+import { VideoCard } from "../video-card";
+import { actorOptions, formView } from "./present";
 
 type Status = z.infer<typeof contributionStatusSchema>;
 
@@ -295,9 +297,15 @@ function TeamSummary({ envelope }: { envelope: ProposalEnvelope }) {
     () => new Map<string, Form>(catalog?.forms.map((f) => [f.id, f]) ?? []),
     [catalog],
   );
-  const steps =
-    envelope.guidance?.phases.reduce((n, p) => n + p.steps.length, 0) ?? 0;
-  const videos = envelope.videos?.length ?? 0;
+  const phases = envelope.guidance?.phases ?? [];
+  const videos = envelope.videos ?? [];
+  const actors = actorOptions(
+    positions.map(
+      (position) => envelope.team.slots[position].assignment?.formId ?? null,
+    ),
+    forms,
+    catalog ?? undefined,
+  );
   return (
     <section
       aria-labelledby="contribution-team"
@@ -345,18 +353,41 @@ function TeamSummary({ envelope }: { envelope: ProposalEnvelope }) {
           {envelope.team.strategyNotes}
         </p>
       )}
-      {(steps > 0 || videos > 0) && (
-        <p className="font-sans text-[13px] text-text-3">
-          Also includes{" "}
-          {[
-            steps > 0 &&
-              `combat guidance (${steps} ${steps === 1 ? "step" : "steps"})`,
-            videos > 0 && `${videos} ${videos === 1 ? "video" : "videos"}`,
-          ]
-            .filter(Boolean)
-            .join(" and ")}
-          .
-        </p>
+      {phases.length > 0 && (
+        <section
+          aria-labelledby="contribution-guidance"
+          className="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
+          data-contribution-guidance
+        >
+          <h3
+            id="contribution-guidance"
+            className="font-sans text-[15px] font-semibold text-text"
+          >
+            Combat guidance
+          </h3>
+          <PhaseList phases={phases} actors={actors} />
+        </section>
+      )}
+      {videos.length > 0 && (
+        <section
+          aria-labelledby="contribution-videos"
+          className="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
+          data-contribution-videos
+        >
+          <h3
+            id="contribution-videos"
+            className="font-sans text-[15px] font-semibold text-text"
+          >
+            Videos
+          </h3>
+          <ul className="flex min-w-0 flex-col gap-3">
+            {videos.map((video, i) => (
+              <li key={video.id} className="min-w-0">
+                <VideoCard video={video} label={`Video ${i + 1}`} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </section>
   );

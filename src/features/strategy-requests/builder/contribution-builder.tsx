@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ArrowLeft, Send } from "lucide-react";
+import { flushSync } from "react-dom";
+import { ArrowLeft, ListOrdered, PlaySquare, Send } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { InlineNotice } from "../../../components/ui/feedback";
 import { cn } from "../../../lib/cn";
@@ -31,6 +32,13 @@ import { limits } from "../limits";
 import type { ProposalEnvelope, StrategySnapshot } from "../schema";
 import { sameCommandInput } from "../commands";
 import {
+  PhaseEditor,
+  StrategySection,
+  VideoAttachmentsEditor,
+  guidanceSummary,
+  type VideoEditorHandle,
+} from "../guidance";
+import {
   fetchContribution,
   fetchContributions,
   intentFor,
@@ -48,13 +56,14 @@ import {
   emptyDraft,
   explanationLimit,
   filledCount,
+  guidanceAffected,
   needsReview,
   pick,
   teamNameLimit,
 } from "./draft";
 import { FormationStrip } from "./formation-strip";
 import { contributorMessage } from "./messages";
-import { formView, type FormView } from "./present";
+import { actorOptions, formView, type FormView } from "./present";
 import { indexSnapshot } from "./snapshot-index";
 import { SnapshotRoster } from "./snapshot-roster";
 import {
@@ -232,7 +241,13 @@ export function ContributionBuilder({
   const [current, setCurrent] = useState(initial);
   const [phase, setPhase] = useState<
     | { kind: "editing" }
-    | { kind: "sent"; proposalId: string; laterKept: boolean }
+    | {
+        kind: "sent";
+        proposalId: string;
+        laterKept: boolean;
+        /** The later changes could not be stored on this device. */
+        notKept?: boolean;
+      }
     | { kind: "ended"; message: string }
   >({ kind: "editing" });
   const [notice, setNotice] = useState<Notice | null>(
@@ -258,6 +273,59 @@ export function ContributionBuilder({
   };
   /** Set once the proposal is confirmed: no draft write happens after that. */
   const confirmed = useRef(false);
+  /** Read at the moment of a send (gate B), never from an effect-reported value. */
+  const videoEditor = useRef<VideoEditorHandle>(null);
+  const guidanceReviewRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const restRef = useRef<HTMLDivElement>(null);
+  // Phase headers stick below whatever is pinned above them: the app header
+  // and, below lg, the formation strip. Measured, because the strip wraps.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const rest = restRef.current;
+    if (!strip || !rest) return;
+    const place = () => {
+      const style = getComputedStyle(strip);
+      const top = parseFloat(style.top) || 0;
+      const below =
+        style.position === "sticky" ? top + strip.offsetHeight : top;
+      rest.style.setProperty("--sr-sticky-top", `${below}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(strip);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, []);
+  const [guidanceOpen, setGuidanceOpen] = useState(
+    () => !!start.draft.kept.guidance?.phases.length,
+  );
+  const [videosOpen, setVideosOpen] = useState(
+    () => !!start.draft.kept.videos?.length,
+  );
+  const [editorError, setEditorError] = useState<{
+    on: "guidance" | "videos";
+    message: string;
+  } | null>(null);
+  /**
+   * A confirmed proposal the screen does not leave yet:
+   * - "input": a link or start time typed here is still not in the draft. The
+   *   screen stays until the author resolves it, so nothing typed is dropped by
+   *   the switch to the confirmation, nor reported as saved.
+   * - "storage": changes made after the send could not be kept on this device.
+   *   The screen stays so the author can copy them before leaving (F40-2).
+   */
+  const [awaiting, setAwaiting] = useState<"input" | "storage" | null>(null);
+  /** Whether the latest changes made after the confirmed send are stored on this device. */
+  const [holdKept, setHoldKept] = useState(true);
+  /** The confirmed outcome, so later edits keep being stored against it while the screen waits. */
+  const settled = useRef<{
+    sent: { alias: string; content: unknown } | null;
+    revision?: number;
+  } | null>(null);
   const generation = useRef(
     target.mode === "edit" ? target.generation : undefined,
   );
@@ -324,6 +392,22 @@ export function ContributionBuilder({
   }, [draft.slots, forms, catalog]);
   const affected = affectedSelections(draft, index);
   const review = needsReview(draft, index) || forced;
+  const actors = useMemo(
+    () => actorOptions(draft.slots, forms, catalog),
+    [draft.slots, forms, catalog],
+  );
+  const guidanceChanged = guidanceAffected(draft);
+  const guidanceNotices = new Map(
+    guidanceChanged.map((a) => [
+      `${a.phase}:${a.step}`,
+      `Check this step: ${a.slots
+        .map((slot) => {
+          const formId = draft.slots[slot];
+          return `${positionLabels[slot]} now ${formId ? `holds ${formView(formId, forms, catalog).name}` : "is empty"}`;
+        })
+        .join("; ")}. Its acting slots were kept as they were.`,
+    ]),
+  );
   const filled = filledCount(draft);
 
   useEffect(() => {
@@ -355,6 +439,24 @@ export function ContributionBuilder({
     changed.current = true;
     latest.current = draftReducer(latest.current, action);
     dispatch(action);
+    // After a confirmed send the screen may be left at any moment: what the
+    // author changes is stored now, not after a debounce that leaving cancels
+    // (F40-2). Nothing is written once the screen or the account is gone.
+    if (confirmed.current && settled.current && alive())
+      setHoldKept(record(settled.current).kept);
+  }
+
+  /** Opens the Videos section first, so the field the editor focuses is visible (F40-3). */
+  function checkVideos() {
+    const editor = videoEditor.current;
+    const videos = latest.current.kept.videos ?? [];
+    if (!editor || editor.peek(videos).valid) return true;
+    flushSync(() => setVideosOpen(true));
+    editor.check(videos);
+    // Clear of the sticky formation strip and action bar.
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.scrollIntoView({ block: "center" });
+    return false;
   }
 
   // An edit's gate opens only with a newer successful read of the proposal.
@@ -492,20 +594,84 @@ export function ContributionBuilder({
     revision?: number,
   ) {
     if (!alive() || saved !== proposalId) return;
-    const sentDraft = !!sent && carries(latest.current, sent);
-    if (sentDraft) removeDraft(draftStore(), account, scopeOf(target));
-    else if (keep() && revision)
+    settled.current = { sent, ...(revision ? { revision } : {}) };
+    confirmed.current = true;
+    // Stored now, so changes made after the send stay recoverable at the
+    // confirmed revision even if the author leaves this screen next.
+    const outcome = record(settled.current);
+    setHoldKept(outcome.kept);
+    // A link or start time still being typed is not in the draft: the screen
+    // waits for the author instead of dropping it with the editor, and keeps
+    // storing what they change meanwhile.
+    if (!videoEditor.current?.peek(latest.current.kept.videos ?? []).valid) {
+      setAwaiting("input");
+      setNotice(null);
+      return;
+    }
+    // Later changes this browser would not keep are not reported as kept.
+    if (!outcome.kept) {
+      setAwaiting("storage");
+      setNotice(null);
+      return;
+    }
+    showSent(saved, outcome);
+  }
+
+  /**
+   * `same`: the latest draft is exactly what was confirmed, so the drafts go.
+   * Otherwise the later changes are kept for a later, explicit save, also under
+   * the proposal at the confirmed revision; `kept` says whether this browser
+   * actually stored them. It is never assumed.
+   */
+  function record(outcome: NonNullable<typeof settled.current>) {
+    if (!alive()) return { same: false, kept: false };
+    const store = draftStore();
+    const same = !!outcome.sent && carries(latest.current, outcome.sent);
+    if (same) {
+      removeDraft(store, account, scopeOf(target));
+      if (target.mode === "new")
+        removeDraft(store, account, { kind: "proposal", proposalId });
+      return { same, kept: true };
+    }
+    // Both writes run: an incomplete first write must not skip the copy at the
+    // confirmed revision, which still holds the rest of the draft (F40-4).
+    const here = keep();
+    const atRevision =
+      !outcome.revision ||
       writeDraft(
-        draftStore(),
+        store,
         account,
         { kind: "proposal", proposalId },
         latest.current,
-        { proposalId, baseRevision: revision },
+        { proposalId, baseRevision: outcome.revision },
       );
-    confirmed.current = true;
+    return { same, kept: here && atRevision };
+  }
+
+  function showSent(saved: string, outcome: { same: boolean; kept: boolean }) {
+    setAwaiting(null);
     changed.current = false;
     setNotice(null);
-    setPhase({ kind: "sent", proposalId: saved, laterKept: !sentDraft });
+    setPhase({
+      kind: "sent",
+      proposalId: saved,
+      laterKept: !outcome.same,
+      ...(outcome.same || outcome.kept ? {} : { notKept: true }),
+    });
+  }
+
+  function continueAwaiting() {
+    const settledOutcome = settled.current;
+    if (!awaiting || !settledOutcome) return;
+    if (!checkVideos()) return;
+    const outcome = record(settledOutcome);
+    setHoldKept(outcome.kept);
+    // Changes this browser would not keep are shown once more before leaving.
+    if (!outcome.kept && awaiting !== "storage") {
+      setAwaiting("storage");
+      return;
+    }
+    showSent(proposalId, outcome);
   }
 
   async function settle() {
@@ -662,7 +828,7 @@ export function ContributionBuilder({
   }
 
   async function send() {
-    if (commands.busy || sending.current) return;
+    if (commands.busy || sending.current || awaiting) return;
     const gate = recoveryRef.current;
     if (gate) {
       setNotice({
@@ -673,13 +839,31 @@ export function ContributionBuilder({
       return;
     }
     setTried(true);
+    setEditorError(null);
+    // Gate B: the video editor exactly as it is now. A link that was typed but
+    // not added, or a start time that does not parse, stops the send beside its
+    // field; nothing is added or dropped for the author.
+    if (!checkVideos()) return;
     const built = buildEnvelope(latest.current);
     if (!built.ok) {
       if (built.problem === "no-character")
         document.querySelector<HTMLButtonElement>('[data-slot="0"]')?.focus();
       else if (built.problem === "no-alias")
         aliasRef.current?.querySelector("input")?.focus();
-      else
+      else if (built.problem === "invalid-guidance") {
+        setGuidanceOpen(true);
+        setEditorError({
+          on: "guidance",
+          message:
+            "Part of the combat guidance can’t be sent as it is. Check the steps and phase titles, then send again.",
+        });
+      } else if (built.problem === "invalid-videos") {
+        setVideosOpen(true);
+        setEditorError({
+          on: "videos",
+          message: "Check the attached videos, then send again.",
+        });
+      } else
         setNotice({
           tone: "error",
           message: contributorMessage("invalid-input"),
@@ -692,6 +876,12 @@ export function ContributionBuilder({
     }
     if (review) {
       reviewRef.current?.focus();
+      return;
+    }
+    // Gate A: steps whose acting slot changed wait for the author's review.
+    if (guidanceAffected(latest.current).length) {
+      setGuidanceOpen(true);
+      guidanceReviewRef.current?.focus();
       return;
     }
     setNotice(null);
@@ -763,7 +953,17 @@ export function ContributionBuilder({
           can edit or withdraw it from My contributions while the request is
           open.
         </p>
-        {phase.laterKept && (
+        {phase.laterKept && phase.notKept && (
+          <p
+            data-later-not-kept
+            className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
+          >
+            What was saved is the attempt you sent earlier. Changes you made
+            after it weren’t part of it, and they couldn’t all be kept on this
+            device.
+          </p>
+        )}
+        {phase.laterKept && !phase.notKept && (
           <p
             data-later-kept
             className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
@@ -808,22 +1008,27 @@ export function ContributionBuilder({
       </div>
     );
 
-  const kept = draft.kept;
-  const keptSteps =
-    kept.guidance?.phases.reduce((n, p) => n + p.steps.length, 0) ?? 0;
-  const keptVideos = kept.videos?.length ?? 0;
+  const phases = draft.kept.guidance?.phases ?? [];
+  const videos = draft.kept.videos ?? [];
+  const totals = guidanceSummary(phases);
   const sendingNow = !!own && own.phase !== "uncertain";
   const status = sendingNow
     ? "Sending…"
-    : tried && filled === 0
-      ? "Choose at least one character to send."
-      : tried && !draft.alias.trim()
-        ? "Add an alias to send."
-        : review
-          ? "Review the updated character list before sending."
-          : storageOk
-            ? "Draft kept on this device · private to the requester"
-            : "This browser isn’t keeping drafts · keep this page open until it’s sent";
+    : awaiting === "input"
+      ? "Already saved · resolve the video field, then press Continue above"
+      : awaiting === "storage"
+        ? "Already saved · your later changes aren’t all kept on this device"
+        : tried && filled === 0
+          ? "Choose at least one character to send."
+          : tried && !draft.alias.trim()
+            ? "Add an alias to send."
+            : review
+              ? "Review the updated character list before sending."
+              : guidanceChanged.length
+                ? "Review the combat guidance before sending."
+                : storageOk
+                  ? "Draft kept on this device · private to the requester"
+                  : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1045,23 +1250,78 @@ export function ContributionBuilder({
           </div>
         )}
 
-        {target.mode === "edit" && (keptSteps > 0 || keptVideos > 0) && (
-          <InlineNotice tone="info" live={false}>
-            This proposal also has{" "}
-            {[
-              keptSteps > 0 &&
-                `combat guidance (${keptSteps} ${keptSteps === 1 ? "step" : "steps"})`,
-              keptVideos > 0 &&
-                `${keptVideos} ${keptVideos === 1 ? "video" : "videos"}`,
-            ]
-              .filter(Boolean)
-              .join(" and ")}
-            . They are kept exactly as they are when you save.
-          </InlineNotice>
+        {guidanceChanged.length > 0 && (
+          <div
+            ref={guidanceReviewRef}
+            tabIndex={-1}
+            data-guidance-review
+            className="flex flex-col gap-3 rounded-md border border-[color-mix(in_oklab,var(--ef-warning)_35%,transparent)] bg-warning-tint px-4 py-3.5 font-sans text-[14px] focus:outline-2 focus:outline-offset-2 focus:outline-focus"
+          >
+            <p className="font-semibold text-text">
+              Your team changed in{" "}
+              {guidanceChanged.length === 1 ? "a slot" : "slots"} your combat
+              guidance refers to.
+            </p>
+            <p className="text-text-2">
+              {guidanceChanged.length === 1
+                ? "Step " + (guidanceChanged[0]!.number + 1) + " is marked."
+                : "Steps " +
+                  guidanceChanged.map((a) => a.number + 1).join(", ") +
+                  " are marked."}{" "}
+              Each step still refers to the same slot, whoever is in it now:
+              nothing was moved or removed for you. Check them, then confirm.
+            </p>
+            <div>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  edit({ type: "guidance-reviewed" });
+                  setAnnouncement("Combat guidance reviewed.");
+                }}
+              >
+                I’ve reviewed the guidance
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {awaiting && (
+          <div data-awaiting={awaiting}>
+            <InlineNotice
+              tone="warning"
+              title={
+                target.mode === "new" ? "Proposal sent" : "Proposal updated"
+              }
+              actions={
+                <Button variant="primary" onClick={continueAwaiting}>
+                  Continue
+                </Button>
+              }
+            >
+              {awaiting === "input" ? (
+                <>
+                  What you sent earlier was saved. A video link or start time
+                  you are still typing below isn’t part of it and isn’t saved
+                  yet: add it, correct it or clear it, then continue.{" "}
+                  {holdKept
+                    ? "Anything else you changed since stays in your draft on this device."
+                    : "The other changes you made since couldn’t all be kept on this device, so copy anything you need before you leave."}
+                </>
+              ) : (
+                <>
+                  What you sent earlier was saved. The changes you made after it
+                  couldn’t all be kept on this device, so what wasn’t kept will
+                  be lost when you leave this screen. Copy anything you want to
+                  keep, then continue.
+                </>
+              )}
+            </InlineNotice>
+          </div>
         )}
 
         <div className="grid items-start gap-x-6 gap-y-4 [grid-template-areas:'strip'_'side'_'roster'_'rest'] lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:[grid-template-areas:'strip_roster'_'side_roster'_'rest_roster']">
           <div
+            ref={stripRef}
             className={cn(
               "sticky z-[4] -mx-3.5 border-b border-border bg-canvas px-3.5 pb-2.5 pt-2 [grid-area:strip] md:-mx-6 md:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0",
               stickyTop,
@@ -1124,7 +1384,10 @@ export function ContributionBuilder({
             )}
           </div>
 
-          <div className="flex min-w-0 flex-col gap-5 [grid-area:rest]">
+          <div
+            ref={restRef}
+            className="flex min-w-0 flex-col gap-5 [grid-area:rest]"
+          >
             <Field
               label="Team name"
               optional
@@ -1145,6 +1408,57 @@ export function ContributionBuilder({
                 edit({ type: "text", field: "explanation", value })
               }
             />
+            <StrategySection
+              title="Combat guidance"
+              closedTitle="Add combat guidance"
+              icon={<ListOrdered size={18} aria-hidden="true" />}
+              open={guidanceOpen}
+              onOpenChange={setGuidanceOpen}
+              summary={
+                phases.length
+                  ? `${totals.phases} ${totals.phases === 1 ? "phase" : "phases"} · ${totals.steps} ${totals.steps === 1 ? "step" : "steps"}${guidanceChanged.length ? " · review needed" : ""}`
+                  : "Phases and steps, if you want to explain the fight"
+              }
+            >
+              <div className="flex min-w-0 flex-col gap-3" data-guidance-editor>
+                {editorError?.on === "guidance" && (
+                  <InlineNotice tone="error">
+                    {editorError.message}
+                  </InlineNotice>
+                )}
+                <PhaseEditor
+                  phases={phases}
+                  actors={actors}
+                  onChange={(next) => edit({ type: "guidance", phases: next })}
+                  stepNotice={(p, s) => guidanceNotices.get(`${p}:${s}`)}
+                />
+              </div>
+            </StrategySection>
+            <StrategySection
+              title="Videos"
+              closedTitle="Attach videos"
+              icon={<PlaySquare size={18} aria-hidden="true" />}
+              open={videosOpen}
+              onOpenChange={setVideosOpen}
+              summary={
+                videos.length
+                  ? `${videos.length} ${videos.length === 1 ? "video" : "videos"} · nothing plays until someone presses Play`
+                  : "YouTube links that show the fight"
+              }
+            >
+              <div className="flex min-w-0 flex-col gap-3">
+                {editorError?.on === "videos" && (
+                  <InlineNotice tone="error">
+                    {editorError.message}
+                  </InlineNotice>
+                )}
+                <VideoAttachmentsEditor
+                  handle={videoEditor}
+                  videos={videos}
+                  onChange={(next) => edit({ type: "videos", videos: next })}
+                />
+              </div>
+            </StrategySection>
             <div ref={aliasRef}>
               <Field
                 label="Your alias"
@@ -1179,7 +1493,7 @@ export function ContributionBuilder({
             onClick={() => void send()}
             data-recovery={recovery?.kind}
             loading={sendingNow}
-            disabled={commands.busy}
+            disabled={commands.busy || !!awaiting}
             icon={<Send size={16} aria-hidden="true" />}
             className="h-12 shrink-0 px-5 text-[15.5px]"
           >

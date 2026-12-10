@@ -498,6 +498,8 @@ if (run("video-edit")) {
   await url.fill("https://youtu.be/9bZkp7q19f0");
   check(JSON.stringify(await validity()) === '{"valid":false,"invalidStarts":[],"pendingLink":true}', `F39-1: a typed, unadded link is unresolved (${JSON.stringify(await validity())})`);
   await url.fill("");
+  // Validity is reported from an effect after the render: wait for it rather than read it in the same tick.
+  await page.waitForFunction(() => JSON.parse(document.querySelector("[data-lab-video-validity]")?.textContent ?? "null")?.valid === true, null, { timeout: 2000 }).catch(() => undefined);
   check((await validity()).valid === true, "F39-1: clearing the link resolves it");
   const focused = () => page.evaluate(() => document.activeElement?.id === document.querySelector("label[for]")?.htmlFor || document.activeElement?.getAttribute("data-video-note") || document.activeElement?.getAttribute("type"));
   await url.fill("<iframe src=x></iframe>");

@@ -14,15 +14,22 @@ import {
   proposalEnvelopeSchema,
   type ProposalEnvelope,
 } from "../schema.ts";
+import type { VideoReference } from "../video.ts";
+import type { Phase } from "../guidance/operations.ts";
 import type { SnapshotIndex } from "./snapshot-index.ts";
 
 /**
  * The quick-path draft of one proposal (P7). It holds catalog ids and the
  * author's own text only: never the requester's snapshot, never a capability.
  *
- * `kept` is whatever a loaded envelope carried that the quick path does not
- * edit (guidance, videos, slot intents, assignment notes, purpose). It is
- * carried through untouched, so editing an envelope never drops it.
+ * `kept` is whatever a loaded envelope carried beyond the quick-path fields
+ * (slot intents, assignment notes, purpose, and the guidance and videos P8-B
+ * edits). It is carried through, so editing an envelope never drops it.
+ *
+ * `guidanceBase` is the formation the guidance was last reviewed against
+ * (P8-B gate A). Steps refer to formation slots, never to characters: when a
+ * slot a step refers to holds someone else now, the step is marked and the
+ * author reviews it before sending. Nothing is remapped.
  */
 export type Draft = {
   slots: readonly (string | null)[];
@@ -34,6 +41,7 @@ export type Draft = {
   /** The snapshot version the author last reviewed this draft against. */
   reviewedVersion: number;
   kept: Kept;
+  guidanceBase: readonly (string | null)[];
 };
 export type Kept = {
   purpose?: string;
@@ -61,6 +69,7 @@ export function emptyDraft(reviewedVersion: number): Draft {
       intents: positions.map(() => undefined),
       notes: positions.map(() => undefined),
     },
+    guidanceBase: emptySlots(),
   };
 }
 
@@ -94,6 +103,8 @@ export function draftFromEnvelope(
       ...(envelope.guidance ? { guidance: envelope.guidance } : {}),
       ...(envelope.videos ? { videos: envelope.videos } : {}),
     },
+    // The saved guidance was written for the saved formation.
+    guidanceBase: slots,
   };
 }
 
@@ -129,6 +140,10 @@ export type DraftAction =
     }
   | { type: "text"; field: "name" | "explanation" | "alias"; value: string }
   | { type: "reviewed"; version: number }
+  | { type: "guidance"; phases: Phase[] }
+  | { type: "videos"; videos: VideoReference[] }
+  /** The author reviewed the guidance against the formation as it is now. */
+  | { type: "guidance-reviewed" }
   | { type: "replace"; draft: Draft };
 
 const withSlot = (draft: Draft, position: Position, formId: string | null) =>
@@ -219,7 +234,43 @@ export function chooseSidekick(
   };
 }
 
+/** Slots at least one guidance step refers to. */
+export function referencedSlots(draft: Pick<Draft, "kept">): Set<number> {
+  const out = new Set<number>();
+  for (const phase of draft.kept.guidance?.phases ?? [])
+    for (const step of phase.steps)
+      for (const slot of step.actors ?? []) out.add(slot);
+  return out;
+}
+
+/**
+ * Gate A baseline: a slot keeps its reviewed character only while a step kept
+ * referring to it through the change. Guidance written now is written for the
+ * formation as it is now, and a slot no step refers to cannot need a review.
+ */
+function followBaseline(before: Draft, after: Draft): Draft {
+  const was = referencedSlots(before);
+  const is = referencedSlots(after);
+  const base = after.slots.map((formId, slot) =>
+    was.has(slot) && is.has(slot)
+      ? (before.guidanceBase[slot] ?? null)
+      : formId,
+  );
+  return base.every(
+    (formId, slot) => formId === (after.guidanceBase[slot] ?? null),
+  )
+    ? after
+    : { ...after, guidanceBase: base };
+}
+
 export function draftReducer(draft: Draft, action: DraftAction): Draft {
+  if (action.type === "replace" || action.type === "guidance-reviewed")
+    return reduce(draft, action);
+  const next = reduce(draft, action);
+  return next === draft ? draft : followBaseline(draft, next);
+}
+
+function reduce(draft: Draft, action: DraftAction): Draft {
   switch (action.type) {
     case "select":
       return { ...draft, selected: action.position };
@@ -239,6 +290,15 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
       return { ...draft, [action.field]: action.value };
     case "reviewed":
       return { ...draft, reviewedVersion: action.version };
+    case "guidance":
+      return {
+        ...draft,
+        kept: { ...draft.kept, guidance: { phases: action.phases } },
+      };
+    case "videos":
+      return { ...draft, kept: { ...draft.kept, videos: action.videos } };
+    case "guidance-reviewed":
+      return { ...draft, guidanceBase: draft.slots };
     case "replace":
       return action.draft;
   }
@@ -263,7 +323,67 @@ export function affectedSelections(draft: Draft, index: SnapshotIndex) {
 export const needsReview = (draft: Draft, index: SnapshotIndex) =>
   draft.reviewedVersion !== index.version;
 
-export type EnvelopeProblem = "no-character" | "no-alias" | "invalid";
+/**
+ * A review point that is not known (authored guidance restored without a
+ * trustworthy one). It equals no slot, not even an empty one, so every step
+ * that names a slot asks for review until the author acknowledges it. It is
+ * never stored: it is not a catalog id.
+ */
+export const unknownBase = "?unknown";
+
+/** One step whose acting slot holds a different character (or none) than when the guidance was last reviewed. */
+export type AffectedStep = {
+  phase: number;
+  step: number;
+  /** 0-based global step number, as the editor numbers steps (1 + this). */
+  number: number;
+  slots: Position[];
+};
+
+/**
+ * Gate A: the steps that refer to a formation slot whose character changed
+ * since the guidance was reviewed. Only referenced slots count, so a change
+ * elsewhere in the formation never asks for a review. Moving a character
+ * changes two slots, and a step on either is marked.
+ */
+export function guidanceAffected(draft: Draft): AffectedStep[] {
+  const out: AffectedStep[] = [];
+  let number = 0;
+  (draft.kept.guidance?.phases ?? []).forEach((phase, p) =>
+    phase.steps.forEach((step, s) => {
+      const slots = (step.actors ?? []).filter(
+        (slot) =>
+          (draft.slots[slot] ?? null) !== (draft.guidanceBase[slot] ?? null),
+      ) as Position[];
+      if (slots.length) out.push({ phase: p, step: s, number, slots });
+      number++;
+    }),
+  );
+  return out;
+}
+
+export type EnvelopeProblem =
+  | "no-character"
+  | "no-alias"
+  | "invalid"
+  | "invalid-guidance"
+  | "invalid-videos";
+
+/**
+ * Guidance as it is sent: empty steps dropped (the one automatic removal, as
+ * the step card says), then phases left with neither a title nor a step. No
+ * phase left means no guidance: a quick contribution.
+ */
+function sendableGuidance(phases: readonly Phase[] | undefined) {
+  if (!phases?.length) return undefined;
+  const normalized = normalizeProposalDraft({ guidance: { phases } }) as {
+    guidance: { phases: Phase[] };
+  };
+  const kept = normalized.guidance.phases.filter(
+    (phase) => phase.title?.trim() || phase.steps.length,
+  );
+  return kept.length ? { phases: kept } : undefined;
+}
 
 /** The P1 envelope for this draft, normalized and validated exactly as the server will. */
 export function buildEnvelope(
@@ -302,13 +422,18 @@ export function buildEnvelope(
       }),
       sidekicks: draft.sidekicks,
     },
-    ...(kept.guidance ? { guidance: kept.guidance } : {}),
-    ...(kept.videos ? { videos: kept.videos } : {}),
   };
-  const parsed = proposalEnvelopeSchema.safeParse(
-    normalizeProposalDraft(candidate),
-  );
-  return parsed.success
-    ? { ok: true, envelope: parsed.data, alias }
-    : { ok: false, problem: "invalid" };
+  const guidance = sendableGuidance(kept.guidance?.phases);
+  const videos = kept.videos?.length ? kept.videos : undefined;
+  const parsed = proposalEnvelopeSchema.safeParse({
+    ...candidate,
+    ...(guidance ? { guidance } : {}),
+    ...(videos ? { videos } : {}),
+  });
+  if (parsed.success) return { ok: true, envelope: parsed.data, alias };
+  // Point at the editor that holds the problem, so it is shown beside it.
+  const at = new Set(parsed.error.issues.map((issue) => issue.path[0]));
+  if (at.has("guidance")) return { ok: false, problem: "invalid-guidance" };
+  if (at.has("videos")) return { ok: false, problem: "invalid-videos" };
+  return { ok: false, problem: "invalid" };
 }
