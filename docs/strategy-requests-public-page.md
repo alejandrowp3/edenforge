@@ -187,11 +187,29 @@ The mocked suite opens no fixture route: no route exists for it, so there is not
 blocks every request that is not same-origin except the exact embed URL, which is answered with a placeholder page, so no
 real playback ever happens.
 
-Engines: Chromium 159 and Firefox 159 pass 758/758 on the report-only build; Chromium also passes 758/758 on the enforced
-build. WebKit 27.2 (Playwright's WebKit, **not Safari**) passes with two documented concessions: it does not Tab to links by
-default, so link order is not asserted there; it cancels in-flight requests with its own wording, which the harness treats as
-the page cancelling its own request. Firefox and WebKit builds on this machine are older than the installed Playwright expects,
-so they are driven through `executablePath` from the local cache; nothing was downloaded.
+Engines (the suite grew with the review-round-2 scenarios): Chromium 159 and Firefox 159 pass on the report-only build
+(831 and 828 checks at the final HEAD), Chromium also passes on the enforced build (832 at the previous step), and WebKit 27.2
+(Playwright's WebKit, **not Safari**) passes 826 with three documented concessions: it does not Tab to links by default (link
+order is not asserted there), it cancels in-flight requests with its own wording (treated as the page cancelling its own request),
+and it refuses same-origin `?_rsc=` route prefetches on the application's other pages, which it reports as page errors (the only
+page error tolerated; none comes from `/r`). Firefox and WebKit builds on this machine are older than the installed Playwright
+expects, so they are driven through `executablePath` from the local cache; nothing was downloaded. Back/forward-cache restore was
+not served from the cache in the automated run (the browser decided), so the `pageshow` path is covered by the source guard and
+by the reload case, not by a restored page.
+
+**Isolated seam.** `pnpm test:strategy-public-seam` mounts the real `PublicRequestPage` and `AccountProvider` in a generated,
+git-ignored, development-only route with a stand-in builder (42 checks: handoff contents, A→B→A, A→signed out→A, request A→B→A,
+unmount). `node tests/browser/verify-ui-lab-production-gate.mjs` builds with both generated routes on disk and proves both
+answer 404 in production, with and without the switch.
+
+### Evidence reused and evidence run at the final HEAD
+
+Reused from the accepted round (same code paths, not repeated): the real-HTTP rehearsal over EdenForge-QA (82 checks; its
+public-state screenshots; no database was created in round 2) and the first full cross-engine matrix at `33a921b`.
+Run at the round-2 HEAD (`e1eef09` plus the test-script fixes recorded in the pull request): full unit suite, lint, typecheck,
+formatting, the three engines on the report-only build, the Chromium enforced build, the seam, the production exclusion check
+and the production build. Changes after the engine runs touched only test scripts (WebKit-specific tolerances and a polling loop)
+and were re-run on WebKit, Chromium and Firefox.
 
 What the suite asserts on every state: no horizontal scroll or element outside the viewport, every control named, touch
 targets of at least 44 px below 1024 px (36 px from 1024 px), no console error or page error beyond the browser's own line
@@ -234,11 +252,14 @@ pnpm install --frozen-lockfile
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 pnpm test:strategy-public                     # builds twice (report-only, then enforced), Chromium
 node tests/browser/run-strategy-public-page.mjs 3471 --engines=chromium,firefox,webkit --skip-enforce
-pnpm test:strategy-public-rehearsal 3481      # real HTTP; .env.p6.local holds the disposable branch's two URLs,
-                                              # EDENFORGE_P6_DISPOSABLE_COMPUTE and EDENFORGE_P6_PROJECT
+pnpm test:strategy-public-seam                # the RenderBuilder seam, isolated renderer
+node tests/browser/verify-ui-lab-production-gate.mjs
+pnpm test:strategy-public-rehearsal 3481      # real HTTP; .env.p6.local holds the disposable branch's URLs,
+                                              # EDENFORGE_QA_PROJECT_ID and EDENFORGE_P6_DISPOSABLE_COMPUTE; the root
+                                              # database must carry the strategy-p6 marker (shared guard, PR #35)
 ```
 
 Run the browser scripts only in a dedicated worktree: `next build` replaces `.next`. Screenshots and the rehearsal evidence
 go to `.playwright-cli/p6/` (git-ignored, never committed). The rehearsal script refuses the original EdenForge and Lab
-projects and every persistent endpoint, requires the server to report the declared project and endpoint, and only ever
-creates and drops its own `edenforge_p6_<hex>` database.
+projects and every persistent endpoint through the shared `scripts/disposable-qa` guard (no parallel check), requires the
+server's own attestation and this harness's marker, and only ever creates and drops its own `edenforge_p6_<hex>` database.
