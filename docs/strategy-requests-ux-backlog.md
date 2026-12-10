@@ -16,7 +16,7 @@ visual acceptance.
 | UX-03 | Snapshot inspection built for a realistic collection of 200–350 forms: search, a result count and a compact presentation. The snapshot that was reviewed must still be published exactly as reviewed. |
 | UX-04 | A stronger link-ready state: emphasise Copy link, and offer native sharing where the browser supports it.                                                                                             |
 | UX-05 | Drop the duplicate Closed label from request cards.                                                                                                                                                   |
-| UX-06 | Revisit the request detail layout once real proposal review arrives in P9.                                                                                                                            |
+| UX-06 | Revisit the request detail layout once real proposal review arrives in P9. **Done in P9a** — see `docs/strategy-requests-p9.md`.                                                                     |
 
 ## How to evidence them
 

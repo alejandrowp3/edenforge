@@ -11,6 +11,15 @@ export const strategyOverviewKey = (account: string) =>
   [...strategyPrivateKey(account), "overview"] as const;
 export const strategyDetailKey = (account: string, requestId: string) =>
   [...strategyPrivateKey(account), "detail", requestId] as const;
+/** The requester's proposals of one request, per filter (P9a). */
+export const strategyProposalsKey = (
+  account: string,
+  requestId: string,
+  filter: "all" | "new" | "hidden",
+) => [...strategyPrivateKey(account), "proposals", requestId, filter] as const;
+/** The requester's contributor roster of one request: handles, aliases, blocks. */
+export const strategyContributorsKey = (account: string, requestId: string) =>
+  [...strategyPrivateKey(account), "contributors", requestId] as const;
 /** Command state: in flight, rejected or of unknown outcome. Never persisted. */
 export const strategyWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "work"] as const;

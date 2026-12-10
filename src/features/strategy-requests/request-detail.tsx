@@ -44,6 +44,9 @@ import {
 } from "./pieces";
 import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
 import { videosSchema } from "./video";
+import { verdictNotice, type Verdict } from "./reconcile";
+import { Confirm } from "./confirm";
+import { BlockedContributors, ProposalList } from "./request-review";
 import {
   extendMovesForward,
   refreshOperation,
@@ -77,89 +80,20 @@ type Sheet =
   | "delete"
   | null;
 
-/** A plain confirmation, with the consequence stated before the action. */
-function Confirm({
-  title,
-  confirmLabel,
-  destructive,
-  busy,
-  failure,
-  held,
-  conflict,
-  onDiscard,
-  onConfirm,
-  onClose,
-  children,
-}: {
-  title: string;
-  confirmLabel: string;
-  destructive?: boolean;
-  busy: boolean;
-  failure?: string;
-  /** This dialog's own command is out there with no answer yet. */
-  held?: boolean;
-  /** The request moved while this dialog was open, so nothing may be sent. */
-  conflict?: string;
-  onDiscard?: () => void;
-  onConfirm: () => void;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Dialog title={title} serif={false} closeDisabled={busy} onClose={onClose}>
-      <div className="flex flex-col gap-3 font-sans text-[14.5px] text-text-2">
-        {conflict && (
-          <InlineNotice tone="warning" title="This request has changed">
-            {conflict}
-          </InlineNotice>
-        )}
-        {held && (
-          <InlineNotice
-            tone="warning"
-            title="The outcome of your last attempt is unknown"
-            live={false}
-          >
-            Retry the same attempt — the server answers with the original result
-            rather than running it twice — or reload the current state.
-          </InlineNotice>
-        )}
-        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
-        {children}
-      </div>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        {held && onDiscard && (
-          <Button onClick={onDiscard} disabled={busy}>
-            Reload the current state
-          </Button>
-        )}
-        <Button
-          variant={destructive ? "destructive" : "primary"}
-          loading={busy}
-          disabled={!!conflict}
-          onClick={onConfirm}
-        >
-          {held ? "Retry the same attempt" : confirmLabel}
-        </Button>
-      </div>
-    </Dialog>
-  );
-}
-
 export function RequestDetail({
   api,
   account,
   requestId,
   source,
   onBack,
+  onOpenProposal,
 }: {
   api: Api;
   account: string;
   requestId: string;
   source: Source;
   onBack: () => void;
+  onOpenProposal: (proposalId: string) => void;
 }) {
   const { detail, status, error, stale } = useStrategyRequestDetail(
     account,
@@ -172,6 +106,8 @@ export function RequestDetail({
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [reconcile, setReconcile] = useState<string>();
+  /** What reloading established about the last unresolved change. */
+  const [settled, setSettled] = useState<Verdict>();
   // The state the owner is actually acting on, captured when the dialog opens.
   // Commands carry these numbers, so a background refetch can never move the
   // revision, the snapshot version or the recovery generation underneath an
@@ -252,6 +188,7 @@ export function RequestDetail({
     const outcome = await api.discard();
     setBusy(false);
     if (outcome.status === "failed") setFailure(outcome.message);
+    if (outcome.status === "reconciled") setSettled(outcome.verdict);
   };
   const openSheet = (next: Exclude<Sheet, null>) => {
     if (!api.overview) return;
@@ -351,6 +288,16 @@ export function RequestDetail({
           {reconcile}
         </InlineNotice>
       )}
+      {settled && (
+        <InlineNotice
+          tone={verdictNotice[settled].tone}
+          onDismiss={() => setSettled(undefined)}
+        >
+          <span data-reconcile-verdict={settled}>
+            {verdictNotice[settled].message}
+          </span>
+        </InlineNotice>
+      )}
       {stale && (
         <InlineNotice tone="warning" title="This may not be the latest version">
           The last check did not reach EdenForge, so what you see is the last
@@ -396,21 +343,13 @@ export function RequestDetail({
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="flex flex-col gap-2">
-            <h2 className="font-serif text-[20px] font-semibold text-text">
-              Proposals · {detail.proposals}
-            </h2>
-            <InlineNotice
-              tone="info"
-              live={false}
-              title="Not in this increment"
-            >
-              Reading and reviewing proposals, hiding them and saving a team
-              arrive with their own increments. The count above is the real one
-              from your request; no proposal content is shown here, and none is
-              invented.
-            </InlineNotice>
-          </section>
+          <ProposalList
+            account={account}
+            requestId={requestId}
+            total={detail.proposals}
+            unread={detail.unread}
+            onOpen={onOpenProposal}
+          />
 
           <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -451,6 +390,11 @@ export function RequestDetail({
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4">
+          <BlockedContributors
+            api={api}
+            account={account}
+            requestId={requestId}
+          />
           <Card>
             <FieldLabel>Request link</FieldLabel>
             {closed && (

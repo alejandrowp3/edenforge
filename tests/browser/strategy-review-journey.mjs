@@ -1,0 +1,729 @@
+// Usage: node tests/browser/strategy-review-journey.mjs <origin>
+//   (started by: node tests/browser/run-strategy-contribution.mjs <port> --script=tests/browser/strategy-review-journey.mjs)
+// P9a journeys over the real /requests route of a production build: the requester reads, marks and moderates the
+// proposals of one request. The session and the P3/P4 requester API are deterministic fixtures answered inside the
+// browser (mocked UI evidence; no database). The fake service keeps the observable rules of
+// strategy_request_command and strategy_marker_command: the generation is checked first, then the receipt (same
+// identity and bytes replay the original answer, other bytes conflict), then the expected request revision; markers
+// never move a watermark back. Synthetic data only, local origins only.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { catalogForms, checker, chromium, install, openRequest, watch } from "./strategy-public-harness.mjs";
+
+const origin = process.argv[2];
+assert.ok(origin && ["localhost", "127.0.0.1"].includes(new URL(origin).hostname), "Only local origins are allowed.");
+const out = path.resolve(".playwright-cli/p9a");
+const shots = path.join(out, "screenshots");
+fs.mkdirSync(shots, { recursive: true });
+const { results, check } = checker();
+const only = process.env.JOURNEY_ONLY ? new Set(process.env.JOURNEY_ONLY.split(",")) : null;
+const browser = await chromium.launch({ headless: true });
+const future = new Date(Date.now() + 3_600_000).toISOString();
+const person = (id) => ({ account: { id, name: `Traveller ${id}`, email: `${id}@example.test`, expiresAt: future }, cloud: false });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => new Date().toISOString();
+const distinct = [...new Map(catalogForms.slice(0, 40).filter((f) => !["akane", "dewey"].includes(f.identityId ?? f.id)).map((f) => [f.identityId ?? f.id, f.id])).values()];
+
+function uuidv7() {
+  const b = Buffer.from(randomUUID().replace(/-/g, ""), "hex");
+  const ms = BigInt(Date.now());
+  for (let i = 0; i < 6; i++) b[i] = Number((ms >> BigInt(8 * (5 - i))) & 0xffn);
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** A fake requester service for one request owned by `owner`. */
+function service(owner) {
+  const base = openRequest("p9a", { videos: [] });
+  let generation = randomUUID();
+  const request = {
+    id: uuidv7(),
+    title: "Beat the Corrupted Guardian without healing",
+    description: base.description,
+    constraints: base.constraints,
+    status: "open",
+    createdAt: now(),
+    updatedAt: now(),
+    expiresAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    revision: 1,
+    snapshotVersion: 3,
+    linkGeneration: 1,
+    snapshot: base.snapshot,
+    snapshotRefreshedAt: now(),
+  };
+  const proposals = new Map();
+  const blocks = new Map();
+  const aliases = new Map();
+  const receipts = new Map();
+  const log = { moderation: [], commands: [], markers: [], reads: [] };
+  const control = { failNext: null, postDelay: 0, quota: false, capacity: false, markerDelay: 0 };
+  let handles = 0;
+
+  const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
+  const summary = () => ({
+    id: request.id,
+    title: request.title,
+    status: request.status,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+    expiresAt: request.expiresAt,
+    revision: request.revision,
+    snapshotVersion: request.snapshotVersion,
+    linkGeneration: request.linkGeneration,
+    unread: [...proposals.values()].filter(unreadOf).length,
+    proposals: [...proposals.values()].filter((p) => p.state === "active").length,
+  });
+  const detail = () => ({
+    ...summary(),
+    description: request.description,
+    constraints: request.constraints,
+    videos: [],
+    snapshot: request.snapshot,
+    snapshotRefreshedAt: request.snapshotRefreshedAt,
+    snapshotHistory: [],
+    keyVersionAvailable: true,
+  });
+  const row = (p) => ({
+    proposalId: p.proposalId,
+    handle: p.handle,
+    alias: p.alias,
+    content: p.state === "withdrawn" ? { version: 1, withdrawn: true } : p.content,
+    snapshotVersion: p.snapshotVersion,
+    revision: p.revision,
+    state: p.state,
+    earlierSnapshot: p.snapshotVersion < request.snapshotVersion,
+    unread: unreadOf(p),
+    seenRevision: p.seenRevision,
+    savedRevision: p.savedRevision,
+    savedAt: p.savedAt,
+    hidden: p.hidden,
+    blocked: blocks.has(p.handle),
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  });
+  const visible = (p, filter) => {
+    const blocked = blocks.has(p.handle);
+    if (filter === "hidden") return p.hidden || blocked;
+    if (filter === "new") return !p.hidden && !blocked && p.state === "active" && p.revision > p.seenRevision;
+    return !p.hidden && !blocked;
+  };
+  const touch = () => {
+    request.revision += 1;
+    request.updatedAt = now();
+  };
+
+  /** One P3/P4 command under the receipt contract. Returns [status, json, commit?]. */
+  function command(account, body, kind) {
+    const cmd = body.command;
+    if (account !== owner) return [404, { error: "request-unavailable" }];
+    if (cmd.generation !== generation) return [409, { error: "stale-generation" }];
+    const raw = JSON.stringify(cmd);
+    const held = receipts.get(cmd.commandId);
+    if (held) return held.raw === raw ? [200, held.receipt] : [409, { error: "command-conflict" }];
+    const op = cmd.operation;
+    if (kind === "marker") {
+      const p = proposals.get(op.proposalId);
+      if (!p || p.state !== "active") return [404, { error: "proposal-unavailable" }];
+      if (op.revision > p.revision) return [409, { error: "proposal-conflict" }];
+      const changed = op.revision > p.seenRevision;
+      p.seenRevision = Math.max(p.seenRevision, op.revision);
+      const receipt = { kind: "seen", generation, commandId: cmd.commandId, requestId: request.id, proposalId: p.proposalId, revision: op.revision, seenRevision: p.seenRevision, savedRevision: p.savedRevision, savedAt: p.savedAt, changed };
+      receipts.set(cmd.commandId, { raw, receipt });
+      return [200, receipt];
+    }
+    if (op.expectedRevision !== request.revision) return [409, { error: "revision-conflict" }];
+    if (control.quota) return [429, { error: "quota-exceeded" }];
+    if (control.capacity) return [429, { error: "receipt-capacity" }];
+    if (kind === "moderation") {
+      if (op.kind === "hide" || op.kind === "restore") {
+        const p = proposals.get(op.proposalId);
+        if (!p || p.state !== "active") return [404, { error: "proposal-unavailable" }];
+        p.hidden = op.kind === "hide";
+      } else {
+        if (![...proposals.values()].some((p) => p.handle === op.handle)) return [404, { error: "contributor-unavailable" }];
+        if (op.kind === "block") blocks.set(op.handle, now());
+        else blocks.delete(op.handle);
+      }
+    } else if (op.kind === "edit") {
+      request.title = op.metadata.title;
+      request.description = op.metadata.description;
+      request.constraints = op.metadata.constraints;
+    } else if (op.kind === "close") request.status = "closed";
+    else return [400, { error: "invalid-input" }];
+    touch();
+    const receipt =
+      kind === "moderation"
+        ? { kind: op.kind, generation, commandId: cmd.commandId, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, linkGeneration: request.linkGeneration }
+        : { generation, commandId: cmd.commandId, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, linkGeneration: request.linkGeneration, deleted: false };
+    receipts.set(cmd.commandId, { raw, receipt });
+    return [200, receipt];
+  }
+
+  async function handler(route, url, req) {
+    const account = req.headers()["x-edenforge-account"];
+    const method = req.method();
+    const p = url.pathname;
+    if (p === "/api/strategy-requests" && method === "GET")
+      return route.fulfill({
+        json: { generation, openLimit: 3, retainedLimit: 20, unread: account === owner ? summary().unread : 0, requests: account === owner ? [summary()] : [] },
+      });
+    const body = method === "POST" ? JSON.parse(req.postData() ?? "{}") : null;
+    if (p === "/api/strategy-requests" && method === "POST") {
+      if (body.action === "link")
+        return account === owner
+          ? route.fulfill({ json: { requestId: request.id, linkGeneration: request.linkGeneration, url: `${origin}/r#r=${"x".repeat(32)}` } })
+          : route.fulfill({ status: 404, json: { error: "request-unavailable" } });
+      if (body.action !== "command") return null;
+      log.commands.push(JSON.stringify(body.command));
+      return answer(route, () => command(account, body, "request"));
+    }
+    const m = p.match(/^\/api\/strategy-requests\/([0-9a-f-]{36})(\/[a-z]+)?$/);
+    if (!m) return null;
+    if (m[1] !== request.id || account !== owner) return route.fulfill({ status: 404, json: { error: "request-unavailable" } });
+    if (!m[2] && method === "GET") return route.fulfill({ json: detail() });
+    if (m[2] === "/proposals" && method === "GET") {
+      const filter = url.searchParams.get("filter") ?? "all";
+      log.reads.push(filter);
+      const rows = [...proposals.values()].filter((x) => visible(x, filter)).sort((a, b) => (a.proposalId < b.proposalId ? 1 : -1)).map(row);
+      return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, filter, proposals: rows, nextBefore: null, activeLimit: 100, perContributorLimit: 3 } });
+    }
+    if (m[2] === "/contributors" && method === "GET") {
+      const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
+        const mine = [...proposals.values()].filter((x) => x.handle === handle);
+        return { handle, alias: mine.at(-1).alias, aliasHistory: [...aliases.get(handle)].slice(-3), blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
+      });
+      return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, contributors } });
+    }
+    if (m[2] === "/moderation" && method === "POST") {
+      const kind = body.command.operation.kind === "seen" ? "marker" : "moderation";
+      (kind === "marker" ? log.markers : log.moderation).push(JSON.stringify(body.command));
+      if (kind === "marker" && control.markerDelay) {
+        const d = control.markerDelay;
+        control.markerDelay = 0;
+        await wait(d);
+      }
+      return answer(route, () => command(account, body, kind));
+    }
+    return null;
+  }
+  async function answer(route, run) {
+    const fail = control.failNext;
+    control.failNext = null;
+    if (control.postDelay) {
+      const d = control.postDelay;
+      control.postDelay = 0;
+      await wait(d);
+    }
+    // "drop": the connection failed before the server ran anything.
+    if (fail === "drop") return route.abort("failed");
+    const [status, json] = run();
+    // "after-commit": it ran, but the answer was lost.
+    if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
+    return route.fulfill({ status, json });
+  }
+  function seed(handle, alias, name, over = {}) {
+    if (handle === undefined) handle = ++handles;
+    if (!aliases.has(handle)) aliases.set(handle, new Set());
+    aliases.get(handle).add(alias);
+    const formIds = over.forms ?? distinct.slice(handle % 5, (handle % 5) + 4);
+    const p = {
+      proposalId: uuidv7(),
+      handle,
+      alias,
+      content: {
+        version: 1,
+        team: {
+          version: 1,
+          name,
+          slots: Array.from({ length: 6 }, (_, i) => ({ assignment: formIds[i] ? { formId: formIds[i] } : null })),
+          sidekicks: { main: null, sub: null },
+          ...(over.notes ? { strategyNotes: over.notes } : {}),
+        },
+        ...(over.guidance ? { guidance: over.guidance } : {}),
+        ...(over.videos ? { videos: over.videos } : {}),
+      },
+      snapshotVersion: over.snapshotVersion ?? request.snapshotVersion,
+      revision: over.revision ?? 1,
+      seenRevision: over.seenRevision ?? 0,
+      savedRevision: over.savedRevision ?? null,
+      savedAt: over.savedRevision ? now() : null,
+      hidden: over.hidden ?? false,
+      state: "active",
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    proposals.set(p.proposalId, p);
+    return p;
+  }
+  return {
+    request,
+    proposals,
+    log,
+    control,
+    seed,
+    handler,
+    get generation() {
+      return generation;
+    },
+    restore: () => void (generation = randomUUID()),
+    edit: (p, name) => {
+      p.content = { ...p.content, team: { ...p.content.team, name } };
+      p.revision += 1;
+      p.updatedAt = now();
+    },
+    withdraw: (p) => {
+      p.state = "withdrawn";
+      p.revision += 1;
+    },
+    /** Someone else (another tab, another device) moves the request. */
+    hideElsewhere: (p) => {
+      p.hidden = true;
+      touch();
+    },
+    bump: touch,
+  };
+}
+
+async function start({ width = 1280, height = 900, account = "owner-a", api } = {}) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  api ??= service(account);
+  const installed = await install(context, origin, { resolve: {}, session: person(account) });
+  await context.route(/\/api\/strategy-requests(\/[^?]*)?(\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/strategy-requests/contributions") || url.pathname === "/api/strategy-requests/resolve") return route.fallback();
+    const done = await api.handler(route, url, route.request());
+    if (done === null) return route.fallback();
+  });
+  const page = await context.newPage();
+  const problems = await watch(page);
+  return { context, page, problems, api, ...installed };
+}
+
+const finish = async (ctx, label) => {
+  await ctx.problems.collect();
+  check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
+  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|409|404|429|ERR_FAILED/.test(l));
+  check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
+  check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
+  await ctx.context.close();
+};
+const run = async (key, label, body, opts) => {
+  if (only && !only.has(key)) return;
+  const ctx = await start(opts);
+  try {
+    await body(ctx);
+  } catch (error) {
+    check(false, `${label}: threw ${String(error?.stack ?? error).slice(0, 600)}`);
+    await ctx.page.screenshot({ path: path.join(shots, `fail-${key}.png`) }).catch(() => {});
+  }
+  await finish(ctx, label);
+};
+
+const openDetail = async (ctx) => {
+  await ctx.page.goto(`${origin}/requests?r=${ctx.api.request.id}`);
+  await ctx.page.locator("[data-proposal-list]").waitFor({ timeout: 30000 });
+};
+const openReader = async (ctx, p) => {
+  await ctx.page.goto(`${origin}/requests?r=${ctx.api.request.id}&proposal=${p.proposalId}`);
+  await ctx.page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+};
+const rows = (page) => page.locator("[data-proposal-row]").evaluateAll((els) => els.map((e) => e.getAttribute("data-proposal-row")));
+const filterTo = async (page, f) => {
+  await page.locator(`[data-filter="${f}"]`).click();
+  await page.waitForFunction((f) => document.querySelector(`[data-filter="${f}"]`)?.getAttribute("aria-pressed") === "true", f);
+  await page.waitForFunction(() => !document.body.textContent.includes("Loading proposals…"));
+};
+// Past the 15 s staleTime, then a focus return: the way a real tab picks up changes.
+const refocus = async (page) => {
+  await wait(15_500);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+};
+// waitForLoadState("networkidle") resolves at once after a client navigation, so wait for the reader's own fresh
+// read to finish and leave time for the marker or command it triggers.
+const settle = async (page) => {
+  await page.waitForFunction(() => !document.body.textContent.includes("Checking for the latest version"), null, { timeout: 20000 }).catch(() => {});
+  await wait(1200);
+};
+const until = async (fn, ms = 10000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (fn()) return true;
+  return false;
+};
+const ops = (list) => list.map((raw) => JSON.parse(raw));
+const moderate = async (page, kind) => {
+  await page.locator(`[data-moderate="${kind}"]`).click();
+  await page.locator(`[data-moderation-dialog="${kind}"]`).waitFor();
+};
+const confirmButton = (page) => page.getByRole("dialog").getByRole("button").last();
+
+/* ------------------------------------------------ 1. filters, rows and the unread arithmetic */
+await run("filters", "P9a 1 filters", async (ctx) => {
+  const { page, api } = ctx;
+  const fresh = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  const updated = api.seed(undefined, "Tidecaller", "Burst on turn four", { revision: 2, seenRevision: 1, savedRevision: 1 });
+  const read = api.seed(undefined, "Quiet One", "Slow and steady", { seenRevision: 1 });
+  const hidden = api.seed(undefined, "Loud One", "Hidden team", { hidden: true });
+  const withdrawn = api.seed(undefined, "Gone", "Withdrawn team");
+  api.withdraw(withdrawn);
+  await openDetail(ctx);
+  const all = await rows(page);
+  check(all.length === 3 && [fresh, updated, read].every((p) => all.includes(p.proposalId)), `1: All lists the three visible active proposals (${all.length})`);
+  check(!all.includes(withdrawn.proposalId) && !(await page.content()).includes("Withdrawn team"), "1: a withdrawn proposal never reaches the list");
+  const header = await page.locator("#proposals-heading").innerText();
+  check(/Proposals · 4/.test(header) && /3 unread/.test(header), `1: the header shows the server's counts (${header.replace(/\s+/g, " ")})`);
+  const chipsOf = (p) => page.locator(`[data-proposal-row="${p.proposalId}"]`).innerText();
+  check(/\bNew\b/.test(await chipsOf(fresh)), "1: a never-read proposal is New");
+  const u = await chipsOf(updated);
+  check(/Updated/.test(u) && /Saved rev 1/.test(u) && /Updated since saved/.test(u), `1: an edited, saved proposal says Updated and Updated since saved (${u.replace(/\s+/g, " ")})`);
+  check((await page.locator(`[data-proposal-row="${fresh.proposalId}"]`).getAttribute("data-unread")) === "true", "1: unread rows are marked");
+  check((await page.locator(`[data-proposal-row="${read.proposalId}"]`).getAttribute("data-unread")) === null, "1: read rows are not");
+  check(/by Night Owl · Contributor \d+/.test(await chipsOf(fresh)), "1: rows show alias and stable handle");
+  await filterTo(page, "new");
+  const fresh2 = await rows(page);
+  check(fresh2.length === 2 && fresh2.includes(fresh.proposalId) && fresh2.includes(updated.proposalId), `1: New lists exactly the unread visible ones (${fresh2.length})`);
+  await filterTo(page, "hidden");
+  const h = await rows(page);
+  check(h.length === 1 && h[0] === hidden.proposalId, "1: Hidden lists the hidden one");
+  for (const p of api.proposals.values()) p.hidden = false;
+  for (const p of [...api.proposals.values()]) api.proposals.delete(p.proposalId);
+  await page.reload();
+  await page.locator("[data-proposal-list]").waitFor();
+  await page.locator("[data-empty=all]").waitFor({ timeout: 15000 });
+  check(true, "1: the empty state is shown with nothing to read");
+  // No account identifier anywhere on screen or in a proposals response.
+  check(!(await page.content()).includes("owner-a@example") && !(await page.content()).includes("contributorId"), "1: no account identifier on screen");
+});
+
+/* ------------------------------------------------ 2-4. exact-revision seen markers, edits after seen, no extra markers */
+await run("seen", "P9a 2-4 seen", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  const other = api.seed(undefined, "Tidecaller", "Other team");
+  await openDetail(ctx);
+  check(ctx.api.log.markers.length === 0, "2: listing proposals sends no marker");
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).click();
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor();
+  await page.waitForFunction(() => !document.body.textContent.includes("Checking for the latest version"));
+  await settle(page);
+  let m = ops(api.log.markers);
+  check(m.length === 1 && m[0].operation.proposalId === p.proposalId && m[0].operation.revision === 1, `2: opening marks exactly the revision shown (${JSON.stringify(m.map((x) => x.operation))})`);
+  // Re-render, refocus, remount: nothing more.
+  await refocus(page);
+  await settle(page);
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator("[data-proposal-list]").waitFor();
+  await page.goBack();
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor();
+  await settle(page);
+  check(api.log.markers.length === 1, `4: refocus and remount send no extra marker (${api.log.markers.length})`);
+  // Edited after seen: the next open marks the new revision, never more.
+  api.edit(p, "Shieldwall opener v2");
+  await openReader(ctx, p);
+  await page.waitForFunction(() => document.body.textContent.includes("Shieldwall opener v2"));
+  await settle(page);
+  m = ops(api.log.markers);
+  check(m.length === 2 && m[1].operation.revision === 2, `3: an edit after seen is marked at its new revision (${m.map((x) => x.operation.revision)})`);
+  check(api.proposals.get(p.proposalId).seenRevision === 2, "3: the watermark is at the revision shown");
+  // Delayed marker: leave before it is answered; nothing is sent twice and the late answer changes nothing visible.
+  api.control.markerDelay = 2500;
+  await openReader(ctx, other);
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator("[data-proposal-list]").waitFor();
+  await page.locator(`[data-proposal-row="${other.proposalId}"]`).click();
+  await page.locator(`[data-proposal-reader="${other.proposalId}"]`).waitFor();
+  await wait(3000);
+  await settle(page);
+  const forOther = ops(api.log.markers).filter((x) => x.operation.proposalId === other.proposalId);
+  check(forOther.length === 1, `3: a delayed marker is not sent again on reopen (${forOther.length})`);
+  check(api.proposals.get(other.proposalId).seenRevision === 1, "3: the delayed marker still lands once");
+  // Stale cache: a proposal edited after the list was cached is marked at the revision the reader read fresh.
+  api.edit(other, "Other team v2");
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${other.proposalId}"]`).click();
+  await page.waitForFunction(() => document.body.textContent.includes("Other team v2"));
+  await until(() => ops(api.log.markers).some((x) => x.operation.proposalId === other.proposalId && x.operation.revision === 2));
+  await settle(page);
+  const last = ops(api.log.markers).at(-1).operation;
+  check(last.proposalId === other.proposalId && last.revision === 2, `2: the marker names the freshly read revision, not the cached one (${JSON.stringify(ops(api.log.markers).map((x) => [x.operation.proposalId.slice(-4), x.operation.revision]))} reads ${api.log.reads.join(",")})`);
+});
+
+/* ------------------------------------------------ 5, 8. hide and restore, with an uncertain outcome replayed exactly */
+await run("hide", "P9a 5 hide", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  api.control.failNext = "after-commit";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("The outcome of your last attempt is unknown").waitFor({ timeout: 20000 });
+  check((await confirmButton(page).innerText()) === "Retry the same attempt", "5: an unknown outcome offers the same attempt");
+  check(api.proposals.get(p.proposalId).hidden === true, "5: (fixture) the lost answer's change did land");
+  await confirmButton(page).click();
+  await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 });
+  const sent = api.log.moderation;
+  check(sent.length === 2 && sent[0] === sent[1], "8: the retry sent the identical command, byte for byte");
+  check(api.request.revision === 2, `5: the retry did not run twice (revision ${api.request.revision})`);
+  await page.locator('[data-moderate="restore"]').waitFor();
+  check(/You hid this proposal/.test(await page.locator("main").innerText()), "5: the reader says it is hidden");
+  await moderate(page, "restore");
+  await confirmButton(page).click();
+  await page.getByText("Proposal restored.").waitFor({ timeout: 20000 });
+  check(api.proposals.get(p.proposalId).hidden === false && ops(api.log.moderation).at(-1).operation.expectedRevision === 2, "5: restore targets the current revision");
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).waitFor();
+  check(true, "5: restored proposal is back in All");
+});
+
+/* ------------------------------------------------ 6. block and unblock across proposals and aliases; hide survives unblock */
+await run("block", "P9a 6 block", async (ctx) => {
+  const { page, api } = ctx;
+  const a = api.seed(7, "Night Owl", "First alias team");
+  const b = api.seed(7, "Day Lark", "Second alias team");
+  const c = api.seed(7, "Day Lark", "Hidden on its own", { hidden: true });
+  const other = api.seed(8, "Someone Else", "Unrelated team");
+  await openReader(ctx, a);
+  await moderate(page, "block");
+  const op = ops([await (async () => { await confirmButton(page).click(); await page.getByText("Contributor 7 blocked.").waitFor({ timeout: 20000 }); return api.log.moderation.at(-1); })()])[0].operation;
+  check(op.kind === "block" && op.handle === 7 && !("alias" in op) && !("proposalId" in op), `6: block names the handle only (${JSON.stringify(op)})`);
+  await openDetail(ctx);
+  const all = await rows(page);
+  check(all.length === 1 && all[0] === other.proposalId, "6: every proposal of the blocked handle, under every alias, leaves All");
+  await filterTo(page, "hidden");
+  const h = await rows(page);
+  check([a, b, c].every((p) => h.includes(p.proposalId)), "6: they are all in Hidden");
+  const card = page.locator("[data-blocked-handle='7']");
+  const text = await card.innerText();
+  check(/Contributor 7/.test(text) && /Night Owl/.test(text) && /Day Lark/.test(text), `6: the blocked card lists the handle with its aliases (${text.replace(/\s+/g, " ")})`);
+  await card.getByRole("button", { name: "Unblock" }).click();
+  await page.locator("[data-moderation-dialog=unblock]").waitFor();
+  check(/stays hidden/.test(await page.getByRole("dialog").innerText()), "6: unblock says an independent hide stays");
+  await confirmButton(page).click();
+  await page.getByText("Contributor 7 unblocked.").waitFor({ timeout: 20000 });
+  await filterTo(page, "all");
+  await page.locator(`[data-proposal-row="${a.proposalId}"]`).waitFor({ timeout: 20000 });
+  await settle(page);
+  const after = await rows(page);
+  check(after.includes(a.proposalId) && after.includes(b.proposalId) && !after.includes(c.proposalId), "6: unblock returns them, except the one hidden on its own");
+});
+
+/* ------------------------------------------------ 7. concurrent edit + moderation: the commandLanded regression */
+await run("landed", "P9a 7 commandLanded", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  const q = api.seed(undefined, "Tidecaller", "Other team");
+  const editOnce = async (text, fail) => {
+    await openDetail(ctx);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    await page.getByLabel("What is going wrong?").fill(text);
+    api.control.failNext = fail;
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Retry the same attempt" }).first().waitFor({ timeout: 20000 });
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  };
+  // A: the edit never ran; a hide elsewhere moved the revision. Before P9a this read as "saved".
+  await editOnce("An edit that never reached the server.", "drop");
+  api.hideElsewhere(p);
+  const before = api.log.commands.length;
+  await page.getByRole("button", { name: "Reload the current state" }).first().click();
+  await page.locator("[data-reconcile-verdict]").waitFor({ timeout: 20000 });
+  check((await page.locator("[data-reconcile-verdict]").getAttribute("data-reconcile-verdict")) === "absent", "7: a revision moved by moderation is not reported as this edit");
+  check(api.request.description !== "An edit that never reached the server.", "7: (fixture) the edit is not on the server");
+  const replay = api.log.commands.slice(before);
+  check(replay.length === 1 && replay[0] === api.log.commands[before - 1], "7: reconciliation replayed the held edit once, byte for byte, and committed nothing new");
+  check(!(await page.content()).includes("An edit that never reached the server."), "7: the screen shows the server's description");
+  // B: the edit did land, then a hide moved the revision again: the receipt proves it.
+  await editOnce("An edit whose answer was lost.", "after-commit");
+  api.hideElsewhere(q);
+  await page.getByRole("button", { name: "Reload the current state" }).first().click();
+  await page.locator("[data-reconcile-verdict=committed]").waitFor({ timeout: 20000 });
+  check(api.request.description === "An edit whose answer was lost.", "7: the committed edit is confirmed through its receipt");
+  // C: the receipt window is gone (another recovery generation): nothing is claimed either way.
+  await editOnce("An edit across a restore.", "drop");
+  api.bump();
+  api.restore();
+  await page.getByRole("button", { name: "Reload the current state" }).first().click();
+  await page.locator("[data-reconcile-verdict=unattributed]").waitFor({ timeout: 20000 });
+  check(true, "7: a moved revision that cannot be attributed is reported as unconfirmed");
+});
+
+/* ------------------------------------------------ 9. stale revision, stale generation, quota and receipt capacity */
+await run("stale", "P9a 9 stale", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  api.bump();
+  await refocus(page);
+  await page.getByRole("dialog").getByText("This request has changed").waitFor({ timeout: 20000 });
+  check(await confirmButton(page).isDisabled(), "9: a dialog pinned to an older revision cannot send");
+  check(api.log.moderation.length === 0, "9: nothing was sent against the old revision");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  // Quota.
+  api.control.quota = true;
+  await moderate(page, "hide");
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText(/many changes today/).waitFor({ timeout: 20000 });
+  check(api.proposals.get(p.proposalId).hidden === false, "9: quota-exceeded is reported, and nothing changed");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  api.control.quota = false;
+  // Receipt capacity (429, as service.ts answers it).
+  api.control.capacity = true;
+  await moderate(page, "hide");
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("Changes are paused for now").waitFor({ timeout: 20000 });
+  check(api.proposals.get(p.proposalId).hidden === false && !(await confirmButton(page).innerText()).includes("Retry"), "9: receipt capacity is a named refusal: nothing changed, no retry of a spent identity is offered");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  api.control.capacity = false;
+  // Stale generation.
+  await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${p.proposalId}`);
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor();
+  await settle(page);
+  await moderate(page, "hide");
+  api.restore();
+  await confirmButton(page).click();
+  await page.waitForFunction(() => !document.querySelector("[role=dialog] [aria-busy=true]"));
+  await wait(1500);
+  check(api.proposals.get(p.proposalId).hidden === false, "9: a stale generation commits nothing");
+  const text = await page.locator("body").innerText();
+  check(!/Proposal hidden/.test(text) && /restored from a backup/.test(text), "9: a stale generation is reported, not shown as success");
+});
+
+/* ------------------------------------------------ 10-11. navigation while pending; account switch with a late answer */
+await run("pending", "P9a 10-11 pending", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  const q = api.seed(undefined, "Tidecaller", "Other team");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  api.control.postDelay = 3000;
+  await confirmButton(page).click();
+  await page.goBack().catch(() => {});
+  await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${q.proposalId}`);
+  await page.locator(`[data-proposal-reader="${q.proposalId}"]`).waitFor();
+  await wait(3500);
+  await settle(page);
+  check(await page.locator('[data-moderate="hide"]').isEnabled(), "10: after navigating away, the other proposal's controls are not left locked");
+  // Account switch: B sees nothing of A's request, and A's data is gone from B's screen.
+  ctx.state.session = person("owner-b");
+  await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${p.proposalId}`);
+  await page.getByText(/can’t be shown|not available/).first().waitFor({ timeout: 30000 });
+  check(!(await page.content()).includes("Shieldwall opener"), "11: account B sees none of A's proposal");
+  ctx.state.session = person("owner-a");
+  await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${q.proposalId}`);
+  await page.locator(`[data-proposal-reader="${q.proposalId}"]`).waitFor({ timeout: 30000 });
+  check(await page.locator('[data-moderate="hide"]').isEnabled(), "11: back on A, the reader is usable");
+});
+
+/* ------------------------------------------------ 12-14. withdrawal while open; closed request; cross-account 404 */
+await run("withdraw", "P9a 12-14 lifecycle", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  api.withdraw(p);
+  await refocus(page);
+  await page.locator("[data-proposal-gone]").waitFor({ timeout: 20000 });
+  check(!(await page.content()).includes("Shieldwall opener"), "12: a proposal withdrawn while open leaves the reader");
+  const q = api.seed(undefined, "Tidecaller", "Closed-request team");
+  api.request.status = "closed";
+  api.bump();
+  await openReader(ctx, q);
+  const text = await page.locator("main").innerText();
+  check(/This request is closed/.test(text) && (await page.locator('[data-moderate="hide"]').isEnabled()), "13: a closed request is still readable and moderable");
+  api.request.status = "open";
+  // Cross-account: a second browser context for another account.
+  const other = await start({ account: "owner-b", api });
+  await other.page.goto(`${origin}/requests?r=${api.request.id}&proposal=${q.proposalId}`);
+  await other.page.getByText(/can’t be shown|not available/).first().waitFor({ timeout: 30000 });
+  check(!(await other.page.content()).includes("Closed-request team"), "14: another account gets the request as unavailable (404)");
+  await finish(other, "P9a 14 other account");
+});
+
+/* ------------------------------------------------ 15. shared reader with explicit YouTube consent */
+await run("reader", "P9a 15 reader", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Guided team", {
+    notes: "Open with the shield, then burst.",
+    guidance: { phases: [{ title: "Opening", steps: [{ text: "Shield first", turn: 1 }] }] },
+    videos: [{ id: "dQw4w9WgXcQ", note: "Watch the break", start: 30 }],
+  });
+  await openReader(ctx, p);
+  await page.locator("[data-contribution-guidance]").waitFor();
+  check((await page.locator("iframe").count()) === 0 && ctx.log.youtube.length === 0, "15: nothing loads from YouTube before Play");
+  await page.locator("[data-contribution-videos]").getByRole("button", { name: /Play/ }).first().click();
+  await page.locator("[data-contribution-videos] iframe").waitFor({ timeout: 15000 });
+  const src = await page.locator("[data-contribution-videos] iframe").getAttribute("src");
+  check(src?.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), `15: Play loads the privacy-enhanced player (${src})`);
+  check((await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()) === "Guided team", "15: one page heading names the team");
+});
+
+/* ------------------------------------------------ 16-17. layouts, themes, keyboard and dialog focus */
+for (const [width, height] of [[320, 740], [390, 844], [820, 1180], [1280, 900]])
+  for (const theme of ["light", "dark"])
+    await run("layout", `P9a 16 ${width} ${theme}`, async (ctx) => {
+      const { page, api } = ctx;
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      api.seed(undefined, "Wandering Lantern Scholar", "A team name long enough to wrap on the narrowest supported width", { revision: 2, seenRevision: 1, savedRevision: 1, snapshotVersion: 2 });
+      const p = api.seed(7, "Night Owl", "Shieldwall opener", { guidance: { phases: [{ title: "Opening", steps: [{ text: "Shield first" }] }] }, videos: [{ id: "dQw4w9WgXcQ" }] });
+      api.seed(9, "Blocked Person", "Blocked team");
+      await openDetail(ctx);
+      await settle(page);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check((await overflow()) <= 0, `16 ${width} ${theme}: the detail has no horizontal overflow`);
+      check(!/could not be read/.test(await page.locator("body").innerText()), `16 ${width} ${theme}: every read on the detail succeeded`);
+      const small = await page.locator("[data-filter]").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
+      check(small === 0, `16 ${width} ${theme}: filter targets are at least 44px`);
+      await page.screenshot({ path: path.join(shots, `detail-${width}-${theme}.png`), fullPage: true });
+      await openReader(ctx, p);
+      await settle(page);
+      check((await overflow()) <= 0, `16 ${width} ${theme}: the reader has no horizontal overflow`);
+      const bar = await page.evaluate(async () => {
+        const owner = [...document.querySelectorAll(".sticky")].find((e) => e.textContent.includes("private to you and them"));
+        if (!owner) return "no bar";
+        const bad = [];
+        for (let y = 0; y < document.scrollingElement.scrollHeight; y += 97) {
+          window.scrollTo(0, y);
+          await new Promise((r) => requestAnimationFrame(r));
+          const r = owner.getBoundingClientRect();
+          for (const x of [r.left + 12, r.left + r.width / 2, r.right - 12]) {
+            const hit = document.elementFromPoint(x, r.top + 4);
+            if (hit && !owner.contains(hit)) bad.push(y);
+          }
+        }
+        window.scrollTo(0, 0);
+        return bad.length ? `covered at ${bad.slice(0, 5)}` : "ok";
+      });
+      check(bar === "ok", `16 ${width} ${theme}: nothing draws over the reader's action bar (${bar})`);
+      await page.screenshot({ path: path.join(shots, `reader-${width}-${theme}.png`), fullPage: true });
+      if (width === 390 || width === 1280) {
+        // 17: keyboard: the action opens its dialog, focus moves inside, Escape returns it.
+        const hide = page.locator('[data-moderate="hide"]');
+        await hide.focus();
+        await page.keyboard.press("Enter");
+        await page.locator("[data-moderation-dialog=hide]").waitFor();
+        const inside = await page.evaluate(() => !!document.activeElement?.closest("dialog"));
+        check(inside, `17 ${width} ${theme}: focus moves into the dialog`);
+        await wait(600);
+        await page.screenshot({ path: path.join(shots, `dialog-${width}-${theme}.png`) });
+        for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+        check(await page.evaluate(() => !!document.activeElement?.closest("dialog")), `17 ${width} ${theme}: Tab stays inside the dialog`);
+        await page.keyboard.press("Escape");
+        await page.locator("[data-moderation-dialog=hide]").waitFor({ state: "detached" });
+        await wait(400);
+        check(await page.evaluate(() => document.activeElement?.getAttribute("data-moderate") === "hide"), `17 ${width} ${theme}: focus returns to the action`);
+        check(api.log.moderation.length === 0, `17 ${width} ${theme}: Escape sends nothing`);
+      }
+    }, { width, height });
+
+await browser.close();
+console.log(`\n${results.passed} passed, ${results.failed.length} failed`);
+for (const f of results.failed) console.log("  FAIL " + f);
+fs.writeFileSync(path.join(out, "results.json"), JSON.stringify(results, null, 2));
+process.exit(results.failed.length ? 1 : 0);
