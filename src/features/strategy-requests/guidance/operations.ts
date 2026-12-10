@@ -7,10 +7,20 @@ export type Step = z.infer<typeof stepSchema>;
 export type Phase = z.infer<typeof phaseSchema>;
 
 /**
- * A selectable acting character. `slot` is the formation slot (0–5); `name` is display text only.
- * `empty` marks a formation slot with no character: the editor keeps a selection on it, the reader omits it.
+ * A selectable acting character. `slot` is the formation slot (0–5); `name` and `portrait` (an image URL the caller
+ * already uses for that character) are display only. `empty` marks a formation slot with no character: the editor
+ * offers it only while a step still selects it, so the person can clear it, and the reader omits it.
  */
-export type ActorOption = { slot: number; name?: string; empty?: boolean };
+export type ActorOption = {
+  slot: number;
+  name?: string;
+  portrait?: string;
+  /** Catalog element key, for the crest shown when there is no portrait. */
+  element?: string;
+  empty?: boolean;
+};
+
+export const formationSlots = [0, 1, 2, 3, 4, 5] as const;
 
 export const stepCount = (phases: readonly Phase[]) =>
   phases.reduce((n, p) => n + p.steps.length, 0);
@@ -47,8 +57,13 @@ function move<T>(list: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/** A new phase starts with one empty step to write in (approved design), unless the strategy is already full. */
 export function addPhase(phases: readonly Phase[]): Phase[] {
-  return canAddPhase(phases) ? [...phases, { steps: [] }] : phases.slice();
+  if (!canAddPhase(phases)) return phases.slice();
+  return [
+    ...phases,
+    { steps: stepCount(phases) < limits.stepsTotal ? [{}] : [] },
+  ];
 }
 
 export function removePhase(phases: readonly Phase[], index: number): Phase[] {
@@ -81,6 +96,24 @@ export function addStep(phases: readonly Phase[], phase: number): Phase[] {
   // A follow-up step usually belongs to the same turn, so it starts there; the person can change it.
   const next: Step = last?.turn !== undefined ? { turn: last.turn } : {};
   return replace(phases, phase, { ...target, steps: [...target.steps, next] });
+}
+
+/**
+ * "Same turn": a new empty step right after `step`, carrying its turn, so one turn can hold several steps. Without a
+ * turn on the source step the new step has none either; order alone then says they follow each other.
+ */
+export function insertStepSameTurn(
+  phases: readonly Phase[],
+  phase: number,
+  step: number,
+): Phase[] {
+  const target = phases[phase];
+  const source = target?.steps[step];
+  if (!target || !source || !canAddStep(phases, phase)) return phases.slice();
+  const next: Step = source.turn !== undefined ? { turn: source.turn } : {};
+  const steps = target.steps.slice();
+  steps.splice(step + 1, 0, next);
+  return replace(phases, phase, { ...target, steps });
 }
 
 export function removeStep(
@@ -169,6 +202,60 @@ export const isEmptyStep = (step: Step) =>
 export const anotherForceCount = (phase: Phase) =>
   phase.steps.filter((s) => s.anotherForce === true).length;
 
+/**
+ * Steps are numbered once across the whole strategy, in reading order (approved design: phase 2 continues where
+ * phase 1 stopped). `offsets[p]` is the number of steps before phase `p`.
+ */
+export function stepOffsets(phases: readonly { steps: readonly unknown[] }[]) {
+  let total = 0;
+  return phases.map((phase) => {
+    const start = total;
+    total += phase.steps.length;
+    return start;
+  });
+}
+
+/** True when the step shares its turn with the step right before it (one turn group). */
+export function sharesTurnWithPrevious(steps: readonly Step[], index: number) {
+  const step = steps[index];
+  const previous = steps[index - 1];
+  return (
+    step?.turn !== undefined &&
+    previous !== undefined &&
+    previous.turn === step.turn
+  );
+}
+
+export function guidanceSummary(phases: readonly Phase[]) {
+  return {
+    phases: phases.length,
+    steps: stepCount(phases),
+    anotherForce: phases.reduce((n, p) => n + anotherForceCount(p), 0),
+  };
+}
+
+export const actorOption = (
+  slot: number,
+  options: readonly ActorOption[],
+): ActorOption => options.find((o) => o.slot === slot) ?? { slot };
+
+/**
+ * The actor chips the editor offers for one step: every formation slot that has a character, plus any empty slot the
+ * step still selects (so it can be cleared, never silently dropped). With no formation supplied, all six slots.
+ */
+export function selectableActors(
+  step: Step,
+  options: readonly ActorOption[],
+): ActorOption[] {
+  if (!options.length) return formationSlots.map((slot) => ({ slot }));
+  const selected = new Set(step.actors ?? []);
+  return formationSlots.flatMap((slot) => {
+    const option = options.find((o) => o.slot === slot);
+    if (option && !option.empty) return [option];
+    return selected.has(slot) ? [{ ...option, slot, empty: true }] : [];
+  });
+}
+
 /** Display label for a slot: "Slot 2", "Slot 2 · Name", or "Slot 2 · empty" when the formation has nobody there. */
 export function actorLabel(slot: number, options: readonly ActorOption[]) {
   const option = options.find((o) => o.slot === slot);
@@ -213,12 +300,13 @@ export type TurnGroup = {
 
 /**
  * Consecutive steps that share a turn form one group. A turn that comes back after a different one starts a new
- * group. `number` is the step's position in the phase (1-based) and never depends on turn numbers.
+ * group. `number` is `first` plus the step's position; pass the phase's step offset + 1 for strategy-wide numbering.
+ * It never depends on turn numbers.
  */
-export function groupByTurn(steps: readonly Step[]): TurnGroup[] {
+export function groupByTurn(steps: readonly Step[], first = 1): TurnGroup[] {
   const groups: TurnGroup[] = [];
   steps.forEach((step, index) => {
-    const item = { step, number: index + 1 };
+    const item = { step, number: first + index };
     const last = groups.at(-1);
     if (step.turn !== undefined && last && last.turn === step.turn)
       last.items.push(item);

@@ -43,6 +43,9 @@ function seconds(input: string): number | null {
     : null;
 }
 
+/** Start-time text (`90`, `1:30`, `1:02:03`, `1m30s`) as whole seconds within the limit, or null. */
+export const parseStartTime = seconds;
+
 export type VideoParseResult =
   | { ok: true; video: VideoReference; warning?: "timestamp-ignored" }
   | { ok: false; code: "video-invalid" };
