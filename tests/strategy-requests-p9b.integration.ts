@@ -715,7 +715,7 @@ test("P9b Save to my teams on a disposable database", async (t) => {
     assert.equal(failCode(await mark(1)), "copy-missing");
     assert.equal(await savedOf(), null);
     // Another account's evidence for the same revision authorizes nothing.
-    await owner.db.execute(
+    await maintain(
       sql`insert into edenforge.team_deletions(user_id,team_id,origin) values (${stranger},${randomUUID()}::uuid,${markOrigin})`,
     );
     assert.equal(failCode(await mark(1)), "copy-missing");
