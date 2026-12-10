@@ -23,6 +23,12 @@ export const strategyContributorsKey = (account: string, requestId: string) =>
 /** The requester's seen-marker entries for one recovery generation. Never persisted. */
 export const strategySeenKey = (account: string, generation: string) =>
   [...strategyPrivateKey(account), "seen-markers", generation] as const;
+/**
+ * The recovery generation this account's reads have observed (generation.ts).
+ * Never persisted.
+ */
+export const strategyGenerationKey = (account: string) =>
+  [...strategyPrivateKey(account), "generation"] as const;
 /** Command state: in flight, rejected or of unknown outcome. Never persisted. */
 export const strategyWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "work"] as const;

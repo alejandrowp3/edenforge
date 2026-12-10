@@ -9,6 +9,11 @@
  * moment. A command is only offered when all of them agree and none of them is
  * a cached copy whose refresh failed: otherwise a stale target could travel
  * with a newer revision, or one generation's handle with another's.
+ *
+ * They must also agree with the generation the account's reads have observed
+ * (generation.ts, F41-6). That observation moves as soon as any read shows the
+ * service was restored, so it can be ahead of every copy on screen; it retires
+ * the earlier generation's work at once, but it authorizes nothing by itself.
  */
 export type ReadContext = { generation: string; revision: number };
 
@@ -34,6 +39,11 @@ export function authorize(input: {
   fetching: boolean;
   detailRevision: number | undefined;
   overviewGeneration: string | undefined;
+  /**
+   * The generation in force for the account: `undefined` before any read,
+   * `null` while overlapping reads disagree about it.
+   */
+  observedGeneration: string | null | undefined;
   /** Other reads the screen combines with the source (the other list). */
   others?: readonly ReadContext[];
 }): Authority {
@@ -51,6 +61,7 @@ export function authorize(input: {
     other.generation === source.generation &&
     other.revision === source.revision;
   if (
+    source.generation !== input.observedGeneration ||
     source.generation !== input.overviewGeneration ||
     source.revision !== input.detailRevision ||
     !(input.others ?? []).every(agree)

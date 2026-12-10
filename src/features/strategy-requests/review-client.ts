@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  skipToken,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -16,11 +17,14 @@ import {
   readFailure,
 } from "./client";
 import {
+  generationTick,
+  observeGeneration,
+  type GenerationAuthority,
+} from "./generation";
+import {
   strategyContributorsKey,
-  strategyDetailKey,
-  strategyOverviewKey,
+  strategyGenerationKey,
   strategyProposalsKey,
-  strategySeenKey,
 } from "./keys";
 import {
   requestContributorsSchema,
@@ -29,7 +33,7 @@ import {
   type ProposalFilter,
   type RequestProposal,
 } from "./review-api";
-import { seenDecision, settleSeen, type SeenEntry } from "./seen";
+import { markSeen, type MarkerAnswer } from "./seen-marker";
 
 // The requester's review reads (P4 endpoints) and the `seen` marker. Hide,
 // restore, block and unblock are not here: they move the request revision, so
@@ -74,6 +78,7 @@ export function useRequestProposals(
   filter: ProposalFilter,
   enabled = true,
 ) {
+  const client = useQueryClient();
   const key = strategyProposalsKey(account, requestId, filter);
   const query = useInfiniteQuery({
     queryKey: key,
@@ -82,13 +87,19 @@ export function useRequestProposals(
     queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams({ filter });
       if (pageParam) params.set("before", pageParam);
-      return requestProposalsSchema.parse(
+      const sentAt = generationTick();
+      const page = requestProposalsSchema.parse(
         await getJson(
           account,
           `${endpoint}/${encodeURIComponent(requestId)}/proposals?${params}`,
           signal,
         ),
       );
+      // The answer of a read, not a cached copy: it says which recovery
+      // generation the service is in (generation.ts).
+      if (!signal.aborted)
+        observeGeneration(client, account, page.generation, sentAt);
+      return page;
     },
     getNextPageParam: (page) => page.nextBefore,
     staleTime: 15_000,
@@ -148,18 +159,24 @@ export function useRequestContributors(
   requestId: string,
   enabled = true,
 ) {
+  const client = useQueryClient();
   const key = strategyContributorsKey(account, requestId);
   const query = useQuery({
     queryKey: key,
     enabled,
-    queryFn: async ({ signal }) =>
-      requestContributorsSchema.parse(
+    queryFn: async ({ signal }) => {
+      const sentAt = generationTick();
+      const roster = requestContributorsSchema.parse(
         await getJson(
           account,
           `${endpoint}/${encodeURIComponent(requestId)}/contributors`,
           signal,
         ),
-      ),
+      );
+      if (!signal.aborted)
+        observeGeneration(client, account, roster.generation, sentAt);
+      return roster;
+    },
     staleTime: 15_000,
     retry: false,
   });
@@ -190,134 +207,84 @@ export function useRequestContributors(
 }
 
 /**
- * The marker entries of one account in one recovery generation. They live in
- * the account's private query cache, so the account lifecycle owns them:
- * `clearStrategyAccount` (sign-out, account switch, expiry) removes them with
- * everything else the account read, and a store found in the cache later is a
- * new one. A late answer checks that its own store is still the cached one
- * before it records anything or touches a query, so it can never write into a
- * replacement session — including the same account signed in again.
+ * The recovery generation this account's reads have observed: `undefined`
+ * before any read, `null` while overlapping reads disagree (generation.ts).
  */
-type SeenStore = { entries: Map<string, SeenEntry> };
-
-function seenStore(
-  client: ReturnType<typeof useQueryClient>,
-  account: string,
-  generation: string,
-) {
-  const key = strategySeenKey(account, generation);
-  const found = client.getQueryData<SeenStore>(key);
-  if (found) return found;
-  // A new generation retires every earlier one's store: their identities can
-  // no longer commit, and their late answers must find nothing to own.
-  client.removeQueries({
-    queryKey: strategySeenKey(account, generation).slice(0, 3),
-    predicate: (query) => query.queryKey[3] !== generation,
+export function useObservedGeneration(account: string) {
+  const { data } = useQuery<GenerationAuthority | null>({
+    queryKey: strategyGenerationKey(account),
+    queryFn: skipToken,
+    gcTime: Infinity,
+    structuralSharing: false,
   });
-  const store: SeenStore = { entries: new Map() };
-  // Never collected while the account is signed in; only its lifecycle drops it.
-  client.setQueryDefaults(key, { gcTime: Infinity });
-  client.setQueryData(key, store);
-  return store;
+  return data?.generation;
 }
 
+/** Sends the seen marker for a proposal revision on screen (seen-marker.ts). */
 export function useSeenMarker(account: string) {
   const client = useQueryClient();
   const { expire } = useAccountSession();
   return useCallback(
-    async (
+    (
       requestId: string,
       generation: string,
       proposal: RequestProposal,
       fresh: boolean,
     ) => {
       const owner = account;
-      const key = strategySeenKey(owner, generation);
-      const store = seenStore(client, owner, generation);
-      const decision = seenDecision(
-        store.entries.get(proposal.proposalId),
-        proposal,
-        fresh,
-        newStrategyCommandId,
-      );
-      if (!decision.send) return decision.reason;
-      const sent: SeenEntry = {
-        revision: decision.revision,
-        commandId: decision.commandId,
-        state: "inflight",
-      };
-      store.entries.set(proposal.proposalId, sent);
-      /**
-       * Still the store this marker was sent from, still its entry, and still
-       * the generation the account's overview is in: a marker from an earlier
-       * generation owns nothing once the service has moved on.
-       */
-      const owned = () =>
-        client.getQueryData<SeenStore>(key) === store &&
-        store.entries.get(proposal.proposalId) === sent &&
-        client.getQueryData<{ generation: string }>(strategyOverviewKey(owner))
-          ?.generation === generation;
-      let answer: Parameters<typeof settleSeen>[1];
-      try {
-        const response = await fetch(
-          `${endpoint}/${encodeURIComponent(requestId)}/moderation`,
-          {
-            method: "POST",
-            cache: "no-store",
-            headers: {
-              [accountHeader]: owner,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              action: "command",
-              command: {
-                generation,
-                commandId: decision.commandId,
-                operation: {
-                  kind: "seen",
-                  requestId,
-                  proposalId: proposal.proposalId,
-                  revision: decision.revision,
-                },
+      const send = async (command: {
+        commandId: string;
+        revision: number;
+      }): Promise<MarkerAnswer> => {
+        try {
+          const response = await fetch(
+            `${endpoint}/${encodeURIComponent(requestId)}/moderation`,
+            {
+              method: "POST",
+              cache: "no-store",
+              headers: {
+                [accountHeader]: owner,
+                "Content-Type": "application/json",
               },
-            }),
-            signal: AbortSignal.timeout(timeoutMs),
-          },
-        );
-        if (!response.ok) {
-          const failure = await readFailure(response);
-          answer = { ok: false, status: failure.status, code: failure.code };
-        } else {
+              body: JSON.stringify({
+                action: "command",
+                command: {
+                  generation,
+                  commandId: command.commandId,
+                  operation: {
+                    kind: "seen",
+                    requestId,
+                    proposalId: proposal.proposalId,
+                    revision: command.revision,
+                  },
+                },
+              }),
+              signal: AbortSignal.timeout(timeoutMs),
+            },
+          );
+          if (!response.ok) {
+            const failure = await readFailure(response);
+            return { ok: false, status: failure.status, code: failure.code };
+          }
           const result = reviewCommandResponseSchema.parse(
             await response.json(),
           );
-          answer =
-            result.commandId === decision.commandId
-              ? { ok: true }
-              : { ok: false };
+          return result.commandId === command.commandId
+            ? { ok: true }
+            : { ok: false };
+        } catch {
+          return { ok: false };
         }
-      } catch {
-        answer = { ok: false };
-      }
-      // Retired with its account or generation: nothing is recorded or read.
-      if (!owned()) return "retired";
-      store.entries.set(proposal.proposalId, settleSeen(sent, answer));
-      if (!answer.ok) {
-        if (answer.status === 401 || answer.status === 403) expire();
-        return answer.code ?? "unknown";
-      }
-      // The unread arithmetic is the server's: read it back rather than
-      // computing it here. Moving the counts is all a marker changes.
-      await Promise.all([
-        client.invalidateQueries({
-          queryKey: strategyProposalsKey(owner, requestId, "all").slice(0, 4),
-        }),
-        client.invalidateQueries({
-          queryKey: strategyDetailKey(owner, requestId),
-        }),
-        client.invalidateQueries({ queryKey: strategyOverviewKey(owner) }),
-      ]);
-      return "marked";
+      };
+      return markSeen(
+        client,
+        { send, expire, newId: newStrategyCommandId },
+        owner,
+        requestId,
+        generation,
+        proposal,
+        fresh,
+      );
     },
     [account, client, expire],
   );

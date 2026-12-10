@@ -66,6 +66,15 @@ function service(owner) {
   log.byAccount = [];
   log.lateAnswers = [];
   control.markerHold = 0;
+  // Controlled ordering (F41-6 reopened): promises the test settles, instead of fixed delays.
+  // markerLatch: the marker is decided on arrival and answered when the promise settles; with markerLatchFail the
+  // late answer is that failure instead and nothing is committed.
+  // readGate[key]: the read waits for the promise before it is computed. readHold[key] = { promise, computed }:
+  // the read is computed on arrival (computed() is then called) and delivered when the promise settles.
+  control.markerLatch = null;
+  control.markerLatchFail = null;
+  control.readGate = {};
+  control.readHold = {};
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -195,6 +204,21 @@ function service(owner) {
       const delay = control.readDelay[readKey];
       delete control.readDelay[readKey];
       if (delay) await wait(delay);
+      const gate = control.readGate[readKey];
+      delete control.readGate[readKey];
+      if (gate) await gate;
+      const hold = control.readHold[readKey];
+      delete control.readHold[readKey];
+      if (hold) {
+        const real = route;
+        route = {
+          fulfill: async (response) => {
+            hold.computed?.();
+            await hold.promise;
+            return real.fulfill(response);
+          },
+        };
+      }
       const hook = control.beforeRead[readKey];
       delete control.beforeRead[readKey];
       hook?.();
@@ -242,9 +266,19 @@ function service(owner) {
         const d = control.markerDelay;
         const fail = control.markerFail;
         const hold = control.markerHold;
+        const latch = control.markerLatch;
+        const latchFail = control.markerLatchFail;
         control.markerDelay = 0;
         control.markerFail = null;
         control.markerHold = 0;
+        control.markerLatch = null;
+        control.markerLatchFail = null;
+        if (latch) {
+          const decided = latchFail ? [latchFail.status, { error: latchFail.code }] : command(account, body, kind);
+          await latch;
+          log.lateAnswers.push(Date.now());
+          return route.fulfill({ status: decided[0], json: decided[1] });
+        }
         if (d) await wait(d);
         if (fail === "drop") return route.abort("failed");
         if (fail) return route.fulfill({ status: fail.status, json: { error: fail.code } });
@@ -685,7 +719,9 @@ await run("pending", "P9a 10-11 pending", async (ctx) => {
   ctx.state.session = person("owner-a");
   await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${q.proposalId}`);
   await page.locator(`[data-proposal-reader="${q.proposalId}"]`).waitFor({ timeout: 30000 });
-  check(await page.locator('[data-moderate="hide"]').isEnabled(), "11: back on A, the reader is usable");
+  // The reader appears as soon as the proposal is read; its actions wait for the other reads (F41-3).
+  const usable = await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 }).then(() => true, () => false);
+  check(usable, "11: back on A, the reader is usable");
 });
 
 /* ------------------------------------------------ 12-14. withdrawal while open; closed request; cross-account 404 */
@@ -875,51 +911,218 @@ await run("f412", "R1 F41-2", async (ctx) => {
   }
 });
 
-/* ------------------------------------------------ R2 F41-6. an earlier generation's marker owns nothing */
-await run("f416", "R2 F41-6", async (ctx) => {
+/* ------------------------------------------------ R2 F41-6 (reopened). an earlier generation's marker owns nothing */
+// Every ordering here is controlled: a marker or a read is answered when the test settles its promise, never after a
+// fixed delay. The only bounded waits are observation windows for something that must NOT happen.
+const latch = () => {
+  let open;
+  const promise = new Promise((r) => (open = r));
+  return { promise, open };
+};
+const gets = (api) => api.log.byAccount.filter((l) => l.includes(" GET ")).length;
+const overviewGets = (api) => api.log.byAccount.filter((l) => / GET \/api\/strategy-requests$/.test(l)).length;
+const markerAnswer = (page) => page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/moderation"), { timeout: 20000 });
+const readAnswer = (page, filter) => page.waitForResponse((r) => r.request().method() === "GET" && r.url().includes(`/proposals?filter=${filter}`), { timeout: 20000 });
+/** Whether the session ended within the window after an answer the page has already received. */
+const sessionEnded = (page, ms = 2500) => page.getByText(/session expired/i).first().waitFor({ timeout: ms }).then(() => true, () => false);
+/** Holds the next marker; its late answer is a success (committed on arrival) or the named refusal. */
+const holdMarker = (api, late) => {
+  const held = latch();
+  api.control.markerLatch = held.promise;
+  if (late !== "success") api.control.markerLatchFail = { status: Number(late), code: "unauthorized" };
+  return held;
+};
+/** Delivers a held marker answer and waits until the page has received it. */
+const deliver = async (page, held) => {
+  const answered = markerAnswer(page);
+  held.open();
+  await answered;
+};
+/** After a coherent reread, exactly one marker went out for `p`: the displayed revision, in the current generation. */
+const marksDisplayed = async (ctx, p, label) => {
   const { page, api } = ctx;
-  const gets = () => api.log.byAccount.filter((l) => l.includes(" GET ")).length;
-  const expired = () => page.getByText(/session expired/i).count();
-  for (const late of ["success", "401", "403"]) {
+  check(await until(() => markersFor(api, p).length === 1), `${label}: the coherent G2 reader sends its marker`);
+  await settle(page);
+  const sent = markersFor(api, p);
+  const shown = Number(await page.locator(`[data-proposal-reader="${p.proposalId}"]`).count());
+  check(sent.length === 1 && shown === 1, `${label}: exactly one marker for the proposal on screen (${sent.length})`);
+  check(sent[0]?.generation === api.generation, `${label}: under the current generation`);
+  check(sent[0]?.operation.revision === p.revision && api.proposals.get(p.proposalId).seenRevision === p.revision, `${label}: for exactly the displayed revision`);
+};
+
+// Cases 1, 3, 4, 5, 10. The overview (and the detail) on screen are still the G1 copies while a fresh proposals read
+// has observed G2. The late G1 answer — success, 401 or 403 — owns nothing.
+for (const late of ["success", "401", "403"]) {
+  await run("f416", `R2 F41-6 late ${late}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F41-6 late G1 ${late}`;
     const old = api.seed(undefined, "Earlier", `G1 ${late}`);
-    const now = api.seed(undefined, "Current", `G2 after ${late}`);
-    if (late === "success") api.control.markerHold = 12000;
-    else {
-      api.control.markerDelay = 12000;
-      api.control.markerFail = { status: Number(late), code: "unauthorized" };
-    }
+    const next = api.seed(undefined, "Current", `G2 after ${late}`);
+    const held = holdMarker(api, late);
     await openReader(ctx, old);
-    check(await until(() => markersFor(api, old).length === 1), `F41-6 ${late}: the earlier generation's marker is in flight`);
-    const sentAt = Date.now();
+    check(await until(() => markersFor(api, old).length === 1), `${label}: the earlier generation's marker is in flight`);
+    const g1 = api.generation;
+    const overviewBefore = overviewGets(api);
     api.restore();
-    // Same account, no sign-out: the service is restored and the next coherent read is in G2.
-    await backTo(page, now);
-    if (await page.locator("[data-authority=mismatch], [data-authority=failed]").count())
-      await page.getByRole("button", { name: "Read it again" }).first().click();
-    check(await until(() => markersFor(api, now).some((m) => m.generation === api.generation), 11000), `F41-6 ${late}: G2 marks its own proposal`);
+    // Same account, no sign-out. Reopening through the request reads the proposals again (G2); nothing asks for the
+    // overview, so its cached G1 copy stays.
+    await backTo(page, next);
+    await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+    check(overviewGets(api) === overviewBefore, `${label}: (fixture) the overview on screen is still the G1 copy`);
+    check(api.log.reads.length >= 4, `${label}: (fixture) a fresh proposals read observed G2`);
+    check(markersFor(api, next).length === 0, `${label}: no marker is sent while the reader's reads disagree`);
+    const before = gets(api);
+    await deliver(page, held);
+    check(!(await sessionEnded(page)), `${label}: the late G1 answer did not end the current session`);
+    check(gets(api) === before, `${label}: and refreshed nothing in G2 (${gets(api) - before} reads)`);
+    check(await page.locator(`[data-proposal-reader="${next.proposalId}"]`).isVisible(), `${label}: the reader stays`);
+    check(markersFor(api, next).length === 0, `${label}: and still authorizes no marker`);
+    check(await reread(page, "mismatch"), `${label}: the disagreement is still shown, with a reread`);
+    await marksDisplayed(ctx, next, label);
+    const earlier = markersFor(api, old);
+    check(earlier.length === 1 && earlier[0].generation === g1, `${label}: the G1 marker was never sent again`);
+  });
+}
+
+// Case 2. The detail on screen is still the G1 copy (its reread is held) while the overview and the proposals have
+// been read again in G2.
+await run("f416", "R2 F41-6 detail", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F41-6 stale detail";
+  const old = api.seed(undefined, "Earlier", "G1 detail");
+  const next = api.seed(undefined, "Current", "G2 detail");
+  const held = holdMarker(api, "401");
+  await openReader(ctx, old);
+  check(await until(() => markersFor(api, old).length === 1), `${label}: the earlier generation's marker is in flight`);
+  api.restore();
+  api.bump();
+  await backTo(page, next);
+  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  const detail = latch();
+  const computed = latch();
+  api.control.readHold.detail = { promise: detail.promise, computed: computed.open };
+  const overviewBefore = overviewGets(api);
+  const lists = Promise.all([readAnswer(page, "all"), readAnswer(page, "hidden"), page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/strategy-requests")]);
+  await page.getByRole("button", { name: "Read it again" }).first().click();
+  await lists;
+  await computed.promise;
+  check(overviewGets(api) > overviewBefore, `${label}: (fixture) the overview and the proposals were read again in G2`);
+  await page.locator("[data-authority=checking]").waitFor({ timeout: 20000 });
+  check(markersFor(api, next).length === 0, `${label}: no marker while the detail is still being read`);
+  await deliver(page, held);
+  check(!(await sessionEnded(page)), `${label}: the late G1 401 did not end the current session`);
+  check(markersFor(api, next).length === 0, `${label}: and no marker went out on an incoherent reader`);
+  detail.open();
+  await marksDisplayed(ctx, next, label);
+});
+
+// Case 6. G2 is observed first; then a proposals read computed in G1 arrives. It cannot bring G1 back.
+await run("f416", "R2 F41-6 old read", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F41-6 out-of-order read";
+  const old = api.seed(undefined, "Earlier", "G1 old read");
+  const next = api.seed(undefined, "Current", "G2 old read");
+  const held = holdMarker(api, "401");
+  await openReader(ctx, old);
+  check(await until(() => markersFor(api, old).length === 1), `${label}: the earlier generation's marker is in flight`);
+  const g1 = api.generation;
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${next.proposalId}"]`).waitFor();
+  // The reader reads All and Hidden again. All is computed in G1 and held back; the service is restored; Hidden is
+  // computed in G2 and delivered first.
+  const allComputed = latch();
+  const allHeld = latch();
+  api.control.readHold.all = { promise: allHeld.promise, computed: allComputed.open };
+  api.control.readGate.hidden = allComputed.promise;
+  api.control.beforeRead.hidden = () => api.restore();
+  const hiddenRead = readAnswer(page, "hidden");
+  await page.locator(`[data-proposal-row="${next.proposalId}"]`).click();
+  await hiddenRead;
+  check(api.generation !== g1, `${label}: (fixture) the Hidden read was answered in G2 while All is still on its way`);
+  const allRead = readAnswer(page, "all");
+  allHeld.open();
+  await allRead;
+  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  check(markersFor(api, next).length === 0, `${label}: the reads disagree, so no marker is sent`);
+  const before = gets(api);
+  await deliver(page, held);
+  check(!(await sessionEnded(page)), `${label}: the old G1 read did not give the G1 marker its authority back`);
+  check(gets(api) === before, `${label}: the late G1 401 refreshed nothing (${gets(api) - before} reads)`);
+  check(await reread(page, "mismatch"), `${label}: the disagreement is shown with a reread`);
+  await marksDisplayed(ctx, next, label);
+  check(markersFor(api, old).length === 1, `${label}: the G1 marker was never sent again`);
+});
+
+// Case 7. An authorization failure of the current generation still ends the session — in the first generation the
+// account sees, and in G2 after G1 was retired.
+for (const status of ["401", "403"]) {
+  await run("f416", `R2 F41-6 current ${status}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F41-6 current ${status}`;
+    const first = api.seed(undefined, "First", `Read in G1 ${status}`);
+    const second = api.seed(undefined, "Second", `Read in G2 ${status}`);
+    await openReader(ctx, first);
+    check(await until(() => api.proposals.get(first.proposalId).seenRevision === 1), `${label}: G1 marks normally`);
     await settle(page);
-    const before = gets();
-    const left = 12000 - (Date.now() - sentAt);
-    check(left > 0, `F41-6 ${late}: (timing) G2 became authoritative before the old answer arrived`);
-    await wait(Math.max(left, 0) + 2500);
-    check(gets() === before, `F41-6 ${late}: the late G1 answer refreshed nothing in G2 (${gets() - before} reads)`);
-    check((await expired()) === 0, `F41-6 ${late}: and did not end the current session`);
-    check(await page.locator(`[data-proposal-reader="${now.proposalId}"]`).isVisible(), `F41-6 ${late}: the G2 reader stays`);
-  }
-  // A current-generation authorization failure still ends the session.
-  const last = api.seed(undefined, "Final", "G2 unauthorized");
-  await openReader(ctx, last);
+    api.restore();
+    const held = holdMarker(api, status);
+    await backTo(page, second);
+    check(await reread(page, "mismatch"), `${label}: the restore is noticed and read again`);
+    check(await until(() => markersFor(api, second).length === 1), `${label}: the G2 marker is in flight`);
+    check(markersFor(api, second)[0].generation === api.generation, `${label}: (fixture) it is a current-generation marker`);
+    check(!(await sessionEnded(page, 500)), `${label}: (fixture) the session is alive before the answer`);
+    await deliver(page, held);
+    check(await sessionEnded(page, 20000), `${label}: a current-generation ${status} still ends the session`);
+  });
+}
+
+// Case 8. Same-account navigation while a marker is pending: nothing is sent twice, and its answer is still its own.
+await run("f416", "R2 F41-6 navigation", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F41-6 same-account navigation";
+  const p = api.seed(undefined, "Night Owl", "Pending while navigating");
+  const q = api.seed(undefined, "Tidecaller", "Other team");
+  const held = holdMarker(api, "success");
+  await openReader(ctx, p);
+  check(await until(() => markersFor(api, p).length === 1), `${label}: p's marker is in flight`);
+  await backTo(page, q);
+  check(await until(() => api.proposals.get(q.proposalId).seenRevision === 1), `${label}: another proposal is marked meanwhile`);
   await settle(page);
-  const already = markersFor(api, last).length;
-  check(already === 1, "F41-6: one marker for the displayed revision");
-  await backTo(page, last);
+  await backTo(page, p);
   await settle(page);
-  check(markersFor(api, last).length === 1, "F41-6: reopening an already-seen revision sends nothing");
-  const fresh = api.seed(undefined, "Fresh", "G2 401");
-  api.control.markerFail = { status: 401, code: "unauthorized" };
-  await openReader(ctx, fresh);
-  await page.getByText(/session expired/i).first().waitFor({ timeout: 20000 });
-  check(true, "F41-6: a current G2 401 still expires the session");
+  check(markersFor(api, p).length === 1, `${label}: reopening sends nothing while the first is pending (${markersFor(api, p).length})`);
+  const before = gets(api);
+  await deliver(page, held);
+  check(await until(() => gets(api) > before), `${label}: the current-generation success reads the counts back`);
+  await settle(page);
+  check(markersFor(api, p).length === 1 && api.proposals.get(p.proposalId).seenRevision === 1, `${label}: one marker, one watermark`);
+  check(!(await sessionEnded(page, 500)), `${label}: the session is untouched`);
+});
+
+// Case 9. A → B → A while A's marker is pending: the first session's late 401 lands in nobody's session.
+await run("f416", "R2 F41-6 accounts", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F41-6 A→B→A";
+  const p = api.seed(undefined, "Night Owl", "Across accounts");
+  const held = holdMarker(api, "401");
+  await openReader(ctx, p);
+  check(await until(() => markersFor(api, p).length === 1), `${label}: A's marker is in flight`);
+  await switchTo(ctx, "owner-b");
+  await page.getByText(/can’t be shown|not available|Sign in/).first().waitFor({ timeout: 30000 });
+  check(!(await page.content()).includes("Across accounts"), `${label}: B sees nothing of A`);
+  const asB = api.log.byAccount.filter((l) => l.startsWith("owner-b ")).length;
+  await switchTo(ctx, "owner-a");
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+  check(await until(() => markersFor(api, p).length === 2), `${label}: A's new session marks for itself (${markersFor(api, p).length})`);
+  await settle(page);
+  const [m1, m2] = markersFor(api, p);
+  check(m1.commandId !== m2.commandId && m2.operation.revision === p.revision, `${label}: under a new identity, at the revision shown`);
+  const before = gets(api);
+  await deliver(page, held);
+  check(!(await sessionEnded(page)), `${label}: the first session's late 401 does not end the new one`);
+  check(gets(api) === before && markersFor(api, p).length === 2, `${label}: and reads or sends nothing`);
+  check(await page.locator(`[data-proposal-reader="${p.proposalId}"]`).isVisible(), `${label}: the reader stays`);
+  check(api.log.byAccount.filter((l) => l.startsWith("owner-b ")).length >= asB, `${label}: (fixture) B was served separately`);
 });
 
 /* ------------------------------------------------ R1 F41-3. coherent context before moderation */

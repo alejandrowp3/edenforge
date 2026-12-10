@@ -1,6 +1,11 @@
 "use client";
 
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
@@ -29,6 +34,7 @@ import {
   retryDeadline,
   sameCommandInput,
 } from "./commands";
+import { generationTick, observeGeneration } from "./generation";
 import { reconcileVerdict, verdictNotice, type Verdict } from "./reconcile";
 import {
   reviewCommandResponseSchema,
@@ -189,6 +195,23 @@ async function fetchOverview(account: string, signal: AbortSignal) {
   return overviewSchema.parse(await response.json());
 }
 
+/**
+ * The overview as a cached read. Its answer is also an observation of the
+ * recovery generation (generation.ts), unless the read was cancelled with its
+ * account on the way.
+ */
+async function readOverview(
+  client: QueryClient,
+  account: string,
+  signal: AbortSignal,
+) {
+  const sentAt = generationTick();
+  const overview = await fetchOverview(account, signal);
+  if (!signal.aborted)
+    observeGeneration(client, account, overview.generation, sentAt);
+  return overview;
+}
+
 async function fetchDetail(
   account: string,
   requestId: string,
@@ -331,7 +354,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
   const gate = useRefusalGate(account ?? "");
   const query = useQuery({
     queryKey: overviewKey,
-    queryFn: ({ signal }) => fetchOverview(account ?? "", signal),
+    queryFn: ({ signal }) => readOverview(client, account ?? "", signal),
     enabled: active && !gate.closed,
     staleTime: 15_000,
     retry: false,
@@ -598,8 +621,10 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       inScope(owner) &&
       client.getQueryData<Work>(key)?.controller === controller;
     try {
+      const sentAt = generationTick();
       const fresh = await fetchOverview(owner, controller.signal);
       if (!mine()) return { status: "busy" };
+      observeGeneration(client, owner, fresh.generation, sentAt);
       client.setQueryData<Overview>(strategyOverviewKey(owner), fresh);
       // The held identity, replayed with its exact bytes where the receipt
       // contract can still answer. A moved revision alone proves nothing: a
@@ -790,11 +815,12 @@ export function useStrategyRequestDetail(
  * and the two can never disagree. No command state is created here.
  */
 export function useStrategyUnread(account: string | null, enabled: boolean) {
+  const client = useQueryClient();
   const active = enabled && !!account;
   const gate = useRefusalGate(account ?? "");
   const { data, error } = useQuery({
     queryKey: strategyOverviewKey(account ?? ""),
-    queryFn: ({ signal }) => fetchOverview(account ?? "", signal),
+    queryFn: ({ signal }) => readOverview(client, account ?? "", signal),
     enabled: active && !gate.closed,
     staleTime: 15_000,
     retry: false,
