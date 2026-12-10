@@ -12,6 +12,7 @@ const port = process.argv.find((a) => /^\d{4,5}$/.test(a)) ?? "3477";
 assert.ok(!(await portInUse(port)), `port ${port} is already in use; the runner never reuses or stops a server it did not start`);
 const origin = `http://127.0.0.1:${port}`;
 // The P9a review journey runs against the same build: --script=tests/browser/strategy-review-journey.mjs
+// P9b: --script=tests/browser/strategy-save-journey.mjs
 const script = process.argv.find((a) => a.startsWith("--script="))?.slice(9) ?? "tests/browser/strategy-contribution-journey.mjs";
 assert.ok(/^tests\/browser\/strategy-[a-z-]+-journey\.mjs$/.test(script), "unknown journey script");
 const env = {
@@ -20,6 +21,8 @@ const env = {
   NEON_AUTH_COOKIE_SECRET: "p7-synthetic-cookie-secret-0123456789abcdef",
   NEON_AUTH_APP_ORIGIN: origin,
   NEXT_TELEMETRY_DISABLED: "1",
+  // P9b Save to my teams needs Cloud teams switched on; the other journeys run with it off, as before.
+  ...(script.endsWith("strategy-save-journey.mjs") ? { EDENFORGE_CLOUD_TEAMS_DEVELOPMENT: "1" } : {}),
 };
 let server;
 let status = 1;

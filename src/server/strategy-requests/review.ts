@@ -202,3 +202,51 @@ export async function runReviewCommand(
     linkGeneration: Number(result.linkGeneration),
   };
 }
+
+/**
+ * The one proposal a Save to my teams copy may be made from (P9b).
+ *
+ * Read inside the copy's own transaction, after the team command's recovery
+ * fence, account lock and library lock, as a single statement: what it returns
+ * is the proposal as committed when the copy is decided, never what a client
+ * read earlier. Ownership comes from the session's account (`strategy_actor`),
+ * and the request and proposal must belong together.
+ *
+ * Hiding and blocking are enforced by the database's own row policy, which only
+ * shows a requester a proposal that is neither hidden nor of a blocked identity;
+ * excluding a proposal written by the requester's own account keeps the
+ * policy's author branch from ever applying, and the block is checked again
+ * explicitly. A row that does not come back is reported the same way whether it
+ * is missing, another account's, hidden, blocked or of another request, so
+ * nothing about a proposal leaks to anyone who may not copy it.
+ */
+export async function savableProposal(
+  tx: CollectionTransaction,
+  account: string,
+  requestId: string,
+  proposalId: string,
+) {
+  const generation = await strategyState(tx, account);
+  const [row] = (
+    await tx.execute(
+      sql`select p.content, p.revision, p.state
+        from edenforge.strategy_proposals p
+        join edenforge.strategy_requests r on r.id=p.request_id
+        where p.id=${proposalId}::uuid and p.request_id=${requestId}::uuid
+          and r.owner_id=(select edenforge.strategy_actor())
+          and p.contributor_id<>r.owner_id
+          and not exists (select 1 from edenforge.strategy_request_blocks b
+            where (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id))`,
+    )
+  ).rows;
+  return {
+    generation,
+    proposal: row
+      ? {
+          content: row.content as unknown,
+          revision: Number(row.revision),
+          state: String(row.state),
+        }
+      : null,
+  };
+}

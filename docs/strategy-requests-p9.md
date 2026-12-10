@@ -167,3 +167,89 @@ separate moderation budget or a higher requester ceiling.
   Screenshots and results go to `.playwright-cli/p9a/`, which is not
   committed. These are UI results against a fake service that follows the
   receipt contract, not server or database evidence.
+
+# Strategy Requests — P9b: Save to my teams
+
+The requester copies one proposal revision into their own Cloud teams. The copy is an independent team: later edits, withdrawal, hiding, blocking or deletion of the proposal never change it (D-P9-01..05, D15).
+
+## Contract
+
+`POST /api/teams` (Cloud teams route, unchanged gates) with a new operation:
+
+```json
+{
+  "generation": "<uuid>",
+  "commandId": "<uuidv7>",
+  "operation": {
+    "kind": "import-proposal",
+    "requestId": "<uuid>",
+    "proposalId": "<uuid>",
+    "revision": 3,
+    "confirmation": "<sha256, optional>"
+  }
+}
+```
+
+The client names a revision, never content. Acknowledgment: `{ generation, commandId, copy: "created" | "existing", teams: [{ teamId, revision }] }`. Refusals:
+
+| Status | Code                            | Meaning                                                                                                                         |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 404    | `proposal-unavailable`          | Missing, another account's, another request's, the requester's own, hidden, blocked or withdrawn: indistinguishable on purpose. |
+| 409    | `proposal-conflict`             | The proposal is not at that revision any more.                                                                                  |
+| 409    | `copy-confirmation`             | A copy of this revision existed and was deleted. `{ confirmation }` is returned; sending it back makes one new copy.            |
+| 409    | `team-capacity`                 | The library holds 50 teams.                                                                                                     |
+| 409    | `proposal-unsupported`          | The envelope is a newer version than this build reads.                                                                          |
+| 409    | `stale-generation`              | Recovery generation moved (restore).                                                                                            |
+| 503    | `strategy-requests-unavailable` | Strategy Requests off, not activated or fenced.                                                                                 |
+
+The operation additionally requires `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1`. No schema change, migration, grant or quota change.
+
+## Authorization and serialization
+
+`mutateTeams` already runs inside `withCollectionSession` (recovery fence lock 983042 shared, account lock, `edenforge.user_id`), checks the generation, takes the per-command lock and the receipt, then — for every non-edit operation — this account's library lock 983043. `import-proposal` runs after that lock:
+
+1. **Recovery first.** A team of this account filed under the revision's origin is returned as `existing`, whatever has happened to the proposal since. This only returns what the account already owns; it authorizes nothing new.
+2. **Authorization.** `savableProposal` (`src/server/strategy-requests/review.ts`) calls `strategyState` (READ COMMITTED, capability 4, activated) and reads the proposal in **one statement** under the runtime role's row policy: request owned by `strategy_actor()`, `request_id` matching, contributor not the owner (so the policy's author branch never applies and hidden rows stay invisible), and no block row. Then: `state='active'` and `revision` equal to the one asked for.
+3. **Tombstone**, then **capacity**, then the insert with `origin`.
+
+The runtime role has only column `SELECT` on proposals, so no row lock is taken and none is claimed. What holds instead: the authorization read is a single READ COMMITTED statement taken after the library lock. A withdrawal, revision, hide or block that commits before that statement is seen and refuses the copy; one that commits after it only has a read→write dependency from the copy (the copy read the old row; the other writer never reads anything the copy writes — teams, receipts, deletions). The history is therefore equivalent to the copy running first, at its read; the copy's serialization point is that statement. This is not atomicity with the proposal row, and the docs do not claim it: a copy authorized an instant before a withdrawal stays, which is D-P9-04's "a saved team is unaffected by any later change".
+
+Concurrent saves of one revision by the same account serialize on lock 983043; the second finds the first's origin and answers `existing`.
+
+## Origin, idempotency and tombstones
+
+- Origin: `sha256(["strategy-proposal", requestId, proposalId, revision])` in the existing `teams.origin` column. The leading label keeps it apart from Guest-library copies (`[libraryId, teamId]`). A newer revision has a different origin and becomes its own independent copy.
+- Same command again: the receipt replays the original answer. A different command for the same revision: `existing`, with the owner's current revision of that team (their edits are never overwritten).
+- **Deletion (decision D-P9b-01):** deleting the copy records the existing tombstone (`team_deletions.origin`). Saving that revision again never brings it back silently: the server answers `copy-confirmation` with `sha256(["strategy-proposal-again", account, origin])`, the same pattern Guest-library copies use; the client shows "Save a new copy?" and only an explicit confirmation (a new command carrying it) makes a new team with a new id. The deleted team is not restored.
+- Restore: the generation check refuses commands of the old generation (`stale-generation`); after a restore, teams and tombstones are whatever the backup holds, and the same rules apply to them.
+- Capacity is the existing 50-team rule and the existing 7-day receipt window/limit.
+
+## Copy and saved marker
+
+The saved marker is the P9a `save` marker command (`strategy_marker_command`, 24-hour receipts, its own daily budget, monotonic `requester_saved_revision`). It is a **separate** command sent by the client only after a confirmed copy, for exactly the copied revision and with the reader's generation (`src/features/strategy-requests/save-client.ts`). Both commands are held in the account's query cache (`strategySaveKey`) until their outcome is known, so a retry repeats the same identity; the cache entry leaves with the account.
+
+| Case                                      | Behaviour                                                                                                                                                                                                   |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Copy refused before creation              | Reported by outcome; nothing written; no marker sent.                                                                                                                                                       |
+| Copy committed, answer lost               | "Couldn’t confirm the save"; Try again replays the same command (receipt). After a reload a fresh command gets `existing`. No marker until confirmed.                                                       |
+| Copy committed, marker failed             | "Saved, not marked": the copy is reported as saved, never as failed. "Mark as saved" resends only the marker (same identity if its outcome was unknown). Quota refusal: explained, no repair offered today. |
+| Copy exists, marker missing (e.g. reload) | Saving again returns `existing` and sends the marker: the repair path.                                                                                                                                      |
+| Proposal advances before repair           | The marker names the copied revision, so the watermark stops there and "Updated since saved" shows.                                                                                                         |
+| Proposal withdrawn after copy             | The team stays; the reader shows the proposal as gone.                                                                                                                                                      |
+| Copied team deleted                       | Tombstone → "Save a new copy?" (D-P9b-01).                                                                                                                                                                  |
+| Generation changes mid-workflow           | `stale-generation` → "restored from a backup", read again; nothing written.                                                                                                                                 |
+
+The marker never runs before a confirmed copy, so the watermark never names a revision that was not copied; a failed marker never repeats the copy; and the marker is never treated as proof a team exists (the reader still offers Save, which returns `existing`).
+
+## UX
+
+- Reader action bar: Hide and Block stay secondary; **Save to my teams** is the primary action, shown only with Cloud teams for the account, never for a hidden proposal or a blocked contributor's, and enabled only on a coherent, fresh read (P9a authority) with no moderation pending. "Save again" when the shown revision is the saved one.
+- The dialog requires an explicit decision, says what is copied (formation, sidekicks, explanation) and what stays (guidance, videos), and that the destination is the requester's own Cloud teams. No Guest/device destination.
+- Outcomes: Saved, Already saved, Saved-not-marked, Save a new copy (deleted before), library full, changed since opened, unavailable, restored, unconfirmed. "Open in Team Builder" opens the confirmed team.
+- The dialog keeps the revision it was opened for; leaving the reader during a save does not cancel it, and opening Save again for that revision joins it.
+
+## Evidence (P9b)
+
+- Unit: `tests/strategy-requests-p9b.test.ts` (contract, D15, origin separation, client retries/outcomes/marker ordering).
+- Real database: `tests/strategy-requests-p9b.integration.ts` (`pnpm test:strategy-p9b`), on a throwaway database in a disposable QA branch with the P4 harness attestation. Covers authorization, cross-account/wrong-request, exact revision, generation, hidden/blocked/withdrawn, concurrent saves, owner edits, new revision, tombstone and confirmation, capacity, marker, and races with withdraw/revise/hide at the serialization point plus free-running copy-vs-withdraw. **Not run in this increment**: the authorized QA project has no disposable branch, and creating one needs separate approval.
+- Browser (mocked API): `tests/browser/strategy-save-journey.mjs`.

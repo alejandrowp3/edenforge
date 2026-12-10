@@ -42,7 +42,9 @@ export default function RequestsPage() {
   if (process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT !== "1") notFound();
   return (
     <Suspense fallback={<Pending />}>
-      <RequestsWorkspace />
+      <RequestsWorkspace
+        cloudTeams={process.env.EDENFORGE_CLOUD_TEAMS_DEVELOPMENT === "1"}
+      />
     </Suspense>
   );
 }

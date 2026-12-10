@@ -114,6 +114,16 @@ const operation = z.discriminatedUnion("kind", [
     kind: z.literal("import-share"),
     token: z.string().regex(shareTokenPattern),
   }),
+  // Save to my teams (P9b): a proposal resolved again on the server, inside the command's own transaction,
+  // from the requester's own request. The client names the revision it decided on, never its content.
+  z.strictObject({
+    kind: z.literal("import-proposal"),
+    requestId: z.uuid(),
+    proposalId: z.uuid(),
+    revision: z.number().int().min(1).max(2147483647),
+    /** Present only to make a copy of a revision whose earlier copy was deleted. */
+    confirmation: digest.optional(),
+  }),
   z.strictObject({
     kind: z.literal("copy-guest"),
     libraryId: stableId,

@@ -1,0 +1,768 @@
+// Usage: node tests/browser/strategy-save-journey.mjs <origin>
+//   (started by: node tests/browser/run-strategy-contribution.mjs <port> --script=tests/browser/strategy-save-journey.mjs)
+// P9b journeys over the real /requests route and Team Builder of a production build: the requester saves a proposal
+// to their own Cloud teams. The session, the P3/P4 requester API and /api/teams are deterministic fixtures answered
+// inside the browser (mocked UI evidence; no database: the transaction, authorization and race guarantees are proven
+// by tests/strategy-requests-p9b.integration.ts, not here). The fake keeps the observable rules of mutateTeams for
+// import-proposal: generation first, then the receipt (same identity and bytes replay the original answer), then the
+// origin (an existing copy of the revision is returned), then eligibility, then the tombstone confirmation, then
+// capacity. Markers never move a watermark back. Synthetic data only, local origins only.
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { catalogForms, checker, chromium, install, openRequest, watch } from "./strategy-public-harness.mjs";
+
+const origin = process.argv[2];
+assert.ok(origin && ["localhost", "127.0.0.1"].includes(new URL(origin).hostname), "Only local origins are allowed.");
+const out = path.resolve(".playwright-cli/p9b");
+const shots = path.join(out, "screenshots");
+fs.mkdirSync(shots, { recursive: true });
+const { results, check } = checker();
+const only = process.env.JOURNEY_ONLY ? new Set(process.env.JOURNEY_ONLY.split(",")) : null;
+const browser = await chromium.launch({ headless: true });
+const future = new Date(Date.now() + 3_600_000).toISOString();
+const person = (id, cloud = true) => ({ account: { id, name: `Traveller ${id}`, email: `${id}@example.test`, expiresAt: future }, cloud });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => new Date().toISOString();
+const distinct = [...new Map(catalogForms.slice(0, 40).map((f) => [f.identityId ?? f.id, f.id])).values()];
+const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+function uuidv7() {
+  const b = Buffer.from(randomUUID().replace(/-/g, ""), "hex");
+  const ms = BigInt(Date.now());
+  for (let i = 0; i < 6; i++) b[i] = Number((ms >> BigInt(8 * (5 - i))) & 0xffn);
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** One request of `owner`, its proposals, and the owner's Cloud teams library. */
+function service(owner) {
+  const base = openRequest("p9b", { videos: [] });
+  let generation = randomUUID();
+  const request = {
+    id: uuidv7(),
+    title: "Beat the Corrupted Guardian without healing",
+    description: base.description,
+    constraints: base.constraints,
+    status: "open",
+    createdAt: now(),
+    updatedAt: now(),
+    expiresAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    revision: 1,
+    snapshotVersion: 3,
+    linkGeneration: 1,
+    snapshot: base.snapshot,
+    snapshotRefreshedAt: now(),
+  };
+  const proposals = new Map();
+  const blocks = new Map();
+  const receipts = new Map();
+  const teamReceipts = new Map();
+  /** The owner's Cloud teams: teamId -> {team, revision, origin}. */
+  const library = new Map();
+  const tombstones = new Set();
+  const log = { copies: [], markers: [], moderation: [], teamPosts: [], external: [] };
+  // copyFail: "drop" | "after-commit" | {status, code}; copyDelay ms; markerFail likewise; beforeCopy: hook run
+  // just before the copy is decided (another writer committing first).
+  const control = { copyFail: null, copyDelay: 0, markerFail: null, markerDelay: 0, beforeCopy: null };
+  let handles = 0;
+
+  const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
+  const summary = () => ({
+    id: request.id,
+    title: request.title,
+    status: request.status,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+    expiresAt: request.expiresAt,
+    revision: request.revision,
+    snapshotVersion: request.snapshotVersion,
+    linkGeneration: request.linkGeneration,
+    unread: [...proposals.values()].filter(unreadOf).length,
+    proposals: [...proposals.values()].filter((p) => p.state === "active").length,
+  });
+  const detail = () => ({
+    ...summary(),
+    description: request.description,
+    constraints: request.constraints,
+    videos: [],
+    snapshot: request.snapshot,
+    snapshotRefreshedAt: request.snapshotRefreshedAt,
+    snapshotHistory: [],
+    keyVersionAvailable: true,
+  });
+  const row = (p) => ({
+    proposalId: p.proposalId,
+    handle: p.handle,
+    alias: p.alias,
+    content: p.state === "withdrawn" ? { version: 1, withdrawn: true } : p.content,
+    snapshotVersion: p.snapshotVersion,
+    revision: p.revision,
+    state: p.state,
+    earlierSnapshot: false,
+    unread: unreadOf(p),
+    seenRevision: p.seenRevision,
+    savedRevision: p.savedRevision,
+    savedAt: p.savedAt,
+    hidden: p.hidden,
+    blocked: blocks.has(p.handle),
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  });
+  const visible = (p, filter) => {
+    const blocked = blocks.has(p.handle);
+    if (filter === "hidden") return p.hidden || blocked;
+    if (filter === "new") return !p.hidden && !blocked && p.state === "active" && p.revision > p.seenRevision;
+    return !p.hidden && !blocked;
+  };
+  const touch = () => {
+    request.revision += 1;
+    request.updatedAt = now();
+  };
+
+  function marker(account, cmd) {
+    if (account !== owner) return [404, { error: "request-unavailable" }];
+    if (cmd.generation !== generation) return [409, { error: "stale-generation" }];
+    const raw = JSON.stringify(cmd);
+    const held = receipts.get(cmd.commandId);
+    if (held) return held.raw === raw ? [200, held.receipt] : [409, { error: "command-conflict" }];
+    const op = cmd.operation;
+    const p = proposals.get(op.proposalId);
+    if (!p) return [404, { error: "proposal-unavailable" }];
+    if (op.revision > p.revision) return [409, { error: "proposal-conflict" }];
+    let changed = op.revision > p.seenRevision;
+    p.seenRevision = Math.max(p.seenRevision, op.revision);
+    if (op.kind === "save") {
+      changed = changed || p.savedRevision === null || op.revision > p.savedRevision;
+      p.savedRevision = Math.max(p.savedRevision ?? 0, op.revision);
+      p.savedAt = now();
+    }
+    const receipt = { kind: op.kind, generation, commandId: cmd.commandId, requestId: request.id, proposalId: p.proposalId, revision: op.revision, seenRevision: p.seenRevision, savedRevision: p.savedRevision, savedAt: p.savedAt, changed };
+    receipts.set(cmd.commandId, { raw, receipt });
+    return [200, receipt];
+  }
+
+  function moderation(account, cmd) {
+    if (account !== owner) return [404, { error: "request-unavailable" }];
+    if (cmd.generation !== generation) return [409, { error: "stale-generation" }];
+    const op = cmd.operation;
+    if (op.expectedRevision !== request.revision) return [409, { error: "revision-conflict" }];
+    if (op.kind === "hide" || op.kind === "restore") proposals.get(op.proposalId).hidden = op.kind === "hide";
+    else if (op.kind === "block") blocks.set(op.handle, now());
+    else blocks.delete(op.handle);
+    touch();
+    return [200, { kind: op.kind, generation, commandId: cmd.commandId, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, linkGeneration: request.linkGeneration }];
+  }
+
+  const originOf = (op) => hash(["strategy-proposal", op.requestId, op.proposalId, op.revision]);
+  const confirmationOf = (o) => hash(["strategy-proposal-again", owner, o]);
+  /** mutateTeams, as far as this journey needs it. */
+  function teams(account, cmd) {
+    if (account !== owner) return [404, { error: "proposal-unavailable" }];
+    if (cmd.generation !== generation) return [409, { error: "stale-generation" }];
+    const raw = JSON.stringify(cmd);
+    const held = teamReceipts.get(cmd.commandId);
+    if (held) return held.raw === raw ? [200, held.receipt] : [409, { error: "command-id-reused" }];
+    const op = cmd.operation;
+    let result;
+    if (op.kind === "import-proposal") {
+      const o = originOf(op);
+      const kept = [...library.entries()].find(([, t]) => t.origin === o);
+      if (kept) result = { copy: "existing", teams: [{ teamId: kept[0], revision: kept[1].revision }] };
+      else {
+        control.beforeCopy?.();
+        control.beforeCopy = null;
+        const p = proposals.get(op.proposalId);
+        if (op.requestId !== request.id || !p || p.state !== "active" || p.hidden || blocks.has(p.handle)) return [404, { error: "proposal-unavailable" }];
+        if (p.revision !== op.revision) return [409, { error: "proposal-conflict" }];
+        if (tombstones.has(o) && op.confirmation !== confirmationOf(o)) return [409, { error: "copy-confirmation", confirmation: confirmationOf(o), findings: [{ previous: true }] }];
+        if (library.size + 1 > 50) return [409, { error: "team-capacity" }];
+        const id = randomUUID();
+        const t = p.content.team;
+        library.set(id, {
+          origin: o,
+          revision: 1,
+          team: {
+            version: 1,
+            id,
+            name: t.name,
+            ...(t.strategyNotes ? { strategyNotes: t.strategyNotes } : {}),
+            slots: t.slots.map((s) => ({ assignment: s.assignment ? { id: randomUUID(), formId: s.assignment.formId } : null })),
+            sidekicks: t.sidekicks,
+          },
+        });
+        result = { copy: "created", teams: [{ teamId: id, revision: 1 }] };
+      }
+    } else return [400, { error: "invalid-command" }];
+    const receipt = { generation, commandId: cmd.commandId, ...result };
+    teamReceipts.set(cmd.commandId, { raw, receipt });
+    return [200, receipt];
+  }
+
+  async function strategyHandler(route, url, req) {
+    const account = req.headers()["x-edenforge-account"];
+    const method = req.method();
+    const p = url.pathname;
+    if (p === "/api/strategy-requests" && method === "GET")
+      return route.fulfill({ json: { generation, openLimit: 3, retainedLimit: 20, unread: account === owner ? summary().unread : 0, requests: account === owner ? [summary()] : [] } });
+    const body = method === "POST" ? JSON.parse(req.postData() ?? "{}") : null;
+    const m = p.match(/^\/api\/strategy-requests\/([0-9a-f-]{36})(\/[a-z]+)?$/);
+    if (!m) return null;
+    if (m[1] !== request.id || account !== owner) return route.fulfill({ status: 404, json: { error: "request-unavailable" } });
+    if (!m[2] && method === "GET") return route.fulfill({ json: detail() });
+    if (m[2] === "/proposals" && method === "GET") {
+      const filter = url.searchParams.get("filter") ?? "all";
+      const rows = [...proposals.values()].filter((x) => visible(x, filter)).sort((a, b) => (a.proposalId < b.proposalId ? 1 : -1)).map(row);
+      return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, filter, proposals: rows, nextBefore: null, activeLimit: 100, perContributorLimit: 3 } });
+    }
+    if (m[2] === "/contributors" && method === "GET") {
+      const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
+        const mine = [...proposals.values()].filter((x) => x.handle === handle);
+        return { handle, alias: mine.at(-1).alias, aliasHistory: [mine.at(-1).alias], blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
+      });
+      return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, contributors } });
+    }
+    if (m[2] === "/moderation" && method === "POST") {
+      const kind = body.command.operation.kind;
+      if (kind === "seen" || kind === "save") {
+        log.markers.push(body.command);
+        if (kind === "save") {
+          const fail = control.markerFail;
+          const d = control.markerDelay;
+          control.markerFail = null;
+          control.markerDelay = 0;
+          if (d) await wait(d);
+          if (fail === "drop") return route.abort("failed");
+          if (fail) return route.fulfill({ status: fail.status, json: { error: fail.code } });
+        }
+        const [status, json] = marker(account, body.command);
+        return route.fulfill({ status, json });
+      }
+      log.moderation.push(body.command);
+      const [status, json] = moderation(account, body.command);
+      return route.fulfill({ status, json });
+    }
+    return null;
+  }
+
+  async function teamsHandler(route, req) {
+    const account = req.headers()["x-edenforge-account"];
+    if (req.method() === "GET")
+      return route.fulfill({ json: { generation, teams: account === owner ? [...library.values()].map(({ team, revision }) => ({ team, revision })) : [] } });
+    const cmd = JSON.parse(req.postData() ?? "{}");
+    log.teamPosts.push(cmd);
+    if (cmd.operation?.kind === "import-proposal") log.copies.push(cmd);
+    const fail = control.copyFail;
+    const d = control.copyDelay;
+    control.copyFail = null;
+    control.copyDelay = 0;
+    if (d) await wait(d);
+    if (fail === "drop") return route.abort("failed");
+    if (fail && typeof fail === "object") return route.fulfill({ status: fail.status, json: { error: fail.code } });
+    const [status, json] = teams(account, cmd);
+    // "after-commit": the copy committed, but its answer was lost.
+    if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
+    return route.fulfill({ status, json });
+  }
+
+  function seed(alias, name, over = {}) {
+    const handle = over.handle ?? ++handles;
+    const formIds = distinct.slice(handle % 5, (handle % 5) + 4);
+    const p = {
+      proposalId: uuidv7(),
+      handle,
+      alias,
+      content: {
+        version: 1,
+        team: {
+          version: 1,
+          name,
+          strategyNotes: over.notes ?? "Break the barrier, then burst.",
+          slots: Array.from({ length: 6 }, (_, i) => ({ assignment: formIds[i] ? { formId: formIds[i] } : null })),
+          sidekicks: { main: null, sub: null },
+        },
+        guidance: { phases: [{ title: "Opening", steps: [{ text: "Shield first", turn: 1 }, { text: "Burst on turn three", turn: 3 }] }] },
+        videos: [{ id: "dQw4w9WgXcQ", note: "The opening" }],
+      },
+      snapshotVersion: request.snapshotVersion,
+      revision: over.revision ?? 1,
+      seenRevision: over.seenRevision ?? 0,
+      savedRevision: over.savedRevision ?? null,
+      savedAt: over.savedRevision ? now() : null,
+      hidden: over.hidden ?? false,
+      state: "active",
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    proposals.set(p.proposalId, p);
+    return p;
+  }
+  return {
+    request,
+    proposals,
+    library,
+    tombstones,
+    blocks,
+    log,
+    control,
+    seed,
+    strategyHandler,
+    teamsHandler,
+    originOf,
+    restore: () => void (generation = randomUUID()),
+    edit: (p, name) => {
+      p.content = { ...p.content, team: { ...p.content.team, name } };
+      p.revision += 1;
+      p.updatedAt = now();
+    },
+    withdraw: (p) => {
+      p.state = "withdrawn";
+      p.revision += 1;
+    },
+    deleteTeam: (teamId) => {
+      tombstones.add(library.get(teamId).origin);
+      library.delete(teamId);
+    },
+    fill: (n) => {
+      for (let i = 0; i < n; i++) {
+        const id = randomUUID();
+        library.set(id, { origin: null, revision: 1, team: { version: 1, id, name: `Filler ${i + 1}`, slots: Array.from({ length: 6 }, () => ({ assignment: null })), sidekicks: { main: null, sub: null } } });
+      }
+    },
+  };
+}
+
+async function start({ width = 1280, height = 900, account = "owner-a", cloud = true, api } = {}) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  api ??= service(account);
+  const installed = await install(context, origin, { resolve: {}, session: person(account, cloud) });
+  await context.route(/\/api\/strategy-requests(\/[^?]*)?(\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/strategy-requests/contributions") || url.pathname === "/api/strategy-requests/resolve") return route.fallback();
+    const done = await api.strategyHandler(route, url, route.request());
+    if (done === null) return route.fallback();
+  });
+  await context.route(/\/api\/teams(\?.*)?$/, (route) => api.teamsHandler(route, route.request()));
+  const page = await context.newPage();
+  const problems = await watch(page);
+  return { context, page, problems, api, ...installed };
+}
+
+const finish = async (ctx, label) => {
+  await ctx.problems.collect();
+  check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
+  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|409|404|429|ERR_FAILED/.test(l));
+  check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
+  check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
+  await ctx.context.close();
+};
+const run = async (key, label, body, opts) => {
+  if (only && !only.has(key)) return;
+  const ctx = await start(opts);
+  try {
+    await body(ctx);
+  } catch (error) {
+    check(false, `${label}: threw ${String(error?.stack ?? error).slice(0, 600)}`);
+    await ctx.page.screenshot({ path: path.join(shots, `fail-${key}.png`) }).catch(() => {});
+  }
+  await finish(ctx, label);
+};
+
+const openReader = async (ctx, p) => {
+  await ctx.page.goto(`${origin}/requests?r=${ctx.api.request.id}&proposal=${p.proposalId}`);
+  await ctx.page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+};
+const settle = async (page) => {
+  await page.waitForFunction(() => !document.body.textContent.includes("Checking for the latest version"), null, { timeout: 20000 }).catch(() => {});
+  await wait(900);
+};
+const until = async (fn, ms = 10000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await fn()) return true;
+  return false;
+};
+const saveButton = (page) => page.locator("[data-save]");
+const dialog = (page) => page.getByRole("dialog");
+const openSave = async (page) => {
+  await page.waitForFunction(() => document.querySelector("[data-save]") && !document.querySelector("[data-save]").disabled, null, { timeout: 15000 });
+  await saveButton(page).click();
+  await dialog(page).waitFor();
+};
+const confirmSave = async (page) => {
+  await page.locator("[data-save-confirm]").click();
+};
+const outcome = async (page) => {
+  await page.waitForFunction(() => document.querySelector("[data-save-outcome]"), null, { timeout: 20000 });
+  return page.locator("[data-save-outcome]").first().getAttribute("data-save-outcome");
+};
+const closeDialog = async (page) => {
+  await page.keyboard.press("Escape");
+  await dialog(page).waitFor({ state: "detached" });
+  await wait(300);
+};
+const saves = (api) => api.log.markers.filter((m) => m.operation.kind === "save");
+const reread = async (page) => {
+  await page.reload();
+  await settle(page);
+};
+
+/* ------------------------------------------------ 1. authorized save: confirm, copy, marker, navigation */
+await run("save", "P9b 1 save", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Lantern Scholar", "Barrier break, then burst");
+  await openReader(ctx, p);
+  await settle(page);
+  const bar = page.locator(".sticky").filter({ hasText: "private to you and them" });
+  const labels = await bar.getByRole("button").allInnerTexts();
+  check(labels.join("|") === "Hide|Block|Save to my teams", `1: the action bar offers Hide, Block and the primary Save (${labels.join("|")})`);
+  check((await saveButton(page).getAttribute("class")).includes("primary") || (await saveButton(page).evaluate((b) => getComputedStyle(b).backgroundImage !== "none")), "1: Save is the primary action");
+  await openSave(page);
+  const text = (await dialog(page).innerText()).replace(/\s+/g, " ");
+  check(/Copied Formation, Main and Sub Sidekick and the “why this team” explanation/.test(text), "1: the dialog says what is copied");
+  check(/Stays with the proposal Combat guidance \(2 steps\) and 1 video reference/.test(text), `1: the dialog says guidance and videos stay with the proposal (${text.slice(0, 260)})`);
+  check(/Cloud teams/.test(text) && !/This device|Guest library/.test(text), "1: Cloud teams only, no Guest library destination");
+  check(await page.evaluate(() => !!document.activeElement?.closest("dialog")), "1: focus moves into the dialog");
+  check(api.log.copies.length === 0, "1: opening the dialog sends nothing");
+  await closeDialog(page);
+  check(api.log.copies.length === 0, "1: Escape cancels without a copy");
+  check(await page.evaluate(() => document.activeElement?.hasAttribute("data-save")), "1: focus returns to Save");
+  await openSave(page);
+  await wait(600);
+  await page.screenshot({ path: path.join(shots, "save-confirm-1280-light.png") });
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "1: the first save reports Saved");
+  check(await until(() => saves(api).length === 1), "1: one saved marker follows the copy");
+  const copy = api.log.copies[0];
+  check(api.log.copies.length === 1 && Object.keys(copy.operation).sort().join() === "kind,proposalId,requestId,revision", `1: the copy command names only request, proposal and revision (${Object.keys(copy.operation)})`);
+  check(copy.operation.revision === p.revision && saves(api)[0].operation.revision === p.revision, "1: copy and marker name the revision on screen");
+  check(copy.generation === saves(api)[0].generation, "1: copy and marker share the reader's generation");
+  check(api.library.size === 1, "1: the library holds one new team");
+  const [team] = [...api.library.values()];
+  check(!JSON.stringify(team.team).includes("Shield first") && !JSON.stringify(team.team).includes("dQw4w9WgXcQ"), "1: D15: guidance and videos stay with the proposal");
+  check(team.team.strategyNotes === "Break the barrier, then burst.", "1: D15: the explanation is copied");
+  const dialogText = await dialog(page).innerText();
+  check(/independent team in your Cloud teams/.test(dialogText) && /stays even if the proposal is withdrawn/.test(dialogText), "1: the outcome explains the independent Cloud copy");
+  await wait(500);
+  await page.screenshot({ path: path.join(shots, "save-done-1280-light.png") });
+  await closeDialog(page);
+  await page.waitForFunction(() => document.querySelector("[data-save]")?.getAttribute("data-save") === "again", null, { timeout: 15000 });
+  const chips = await page.locator("[data-reader-chips]").innerText();
+  check(/Saved rev 1/.test(chips) && !/Updated since saved/.test(chips), `1: the reader shows Saved rev 1 (${chips.replace(/\s+/g, " ")})`);
+  check((await saveButton(page).innerText()).trim() === "Save again", "1: the action becomes Save again");
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "existing", "1: saving the same revision again reports Already saved");
+  check(api.library.size === 1, "1: no second copy");
+  await page.getByRole("button", { name: "Open in Team Builder" }).click();
+  await page.waitForURL(/\/teams/, { timeout: 20000 });
+  await page.getByText("Barrier break, then burst").first().waitFor({ timeout: 20000 });
+  check(true, "1: Open in Team Builder shows the saved team");
+});
+
+/* ------------------------------------------------ 2. lost response: the same command again, never a second copy */
+await run("lost", "P9b 2 lost response", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Lantern Scholar", "Lost answer team");
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  api.control.copyFail = "after-commit";
+  await confirmSave(page);
+  check((await outcome(page)) === "uncertain", "2: a lost answer is reported as unconfirmed");
+  check(api.library.size === 1 && saves(api).length === 0, "2: the copy committed, no marker was sent for an unconfirmed copy");
+  const text = await dialog(page).innerText();
+  check(/couldn’t confirm the save/.test(text) && /can’t create a second copy/.test(text), "2: the message says a retry is safe");
+  await page.getByRole("button", { name: "Try again" }).click();
+  check((await outcome(page)) === "created", "2: the retry replays the original answer");
+  check(api.log.copies.length === 2 && api.log.copies[0].commandId === api.log.copies[1].commandId && JSON.stringify(api.log.copies[0]) === JSON.stringify(api.log.copies[1]), "2: the retry repeats the exact command");
+  check(api.library.size === 1, "2: still one team");
+  check(await until(() => saves(api).length === 1), "2: the marker follows the confirmed copy");
+  // A dropped connection before the server ran anything, then a new reader after a reload.
+  await closeDialog(page);
+  const q = api.seed("Tidecaller", "Dropped then reloaded");
+  await openReader(ctx, q);
+  await settle(page);
+  await openSave(page);
+  api.control.copyFail = "after-commit";
+  await confirmSave(page);
+  check((await outcome(page)) === "uncertain", "2: unconfirmed again");
+  await page.reload();
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "existing", "2: after a reload a fresh command finds the copy the lost one made");
+  check([...api.library.values()].filter((t) => t.origin === api.originOf({ requestId: api.request.id, proposalId: q.proposalId, revision: 1 })).length === 1, "2: one team for that revision");
+});
+
+/* ------------------------------------------------ 3. marker failure: partial outcome, safe repair */
+await run("marker", "P9b 3 marker failure", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Lantern Scholar", "Marker trouble");
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "3: the copy is reported as saved");
+  await page.locator("[data-save-marker]").waitFor({ timeout: 10000 });
+  const text = await dialog(page).innerText();
+  check(/Saved, not marked/.test(text) && /Your team isn’t affected/.test(text), "3: the partial outcome is explained, not reported as a failed copy");
+  check(p.savedRevision === null, "3: the watermark did not move");
+  await wait(400);
+  await page.screenshot({ path: path.join(shots, "save-partial-1280-light.png") });
+  await page.getByRole("button", { name: "Mark as saved" }).click();
+  await page.waitForFunction(() => !document.querySelector("[data-save-marker]") && document.querySelector("[data-save-outcome]"), null, { timeout: 10000 });
+  check(api.log.copies.length === 1, "3: repairing the marker never sends the copy again");
+  check(saves(api).length === 2 && saves(api)[0].commandId === saves(api)[1].commandId, "3: an unknown marker outcome is retried with the same identity");
+  check(p.savedRevision === 1, "3: the marker now records revision 1");
+  await closeDialog(page);
+  // Quota: no automatic repair offered; the team stays.
+  const q = api.seed("Tidecaller", "Out of markers");
+  await openReader(ctx, q);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 429, code: "quota-exceeded" };
+  await confirmSave(page);
+  await page.locator("[data-save-marker]").waitFor({ timeout: 10000 });
+  check(/today’s limit/.test(await dialog(page).innerText()), "3: a marker quota refusal is explained");
+  check((await page.getByRole("button", { name: "Mark as saved" }).count()) === 0, "3: no repair is offered past the quota");
+  await closeDialog(page);
+  // Repair later: the copy exists, the marker is missing; saving again returns it and marks it.
+  await reread(page);
+  check((await saveButton(page).getAttribute("data-save")) === "save", "3: the reader still offers Save: the marker is not proof either way");
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "existing", "3: saving again returns the existing copy");
+  check(await until(() => q.savedRevision === 1), "3: and repairs the marker");
+  check([...api.library.values()].length === 2, "3: still one team per proposal");
+});
+
+/* ------------------------------------------------ 4. a newer revision, the proposal moving during repair, deletion */
+await run("revisions", "P9b 4 revisions and tombstones", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Lantern Scholar", "Version one", { savedRevision: null });
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "4: revision 1 saved");
+  await closeDialog(page);
+  const first = [...api.library.keys()][0];
+  api.library.get(first).team.name = "My own edit";
+  api.library.get(first).revision = 3;
+  api.edit(p, "Version two");
+  await reread(page);
+  const chips = await page.locator("[data-reader-chips]").innerText();
+  check(/Saved rev 1/.test(chips) && /Updated since saved/.test(chips), "4: Updated since saved after the contributor edits");
+  check((await saveButton(page).getAttribute("data-save")) === "save", "4: Save to my teams is offered for the new revision");
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "4: revision 2 is a new, independent copy");
+  check(api.library.size === 2 && api.library.get(first).team.name === "My own edit" && api.library.get(first).revision === 3, "4: the owner's edits to the first copy are kept");
+  check(await until(() => p.savedRevision === 2), "4: the watermark moves to the copied revision 2");
+  await closeDialog(page);
+  // The copied team is deleted: saving again needs an explicit decision.
+  const second = [...api.library.entries()].find(([, t]) => t.team.name === "Version two")[0];
+  api.deleteTeam(second);
+  await reread(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "deleted-before", "4: a deleted copy is not brought back silently");
+  check(api.library.size === 1, "4: nothing was created yet");
+  await wait(300);
+  await page.screenshot({ path: path.join(shots, "save-deleted-1280-light.png") });
+  await page.getByRole("button", { name: "Save a new copy" }).click();
+  check((await outcome(page)) === "created", "4: the confirmed decision makes one new copy");
+  check(api.library.size === 2 && !api.library.has(second), "4: a new team, not the deleted one");
+  const confirmed = api.log.copies.at(-1);
+  check(typeof confirmed.operation.confirmation === "string" && confirmed.commandId !== api.log.copies.at(-2).commandId, "4: the confirmation is a new command");
+});
+
+/* ------------------------------------------------ 5. refusals: full, stale, withdrawn, generation */
+await run("refusals", "P9b 5 refusals", async (ctx) => {
+  const { page, api } = ctx;
+  api.fill(50);
+  const p = api.seed("Lantern Scholar", "No room");
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "library-full", "5: a full library is reported");
+  check(/50 teams/.test(await dialog(page).innerText()) && saves(api).length === 0, "5: it names the limit, and no marker is sent");
+  await wait(300);
+  await page.screenshot({ path: path.join(shots, "save-full-1280-light.png") });
+  await closeDialog(page);
+  for (const id of [...api.library.keys()].slice(0, 3)) api.library.delete(id);
+
+  // The proposal moves between the read and the decision.
+  await openSave(page);
+  api.control.beforeCopy = () => api.edit(p, "Moved on");
+  await confirmSave(page);
+  check((await outcome(page)) === "stale-revision", "5: a revision that moved on is refused");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.getByRole("heading", { name: "Moved on" }).waitFor({ timeout: 15000 });
+  check(true, "5: Read it again shows the newer revision");
+  await settle(page);
+
+  // Withdrawn while deciding.
+  await openSave(page);
+  api.control.beforeCopy = () => api.withdraw(p);
+  await confirmSave(page);
+  check((await outcome(page)) === "unavailable", "5: a withdrawn proposal can't be saved");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.locator("[data-proposal-gone]").waitFor({ timeout: 15000 });
+  check(true, "5: the reader then says it is gone");
+
+  // Hidden elsewhere while deciding.
+  const h = api.seed("Tidecaller", "Hidden elsewhere");
+  await openReader(ctx, h);
+  await settle(page);
+  await openSave(page);
+  api.control.beforeCopy = () => (h.hidden = true);
+  await confirmSave(page);
+  check((await outcome(page)) === "unavailable", "5: hidden in another tab: refused");
+
+  // A restore between the read and the decision.
+  const g = api.seed("Quiet One", "Restored meanwhile");
+  await openReader(ctx, g);
+  await settle(page);
+  await openSave(page);
+  api.restore();
+  await confirmSave(page);
+  check((await outcome(page)) === "generation-changed", "5: a restored service refuses the old generation");
+  check(/restored from a backup/.test(await dialog(page).innerText()), "5: and says so");
+  const before = api.library.size;
+  check(before === 47, `5: none of the refusals wrote a team (${before})`);
+});
+
+/* ------------------------------------------------ 6. hidden, blocked, Guest and stale reads never offer a copy */
+await run("eligibility", "P9b 6 eligibility", async (ctx) => {
+  const { page, api } = ctx;
+  const hidden = api.seed("Loud One", "Hidden team", { hidden: true });
+  const blocked = api.seed("Blocked One", "Blocked team");
+  api.blocks.set(blocked.handle, now());
+  for (const p of [hidden, blocked]) {
+    await openReader(ctx, p);
+    await settle(page);
+    check((await saveButton(page).count()) === 0, `6: no Save for a ${p === hidden ? "hidden" : "blocked"} proposal`);
+  }
+  // Copy made, then hidden: the team stays.
+  const kept = api.seed("Night Owl", "Saved then hidden");
+  await openReader(ctx, kept);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  await outcome(page);
+  await closeDialog(page);
+  kept.hidden = true;
+  api.withdraw(kept);
+  check(api.library.size === 1, "6: a copy survives a later hide and withdrawal");
+});
+await run("guest", "P9b 6 no Cloud teams", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Night Owl", "No cloud here");
+  await openReader(ctx, p);
+  await settle(page);
+  check((await saveButton(page).count()) === 0, "6: without Cloud teams for the account there is no Save");
+  const labels = await page.locator(".sticky").filter({ hasText: "private to you and them" }).getByRole("button").allInnerTexts();
+  check(labels.join("|") === "Hide|Block", "6: the P9a bar is unchanged");
+}, { cloud: false });
+
+/* ------------------------------------------------ 7. pending work: navigation, A→B→A */
+await run("pending", "P9b 7 pending work", async (ctx) => {
+  const { page, api } = ctx;
+  const a = api.seed("Lantern Scholar", "Team A");
+  const b = api.seed("Tidecaller", "Team B");
+  await openReader(ctx, a);
+  await settle(page);
+  await openSave(page);
+  api.control.copyDelay = 5000;
+  await confirmSave(page);
+  await page.locator('[data-save-phase="working"]').waitFor();
+  check(await dialog(page).getByRole("button", { name: /close/i }).isDisabled().catch(() => true), "7: the dialog can't be dismissed while the copy is in flight");
+  // A→B→A: the reader is left through history while the copy is still on its way.
+  await page.evaluate((id) => {
+    const u = new URL(location.href);
+    u.searchParams.set("proposal", id);
+    history.pushState(null, "", u);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, b.proposalId);
+  await page.locator(`[data-proposal-reader="${b.proposalId}"]`).waitFor({ timeout: 15000 });
+  check((await dialog(page).count()) === 0, "7: the other proposal opens without the dialog");
+  await page.goBack();
+  await page.locator(`[data-proposal-reader="${a.proposalId}"]`).waitFor({ timeout: 15000 });
+  await settle(page);
+  await openSave(page);
+  const phase = await page.locator("[data-save-phase]").getAttribute("data-save-phase");
+  check(phase === "working" || phase === "result", `7: opening Save again joins the running save (${phase})`);
+  check((await outcome(page)) === "created", "7: it reports the one copy");
+  check(api.log.copies.length === 1 && api.library.size === 1, "7: one command, one team");
+  check(await until(() => saves(api).length === 1 && a.savedRevision === 1), "7: one marker, for A");
+  check(b.savedRevision === null, "7: B was not touched");
+});
+
+/* ------------------------------------------------ 8. layouts, themes, keyboard */
+for (const [width, height] of [[320, 740], [390, 844], [820, 1180], [1280, 900]])
+  for (const theme of ["light", "dark"])
+    await run("layout", `P9b 8 ${width} ${theme}`, async (ctx) => {
+      const { page, api } = ctx;
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      const p = api.seed("Wandering Lantern Scholar", "A team name long enough to wrap on the narrowest supported width", { revision: 2, seenRevision: 1, savedRevision: 1 });
+      await openReader(ctx, p);
+      await settle(page);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check((await overflow()) <= 0, `8 ${width} ${theme}: the reader has no horizontal overflow`);
+      const box = await saveButton(page).boundingBox();
+      check(box && box.height >= 44 - 0.5, `8 ${width} ${theme}: Save is at least 44px tall`);
+      const barHeight = await page.locator(".sticky").filter({ hasText: "private to you and them" }).evaluate((e) => e.getBoundingClientRect().height);
+      check(barHeight <= (width < 768 ? 190 : 90), `8 ${width} ${theme}: the action bar stays compact (${Math.round(barHeight)}px)`);
+      const covered = await page.evaluate(async () => {
+        const owner = [...document.querySelectorAll(".sticky")].find((e) => e.textContent.includes("private to you and them"));
+        const bad = [];
+        for (let y = 0; y < document.scrollingElement.scrollHeight; y += 97) {
+          window.scrollTo(0, y);
+          await new Promise((r) => requestAnimationFrame(r));
+          const r = owner.getBoundingClientRect();
+          for (const x of [r.left + 12, r.left + r.width / 2, r.right - 12]) {
+            const hit = document.elementFromPoint(x, r.top + 4);
+            if (hit && !owner.contains(hit)) bad.push(y);
+          }
+        }
+        window.scrollTo(0, 0);
+        return bad.length;
+      });
+      check(covered === 0, `8 ${width} ${theme}: nothing draws over the action bar`);
+      await page.screenshot({ path: path.join(shots, `reader-${width}-${theme}.png`) });
+      // Keyboard: Save opens the dialog, focus moves in and stays, Escape returns it and sends nothing.
+      await saveButton(page).focus();
+      await page.keyboard.press("Enter");
+      await dialog(page).waitFor();
+      check(await page.evaluate(() => !!document.activeElement?.closest("dialog")), `8 ${width} ${theme}: focus moves into the dialog`);
+      for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+      check(await page.evaluate(() => !!document.activeElement?.closest("dialog")), `8 ${width} ${theme}: Tab stays inside the dialog`);
+      check((await overflow()) <= 0, `8 ${width} ${theme}: the dialog has no horizontal overflow`);
+      await wait(500);
+      await page.screenshot({ path: path.join(shots, `save-dialog-${width}-${theme}.png`) });
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+      await wait(300);
+      check(await page.evaluate(() => document.activeElement?.hasAttribute("data-save")), `8 ${width} ${theme}: focus returns to Save`);
+      check(api.log.copies.length === 0, `8 ${width} ${theme}: Escape sends nothing`);
+      // The outcome, through the keyboard.
+      await saveButton(page).focus();
+      await page.keyboard.press("Enter");
+      await page.locator("[data-save-confirm]").focus();
+      await page.keyboard.press("Enter");
+      check((await outcome(page)) === "created", `8 ${width} ${theme}: saved through the keyboard`);
+      await wait(500);
+      check((await overflow()) <= 0, `8 ${width} ${theme}: the outcome has no horizontal overflow`);
+      await page.screenshot({ path: path.join(shots, `save-outcome-${width}-${theme}.png`) });
+    }, { width, height });
+
+await browser.close();
+console.log(`\n${results.passed} passed, ${results.failed.length} failed`);
+for (const f of results.failed) console.log("  FAIL " + f);
+fs.writeFileSync(path.join(out, "results.json"), JSON.stringify(results, null, 2));
+process.exit(results.failed.length ? 1 : 0);

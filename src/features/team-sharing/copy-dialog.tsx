@@ -40,7 +40,8 @@ type Phase =
   | { kind: "reconcile" }
   | { kind: "done"; destination: Destination };
 
-function Seal() {
+/** The confirmation seal of a completed copy; shared with Save to my teams (P9b). */
+export function Seal() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const seal = ref.current;

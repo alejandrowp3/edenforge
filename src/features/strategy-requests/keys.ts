@@ -64,3 +64,9 @@ export function clearStrategyAccount(client: QueryClient, account: string) {
   void client.cancelQueries({ queryKey: key });
   client.removeQueries({ queryKey: key });
 }
+/**
+ * Save to my teams (P9b): the copy and marker commands of this account whose
+ * outcome is not settled yet, so a retry repeats the same command. Never persisted.
+ */
+export const strategySaveKey = (account: string) =>
+  [...strategyPrivateKey(account), "save-work"] as const;

@@ -29,7 +29,14 @@ import {
   setSidekick,
 } from "../../features/team-builder/operations.ts";
 import { copyPublicTeam } from "../../features/team-sharing/copy.ts";
+import { readProposalEnvelope } from "../../features/strategy-requests/schema.ts";
+import {
+  proposalOriginParts,
+  proposalTeam,
+} from "../../features/strategy-requests/save.ts";
 import { resolveTeamShare } from "../team-sharing/service.ts";
+import { savableProposal } from "../strategy-requests/review.ts";
+import { StrategyFailure } from "../strategy-requests/service.ts";
 import type { CollectionTransaction } from "./collection.ts";
 
 export class TeamFailure extends Error {
@@ -57,6 +64,8 @@ type TeamRow = {
 type Acknowledgment = {
   teams?: { teamId: string; revision: number; sourceId?: string }[];
   deleted?: string;
+  /** import-proposal: a new copy, or the copy this account already holds of that revision. */
+  copy?: "created" | "existing";
 };
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -198,12 +207,106 @@ function teamPayload(team: Team) {
   return payload;
 }
 
-async function insertTeam(tx: CollectionTransaction, user: string, team: Team) {
+async function insertTeam(
+  tx: CollectionTransaction,
+  user: string,
+  team: Team,
+  origin: string | null = null,
+) {
   const payload = teamPayload(team);
   await tx.execute(
-    sql`insert into edenforge.teams(user_id,team_id,revision,team) values (${user},${team.id}::uuid,1,${payload}::jsonb)`,
+    sql`insert into edenforge.teams(user_id,team_id,revision,team,origin) values (${user},${team.id}::uuid,1,${payload}::jsonb,${origin})`,
   );
   return { teamId: team.id, revision: 1 };
+}
+
+/** The origin a copy of one proposal revision is filed under; see `proposalOriginParts`. */
+export const proposalOrigin = (
+  requestId: string,
+  proposalId: string,
+  revision: number,
+) => hash(proposalOriginParts(requestId, proposalId, revision));
+/** What a requester confirms to copy again a revision whose earlier copy they deleted. */
+export const proposalConfirmation = (user: string, origin: string) =>
+  hash(["strategy-proposal-again", user, origin]);
+
+/**
+ * Save to my teams (P9b). Runs under the recovery fence, the account lock and this account's library lock, so
+ * two saves of one revision, by retry or from two tabs, are decided one after the other.
+ *
+ * A copy this account already holds of the revision is returned as it is, whatever has happened to the proposal
+ * since: that recovers a completed copy and authorizes nothing new. A new copy is authorized only by the
+ * proposal as read here, in this transaction (`savableProposal`): the requester's own request, the exact revision
+ * asked for, active, neither hidden nor blocked. The team is built from that server-side content alone.
+ */
+async function importProposal(
+  tx: CollectionTransaction,
+  user: string,
+  op: Extract<TeamCommand["operation"], { kind: "import-proposal" }>,
+): Promise<Acknowledgment> {
+  if (process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT !== "1")
+    throw new TeamFailure(503, "strategy-requests-unavailable");
+  const origin = proposalOrigin(op.requestId, op.proposalId, op.revision);
+  const [kept] = (
+    await tx.execute(
+      sql`select team_id, revision from edenforge.teams where user_id=${user} and origin=${origin} order by team_id limit 1`,
+    )
+  ).rows;
+  if (kept)
+    return {
+      copy: "existing",
+      teams: [
+        { teamId: String(kept.team_id), revision: Number(kept.revision) },
+      ],
+    };
+  let read: Awaited<ReturnType<typeof savableProposal>>;
+  try {
+    read = await savableProposal(tx, user, op.requestId, op.proposalId);
+  } catch (error) {
+    if (error instanceof StrategyFailure)
+      throw new TeamFailure(error.status, error.code);
+    throw error;
+  }
+  const { proposal } = read;
+  if (!proposal || proposal.state !== "active")
+    throw new TeamFailure(404, "proposal-unavailable");
+  if (proposal.revision !== op.revision)
+    throw new TeamFailure(409, "proposal-conflict");
+  const envelope = readProposalEnvelope(proposal.content);
+  if (envelope.status !== "supported")
+    throw new TeamFailure(409, "proposal-unsupported");
+  // A deleted copy is never brought back silently: the same explicit confirmation a Guest library copy needs.
+  const [deleted] = (
+    await tx.execute(
+      sql`select 1 from edenforge.team_deletions where user_id=${user} and origin=${origin} limit 1`,
+    )
+  ).rows;
+  if (deleted) {
+    const confirmation = proposalConfirmation(user, origin);
+    if (op.confirmation !== confirmation)
+      throw new TeamFailure(409, "copy-confirmation", {
+        confirmation,
+        findings: [{ previous: true }],
+      });
+  }
+  const [row] = (
+    await tx.execute(
+      sql`select count(*) as count from edenforge.teams where user_id=${user}`,
+    )
+  ).rows;
+  if (Number(row.count) + 1 > maxGuestTeams)
+    throw new TeamFailure(409, "team-capacity");
+  return {
+    copy: "created",
+    teams: [
+      await insertTeam(
+        tx,
+        user,
+        proposalTeam(envelope.value, randomUUID),
+        origin,
+      ),
+    ],
+  };
 }
 const copy = (team: Team, name?: string) =>
   duplicateTeam(
@@ -227,6 +330,7 @@ async function execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${user},983043))`,
     );
   }
+  if (op.kind === "import-proposal") return importProposal(tx, user, op);
   if (op.kind === "import-share") {
     if (process.env.EDENFORGE_TEAM_SHARING_DEVELOPMENT !== "1")
       throw new TeamFailure(503, "team-sharing-unavailable");
