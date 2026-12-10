@@ -899,6 +899,7 @@ export function EditContribution({
         contributionsHref="/requests?view=contributions"
         onReloadLatest={() => void query.refetch()}
         onOpenHeld={onOpenHeld}
+        readAt={query.dataUpdatedAt}
         done={() => (
           <Button variant="primary" onClick={onDone}>
             Back to my contribution

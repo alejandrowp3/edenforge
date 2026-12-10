@@ -98,8 +98,22 @@ type Notice = {
   title?: string;
   message: string;
   /** A way forward that the notice offers. */
-  action?: "reload-latest" | "open-existing";
+  action?: "reload-latest" | "open-existing" | "reread";
 };
+
+/**
+ * What the author owes after the server refused a send for a restored service
+ * (stale-generation). An edit needs a successful read of the proposal itself;
+ * a new proposal needs a successful read of the request and then an explicit
+ * review. Until then nothing is sent, whatever happens to the notice.
+ */
+type Recovery = { kind: "reload"; readAt?: number } | { kind: "reread" };
+const restoredMessage = {
+  reload:
+    "EdenForge was restored since you opened this proposal. Load the latest version before saving: your changes here are kept for you to review.",
+  reread:
+    "EdenForge was restored since you started. Read the request again and check your team against it before sending. Your draft is kept.",
+} as const;
 
 const scopeOf = (target: BuilderTarget): DraftScope =>
   target.mode === "new"
@@ -179,6 +193,7 @@ export function ContributionBuilder({
   done,
   onReloadLatest,
   onOpenHeld,
+  readAt,
 }: {
   account: string;
   target: BuilderTarget;
@@ -198,6 +213,8 @@ export function ContributionBuilder({
   onReloadLatest?: () => void;
   /** Where the workspace can open another proposal's unresolved workflow. */
   onOpenHeld?: (held: Held) => void;
+  /** Edit only: when the proposal this editor shows was last read successfully. */
+  readAt?: number;
 }) {
   const [start] = useState(() =>
     initialState(account, target, initial.version),
@@ -205,6 +222,13 @@ export function ContributionBuilder({
   const [storageOk] = useState(() => storageWorks(draftStore()));
   const [earlier, setEarlier] = useState(start.earlier);
   const [draft, dispatch] = useReducer(draftReducer, start.draft);
+  /**
+   * The draft as the author last changed it. Async continuations (a receipt, a
+   * reconciliation, a retry) compare with this, never with the draft of the
+   * render that started them, so later edits are never mistaken for the
+   * attempt that was confirmed.
+   */
+  const latest = useRef(start.draft);
   const [current, setCurrent] = useState(initial);
   const [phase, setPhase] = useState<
     | { kind: "editing" }
@@ -226,6 +250,14 @@ export function ContributionBuilder({
   const [tried, setTried] = useState(false);
   /** A review the author owes although the shared list kept its version (the service was restored). */
   const [forced, setForced] = useState(false);
+  const [recovery, setRecoveryState] = useState<Recovery | null>(null);
+  const recoveryRef = useRef<Recovery | null>(null);
+  const setRecovery = (next: Recovery | null) => {
+    recoveryRef.current = next;
+    setRecoveryState(next);
+  };
+  /** Set once the proposal is confirmed: no draft write happens after that. */
+  const confirmed = useRef(false);
   const generation = useRef(
     target.mode === "edit" ? target.generation : undefined,
   );
@@ -298,7 +330,10 @@ export function ContributionBuilder({
     heading.current?.focus({ preventScroll: true });
   }, []);
 
-  const keep = (d = draft) =>
+  // Nothing is written once the screen, the request or the account is gone:
+  // the account cleanup always wins over a late answer.
+  const keep = (d = latest.current) =>
+    alive() &&
     writeDraft(draftStore(), account, scopeOf(target), d, {
       proposalId,
       ...(target.mode === "edit" ? { baseRevision: target.revision } : {}),
@@ -310,7 +345,7 @@ export function ContributionBuilder({
   useEffect(() => {
     if (!changed.current || phase.kind === "sent" || earlier) return;
     const timer = window.setTimeout(() => {
-      if (alive()) keep();
+      if (!confirmed.current) keep();
     }, 300);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,8 +353,18 @@ export function ContributionBuilder({
 
   function edit(action: Parameters<typeof draftReducer>[1]) {
     changed.current = true;
+    latest.current = draftReducer(latest.current, action);
     dispatch(action);
   }
+
+  // An edit's gate opens only with a newer successful read of the proposal.
+  useEffect(() => {
+    const gate = recoveryRef.current;
+    if (gate?.kind === "reload" && readAt !== gate.readAt) {
+      setRecovery(null);
+      setForced(true);
+    }
+  }, [readAt]);
 
   function choose(formId: string) {
     const { result } = pick(draft, formId, forms);
@@ -414,6 +459,11 @@ export function ContributionBuilder({
         force = true;
       if (next.generation) generation.current = next.generation;
       if (force) setForced(true);
+      // The request was read again: what remains is the author's explicit review.
+      if (recoveryRef.current?.kind === "reread") {
+        setForced(true);
+        setRecovery(null);
+      }
       setCurrent(next.current);
       setNotice({ tone: "warning", message: reason });
       requestAnimationFrame(() =>
@@ -425,16 +475,34 @@ export function ContributionBuilder({
         tone: "error",
         message:
           "The request couldn’t be read again. Check your connection and try again. Your draft is kept.",
+        action: "reread",
       });
     }
   }
 
-  /** The proposal ends here only for its own receipt; whether the draft goes depends on what was sent. */
-  function finish(saved: string, sentDraft: boolean) {
+  /**
+   * The proposal ends here only for its own receipt. The draft goes only when
+   * what was confirmed is the draft as the author last left it; otherwise the
+   * later changes stay on this device, also under the proposal at the confirmed
+   * revision, so editing it from My contributions opens with them.
+   */
+  function finish(
+    saved: string,
+    sent: { alias: string; content: unknown } | null,
+    revision?: number,
+  ) {
     if (!alive() || saved !== proposalId) return;
+    const sentDraft = !!sent && carries(latest.current, sent);
     if (sentDraft) removeDraft(draftStore(), account, scopeOf(target));
-    // Changes made after the attempt that was saved stay on this device.
-    else keep();
+    else if (keep() && revision)
+      writeDraft(
+        draftStore(),
+        account,
+        { kind: "proposal", proposalId },
+        latest.current,
+        { proposalId, baseRevision: revision },
+      );
+    confirmed.current = true;
     changed.current = false;
     setNotice(null);
     setPhase({ kind: "sent", proposalId: saved, laterKept: !sentDraft });
@@ -449,7 +517,8 @@ export function ContributionBuilder({
     if (outcome.verdict === "committed")
       return finish(
         outcome.proposalId,
-        outcome.sent.kind !== "withdraw" && carries(draft, outcome.sent),
+        outcome.sent.kind !== "withdraw" ? outcome.sent : null,
+        outcome.revision,
       );
     if (outcome.verdict === "absent")
       return setNotice({
@@ -508,7 +577,7 @@ export function ContributionBuilder({
           { alias: sent.alias, content: sent.content },
         )
       )
-        return finish(proposalId, carries(draft, sent));
+        return finish(proposalId, sent, read.revision);
       keep();
       setNotice({
         tone: "warning",
@@ -535,7 +604,8 @@ export function ContributionBuilder({
       case "ok":
         return finish(
           outcome.result.proposalId,
-          outcome.sent.kind !== "withdraw" && carries(draft, outcome.sent),
+          outcome.sent.kind !== "withdraw" ? outcome.sent : null,
+          outcome.result.revision,
         );
       case "uncertain":
         // The held attempt's own notice says so, with its retry.
@@ -551,16 +621,19 @@ export function ContributionBuilder({
       case "snapshot-stale":
         return refreshSnapshot(contributorMessage("snapshot-stale"));
       case "stale-generation":
+        // The gate closes here, before any read: neither a dismissed notice
+        // nor a failed read can let the next send through.
         generation.current = undefined;
+        keep();
         if (target.mode === "edit") {
-          keep();
+          setRecovery({ kind: "reload", readAt });
           return setNotice({
             tone: "warning",
-            message:
-              "EdenForge was restored since you opened this proposal. Load the latest version before saving: your changes here are kept for you to review.",
+            message: restoredMessage.reload,
             action: "reload-latest",
           });
         }
+        setRecovery({ kind: "reread" });
         return refreshSnapshot(
           "EdenForge was restored since you started. Check your team against the request as it is now, then send again.",
           true,
@@ -590,8 +663,17 @@ export function ContributionBuilder({
 
   async function send() {
     if (commands.busy || sending.current) return;
+    const gate = recoveryRef.current;
+    if (gate) {
+      setNotice({
+        tone: "warning",
+        message: restoredMessage[gate.kind],
+        action: gate.kind === "reload" ? "reload-latest" : "reread",
+      });
+      return;
+    }
     setTried(true);
-    const built = buildEnvelope(draft);
+    const built = buildEnvelope(latest.current);
     if (!built.ok) {
       if (built.problem === "no-character")
         document.querySelector<HTMLButtonElement>('[data-slot="0"]')?.focus();
@@ -865,6 +947,18 @@ export function ContributionBuilder({
                 <Button variant="primary" onClick={onReloadLatest}>
                   Load the latest version
                 </Button>
+              ) : notice.action === "reread" ? (
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    void refreshSnapshot(
+                      "Check your team against the request as it is now, then send again.",
+                      recoveryRef.current?.kind === "reread",
+                    )
+                  }
+                >
+                  Read the request again
+                </Button>
               ) : notice.action === "open-existing" ? (
                 <a
                   href={`/requests?p=${encodeURIComponent(proposalId)}`}
@@ -1083,6 +1177,7 @@ export function ContributionBuilder({
           <Button
             variant="primary"
             onClick={() => void send()}
+            data-recovery={recovery?.kind}
             loading={sendingNow}
             disabled={commands.busy}
             icon={<Send size={16} aria-hidden="true" />}

@@ -130,13 +130,20 @@ export {
  */
 export function useContributorCommands(account: string) {
   const client = useQueryClient();
-  const { expire } = useAccountSession();
+  const { expire, session } = useAccountSession();
   const workKey = contributorWorkKey(account);
+  const signedIn = session.state === "signed-in" ? session.account.id : null;
 
-  const scope = useRef(account);
+  // In scope only while this hook is mounted and its account is the one the
+  // account session has signed in. A machine from an earlier account, or from a
+  // screen that is gone, never finds itself in scope again.
+  const scope = useRef<string | null>(null);
   useLayoutEffect(() => {
-    scope.current = account;
-  }, [account]);
+    scope.current = signedIn === account ? account : null;
+    return () => {
+      scope.current = null;
+    };
+  }, [account, signedIn]);
   const inScope = useCallback((owner: string) => scope.current === owner, []);
 
   // null is "nothing is held": a written value, so every reader re-renders.

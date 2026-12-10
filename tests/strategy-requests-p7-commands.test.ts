@@ -505,3 +505,104 @@ test("F38-3: a workflow whose screen is gone before it posted never posts", asyn
     "the slot is free again",
   );
 });
+
+/* ------------------------------------------------------------ F38-6 */
+
+/** A held unknown outcome for account A, then a reconciliation whose read is held open. */
+async function reconcilingA(h: ReturnType<typeof harness>) {
+  const a = newStrategyCommandId();
+  const intent = intentFor("submit", a);
+  await h.commandsFor("acct-a").run(intent, prepared(submit(a)));
+  assert.equal(h.store.get(contributorWorkKey("acct-a"))?.phase, "uncertain");
+  const answer = deferred<ProposalState>();
+  let seen: AbortSignal | undefined;
+  h.net.read = async (_account, _id, signal) => {
+    seen = signal;
+    return answer.promise;
+  };
+  const settling = h.commandsFor("acct-a").reconcile(intent);
+  await new Promise((r) => setTimeout(r, 0));
+  return { answer, settling, signal: () => seen };
+}
+
+test("F38-6: a late reconciliation 401 after A → B expires nothing and restores nothing", async () => {
+  const h = harness();
+  const { answer, settling, signal } = await reconcilingA(h);
+  // The account lifecycle cleans A up, then B is signed in.
+  clearStrategyAccount(h.client as never, "acct-a");
+  assert.equal(signal()?.aborted, true);
+  h.session.scope = "acct-b";
+  answer.reject(new ContributorError("unauthorized", 401));
+  const outcome = await settling;
+  assert.equal(outcome.status, "busy");
+  assert.deepEqual(h.session.expired, [], "B stays signed in");
+  assert.equal(h.store.get(contributorWorkKey("acct-a")), undefined);
+  assert.equal(h.store.get(contributorWorkKey("acct-b")), undefined);
+  assert.deepEqual(h.invalidated, []);
+});
+
+test("F38-6: a late reconciliation 401 after A → B → A never expires A's new session", async () => {
+  const h = harness();
+  const { answer, settling } = await reconcilingA(h);
+  clearStrategyAccount(h.client as never, "acct-a");
+  h.session.scope = "acct-b";
+  h.session.scope = "acct-a";
+  answer.reject(new ContributorError("unauthorized", 401));
+  const outcome = await settling;
+  assert.equal(outcome.status, "busy");
+  assert.deepEqual(h.session.expired, [], "the new A session is untouched");
+  assert.equal(
+    h.store.get(contributorWorkKey("acct-a")),
+    undefined,
+    "the old attempt is not restored into the new session",
+  );
+});
+
+test("F38-6: a late reconciliation 401 after a newer claim took the slot expires nothing", async () => {
+  const h = harness();
+  const { answer, settling } = await reconcilingA(h);
+  // Same account, but the slot now belongs to another workflow.
+  const other = newStrategyCommandId();
+  h.store.set(contributorWorkKey("acct-a"), {
+    phase: "preparing",
+    intent: intentFor("submit", other),
+    controller: new AbortController(),
+  });
+  answer.reject(new ContributorError("unauthorized", 401));
+  assert.equal((await settling).status, "busy");
+  assert.deepEqual(h.session.expired, []);
+  assert.equal(
+    h.store.get(contributorWorkKey("acct-a"))?.intent,
+    intentFor("submit", other),
+  );
+});
+
+test("F38-6: a 401 that belongs to the current reconciliation still expires the session", async () => {
+  const h = harness();
+  const { answer, settling } = await reconcilingA(h);
+  answer.reject(new ContributorError("unauthorized", 401));
+  const outcome = await settling;
+  assert.equal(outcome.status, "failed");
+  assert.deepEqual(h.session.expired, ["acct-a"]);
+  // A transport failure in scope keeps the attempt for a later check.
+  const h2 = harness();
+  const second = await reconcilingA(h2);
+  second.answer.reject(new TypeError("Failed to fetch"));
+  assert.equal((await second.settling).status, "failed");
+  assert.deepEqual(h2.session.expired, []);
+  assert.equal(h2.store.get(contributorWorkKey("acct-a"))?.phase, "uncertain");
+});
+
+test("F38-6: retry and reconcile do nothing for an account that is no longer in scope", async () => {
+  const h = harness();
+  const a = newStrategyCommandId();
+  const intent = intentFor("submit", a);
+  await h.commandsFor("acct-a").run(intent, prepared(submit(a)));
+  h.session.scope = "acct-b";
+  const posts = h.posts.length;
+  const retried = await h.commandsFor("acct-a").retry(intent);
+  assert.equal(retried.status, "not-sent");
+  assert.equal((await h.commandsFor("acct-a").reconcile(intent)).status, "none");
+  assert.equal(h.posts.length, posts, "nothing is posted");
+  assert.deepEqual(h.session.expired, []);
+});

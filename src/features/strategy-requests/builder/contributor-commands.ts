@@ -150,6 +150,8 @@ export type Reconciled =
       proposalId: string;
       /** What the settled attempt carried, so a screen can tell it from later edits. */
       sent: Operation;
+      /** The revision read, when the proposal exists. */
+      revision?: number;
     }
   | { status: "failed"; message: string }
   | { status: "busy" }
@@ -235,8 +237,16 @@ export function contributorCommands({
     inScope(account) && store.get(key)?.controller === controller;
   const busy = (work: Work | null | undefined) =>
     !!work && (work.phase !== "uncertain" || !!work.settling);
-  const sessionEnded = (error: unknown) => {
+  /**
+   * A 401 ends the session only when the continuation that received it still
+   * owns its command in the account in scope. Callers decide ownership before
+   * they write anything, so a slot the account cleanup removed (or a newer
+   * claim took over) never expires whichever session is current now, even when
+   * that is the same account signed in again.
+   */
+  const sessionEnded = (error: unknown, owned: boolean) => {
     if (
+      owned &&
       error instanceof ContributorError &&
       error.status === 401 &&
       inScope(account)
@@ -284,7 +294,7 @@ export function contributorCommands({
           : null,
       );
       if (outcome.kind === "rejected") {
-        sessionEnded(error);
+        sessionEnded(error, true);
         store.set(key, null);
         return {
           status: "rejected",
@@ -340,7 +350,7 @@ export function contributorCommands({
           interrupted: true,
         };
       putBack();
-      sessionEnded(error);
+      sessionEnded(error, true);
       return {
         status: "not-sent",
         ...(error instanceof ContributorError ? { code: error.code } : {}),
@@ -398,6 +408,12 @@ export function contributorCommands({
 
   /** The same bytes again under the same identity, for the workflow that owns them only. */
   async function retry(intent: string): Promise<Outcome> {
+    if (!inScope(account))
+      return {
+        status: "not-sent",
+        message: interruptedMessage,
+        interrupted: true,
+      };
     const latest = store.get(key);
     if (busy(latest)) return { status: "busy", message: busyMessage };
     if (!latest?.pending || latest.phase !== "uncertain")
@@ -427,6 +443,7 @@ export function contributorCommands({
    * proposal, compare it with the attempt, and only then release the identity.
    */
   async function reconcile(intent: string): Promise<Reconciled> {
+    if (!inScope(account)) return { status: "none" };
     const latest = store.get(key);
     if (!latest?.pending || latest.phase !== "uncertain")
       return { status: "none" };
@@ -459,11 +476,14 @@ export function contributorCommands({
         kind: op.kind,
         proposalId: op.proposalId,
         sent: op,
+        ...(read ? { revision: read.revision } : {}),
       };
     } catch (error) {
-      if (owns(controller))
-        store.set(key, { phase: "uncertain", intent, pending: held });
-      sessionEnded(error);
+      // Overtaken, cleaned up or another account: nothing is restored, nothing
+      // expires and the screen is told nothing it should act on.
+      if (!owns(controller)) return { status: "busy" };
+      store.set(key, { phase: "uncertain", intent, pending: held });
+      sessionEnded(error, true);
       return { status: "failed", message: settleFailedMessage };
     }
   }
