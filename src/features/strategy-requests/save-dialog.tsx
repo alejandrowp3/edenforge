@@ -19,17 +19,15 @@ import {
   strategyDetailKey,
   strategyOverviewKey,
   strategyProposalsKey,
-  strategySaveKey,
 } from "./keys";
 import {
-  holdSave,
-  saveSlot,
-  sendCopy,
-  sendMarker,
+  markSave,
+  runSave,
+  runningSave,
   type CopyOutcome,
   type MarkerOutcome,
+  type SaveResult,
   type SaveTarget,
-  type SaveWork,
 } from "./save-client";
 
 /**
@@ -37,86 +35,41 @@ import {
  * proposal revision into their own Cloud teams, and what came of it.
  */
 
-/** What one save came to: the copy's outcome and, after a confirmed copy, the marker's. */
-export type SaveResult = {
-  copy: CopyOutcome;
-  marker?: MarkerOutcome;
+/** Refreshes what the save changed: the account's Cloud teams and the request's reads. */
+const refreshAfterSave = (client: QueryClient, target: SaveTarget) => () => {
+  void client.invalidateQueries({ queryKey: cloudTeamsKey(target.account) });
+  void client.invalidateQueries({
+    queryKey: strategyProposalsKey(
+      target.account,
+      target.requestId,
+      "all",
+    ).slice(0, 4),
+  });
+  void client.invalidateQueries({
+    queryKey: strategyDetailKey(target.account, target.requestId),
+  });
+  void client.invalidateQueries({
+    queryKey: strategyOverviewKey(target.account),
+  });
 };
 
-type Running = SaveWork & { running: Map<string, Promise<SaveResult>> };
-
-/**
- * The account's save work, in its private query cache: a held command survives
- * navigation and a closed dialog, and leaves with the account
- * (`clearStrategyAccount`), so no late answer reaches another session.
- */
-function saveWork(client: QueryClient, account: string): Running {
-  const key = strategySaveKey(account);
-  const found = client.getQueryData<Running>(key);
-  if (found) return found;
-  const work: Running = { saves: new Map(), running: new Map() };
-  client.setQueryDefaults(key, { gcTime: Infinity });
-  client.setQueryData(key, work);
-  return work;
-}
-
-/**
- * Copies, then marks. One run per revision at a time: a second request while
- * one is running joins it. The run finishes whether or not a reader is still
- * open, and only touches the cache while its account's work is still current.
- */
-function runSave(
-  client: QueryClient,
-  target: SaveTarget,
-  confirmation?: string,
-): Promise<SaveResult> {
-  const work = saveWork(client, target.account);
-  const slot = saveSlot(target);
-  const running = work.running.get(slot);
-  if (running) return running;
-  const run = (async (): Promise<SaveResult> => {
-    const held = holdSave(work, target, confirmation);
-    const copy = await sendCopy(work, held);
-    if (copy.kind !== "saved") return { copy };
-    const marker = await sendMarker(work, held);
-    return { copy, marker };
-  })().finally(() => {
-    if (work.running.get(slot) === run) work.running.delete(slot);
-  });
-  work.running.set(slot, run);
-  void run.then((result) => {
-    // Retired with its account: nothing is read again or remembered.
-    if (client.getQueryData(strategySaveKey(target.account)) !== work) return;
-    if (result.copy.kind === "saved") {
-      void client.invalidateQueries({
-        queryKey: cloudTeamsKey(target.account),
-      });
-      void client.invalidateQueries({
-        queryKey: strategyProposalsKey(
-          target.account,
-          target.requestId,
-          "all",
-        ).slice(0, 4),
-      });
-      void client.invalidateQueries({
-        queryKey: strategyDetailKey(target.account, target.requestId),
-      });
-      void client.invalidateQueries({
-        queryKey: strategyOverviewKey(target.account),
-      });
-    }
-  });
-  return run;
-}
-
-/** A save of this revision that is still running, so a reader opened again can show it. */
-export function useRunningSave(account: string, target: SaveTarget | null) {
+/** A save of this revision still running in this account and generation, so a reader opened again can join it. */
+export function useRunningSave(target: SaveTarget | null) {
   const client = useQueryClient();
-  if (!target) return undefined;
-  return client
-    .getQueryData<Running>(strategySaveKey(account))
-    ?.running.get(saveSlot(target));
+  return target ? runningSave(client, target) : undefined;
 }
+
+/**
+ * What the open dialog describes: the revision the requester decided on, as it
+ * read when Save was chosen. A later read that moves the proposal on never
+ * changes it; the server refuses the decision if the revision is no longer current.
+ */
+export type SaveSubject = {
+  target: SaveTarget;
+  teamName: string;
+  guidanceSteps: number;
+  videos: number;
+};
 
 type Phase =
   | { kind: "confirm" }
@@ -140,17 +93,11 @@ const markerText = (marker: MarkerOutcome) =>
     : "Your team is saved, but EdenForge couldn’t mark this proposal as saved. Your team isn’t affected, and trying again can’t create a second copy.";
 
 export function SaveDialog({
-  target,
-  teamName,
-  guidanceSteps,
-  videos,
+  subject,
   onClose,
   onRead,
 }: {
-  target: SaveTarget;
-  teamName: string;
-  guidanceSteps: number;
-  videos: number;
+  subject: SaveSubject;
   onClose: () => void;
   /** Read the proposal again: after a refusal that means what is on screen is out of date. */
   onRead: () => void;
@@ -158,7 +105,8 @@ export function SaveDialog({
   const client = useQueryClient();
   const router = useRouter();
   const { expire } = useAccountSession();
-  const pending = useRunningSave(target.account, target);
+  const { target, teamName, guidanceSteps, videos } = subject;
+  const pending = useRunningSave(target);
   const [phase, setPhase] = useState<Phase>(
     pending ? { kind: "working" } : { kind: "confirm" },
   );
@@ -172,6 +120,9 @@ export function SaveDialog({
 
   function settle(result: SaveResult) {
     if (!live.current) return;
+    // Work retired with its account or generation reaches no session: nothing
+    // is shown, remembered or expired for it. A reader read again decides anew.
+    if (result.retired) return onClose();
     if (result.copy.kind === "session" || result.marker?.kind === "session") {
       expire();
       return onClose();
@@ -194,17 +145,18 @@ export function SaveDialog({
 
   function save(confirmation?: string) {
     setPhase({ kind: "working" });
-    void runSave(client, target, confirmation).then(settle);
+    void runSave(client, target, {
+      confirmation,
+      onSaved: refreshAfterSave(client, target),
+    }).then(settle);
   }
 
-  async function markAgain(teamId: string, existing: boolean) {
+  function markAgain(teamId: string, existing: boolean) {
     setPhase({ kind: "marking", teamId, existing });
-    // The copy is confirmed: only the marker is sent again, never the copy.
-    const result = await runSave(client, target);
-    settle({
-      copy: { kind: "saved", teamId, copy: existing ? "existing" : "created" },
-      marker: result.marker,
-    });
+    // Only the marker is sent again, for the copy this session confirmed; never a copy.
+    void markSave(client, target, {
+      onSaved: refreshAfterSave(client, target),
+    }).then(settle);
   }
 
   function close() {

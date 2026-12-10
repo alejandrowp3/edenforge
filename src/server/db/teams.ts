@@ -226,9 +226,16 @@ export const proposalOrigin = (
   proposalId: string,
   revision: number,
 ) => hash(proposalOriginParts(requestId, proposalId, revision));
-/** What a requester confirms to copy again a revision whose earlier copy they deleted. */
-export const proposalConfirmation = (user: string, origin: string) =>
-  hash(["strategy-proposal-again", user, origin]);
+/**
+ * What a requester confirms to copy again a revision whose earlier copies they deleted. It names every one of
+ * those deletions (their team ids, in order), so it acknowledges exactly the deletions the requester was shown:
+ * once another copy is made and deleted, an earlier confirmation no longer matches and a new decision is asked for.
+ */
+export const proposalConfirmation = (
+  user: string,
+  origin: string,
+  deleted: readonly string[],
+) => hash(["strategy-proposal-again", user, origin, ...deleted]);
 
 /**
  * Save to my teams (P9b). Runs under the recovery fence, the account lock and this account's library lock, so
@@ -275,14 +282,15 @@ async function importProposal(
   const envelope = readProposalEnvelope(proposal.content);
   if (envelope.status !== "supported")
     throw new TeamFailure(409, "proposal-unsupported");
-  // A deleted copy is never brought back silently: the same explicit confirmation a Guest library copy needs.
-  const [deleted] = (
+  // A deleted copy is never brought back silently. The confirmation is bound to every deletion of this revision's
+  // copies, read here under the library lock, so it answers only for the deletions the requester was shown.
+  const deleted = (
     await tx.execute(
-      sql`select 1 from edenforge.team_deletions where user_id=${user} and origin=${origin} limit 1`,
+      sql`select team_id::text as team_id from edenforge.team_deletions where user_id=${user} and origin=${origin} order by team_id`,
     )
-  ).rows;
-  if (deleted) {
-    const confirmation = proposalConfirmation(user, origin);
+  ).rows.map((row) => String(row.team_id));
+  if (deleted.length > 0) {
+    const confirmation = proposalConfirmation(user, origin, deleted);
     if (op.confirmation !== confirmation)
       throw new TeamFailure(409, "copy-confirmation", {
         confirmation,

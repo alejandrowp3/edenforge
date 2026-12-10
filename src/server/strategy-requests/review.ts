@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { CollectionTransaction } from "../db/collection.ts";
@@ -7,6 +8,7 @@ import type {
   ReviewCommand,
 } from "../../features/strategy-requests/review-api.ts";
 import { limits } from "../../features/strategy-requests/limits.ts";
+import { proposalOriginParts } from "../../features/strategy-requests/save.ts";
 import {
   commandFailure,
   fail,
@@ -125,6 +127,37 @@ export async function strategyRequestContributors(
 }
 
 /**
+ * The saved marker names a revision this account copied (P9b): a copy of it in the account's Cloud teams, or the
+ * tombstone its deletion left. Both rows carry the revision's origin and are readable only by their own account
+ * (RLS), and one statement reads them, so a copy deleted meanwhile is still found by its tombstone. A marker never
+ * needs the team to still exist: a deleted copy was still a copy.
+ */
+async function copied(
+  tx: CollectionTransaction,
+  account: string,
+  operation: { requestId: string; proposalId: string; revision: number },
+) {
+  const origin = createHash("sha256")
+    .update(
+      JSON.stringify(
+        proposalOriginParts(
+          operation.requestId,
+          operation.proposalId,
+          operation.revision,
+        ),
+      ),
+    )
+    .digest("hex");
+  const [row] = (
+    await tx.execute(
+      sql`select exists(select 1 from edenforge.teams where user_id=${account} and origin=${origin})
+          or exists(select 1 from edenforge.team_deletions where user_id=${account} and origin=${origin}) as copied`,
+    )
+  ).rows;
+  return row?.copied === true;
+}
+
+/**
  * Run one requester moderation or marker command.
  *
  * Hiding, restoring, blocking and unblocking go through the merged
@@ -146,6 +179,8 @@ export async function runReviewCommand(
   const operation = command.operation;
   const requestId = operation.requestId;
 
+  if (operation.kind === "save" && !(await copied(tx, account, operation)))
+    return fail("copy-missing", 409);
   if (operation.kind === "seen" || operation.kind === "save") {
     let result: Record<string, unknown>;
     try {

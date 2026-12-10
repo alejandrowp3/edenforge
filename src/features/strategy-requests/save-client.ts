@@ -1,7 +1,9 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newStrategyCommandId } from "./api.ts";
+import { strategySaveKey } from "./keys.ts";
 
 /**
  * Save to my teams (P9b), the client side. Two separate commands, in order:
@@ -247,4 +249,141 @@ export async function sendMarker(
   if (response.status === 401 || response.status === 403)
     return { kind: "session", status: response.status };
   return { kind: "refused", code };
+}
+
+/** What one save came to: the copy's outcome and, after a confirmed copy, the marker's. */
+export type SaveResult = {
+  copy: CopyOutcome;
+  marker?: MarkerOutcome;
+  /**
+   * The work this result belongs to was retired before it settled: its account
+   * was cleared (sign-out, switch, expiry) or a reader moved to another recovery
+   * generation. Nothing is started, shown, remembered or expired for it.
+   */
+  retired?: true;
+};
+
+/** One account's save work in one recovery generation: held commands and runs still on their way. */
+export type SaveStore = SaveWork & {
+  running: Map<string, Promise<SaveResult>>;
+};
+
+/**
+ * The save work of one account in one generation, in that account's private
+ * query cache, the way P9a keeps its seen markers: the account lifecycle
+ * (`clearStrategyAccount`) drops it with everything else the account read, and
+ * a new generation retires every earlier one. A store found later is a new one.
+ */
+export function saveStore(
+  client: QueryClient,
+  account: string,
+  generation: string,
+): SaveStore {
+  const key = strategySaveKey(account, generation);
+  const found = client.getQueryData<SaveStore>(key);
+  if (found) return found;
+  retireSaves(client, account, generation);
+  const store: SaveStore = { saves: new Map(), running: new Map() };
+  client.setQueryDefaults(key, { gcTime: Infinity });
+  client.setQueryData(key, store);
+  return store;
+}
+
+/** A reader that reads the account in `generation` retires the save work of every other generation. */
+export function retireSaves(
+  client: QueryClient,
+  account: string,
+  generation: string,
+) {
+  client.removeQueries({
+    queryKey: strategySaveKey(account, generation).slice(0, 3),
+    predicate: (query) => query.queryKey[3] !== generation,
+  });
+}
+
+const current = (client: QueryClient, target: SaveTarget, store: SaveStore) =>
+  client.getQueryData(strategySaveKey(target.account, target.generation)) ===
+  store;
+
+/** A save of this revision still running in this account and generation, so a reader opened again can join it. */
+export function runningSave(client: QueryClient, target: SaveTarget) {
+  return client
+    .getQueryData<SaveStore>(strategySaveKey(target.account, target.generation))
+    ?.running.get(saveSlot(target));
+}
+
+function track(
+  store: SaveStore,
+  slot: string,
+  work: () => Promise<SaveResult>,
+): Promise<SaveResult> {
+  const run = work().finally(() => {
+    if (store.running.get(slot) === run) store.running.delete(slot);
+  });
+  store.running.set(slot, run);
+  return run;
+}
+
+/**
+ * Copies, then marks. One run per revision at a time in a store: a second
+ * request while one is running joins it. Before each further command the run
+ * checks that its store is still the current one and that it still holds the
+ * attempt; retired work may finish a request already on its way, but never
+ * starts the marker, and `onSaved` (cache refresh) runs only for current work.
+ */
+export function runSave(
+  client: QueryClient,
+  target: SaveTarget,
+  options: {
+    confirmation?: string;
+    fetcher?: Fetch;
+    onSaved?: () => void;
+  } = {},
+): Promise<SaveResult> {
+  const store = saveStore(client, target.account, target.generation);
+  const slot = saveSlot(target);
+  const running = store.running.get(slot);
+  if (running) return running;
+  return track(store, slot, async () => {
+    const held = holdSave(store, target, options.confirmation);
+    const owned = () =>
+      current(client, target, store) && store.saves.get(slot) === held;
+    const copy = await sendCopy(store, held, options.fetcher);
+    if (!current(client, target, store)) return { copy, retired: true };
+    if (copy.kind !== "saved") return { copy };
+    if (!owned()) return { copy, retired: true };
+    const marker = await sendMarker(store, held, options.fetcher);
+    if (!current(client, target, store)) return { copy, marker, retired: true };
+    options.onSaved?.();
+    return { copy, marker };
+  });
+}
+
+/**
+ * "Mark as saved": sends the saved marker again for a copy this store
+ * confirmed. It never sends a copy: with no confirmed copy held here (the work
+ * was retired), it sends nothing and reports the work as retired.
+ */
+export function markSave(
+  client: QueryClient,
+  target: SaveTarget,
+  options: { fetcher?: Fetch; onSaved?: () => void } = {},
+): Promise<SaveResult> {
+  const slot = saveSlot(target);
+  const store = client.getQueryData<SaveStore>(
+    strategySaveKey(target.account, target.generation),
+  );
+  const held = store?.saves.get(slot);
+  if (!store || !held?.saved)
+    return Promise.resolve({ copy: { kind: "uncertain" }, retired: true });
+  const running = store.running.get(slot);
+  if (running) return running;
+  const saved = held.saved;
+  return track(store, slot, async () => {
+    const marker = await sendMarker(store, held, options.fetcher);
+    const copy: CopyOutcome = { kind: "saved", ...saved };
+    if (!current(client, target, store)) return { copy, marker, retired: true };
+    options.onSaved?.();
+    return { copy, marker };
+  });
 }

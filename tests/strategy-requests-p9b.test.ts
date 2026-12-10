@@ -7,8 +7,15 @@ import {
   proposalOriginParts,
   proposalTeam,
 } from "../src/features/strategy-requests/save.ts";
+import { QueryClient } from "@tanstack/react-query";
+import { clearStrategyAccount } from "../src/features/strategy-requests/keys.ts";
 import {
   holdSave,
+  markSave,
+  retireSaves,
+  runSave,
+  runningSave,
+  saveStore,
   sendCopy,
   sendMarker,
   type SaveTarget,
@@ -318,4 +325,129 @@ test("the marker follows a confirmed copy, names only that revision, and its fai
   }
   // Settled: the held save is released.
   assert.equal(w.saves.size, 0);
+});
+
+/* R1 F42-1: retired save work stays inert. */
+function gate() {
+  let open!: () => void;
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+}
+const late =
+  (g: { opened: Promise<void> }, answer: (call: Call) => Response) =>
+  (call: Call) =>
+    g.opened.then(() => answer(call)) as unknown as Response;
+const markers = (calls: Call[]) =>
+  calls.filter((c) => c.url.endsWith("/moderation"));
+const copies = (calls: Call[]) => calls.filter((c) => c.url === "/api/teams");
+
+test("F42-1: account A → B → A while the copy is pending: the late success starts no marker", async () => {
+  const client = new QueryClient();
+  const t = target();
+  const g = gate();
+  const { fetcher, calls } = server([late(g, ack("created"))]);
+  let refreshed = 0;
+  const run = runSave(client, t, { fetcher, onSaved: () => refreshed++ });
+  clearStrategyAccount(client, t.account); // → B
+  saveStore(client, t.account, t.generation); // → A again: a new session's store
+  g.open();
+  const result = await run;
+  assert.equal(result.retired, true);
+  assert.equal(result.copy.kind, "saved");
+  assert.equal(markers(calls).length, 0);
+  assert.equal(refreshed, 0);
+  assert.equal(runningSave(client, t), undefined);
+});
+
+test("F42-1: a late marker answer after cleanup (success or 401) is retired", async () => {
+  for (const answer of [
+    markerAck,
+    () => json(401, { error: "unauthenticated" }),
+  ]) {
+    const client = new QueryClient();
+    const t = target();
+    const g = gate();
+    const { fetcher } = server([ack("created"), late(g, answer)]);
+    let refreshed = 0;
+    const run = runSave(client, t, { fetcher, onSaved: () => refreshed++ });
+    await new Promise((r) => setTimeout(r, 10));
+    clearStrategyAccount(client, t.account);
+    g.open();
+    const result = await run;
+    assert.equal(result.retired, true, "a retired result expires nothing");
+    assert.equal(refreshed, 0);
+  }
+});
+
+test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts nothing", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  const g2 = { ...g1, generation: uuid() };
+  const g = gate();
+  const { fetcher, calls } = server([
+    late(g, ack("created")),
+    ack("existing"),
+    markerAck,
+  ]);
+  const first = runSave(client, g1, { fetcher });
+  // A reader now reads the account in G2.
+  retireSaves(client, g1.account, g2.generation);
+  assert.equal(runningSave(client, g2), undefined);
+  const second = runSave(client, g2, { fetcher });
+  assert.notEqual(first, second);
+  const g2result = await second;
+  assert.deepEqual(g2result.marker, { kind: "marked" });
+  g.open();
+  const g1result = await first;
+  assert.equal(g1result.retired, true);
+  assert.equal(copies(calls).length, 2);
+  assert.notEqual(
+    copies(calls)[0].body.commandId,
+    copies(calls)[1].body.commandId,
+  );
+  assert.equal(copies(calls)[1].body.generation, g2.generation);
+  assert.equal(markers(calls).length, 1, "only G2 marks");
+});
+
+test("F42-1: same-account navigation joins the running save", async () => {
+  const client = new QueryClient();
+  const t = target();
+  const g = gate();
+  const { fetcher, calls } = server([late(g, ack("created")), markerAck]);
+  const run = runSave(client, t, { fetcher });
+  // The reader is left and opened again in the same account and generation.
+  retireSaves(client, t.account, t.generation);
+  assert.equal(runningSave(client, t), run);
+  assert.equal(runSave(client, t, { fetcher }), run);
+  g.open();
+  assert.deepEqual((await run).marker, { kind: "marked" });
+  assert.equal(copies(calls).length, 1);
+});
+
+test("F42-1: a current-session marker failure is recoverable, and Mark as saved never copies", async () => {
+  const client = new QueryClient();
+  const t = target();
+  const { fetcher, calls } = server([
+    ack("created"),
+    () => json(503, { error: "strategy-requests-unavailable" }),
+    markerAck,
+  ]);
+  const first = await runSave(client, t, { fetcher });
+  assert.deepEqual(first.marker, { kind: "uncertain" });
+  const again = await markSave(client, t, { fetcher });
+  assert.deepEqual(again.marker, { kind: "marked" });
+  assert.equal(again.copy.kind, "saved");
+  assert.equal(copies(calls).length, 1, "Mark as saved sent no copy");
+  const [lost, repaired] = markers(calls).map(
+    (c) => (c.body.command as { commandId: string }).commandId,
+  );
+  assert.equal(lost, repaired, "the unknown marker is repeated, not replaced");
+  // Nothing held any more (settled, or retired): Mark as saved sends nothing at all.
+  const nothing = await markSave(client, t, { fetcher: server([]).fetcher });
+  assert.equal(nothing.retired, true);
+  const other = target();
+  const gone = await markSave(new QueryClient(), other, {
+    fetcher: server([]).fetcher,
+  });
+  assert.equal(gone.retired, true);
 });

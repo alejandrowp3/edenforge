@@ -685,7 +685,10 @@ await run("pending", "P9a 10-11 pending", async (ctx) => {
   ctx.state.session = person("owner-a");
   await page.goto(`${origin}/requests?r=${api.request.id}&proposal=${q.proposalId}`);
   await page.locator(`[data-proposal-reader="${q.proposalId}"]`).waitFor({ timeout: 30000 });
-  check(await page.locator('[data-moderate="hide"]').isEnabled(), "11: back on A, the reader is usable");
+  const from11 = Date.now();
+  let ok11 = false;
+  for (const end = Date.now() + 15000; !(ok11 = await page.locator('[data-moderate="hide"]').isEnabled()) && Date.now() < end; ) await wait(200);
+  check(ok11, `11: back on A, the reader is usable (after ${Date.now() - from11} ms)`);
 });
 
 /* ------------------------------------------------ 12-14. withdrawal while open; closed request; cross-account 404 */
@@ -702,8 +705,13 @@ await run("withdraw", "P9a 12-14 lifecycle", async (ctx) => {
   api.request.status = "closed";
   api.bump();
   await openReader(ctx, q);
-  const text = await page.locator("main").innerText();
-  check(/This request is closed/.test(text) && (await page.locator('[data-moderate="hide"]').isEnabled()), "13: a closed request is still readable and moderable");
+  // The reader appears before its reads are coherent: wait (bounded) for the same condition, never a weaker one.
+  const from13 = Date.now();
+  const closedAndModerable = async () =>
+    /This request is closed/.test(await page.locator("main").innerText()) && (await page.locator('[data-moderate="hide"]').isEnabled());
+  let ok13 = false;
+  for (const end = Date.now() + 15000; !(ok13 = await closedAndModerable()) && Date.now() < end; ) await wait(200);
+  check(ok13, `13: a closed request is still readable and moderable (after ${Date.now() - from13} ms)`);
   api.request.status = "open";
   // Cross-account: a second browser context for another account.
   const other = await start({ account: "owner-b", api });

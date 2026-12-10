@@ -575,7 +575,10 @@ test("P9b Save to my teams on a disposable database", async (t) => {
     ? ((again.error as TeamFailure).detail as Record<string, unknown>)
     : undefined;
   const origin = proposalOrigin(request.id, p1, 2);
-  assert.equal(detail?.confirmation, proposalConfirmation(requester, origin));
+  assert.equal(
+    detail?.confirmation,
+    proposalConfirmation(requester, origin, [String(doomed.team_id)]),
+  );
   assert.equal(
     failCode(
       await settle(
@@ -584,15 +587,179 @@ test("P9b Save to my teams on a disposable database", async (t) => {
     ),
     "copy-confirmation",
   );
-  const recreated = await save(requester, request.id, p1, 2, {
-    confirmation: String(detail!.confirmation),
-  });
-  assert.equal(recreated.copy, "created");
-  assert.notEqual(recreated.teams![0].teamId, doomed.team_id);
+  // Two dialogs were shown the same deletion and both confirm at once: one new copy, never two.
+  const c1 = String(detail!.confirmation);
+  const recreatedId = v7();
+  const both = await Promise.all([
+    settle(
+      save(requester, request.id, p1, 2, {
+        confirmation: c1,
+        commandId: recreatedId,
+      }),
+    ),
+    settle(save(requester, request.id, p1, 2, { confirmation: c1 })),
+  ]);
+  assert.ok(both.every((r) => r.ok));
+  const recreated = (
+    both[0] as { ok: true; value: Awaited<ReturnType<typeof save>> }
+  ).value;
+  const twin = (
+    both[1] as { ok: true; value: Awaited<ReturnType<typeof save>> }
+  ).value;
+  assert.deepEqual([recreated.copy, twin.copy].sort(), ["created", "existing"]);
+  assert.equal(recreated.teams![0].teamId, twin.teams![0].teamId);
+  const t2 = recreated.teams![0].teamId;
+  assert.notEqual(t2, doomed.team_id);
+  assert.equal(
+    (await libraryOf(requester)).filter((row) => row.origin === origin).length,
+    1,
+  );
   assert.equal((await save(requester, request.id, p1, 2)).copy, "existing");
   t.diagnostic(
-    "a deleted copy is never brought back silently; an explicit confirmation makes one new copy",
+    "a deleted copy is never brought back silently; an explicit confirmation makes one new copy, even confirmed twice at once",
   );
+
+  // R1 F42-2: the recreated copy is deleted too. The earlier confirmation answered for the first deletion
+  // only, so a distinct command carrying it is refused with a new confirmation for both deletions.
+  await teams(requester, { kind: "delete", teamId: t2, revision: 1 });
+  const replayed = await settle(
+    save(requester, request.id, p1, 2, { confirmation: c1 }),
+  );
+  assert.equal(failCode(replayed), "copy-confirmation");
+  const c2 = String(
+    (
+      (replayed as { error: TeamFailure }).error.detail as Record<
+        string,
+        unknown
+      >
+    ).confirmation,
+  );
+  assert.notEqual(c2, c1);
+  assert.equal(
+    c2,
+    proposalConfirmation(
+      requester,
+      origin,
+      [String(doomed.team_id), t2].sort(),
+    ),
+  );
+  assert.equal(
+    (await libraryOf(requester)).filter((row) => row.origin === origin).length,
+    0,
+    "the earlier confirmation created nothing",
+  );
+  // The exact replay of the successful recreation returns its receipt and resurrects nothing.
+  const receipt = await save(requester, request.id, p1, 2, {
+    confirmation: c1,
+    commandId: recreatedId,
+  });
+  assert.equal(receipt.teams![0].teamId, t2);
+  assert.equal(
+    (await libraryOf(requester)).filter((row) => row.origin === origin).length,
+    0,
+    "an exact replay brings no deleted copy back",
+  );
+  // The new confirmation makes exactly one new, independent copy.
+  const t3 = await save(requester, request.id, p1, 2, { confirmation: c2 });
+  assert.equal(t3.copy, "created");
+  assert.ok(![String(doomed.team_id), t2].includes(t3.teams![0].teamId));
+  await teams(requester, {
+    kind: "edit",
+    teamId: t3.teams![0].teamId,
+    revision: 1,
+    edit: { kind: "details", details: { name: "Requester's own name" } },
+  });
+  const kept3 = await save(requester, request.id, p1, 2, { confirmation: c2 });
+  assert.equal(kept3.copy, "existing");
+  assert.equal(kept3.teams![0].teamId, t3.teams![0].teamId);
+  const rows3 = (await libraryOf(requester)).filter(
+    (row) => row.origin === origin,
+  );
+  assert.equal(rows3.length, 1);
+  assert.equal(
+    (rows3[0].team as { name: string }).name,
+    "Requester's own name",
+  );
+  const tombs = (
+    await owner.db.execute(
+      sql`select team_id::text as team_id from edenforge.team_deletions where user_id=${requester} and origin=${origin} order by team_id`,
+    )
+  ).rows.map((row) => String(row.team_id));
+  assert.deepEqual(tombs, [String(doomed.team_id), t2].sort());
+  t.diagnostic(
+    "R1 F42-2: a later deletion invalidates an earlier confirmation; replay resurrects nothing; edits and tombstones stay",
+  );
+
+  // R1 F42-3: the saved marker needs evidence of a copy of that revision, by this account.
+  {
+    const marker = "p9b-marker-" + suffix;
+    const markRequest = await makeRequest(marker);
+    const pm = await propose(markRequest, contributor, "Marker evidence.");
+    const markOrigin = proposalOrigin(markRequest.id, pm, 1);
+    const mark = (revision: number, kind: "save" | "seen" = "save") =>
+      settle(
+        review(marker, {
+          kind,
+          requestId: markRequest.id,
+          proposalId: pm,
+          revision,
+        }),
+      );
+    const savedOf = async () =>
+      (
+        await as(marker, (tx) =>
+          strategyRequestProposals(tx, marker, markRequest.id, "all"),
+        )
+      ).proposals.find((p) => p.proposalId === pm)!.savedRevision;
+    // No copy at all.
+    assert.equal(failCode(await mark(1)), "copy-missing");
+    assert.equal(await savedOf(), null);
+    // Another account's evidence for the same revision authorizes nothing.
+    await owner.db.execute(
+      sql`insert into edenforge.team_deletions(user_id,team_id,origin) values (${stranger},${randomUUID()}::uuid,${markOrigin})`,
+    );
+    assert.equal(failCode(await mark(1)), "copy-missing");
+    // A stale generation is refused before anything else.
+    const stale = await settle(
+      as(marker, (tx) =>
+        runReviewCommand(tx, marker, {
+          generation: randomUUID(),
+          commandId: v7(),
+          operation: {
+            kind: "save",
+            requestId: markRequest.id,
+            proposalId: pm,
+            revision: 1,
+          },
+        }),
+      ),
+    );
+    assert.equal(failCode(stale), "stale-generation");
+    // Seen markers are unaffected.
+    assert.ok((await mark(1, "seen")).ok);
+    // After a confirmed copy, the marker is accepted.
+    const copied = await save(marker, markRequest.id, pm, 1);
+    assert.equal(copied.copy, "created");
+    // Repair after the copy was deleted: its tombstone is the evidence.
+    await teams(marker, {
+      kind: "delete",
+      teamId: copied.teams![0].teamId,
+      revision: 1,
+    });
+    assert.ok((await mark(1)).ok);
+    assert.equal(await savedOf(), 1);
+    // The proposal advances: revision 1's marker can still be repaired; revision 2 was never copied.
+    await revise(markRequest.id, pm, 1, "Marker evidence, revised.");
+    assert.ok((await mark(1)).ok);
+    assert.equal(failCode(await mark(2)), "copy-missing");
+    assert.equal(await savedOf(), 1);
+    assert.equal((await save(marker, markRequest.id, pm, 2)).copy, "created");
+    assert.ok((await mark(2)).ok);
+    assert.equal(await savedOf(), 2);
+    t.diagnostic(
+      "R1 F42-3: a saved marker needs this account's copy or its tombstone; repair after deletion and after a new revision works; seen and generation unchanged",
+    );
+  }
 
   // ================================================================ capacity
   const full = "p9b-full-" + suffix;

@@ -11,8 +11,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { useAccountSession } from "../account/account";
-import { SaveDialog } from "./save-dialog";
-import type { SaveTarget } from "./save-client";
+import { SaveDialog, type SaveSubject } from "./save-dialog";
+import { retireSaves, type SaveTarget } from "./save-client";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -678,9 +678,11 @@ export function ProposalReview({
   cloudTeams?: boolean;
 }) {
   const { session } = useAccountSession();
-  // The revision the requester decided to save, captured when the dialog opens:
-  // a later read that moves on never changes what the open dialog saves.
-  const [saving, setSaving] = useState<SaveTarget | null>(null);
+  // The revision the requester decided to save, and what the dialog says about
+  // it, captured when the dialog opens: a later read that moves on never
+  // changes what the open dialog saves or describes.
+  const [saving, setSaving] = useState<SaveSubject | null>(null);
+  const saveClient = useQueryClient();
   const all = useRequestProposals(account, requestId, "all");
   const hidden = useRequestProposals(account, requestId, "hidden");
   const roster = useRequestContributors(account, requestId);
@@ -734,6 +736,21 @@ export function ProposalReview({
   const canModerate = authority.ready && mod.idle && saving === null;
   const generation = authority.ready ? authority.generation : undefined;
   const shown = authority.ready ? found?.proposal : undefined;
+  // A fresh read of the proposals, all in one recovery generation, proves the
+  // service is in that generation: the save work of every other one is retired,
+  // so its late answers start nothing and reach no reader. This does not wait
+  // for the moderation authority, which may still be reconciling other reads.
+  const readGenerations = fresh
+    ? [...all.contexts, ...hidden.contexts].map((c) => c.generation)
+    : [];
+  const readGeneration =
+    readGenerations.length > 0 &&
+    readGenerations.every((g) => g === readGenerations[0])
+      ? readGenerations[0]
+      : undefined;
+  useEffect(() => {
+    if (readGeneration) retireSaves(saveClient, account, readGeneration);
+  }, [saveClient, account, readGeneration]);
   useEffect(() => {
     if (!shown || !generation) return;
     void markSeen(requestId, generation, shown, true);
@@ -974,7 +991,20 @@ export function ProposalReview({
                     : "save"
                 }
                 icon={<Save size={16} strokeWidth={1.9} aria-hidden="true" />}
-                onClick={() => liveTarget && setSaving(liveTarget)}
+                onClick={() =>
+                  liveTarget &&
+                  envelope &&
+                  setSaving({
+                    target: liveTarget,
+                    teamName: envelope.team.name,
+                    guidanceSteps:
+                      envelope.guidance?.phases.reduce(
+                        (n, phase) => n + phase.steps.length,
+                        0,
+                      ) ?? 0,
+                    videos: envelope.videos?.length ?? 0,
+                  })
+                }
               >
                 {proposal.savedRevision === proposal.revision
                   ? "Save again"
@@ -985,17 +1015,9 @@ export function ProposalReview({
         </div>
       </div>
       {mod.dialog}
-      {saving && envelope && (
+      {saving && (
         <SaveDialog
-          target={saving}
-          teamName={envelope.team.name}
-          guidanceSteps={
-            envelope.guidance?.phases.reduce(
-              (n, phase) => n + phase.steps.length,
-              0,
-            ) ?? 0
-          }
-          videos={envelope.videos?.length ?? 0}
+          subject={saving}
           onClose={() => setSaving(null)}
           onRead={mod.refresh}
         />

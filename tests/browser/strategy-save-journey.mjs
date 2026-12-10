@@ -63,11 +63,13 @@ function service(owner) {
   const teamReceipts = new Map();
   /** The owner's Cloud teams: teamId -> {team, revision, origin}. */
   const library = new Map();
-  const tombstones = new Set();
+  /** origin → the ids of its deleted copies, as team_deletions keeps them. */
+  const tombstones = new Map();
   const log = { copies: [], markers: [], moderation: [], teamPosts: [], external: [] };
   // copyFail: "drop" | "after-commit" | {status, code}; copyDelay ms; markerFail likewise; beforeCopy: hook run
   // just before the copy is decided (another writer committing first).
-  const control = { copyFail: null, copyDelay: 0, markerFail: null, markerDelay: 0, beforeCopy: null };
+  // copyHold ms: the copy is decided at once, its answer arrives late (a late success after cleanup).
+  const control = { copyFail: null, copyDelay: 0, copyHold: 0, markerFail: null, markerDelay: 0, beforeCopy: null };
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -133,6 +135,11 @@ function service(owner) {
     const p = proposals.get(op.proposalId);
     if (!p) return [404, { error: "proposal-unavailable" }];
     if (op.revision > p.revision) return [409, { error: "proposal-conflict" }];
+    // R1 F42-3: a saved marker needs this account's copy of that revision, or its tombstone.
+    if (op.kind === "save") {
+      const o = originOf({ requestId: op.requestId, proposalId: op.proposalId, revision: op.revision });
+      if (![...library.values()].some((t) => t.origin === o) && !tombstones.has(o)) return [409, { error: "copy-missing" }];
+    }
     let changed = op.revision > p.seenRevision;
     p.seenRevision = Math.max(p.seenRevision, op.revision);
     if (op.kind === "save") {
@@ -158,7 +165,8 @@ function service(owner) {
   }
 
   const originOf = (op) => hash(["strategy-proposal", op.requestId, op.proposalId, op.revision]);
-  const confirmationOf = (o) => hash(["strategy-proposal-again", owner, o]);
+  // R1 F42-2: bound to every deletion of the revision's copies.
+  const confirmationOf = (o) => hash(["strategy-proposal-again", owner, o, ...[...(tombstones.get(o) ?? [])].sort()]);
   /** mutateTeams, as far as this journey needs it. */
   function teams(account, cmd) {
     if (account !== owner) return [404, { error: "proposal-unavailable" }];
@@ -263,6 +271,9 @@ function service(owner) {
     if (fail === "drop") return route.abort("failed");
     if (fail && typeof fail === "object") return route.fulfill({ status: fail.status, json: { error: fail.code } });
     const [status, json] = teams(account, cmd);
+    const hold = control.copyHold;
+    control.copyHold = 0;
+    if (hold) await wait(hold);
     // "after-commit": the copy committed, but its answer was lost.
     if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
     return route.fulfill({ status, json });
@@ -323,7 +334,8 @@ function service(owner) {
       p.revision += 1;
     },
     deleteTeam: (teamId) => {
-      tombstones.add(library.get(teamId).origin);
+      const o = library.get(teamId).origin;
+      tombstones.set(o, [...(tombstones.get(o) ?? []), teamId]);
       library.delete(teamId);
     },
     fill: (n) => {
@@ -701,6 +713,217 @@ await run("pending", "P9b 7 pending work", async (ctx) => {
   check(api.log.copies.length === 1 && api.library.size === 1, "7: one command, one team");
   check(await until(() => saves(api).length === 1 && a.savedRevision === 1), "7: one marker, for A");
   check(b.savedRevision === null, "7: B was not touched");
+});
+
+
+/* ------------------------------------------------ R1 F42-1. retired save work stays inert */
+const switchTo = async (ctx, account) => {
+  ctx.state.session = person(account);
+  const read = ctx.page.waitForResponse((r) => r.url().endsWith("/api/auth/session"), { timeout: 15000 });
+  await ctx.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await read;
+  await wait(800);
+};
+const expired = async (page) => (await page.getByText(/Session expired/i).count()) > 0;
+const backOnA = async (ctx, p) => {
+  await switchTo(ctx, "owner-b");
+  await until(async () => (await ctx.page.locator(`[data-proposal-reader="${p.proposalId}"]`).count()) === 0, 15000);
+  check((await ctx.page.getByText(p.content.team.name).count()) === 0, "F42-1: B sees nothing of A's proposal");
+  await switchTo(ctx, "owner-a");
+  await ctx.page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+};
+await run("f421", "R1 F42-1", async (ctx) => {
+  const { page, api } = ctx;
+  // 1. A → B → A while the copy's acknowledgment is pending; it arrives late, successful.
+  const p = api.seed("Lantern Scholar", "Late copy team");
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  api.control.copyHold = 6000;
+  await confirmSave(page);
+  await page.locator('[data-save-phase="working"]').waitFor();
+  check(await until(() => api.log.copies.length === 1), "F42-1 1: the copy is out");
+  await backOnA(ctx, p);
+  await wait(6500);
+  check(api.library.size === 1, "F42-1 1: the server made the copy");
+  check(saves(api).length === 0, `F42-1 1: the late copy acknowledgment after cleanup sends no marker (${saves(api).length})`);
+  check(p.savedRevision === null, "F42-1 1: nothing marked the proposal saved");
+  check(!(await expired(page)), "F42-1 1: the new A session is not expired");
+  // The new session recovers the copy and marks it itself.
+  await settle(page);
+  await openSave(page);
+  check((await page.locator("[data-save-phase]").getAttribute("data-save-phase")) === "confirm", "F42-1 1: the new session asks for its own decision");
+  await confirmSave(page);
+  check((await outcome(page)) === "existing", "F42-1 1: the new session recovers the existing copy");
+  check(await until(() => saves(api).length === 1 && p.savedRevision === 1), "F42-1 1: and marks it once");
+  await closeDialog(page);
+
+  // 2. A late copy refusal (401) after cleanup does not expire the new session.
+  const q = api.seed("Tidecaller", "Late refusal team");
+  await openReader(ctx, q);
+  await settle(page);
+  await openSave(page);
+  api.control.copyDelay = 5000;
+  api.control.copyFail = { status: 401, code: "unauthenticated" };
+  await confirmSave(page);
+  await page.locator('[data-save-phase="working"]').waitFor();
+  await backOnA(ctx, q);
+  await wait(5500);
+  check(!(await expired(page)), "F42-1 2: a late 401 for the old session does not expire the new one");
+  check(api.library.size === 1 && saves(api).length === 1, "F42-1 2: nothing else was copied or marked");
+
+  // 3. Late marker success, and a late marker 401, after cleanup.
+  for (const [label, fail] of [["success", null], ["401", { status: 401, code: "unauthenticated" }]]) {
+    const r = api.seed("Quiet One", `Late marker ${label}`);
+    await openReader(ctx, r);
+    await settle(page);
+    await openSave(page);
+    const before = saves(api).length;
+    api.control.markerDelay = 6000;
+    api.control.markerFail = fail;
+    await confirmSave(page);
+    check(await until(() => saves(api).length === before + 1), `F42-1 3 ${label}: the marker is out`);
+    await backOnA(ctx, r);
+    await wait(6500);
+    check(!(await expired(page)), `F42-1 3 ${label}: the late marker answer does not expire the new session`);
+    check(saves(api).length === before + 1, `F42-1 3 ${label}: nothing further was sent`);
+    check(!(await page.getByText("Saved, not marked").count()), `F42-1 3 ${label}: no old outcome surfaces in the new session`);
+  }
+
+  // 4–6. Recovery G1 → G2 with the same revision while G1's copy is pending.
+  const g = api.seed("Ember Ward", "Generation team");
+  const other = api.seed("Ash Ward", "Somewhere else");
+  await openReader(ctx, g);
+  await settle(page);
+  await openSave(page);
+  const copiesBefore = api.log.copies.length;
+  const marksBefore = saves(api).length;
+  // G1's answer is held past the moment the G2 reader can save again (P9a's authority takes ~15 s after a restore).
+  api.control.copyHold = 25000;
+  const heldFrom = Date.now();
+  await confirmSave(page);
+  await page.locator('[data-save-phase="working"]').waitFor();
+  check(await until(() => api.log.copies.length === copiesBefore + 1), "F42-1 4: G1's copy is out");
+  const g1 = api.log.copies.at(-1).generation;
+  await page.evaluate((id) => {
+    const u = new URL(location.href);
+    u.searchParams.set("proposal", id);
+    history.pushState(null, "", u);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, other.proposalId);
+  await page.locator(`[data-proposal-reader="${other.proposalId}"]`).waitFor({ timeout: 15000 });
+  api.restore();
+  await page.goBack();
+  await page.locator(`[data-proposal-reader="${g.proposalId}"]`).waitFor({ timeout: 15000 });
+  await settle(page);
+  // After a restore P9a's moderation authority settles only once its other reads (detail, overview) are read
+  // again; the tab being shown again does that, as it would for a requester coming back to it.
+  const enabled = () => page.evaluate(() => !!document.querySelector("[data-save]") && !document.querySelector("[data-save]").disabled);
+  for (const end = Date.now() + 30000; !(await enabled()) && Date.now() < end; ) {
+    await page.evaluate(async () => {
+      for (const state of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    });
+    await wait(1500);
+  }
+  await openSave(page);
+  check(Date.now() - heldFrom < 24000 && api.log.copies.length === copiesBefore + 1, "F42-1 5: G1's copy is still unanswered when the G2 reader opens Save");
+  const phase = await page.locator("[data-save-phase]").getAttribute("data-save-phase");
+  check(phase === "confirm", `F42-1 5: the G2 reader does not join G1's running save (${phase})`);
+  await closeDialog(page);
+  await wait(Math.max(0, 25500 - (Date.now() - heldFrom)) + 1500);
+  check(saves(api).length === marksBefore, `F42-1 6: G1's late success sends no marker into G2 (${saves(api).length - marksBefore})`);
+  check(!(await expired(page)), "F42-1 6: and expires nothing");
+  await openSave(page);
+  await confirmSave(page);
+  const g2 = api.log.copies.at(-1);
+  check(g2.generation !== g1 && g2.commandId !== api.log.copies.at(-2).commandId, "F42-1 6: G2 sends its own command, in its own generation");
+  check((await outcome(page)) === "existing", "F42-1 6: G2 recovers the copy G1 made");
+  check(await until(() => saves(api).length === marksBefore + 1 && g.savedRevision === 1), "F42-1 6: and marks it once");
+  await closeDialog(page);
+
+  // 8–9. A current-session marker failure stays recoverable, and Mark as saved never copies.
+  const m = api.seed("Lamp Keeper", "Marker repair team");
+  await openReader(ctx, m);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  await page.locator("[data-save-marker]").waitFor({ timeout: 20000 });
+  check((await page.locator("[data-save-marker]").getAttribute("data-save-marker")) === "uncertain", "F42-1 8: the marker failure is reported as a partial outcome");
+  const copies = api.log.copies.length;
+  const [teamId] = [...api.library.entries()].find(([, t]) => t.origin === api.originOf({ requestId: api.request.id, proposalId: m.proposalId, revision: 1 }));
+  api.deleteTeam(teamId);
+  await page.getByRole("button", { name: "Mark as saved" }).click();
+  check(await until(() => m.savedRevision === 1), "F42-1 8: Mark as saved repairs the marker in the current session");
+  check(api.log.copies.length === copies, "F42-1 9: Mark as saved sent no copy, even with the team since deleted");
+  check(![...api.library.values()].some((t) => t.origin === api.originOf({ requestId: api.request.id, proposalId: m.proposalId, revision: 1 })), "F42-1 9: and created none");
+});
+
+/* ------------------------------------------------ R1 F42-4. the dialog describes the revision it saves */
+const advance = (p, name) => {
+  // Revision 2: a new name, three guidance steps instead of two, two videos instead of one.
+  p.content = {
+    ...p.content,
+    team: { ...p.content.team, name },
+    guidance: { phases: [{ title: "Opening", steps: [{ text: "Shield first", turn: 1 }, { text: "Hold", turn: 2 }, { text: "Burst", turn: 3 }] }] },
+    videos: [{ id: "dQw4w9WgXcQ", note: "The opening" }, { id: "abcdefghijk", note: "The finish" }],
+  };
+  p.revision += 1;
+  p.updatedAt = new Date().toISOString();
+};
+const advancedWhileOpen = async (page, p, name) => {
+  advance(p, name);
+  // TanStack Query reads again on focus once the 15 s stale time has passed: a real background read.
+  await wait(15500);
+  // The tab is hidden, then shown again: the focus manager only reacts to a change.
+  await page.evaluate(async () => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  });
+  return until(async () => (await page.getByText(name).count()) > 0, 10000);
+};
+await run("f424", "R1 F42-4", async (ctx) => {
+  const { page, api } = ctx;
+  // An existing copy of revision 1; the proposal advances while Save is open again.
+  const p = api.seed("Lantern Scholar", "Revision one team");
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "F42-4: revision 1 is saved");
+  await closeDialog(page);
+  await settle(page);
+  await openSave(page);
+  const before = await dialog(page).innerText();
+  check(before.includes("2 steps") && before.includes("1 video reference"), "F42-4: the confirmation describes revision 1");
+  check(await advancedWhileOpen(page, p, "Revision two team"), "F42-4: a background read brought revision 2 into the reader");
+  await wait(1000);
+  const after = await dialog(page).innerText();
+  check(after.includes("2 steps") && after.includes("1 video reference") && !after.includes("3 steps"), `F42-4: the open confirmation still describes revision 1 (${after.includes("3 steps") ? "moved to revision 2" : "kept"})`);
+  await page.screenshot({ path: path.join(shots, "f424-pinned.png") });
+  await confirmSave(page);
+  check((await outcome(page)) === "existing", "F42-4: the decision recovers the revision-1 copy");
+  const told = await dialog(page).innerText();
+  check(told.includes("Revision one team") && !told.includes("Revision two team"), `F42-4: the receipt names the revision that was copied (${told.includes("Revision two team") ? "names revision 2" : "names revision 1"})`);
+  check(api.log.copies.at(-1).operation.revision === 1, "F42-4: the command names revision 1, never retargeted");
+  await closeDialog(page);
+  // No copy yet: the stale decision is refused and nothing is created.
+  const q = api.seed("Tidecaller", "Unsaved revision one");
+  await openReader(ctx, q);
+  await settle(page);
+  await openSave(page);
+  check(await advancedWhileOpen(page, q, "Unsaved revision two"), "F42-4: q advanced while open");
+  const size = api.library.size;
+  await confirmSave(page);
+  check((await outcome(page)) === "stale-revision", "F42-4: the stale decision is refused");
+  check(api.log.copies.at(-1).operation.revision === 1 && api.library.size === size, "F42-4: nothing was created and the command was not retargeted");
 });
 
 /* ------------------------------------------------ 8. layouts, themes, keyboard */
