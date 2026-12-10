@@ -3,7 +3,7 @@ import demo from "../../../public/data/characters.v1.json";
 import { demoPath } from "../../features/catalog/schema";
 import { readLocalCatalog } from "../../features/catalog/local";
 import { AccountProvider } from "../../features/account/account";
-import { PublicRequestPage } from "../../features/strategy-requests/public-page";
+import { ContributablePublicRequestPage } from "../../features/strategy-requests/builder/public-entry";
 import { authConfig } from "../../server/auth";
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export default async function PublicRequest() {
     ? { url: "/local-catalog", version: local.version }
     : { url: demoPath, version: demo.version };
   const page = (
-    <PublicRequestPage
+    <ContributablePublicRequestPage
       reference={reference}
       signInAvailable={Boolean(authConfig)}
     />

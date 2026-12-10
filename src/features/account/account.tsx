@@ -21,6 +21,10 @@ import { InlineNotice } from "../../components/ui/feedback";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 import { clearStrategyAccount } from "../strategy-requests/keys";
+import {
+  clearAccountDrafts,
+  draftStore,
+} from "../strategy-requests/builder/storage";
 import { readCopyReturn } from "../team-sharing/copy-return";
 import {
   clearRequestReturn,
@@ -362,6 +366,9 @@ export function AccountProvider({
       });
       if (generation.current !== current) return;
       if (!result.ok) throw new Error();
+      // Proposal drafts kept on this device belong to the account that left; a
+      // shared device must not hand them to whoever signs in next.
+      clearAccountDrafts(draftStore(), account);
       setSession({ state: "guest" });
       notifyOtherTabs();
       setSwitching(action === "switch");

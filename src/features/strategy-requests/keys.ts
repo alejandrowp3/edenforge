@@ -15,6 +15,21 @@ export const strategyDetailKey = (account: string, requestId: string) =>
 export const strategyWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "work"] as const;
 
+/** The contributor's command slot (P7): in flight, preparing or of unknown outcome. Never persisted. */
+export const contributorWorkKey = (account: string) =>
+  [...strategyPrivateKey(account), "contribution-work"] as const;
+export const contributionsKey = (account: string) =>
+  [...strategyPrivateKey(account), "contributions"] as const;
+export const contributionKey = (account: string, proposalId: string) =>
+  [...strategyPrivateKey(account), "contribution", proposalId] as const;
+/**
+ * The read an open editor was built from. Kept apart from the proposal's own
+ * entry, which a saved command refreshes, so a save never swaps the editor's
+ * base underneath it; only the author's "Load the latest version" reads it again.
+ */
+export const contributionEditKey = (account: string, proposalId: string) =>
+  [...strategyPrivateKey(account), "contribution-edit", proposalId] as const;
+
 /** The prefix every private entry shares, used to drop another account's state. */
 export const strategyPrivateRoot = "private-strategy-requests";
 
@@ -26,9 +41,14 @@ export const strategyPrivateRoot = "private-strategy-requests";
  */
 export function clearStrategyAccount(client: QueryClient, account: string) {
   const key = strategyPrivateKey(account);
-  client
-    .getQueryData<{ controller?: AbortController }>(strategyWorkKey(account))
-    ?.controller?.abort();
+  // Requester and contributor commands alike: a generation read, a POST or a
+  // reconciliation still running for this account stops here. Stopping the
+  // browser's request is not a rollback on the server; the slot is simply gone
+  // with the account, so no late answer can land in another session.
+  for (const work of [strategyWorkKey(account), contributorWorkKey(account)])
+    client
+      .getQueryData<{ controller?: AbortController }>(work)
+      ?.controller?.abort();
   void client.cancelQueries({ queryKey: key });
   client.removeQueries({ queryKey: key });
 }

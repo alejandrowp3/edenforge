@@ -127,16 +127,17 @@ function Header({ action }: { action?: boolean }) {
   );
 }
 
-type PageState =
+export type PageState =
   | "loading"
   | "open"
   | "closed"
   | "expired"
   | "unavailable"
   | "installation"
-  | "error";
+  | "error"
+  | "contributing";
 
-function Page({
+export function Page({
   state,
   action,
   children,

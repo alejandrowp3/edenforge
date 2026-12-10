@@ -483,19 +483,19 @@ for (const name of ["closed", "expired"]) {
     await settled(page);
     await page.getByRole("button", { name: "Start contributing" }).waitFor();
     check((await page.getByText("Welcome back").count()) === 0, "return: a reload does not welcome the visitor back again");
-    // explicit start: no builder exists yet, so it says so and nothing else happens
+    // explicit start: the P7 builder opens and nothing is sent
     await page.getByRole("button", { name: "Start contributing" }).click();
-    await page.getByText("Contributing isn’t available yet").waitFor();
+    await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
     check(nonAuthWrites(log).length === 0, "return: starting sends nothing");
     // another account: the notice belongs to the first one
     state.session = account("acct-b");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByText(/Signed in as Synthetic Traveller acct-b/).waitFor();
-    check((await page.getByText("Contributing isn’t available yet").count()) === 0, "account change: the first account's state is not inherited");
+    check((await page.locator("[aria-label='Formation']").count()) === 0, "account change: the first account's state is not inherited");
     state.session = account("acct-a");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByText(/Signed in as Synthetic Traveller acct-a/).waitFor();
-    check((await page.getByText("Contributing isn’t available yet").count()) === 0, "account change: A→B→A does not bring the notice back");
+    check((await page.locator("[aria-label='Formation']").count()) === 0, "account change: A→B→A does not bring the builder back");
     state.session = GUEST;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.getByRole("button", { name: "Sign in to contribute" }).waitFor();
