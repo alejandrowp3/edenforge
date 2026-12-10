@@ -143,9 +143,11 @@ export function SaveDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function save(confirmation?: string) {
+  /** `save` and `confirm` are new decisions the server answers afresh; `retry` repeats the held command exactly. */
+  function save(intent: "save" | "confirm" | "retry", confirmation?: string) {
     setPhase({ kind: "working" });
     void runSave(client, target, {
+      intent,
       confirmation,
       onSaved: refreshAfterSave(client, target),
     }).then(settle);
@@ -236,7 +238,7 @@ export function SaveDialog({
               <Button
                 variant="primary"
                 data-save-confirm
-                onClick={() => save()}
+                onClick={() => save("save")}
               >
                 Save to my teams
               </Button>
@@ -335,7 +337,7 @@ export function SaveDialog({
                 variant="primary"
                 onClick={() =>
                   result.copy.kind === "deleted-before" &&
-                  save(result.copy.confirmation)
+                  save("confirm", result.copy.confirmation)
                 }
               >
                 Save a new copy
@@ -355,7 +357,7 @@ export function SaveDialog({
               <Button variant="tertiary" onClick={close}>
                 Close
               </Button>
-              <Button variant="primary" onClick={() => save()}>
+              <Button variant="primary" onClick={() => save("retry")}>
                 Try again
               </Button>
             </div>

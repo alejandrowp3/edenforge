@@ -3,7 +3,7 @@ import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newStrategyCommandId } from "./api.ts";
-import { strategySaveKey } from "./keys.ts";
+import { strategySaveAuthorityKey, strategySaveKey } from "./keys.ts";
 
 /**
  * Save to my teams (P9b), the client side. Two separate commands, in order:
@@ -100,12 +100,15 @@ export function holdSave(
   work: SaveWork,
   target: SaveTarget,
   confirmation?: string,
+  /** A new decision: never reuse a held command, which may answer for a copy since deleted (R2 F42-6). */
+  fresh = false,
 ): HeldSave {
   const slot = saveSlot(target);
   const found = work.saves.get(slot);
   // A held command counts only for the same account and generation; a
   // confirmation is a new decision, so it is a new command.
   if (
+    !fresh &&
     found &&
     found.target.account === target.account &&
     found.target.generation === target.generation &&
@@ -269,44 +272,68 @@ export type SaveStore = SaveWork & {
 };
 
 /**
- * The save work of one account in one generation, in that account's private
- * query cache, the way P9a keeps its seen markers: the account lifecycle
- * (`clearStrategyAccount`) drops it with everything else the account read, and
- * a new generation retires every earlier one. A store found later is a new one.
+ * Generation authority for saves (R2 F42-5), kept apart from where the work is
+ * stored. Only a reader's fresh, single-generation read of the proposals
+ * establishes it (`observeSaveGeneration`); a target, however it was pinned,
+ * never does. It lives in the account's private query cache, so the account
+ * lifecycle (`clearStrategyAccount`) drops it with the work.
+ *
+ * NOTE for P9a F41-6: this is the save side of the account's observed
+ * generation. When P9a gets a shared generation authority, saves should read
+ * it instead of keeping their own.
  */
-export function saveStore(
-  client: QueryClient,
-  account: string,
-  generation: string,
-): SaveStore {
-  const key = strategySaveKey(account, generation);
-  const found = client.getQueryData<SaveStore>(key);
-  if (found) return found;
-  retireSaves(client, account, generation);
-  const store: SaveStore = { saves: new Map(), running: new Map() };
-  client.setQueryDefaults(key, { gcTime: Infinity });
-  client.setQueryData(key, store);
-  return store;
-}
+type SaveAuthority = { generation: string };
 
-/** A reader that reads the account in `generation` retires the save work of every other generation. */
-export function retireSaves(
+/** A reader observed the account in `generation`: it becomes the only one saves may act in; every other generation's work is retired. */
+export function observeSaveGeneration(
   client: QueryClient,
   account: string,
   generation: string,
 ) {
+  const key = strategySaveAuthorityKey(account);
+  if (client.getQueryData<SaveAuthority>(key)?.generation !== generation) {
+    client.setQueryDefaults(key, { gcTime: Infinity });
+    client.setQueryData<SaveAuthority>(key, { generation });
+  }
   client.removeQueries({
     queryKey: strategySaveKey(account, generation).slice(0, 3),
     predicate: (query) => query.queryKey[3] !== generation,
   });
 }
 
-const current = (client: QueryClient, target: SaveTarget, store: SaveStore) =>
-  client.getQueryData(strategySaveKey(target.account, target.generation)) ===
-  store;
+const authoritative = (client: QueryClient, target: SaveTarget) =>
+  client.getQueryData<SaveAuthority>(strategySaveAuthorityKey(target.account))
+    ?.generation === target.generation;
 
-/** A save of this revision still running in this account and generation, so a reader opened again can join it. */
+/**
+ * The save work of one account in the generation a reader last observed, in
+ * that account's private query cache, the way P9a keeps its seen markers. A
+ * target in any other generation gets no store: it can neither create one nor
+ * retire another generation's work.
+ */
+export function saveStore(
+  client: QueryClient,
+  target: SaveTarget,
+): SaveStore | null {
+  if (!authoritative(client, target)) return null;
+  const key = strategySaveKey(target.account, target.generation);
+  const found = client.getQueryData<SaveStore>(key);
+  if (found) return found;
+  const store: SaveStore = { saves: new Map(), running: new Map() };
+  client.setQueryDefaults(key, { gcTime: Infinity });
+  client.setQueryData(key, store);
+  return store;
+}
+
+/** Still the observed generation, and still this store: checked before and after every command. */
+const current = (client: QueryClient, target: SaveTarget, store: SaveStore) =>
+  authoritative(client, target) &&
+  client.getQueryData(strategySaveKey(target.account, target.generation)) ===
+    store;
+
+/** A save of this revision still running in the observed generation, so a reader opened again can join it. */
 export function runningSave(client: QueryClient, target: SaveTarget) {
+  if (!authoritative(client, target)) return undefined;
   return client
     .getQueryData<SaveStore>(strategySaveKey(target.account, target.generation))
     ?.running.get(saveSlot(target));
@@ -335,17 +362,34 @@ export function runSave(
   client: QueryClient,
   target: SaveTarget,
   options: {
+    /**
+     * What the requester asked for (R2 F42-6). `save`: a new decision, so a new
+     * command that the server answers from the current copy state (the live
+     * copy, or a confirmation if it was deleted). `confirm`: a new decision
+     * carrying a recreation confirmation. `retry`: the same decision again
+     * after an unknown outcome, so the exact held command.
+     */
+    intent?: "save" | "confirm" | "retry";
     confirmation?: string;
     fetcher?: Fetch;
     onSaved?: () => void;
   } = {},
 ): Promise<SaveResult> {
-  const store = saveStore(client, target.account, target.generation);
+  const store = saveStore(client, target);
+  // A dialog pinned to a generation a reader has since moved past: nothing is
+  // sent; the requester reads again and decides in the current generation.
+  if (!store) return Promise.resolve({ copy: { kind: "generation-changed" } });
   const slot = saveSlot(target);
   const running = store.running.get(slot);
   if (running) return running;
+  const intent = options.intent ?? "save";
   return track(store, slot, async () => {
-    const held = holdSave(store, target, options.confirmation);
+    const held = holdSave(
+      store,
+      target,
+      options.confirmation,
+      intent !== "retry",
+    );
     const owned = () =>
       current(client, target, store) && store.saves.get(slot) === held;
     const copy = await sendCopy(store, held, options.fetcher);
@@ -370,9 +414,11 @@ export function markSave(
   options: { fetcher?: Fetch; onSaved?: () => void } = {},
 ): Promise<SaveResult> {
   const slot = saveSlot(target);
-  const store = client.getQueryData<SaveStore>(
-    strategySaveKey(target.account, target.generation),
-  );
+  const store = authoritative(client, target)
+    ? client.getQueryData<SaveStore>(
+        strategySaveKey(target.account, target.generation),
+      )
+    : undefined;
   const held = store?.saves.get(slot);
   if (!store || !held?.saved)
     return Promise.resolve({ copy: { kind: "uncertain" }, retired: true });

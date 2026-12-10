@@ -12,7 +12,7 @@ import { clearStrategyAccount } from "../src/features/strategy-requests/keys.ts"
 import {
   holdSave,
   markSave,
-  retireSaves,
+  observeSaveGeneration,
   runSave,
   runningSave,
   saveStore,
@@ -344,12 +344,14 @@ const copies = (calls: Call[]) => calls.filter((c) => c.url === "/api/teams");
 test("F42-1: account A → B → A while the copy is pending: the late success starts no marker", async () => {
   const client = new QueryClient();
   const t = target();
+  observeSaveGeneration(client, t.account, t.generation);
   const g = gate();
   const { fetcher, calls } = server([late(g, ack("created"))]);
   let refreshed = 0;
   const run = runSave(client, t, { fetcher, onSaved: () => refreshed++ });
   clearStrategyAccount(client, t.account); // → B
-  saveStore(client, t.account, t.generation); // → A again: a new session's store
+  observeSaveGeneration(client, t.account, t.generation); // → A again: a new session
+  saveStore(client, t); // and its own store
   g.open();
   const result = await run;
   assert.equal(result.retired, true);
@@ -366,6 +368,7 @@ test("F42-1: a late marker answer after cleanup (success or 401) is retired", as
   ]) {
     const client = new QueryClient();
     const t = target();
+    observeSaveGeneration(client, t.account, t.generation);
     const g = gate();
     const { fetcher } = server([ack("created"), late(g, answer)]);
     let refreshed = 0;
@@ -382,6 +385,7 @@ test("F42-1: a late marker answer after cleanup (success or 401) is retired", as
 test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts nothing", async () => {
   const client = new QueryClient();
   const g1 = target();
+  observeSaveGeneration(client, g1.account, g1.generation);
   const g2 = { ...g1, generation: uuid() };
   const g = gate();
   const { fetcher, calls } = server([
@@ -391,7 +395,7 @@ test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts
   ]);
   const first = runSave(client, g1, { fetcher });
   // A reader now reads the account in G2.
-  retireSaves(client, g1.account, g2.generation);
+  observeSaveGeneration(client, g1.account, g2.generation);
   assert.equal(runningSave(client, g2), undefined);
   const second = runSave(client, g2, { fetcher });
   assert.notEqual(first, second);
@@ -412,11 +416,12 @@ test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts
 test("F42-1: same-account navigation joins the running save", async () => {
   const client = new QueryClient();
   const t = target();
+  observeSaveGeneration(client, t.account, t.generation);
   const g = gate();
   const { fetcher, calls } = server([late(g, ack("created")), markerAck]);
   const run = runSave(client, t, { fetcher });
   // The reader is left and opened again in the same account and generation.
-  retireSaves(client, t.account, t.generation);
+  observeSaveGeneration(client, t.account, t.generation);
   assert.equal(runningSave(client, t), run);
   assert.equal(runSave(client, t, { fetcher }), run);
   g.open();
@@ -427,6 +432,7 @@ test("F42-1: same-account navigation joins the running save", async () => {
 test("F42-1: a current-session marker failure is recoverable, and Mark as saved never copies", async () => {
   const client = new QueryClient();
   const t = target();
+  observeSaveGeneration(client, t.account, t.generation);
   const { fetcher, calls } = server([
     ack("created"),
     () => json(503, { error: "strategy-requests-unavailable" }),
@@ -450,4 +456,114 @@ test("F42-1: a current-session marker failure is recoverable, and Mark as saved 
     fetcher: server([]).fetcher,
   });
   assert.equal(gone.retired, true);
+});
+
+/* R2 F42-5: observed generation authority is separate from where work is stored. */
+test("F42-5: a stale G1 target cannot send, create a store, or retire G2's work", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  const g2 = { ...g1, generation: uuid() };
+  observeSaveGeneration(client, g1.account, g1.generation);
+  const g = gate();
+  const { fetcher, calls } = server([late(g, ack("created")), markerAck]);
+  observeSaveGeneration(client, g2.account, g2.generation);
+  const pending = runSave(client, g2, { fetcher });
+  // The old dialog: a new decision, a confirmation, a retry, and Mark as saved.
+  for (const options of [
+    { intent: "save" as const },
+    { intent: "confirm" as const, confirmation: "a".repeat(64) },
+    { intent: "retry" as const },
+  ]) {
+    const stale = await runSave(client, g1, { ...options, fetcher });
+    assert.deepEqual(stale.copy, { kind: "generation-changed" });
+  }
+  assert.equal((await markSave(client, g1, { fetcher })).retired, true);
+  assert.equal(calls.length, 1, "only G2's copy was sent");
+  assert.equal(calls[0].body.generation, g2.generation);
+  assert.equal(runningSave(client, g1), undefined);
+  assert.equal(runningSave(client, g2), pending, "G2's pending work is intact");
+  g.open();
+  assert.deepEqual((await pending).marker, { kind: "marked" });
+});
+
+test("F42-5: late G1 answers (success, 401, 403) after G2 is observed are retired; so is a pending marker", async () => {
+  for (const answer of [
+    ack("created"),
+    () => json(401, { error: "unauthenticated" }),
+    () => json(403, { error: "forbidden" }),
+  ]) {
+    const client = new QueryClient();
+    const g1 = target();
+    observeSaveGeneration(client, g1.account, g1.generation);
+    const g = gate();
+    const { fetcher, calls } = server([late(g, answer)]);
+    let refreshed = 0;
+    const run = runSave(client, g1, { fetcher, onSaved: () => refreshed++ });
+    observeSaveGeneration(client, g1.account, uuid());
+    g.open();
+    const result = await run;
+    assert.equal(result.retired, true);
+    assert.equal(markers(calls).length, 0);
+    assert.equal(refreshed, 0);
+  }
+  const client = new QueryClient();
+  const g1 = target();
+  observeSaveGeneration(client, g1.account, g1.generation);
+  const g = gate();
+  const { fetcher } = server([ack("created"), late(g, markerAck)]);
+  const run = runSave(client, g1, { fetcher });
+  await new Promise((r) => setTimeout(r, 10));
+  observeSaveGeneration(client, g1.account, uuid());
+  g.open();
+  assert.equal((await run).retired, true);
+});
+
+/* R2 F42-6: a new decision asks the server; only a retry repeats the held command. */
+test("F42-6: after a partial save and a deletion, a new Save asks the server and gets the recreation question", async () => {
+  const client = new QueryClient();
+  const t = target();
+  observeSaveGeneration(client, t.account, t.generation);
+  const confirmation = "c".repeat(64);
+  const { fetcher, calls } = server([
+    ack("created"),
+    () => json(503, { error: "strategy-requests-unavailable" }),
+    () => json(409, { error: "copy-confirmation", confirmation }),
+  ]);
+  const first = await runSave(client, t, { fetcher });
+  assert.equal(first.copy.kind, "saved");
+  assert.deepEqual(first.marker, { kind: "uncertain" });
+  // The team is deleted elsewhere; the requester chooses Save again.
+  const again = await runSave(client, t, { intent: "save", fetcher });
+  assert.deepEqual(again.copy, { kind: "deleted-before", confirmation });
+  const sent = copies(calls);
+  assert.equal(sent.length, 2, "the new decision was sent to the server");
+  assert.notEqual(sent[0].body.commandId, sent[1].body.commandId);
+});
+
+test("F42-6: an unknown outcome is retried with the exact held command; a new Save is a new command", async () => {
+  const client = new QueryClient();
+  const t = target();
+  observeSaveGeneration(client, t.account, t.generation);
+  const { fetcher, calls } = server([
+    "network",
+    ack("created"),
+    markerAck,
+    ack("existing"),
+    markerAck,
+  ]);
+  assert.deepEqual((await runSave(client, t, { fetcher })).copy, {
+    kind: "uncertain",
+  });
+  const retried = await runSave(client, t, { intent: "retry", fetcher });
+  assert.equal(retried.copy.kind, "saved");
+  assert.deepEqual(copies(calls)[0].body, copies(calls)[1].body);
+  const renewed = await runSave(client, t, { intent: "save", fetcher });
+  assert.deepEqual(
+    renewed.copy.kind === "saved" && renewed.copy.copy,
+    "existing",
+  );
+  assert.notEqual(
+    copies(calls)[2].body.commandId,
+    copies(calls)[0].body.commandId,
+  );
 });

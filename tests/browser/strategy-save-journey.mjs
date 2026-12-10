@@ -65,11 +65,13 @@ function service(owner) {
   const library = new Map();
   /** origin → the ids of its deleted copies, as team_deletions keeps them. */
   const tombstones = new Map();
-  const log = { copies: [], markers: [], moderation: [], teamPosts: [], external: [] };
+  const log = { copies: [], markers: [], moderation: [], teamPosts: [], external: [], reads: [] };
   // copyFail: "drop" | "after-commit" | {status, code}; copyDelay ms; markerFail likewise; beforeCopy: hook run
   // just before the copy is decided (another writer committing first).
   // copyHold ms: the copy is decided at once, its answer arrives late (a late success after cleanup).
-  const control = { copyFail: null, copyDelay: 0, copyHold: 0, markerFail: null, markerDelay: 0, beforeCopy: null };
+  // copyLatch / markerLatch: a promise the test resolves; the command is decided first and answered when it settles
+  // (deterministic late answers, R2). markerLatchFail: the late marker answer is this failure instead.
+  const control = { copyFail: null, copyDelay: 0, copyHold: 0, copyLatch: null, markerFail: null, markerDelay: 0, markerLatch: null, markerLatchFail: null, beforeCopy: null };
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -223,6 +225,7 @@ function service(owner) {
     if (!m[2] && method === "GET") return route.fulfill({ json: detail() });
     if (m[2] === "/proposals" && method === "GET") {
       const filter = url.searchParams.get("filter") ?? "all";
+      log.reads.push({ filter, generation });
       const rows = [...proposals.values()].filter((x) => visible(x, filter)).sort((a, b) => (a.proposalId < b.proposalId ? 1 : -1)).map(row);
       return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, filter, proposals: rows, nextBefore: null, activeLimit: 100, perContributorLimit: 3 } });
     }
@@ -247,6 +250,14 @@ function service(owner) {
           if (fail) return route.fulfill({ status: fail.status, json: { error: fail.code } });
         }
         const [status, json] = marker(account, body.command);
+        if (kind === "save" && control.markerLatch) {
+          const latch = control.markerLatch;
+          const lateFail = control.markerLatchFail;
+          control.markerLatch = null;
+          control.markerLatchFail = null;
+          await latch;
+          if (lateFail) return route.fulfill({ status: lateFail.status, json: { error: lateFail.code } });
+        }
         return route.fulfill({ status, json });
       }
       log.moderation.push(body.command);
@@ -274,6 +285,14 @@ function service(owner) {
     const hold = control.copyHold;
     control.copyHold = 0;
     if (hold) await wait(hold);
+    if (control.copyLatch) {
+      const latch = control.copyLatch;
+      const lateFail = control.copyLatchFail;
+      control.copyLatch = null;
+      control.copyLatchFail = null;
+      await latch;
+      if (lateFail) return route.fulfill({ status: lateFail.status, json: { error: lateFail.code } });
+    }
     // "after-commit": the copy committed, but its answer was lost.
     if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
     return route.fulfill({ status, json });
@@ -324,6 +343,9 @@ function service(owner) {
     teamsHandler,
     originOf,
     restore: () => void (generation = randomUUID()),
+    get generation() {
+      return generation;
+    },
     edit: (p, name) => {
       p.content = { ...p.content, team: { ...p.content.team, name } };
       p.revision += 1;
@@ -924,6 +946,204 @@ await run("f424", "R1 F42-4", async (ctx) => {
   await confirmSave(page);
   check((await outcome(page)) === "stale-revision", "F42-4: the stale decision is refused");
   check(api.log.copies.at(-1).operation.revision === 1 && api.library.size === size, "F42-4: nothing was created and the command was not retargeted");
+});
+
+/* ------------------------------------------------ R2 F42-5. a stale dialog cannot reactivate a retired generation */
+const latch = () => {
+  let open;
+  const promise = new Promise((r) => (open = r));
+  return { promise, open };
+};
+/** Restores the service (G2) and lets the reader's ordinary background re-read observe it. */
+const observeG2 = async (ctx) => {
+  const { page, api } = ctx;
+  api.restore();
+  const from = api.log.reads.length;
+  const g2 = api.generation;
+  const seen = () => ["all", "hidden"].every((filter) => api.log.reads.slice(from).some((r) => r.filter === filter && r.generation === g2));
+  for (const end = Date.now() + 40000; !seen() && Date.now() < end; ) {
+    await page.evaluate(async () => {
+      for (const state of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    });
+    await until(seen, 1500);
+  }
+  check(seen(), "F42-5: the reader read the proposals in G2");
+  await wait(800); // the read is applied and its effect has run
+  return g2;
+};
+const postsIn = (list, generation) => list.filter((c) => (c.generation ?? c.command?.generation) === generation).length;
+await run("f425", "R2 F42-5", async (ctx) => {
+  const { page, api } = ctx;
+  // 1. An unconfirmed G1 dialog, G2 observed, then confirmed: no G1 POST at all.
+  const a = api.seed("Lantern Scholar", "Stale confirm");
+  await openReader(ctx, a);
+  await settle(page);
+  const g1 = api.generation;
+  await openSave(page);
+  await observeG2(ctx);
+  const c1 = postsIn(api.log.copies, g1);
+  await confirmSave(page);
+  await page.locator("[data-save-outcome]").first().waitFor({ timeout: 20000 }).catch(() => {});
+  check(postsIn(api.log.copies, g1) === c1, `F42-5 1: confirming a stale G1 dialog sends no G1 copy (${postsIn(api.log.copies, g1) - c1})`);
+  check(api.library.size === 0, "F42-5 1: nothing was created");
+  await closeDialog(page).catch(() => {});
+  // 6. A valid current-generation save still works.
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "F42-5 6: a G2 save works");
+  check(await until(() => a.savedRevision === 1), "F42-5 6: and is marked");
+  await closeDialog(page);
+
+  // 2. A deletion-confirmation dialog in G1, then G2 observed.
+  const b = api.seed("Tidecaller", "Stale recreation");
+  await openReader(ctx, b);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "F42-5 2: b saved");
+  await closeDialog(page);
+  const [bId] = [...api.library.entries()].find(([, t]) => t.origin === api.originOf({ requestId: api.request.id, proposalId: b.proposalId, revision: 1 }));
+  api.deleteTeam(bId);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "deleted-before", "F42-5 2: the recreation confirmation is asked");
+  const g1b = api.generation;
+  await observeG2(ctx);
+  const c2 = postsIn(api.log.copies, g1b);
+  await dialog(page).getByRole("button", { name: /save a new copy/i }).click();
+  await wait(1500);
+  check(postsIn(api.log.copies, g1b) === c2, `F42-5 2: the stale recreation sends no G1 copy (${postsIn(api.log.copies, g1b) - c2})`);
+  check(![...api.library.values()].some((t) => t.origin === api.originOf({ requestId: api.request.id, proposalId: b.proposalId, revision: 1 })), "F42-5 2: nothing recreated");
+  await closeDialog(page).catch(() => {});
+
+  // 3. An uncertain copy in G1, then G2 observed, then Try again.
+  const c = api.seed("Quiet One", "Stale retry");
+  await openReader(ctx, c);
+  await settle(page);
+  await openSave(page);
+  api.control.copyFail = "drop";
+  await confirmSave(page);
+  check((await outcome(page)) === "uncertain", "F42-5 3: the copy outcome is unknown");
+  const g1c = api.generation;
+  await observeG2(ctx);
+  const c3 = postsIn(api.log.copies, g1c);
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await wait(1500);
+  check(postsIn(api.log.copies, g1c) === c3, `F42-5 3: the stale retry sends no G1 copy (${postsIn(api.log.copies, g1c) - c3})`);
+  await closeDialog(page).catch(() => {});
+
+  // 5. Late G1 answers (success, 401, 403) once G2 is observed.
+  for (const late of ["success", "401", "403"]) {
+    const d = api.seed("Ember Ward", `Late G1 ${late}`);
+    await openReader(ctx, d);
+    await settle(page);
+    await openSave(page);
+    const gate = latch();
+    api.control.copyLatch = gate.promise;
+    if (late !== "success") api.control.copyLatchFail = { status: Number(late), code: "unauthorized" };
+    const g1d = api.generation;
+    const m0 = postsIn(api.log.markers.filter((m) => m.operation.kind === "save"), g1d);
+    await confirmSave(page);
+    check(await until(() => api.log.copies.at(-1)?.operation.proposalId === d.proposalId), `F42-5 5 ${late}: G1's copy is out`);
+    await observeG2(ctx);
+    gate.open();
+    await until(async () => (await dialog(page).count()) === 0, 5000);
+    await wait(500);
+    check(postsIn(api.log.markers.filter((m) => m.operation.kind === "save"), g1d) === m0, `F42-5 5 ${late}: G1 sends no marker`);
+    check(!(await page.getByText(/Session expired/i).count()), `F42-5 5 ${late}: the G2 session is not expired`);
+    check(await page.locator(`[data-proposal-reader="${d.proposalId}"]`).isVisible(), `F42-5 5 ${late}: the G2 reader stays`);
+    await closeDialog(page).catch(() => {});
+  }
+
+  // 7. The generation changes while the marker is pending.
+  const e = api.seed("Lamp Keeper", "Marker across generations");
+  await openReader(ctx, e);
+  await settle(page);
+  await openSave(page);
+  const gate = latch();
+  api.control.markerLatch = gate.promise;
+  await confirmSave(page);
+  check(await until(() => api.log.markers.some((m) => m.operation.kind === "save" && m.operation.proposalId === e.proposalId)), "F42-5 7: the marker is out");
+  await observeG2(ctx);
+  gate.open();
+  await until(async () => (await dialog(page).count()) === 0, 5000);
+  check(!(await page.getByText(/Session expired/i).count()), "F42-5 7: nothing expired");
+  check(await page.locator(`[data-proposal-reader="${e.proposalId}"]`).isVisible(), "F42-5 7: the G2 reader stays");
+  await closeDialog(page).catch(() => {});
+});
+
+/* ------------------------------------------------ R2 F42-6. a new Save consults the server */
+await run("f426", "R2 F42-6", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed("Lantern Scholar", "Deleted after partial save");
+  const originP = api.originOf({ requestId: api.request.id, proposalId: p.proposalId, revision: 1 });
+  const copiesOf = () => [...api.library.values()].filter((t) => t.origin === originP);
+  await openReader(ctx, p);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  await page.locator("[data-save-marker]").waitFor({ timeout: 20000 });
+  check((await page.locator("[data-save-marker]").getAttribute("data-save-marker")) === "uncertain", "F42-6 1: copy saved, marker failed");
+  await closeDialog(page);
+  const [t1] = [...api.library.entries()].find(([, t]) => t.origin === originP);
+  api.deleteTeam(t1);
+  const posts = api.log.copies.length;
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  const asked = await outcome(page);
+  check(asked === "deleted-before", `F42-6 2: the new Save asks to recreate (${asked})`);
+  check(api.log.copies.length === posts + 1, `F42-6 2: it asked the server (${api.log.copies.length - posts} copy POSTs)`);
+  await dialog(page).getByRole("button", { name: "Cancel" }).click().catch(() => {});
+  await wait(400);
+  check(copiesOf().length === 0, "F42-6 3: Cancel creates nothing");
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  if ((await outcome(page)) === "deleted-before") await dialog(page).getByRole("button", { name: /save a new copy/i }).click();
+  await page.waitForFunction(() => ["created", "existing"].includes(document.querySelector("[data-save-outcome]")?.getAttribute("data-save-outcome")), null, { timeout: 20000 });
+  check(copiesOf().length === 1 && !api.library.has(t1), "F42-6 4: the explicit confirmation creates one independent team");
+  await closeDialog(page);
+  // 5. Not deleted: a new Save recovers the existing copy without duplication.
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "existing" && copiesOf().length === 1, "F42-6 5: a new Save recovers the live copy, no duplicate");
+  await closeDialog(page);
+  // 6. Mark as saved never creates a team; 7. an unknown outcome retries the exact command.
+  const q = api.seed("Tidecaller", "Repair and retry");
+  const originQ = api.originOf({ requestId: api.request.id, proposalId: q.proposalId, revision: 1 });
+  await openReader(ctx, q);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  await page.locator("[data-save-marker]").waitFor({ timeout: 20000 });
+  const [tq] = [...api.library.entries()].find(([, t]) => t.origin === originQ);
+  api.deleteTeam(tq);
+  const before6 = api.log.copies.length;
+  await page.getByRole("button", { name: "Mark as saved" }).click();
+  check(await until(() => q.savedRevision === 1), "F42-6 6: Mark as saved repairs the historical marker");
+  check(api.log.copies.length === before6 && ![...api.library.values()].some((t) => t.origin === originQ), "F42-6 6: and creates no team");
+  await closeDialog(page);
+  const r = api.seed("Quiet One", "Exact retry");
+  await openReader(ctx, r);
+  await settle(page);
+  await openSave(page);
+  api.control.copyFail = "after-commit";
+  await confirmSave(page);
+  check((await outcome(page)) === "uncertain", "F42-6 7: unknown outcome");
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  check((await outcome(page)) === "created", "F42-6 7: the retry gets the original answer");
+  const [lost, again] = api.log.copies.slice(-2);
+  check(JSON.stringify(lost) === JSON.stringify(again), "F42-6 7: the retry repeats the exact command identity and bytes");
 });
 
 /* ------------------------------------------------ 8. layouts, themes, keyboard */

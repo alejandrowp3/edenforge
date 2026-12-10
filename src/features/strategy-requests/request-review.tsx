@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useAccountSession } from "../account/account";
 import { SaveDialog, type SaveSubject } from "./save-dialog";
-import { retireSaves, type SaveTarget } from "./save-client";
+import { observeSaveGeneration, type SaveTarget } from "./save-client";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -749,7 +749,8 @@ export function ProposalReview({
       ? readGenerations[0]
       : undefined;
   useEffect(() => {
-    if (readGeneration) retireSaves(saveClient, account, readGeneration);
+    if (readGeneration)
+      observeSaveGeneration(saveClient, account, readGeneration);
   }, [saveClient, account, readGeneration]);
   useEffect(() => {
     if (!shown || !generation) return;

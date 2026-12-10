@@ -71,3 +71,6 @@ export function clearStrategyAccount(client: QueryClient, account: string) {
  */
 export const strategySaveKey = (account: string, generation: string) =>
   [...strategyPrivateKey(account), "save-work", generation] as const;
+/** The recovery generation a reader last observed for this account; the only one saves may act in (R2 F42-5). */
+export const strategySaveAuthorityKey = (account: string) =>
+  [...strategyPrivateKey(account), "save-generation"] as const;
