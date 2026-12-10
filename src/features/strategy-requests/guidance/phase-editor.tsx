@@ -45,16 +45,38 @@ export function PhaseEditor({
   onChange,
   actors = [],
   disabled = false,
+  stepNotice,
 }: {
   phases: readonly Phase[];
   onChange: (phases: Phase[]) => void;
   actors?: readonly ActorOption[];
   disabled?: boolean;
+  /** A review note for one step (phase and step index), shown on it; the step itself is untouched. */
+  stepNotice?: (phase: number, step: number) => string | undefined;
 }) {
   const id = useId();
   const root = useRef<HTMLElement>(null);
   const focusNext = useRef<string | null>(null);
-  const [open, setOpen] = useState<boolean[]>(() => phases.map(() => false));
+  // Which phases hold a step with a review note. A phase opens when it gains
+  // one (and on mount), so a marked step is never hidden; it can be closed again.
+  const marked = phases
+    .map((phase, p) =>
+      phase.steps.some((_, s) => stepNotice?.(p, s)) ? "1" : "0",
+    )
+    .join("");
+  const [open, setOpen] = useState<boolean[]>(() =>
+    phases.map((_, p) => marked[p] === "1"),
+  );
+  const [seenMarked, setSeenMarked] = useState(marked);
+  if (marked !== seenMarked) {
+    setSeenMarked(marked);
+    setOpen(
+      phases.map(
+        (_, p) =>
+          openAt(open, p) || (marked[p] === "1" && seenMarked[p] !== "1"),
+      ),
+    );
+  }
   const isOpen = (i: number) => openAt(open, i);
   const total = stepCount(phases);
   const offsets = stepOffsets(phases);
@@ -214,6 +236,7 @@ export function PhaseEditor({
                           number={number}
                           actors={actors}
                           disabled={disabled}
+                          notice={stepNotice?.(p, s)}
                           canMoveUp={s > 0}
                           canMoveDown={s < phase.steps.length - 1}
                           canAddSameTurn={addable}

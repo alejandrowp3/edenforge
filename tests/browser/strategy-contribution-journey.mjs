@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { audit, catalogForms, checker, chromium, install, openRequest, tokenFor, watch } from "./strategy-public-harness.mjs";
 
 const origin = process.argv[2];
@@ -14,6 +15,9 @@ assert.ok(origin && ["localhost", "127.0.0.1"].includes(new URL(origin).hostname
 const shots = path.resolve(".playwright-cli/p7/screenshots");
 fs.mkdirSync(shots, { recursive: true });
 const { results, check } = checker();
+// JOURNEY_ONLY=p8b runs only the P8-B strategy and video journeys; by default everything runs.
+const only = process.env.JOURNEY_ONLY;
+const p7 = only !== "p8b";
 const browser = await chromium.launch({ headless: true });
 const future = new Date(Date.now() + 3_600_000).toISOString();
 const person = (id) => ({ account: { id, name: `Traveller ${id}`, email: `${id}@example.test`, expiresAt: future }, cloud: false });
@@ -208,7 +212,8 @@ function service(request) {
     return null;
   }
   /** A proposal this account already has, as if sent earlier. */
-  function seed(account, name, formId) {
+  function seed(account, name, formId, extra = {}) {
+    const formIds = Array.isArray(formId) ? formId : [formId];
     const p = {
       account,
       proposalId: uuidv7(),
@@ -219,9 +224,13 @@ function service(request) {
         team: {
           version: 1,
           name,
-          slots: [{ assignment: { formId } }, ...Array.from({ length: 5 }, () => ({ assignment: null }))],
+          slots: Array.from({ length: 6 }, (_, i) => ({
+            assignment: formIds[i] ? { formId: formIds[i], ...(extra.notes?.[i] ? { notes: extra.notes[i] } : {}) } : null,
+          })),
           sidekicks: { main: null, sub: null },
         },
+        ...(extra.guidance ? { guidance: extra.guidance } : {}),
+        ...(extra.videos ? { videos: extra.videos } : {}),
       },
       snapshotVersion: request.snapshotVersion,
       revision: 1,
@@ -300,7 +309,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
 };
 
 /* ---------------------------------------------------------------- 1. build, keep a draft, send with an uncertain outcome */
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   await page.goto(`${origin}/r#r=${ctx.request.token}`);
@@ -393,7 +402,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
 }
 
 /* ---------------------------------------------------------------- 2. snapshot rebase */
-{
+if (p7) {
   const ctx = await start();
   const { page, api, request } = ctx;
   await startBuilder(ctx);
@@ -425,7 +434,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
 }
 
 /* ---------------------------------------------------------------- 3. My contributions: list, edit, withdraw */
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   await startBuilder(ctx);
@@ -478,7 +487,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
 }
 
 /* ---------------------------------------------------------------- 4. A → B → A */
-{
+if (p7) {
   const ctx = await start();
   const { page, state } = ctx;
   await startBuilder(ctx);
@@ -500,7 +509,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
 const requestsPage = (ctx, query) => ctx.page.goto(`${origin}/requests?${query}`);
 const formation = (page) => page.locator("[aria-label='Formation']");
 const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Team A", f1);
@@ -550,7 +559,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
 }
 
 /* ---------------------------------------------------------------- F38-2 durable identity and honest reconciliation */
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   await startBuilder(ctx);
@@ -584,7 +593,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
   check(await page.getByRole("link", { name: "Open it in My contributions" }).isVisible(), "F38-2: the existing proposal can be opened");
   await finish(ctx, "F38-2 identity");
 }
-{
+if (p7) {
   // A higher revision made elsewhere is not the held edit's success.
   const ctx = await start();
   const { page, api } = ctx;
@@ -610,7 +619,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
   check(api.log.commands.at(-1).command.operation.expectedRevision === 2, "F38-4: saved against the reviewed latest revision");
   await finish(ctx, "F38-2 attribution");
 }
-{
+if (p7) {
   // An edit conflict offers the latest version without overwriting it or dropping the author's work.
   const ctx = await start();
   const { page, api } = ctx;
@@ -630,7 +639,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
 }
 
 /* ---------------------------------------------------------------- F38-3 account and async lifecycle */
-{
+if (p7) {
   const ctx = await start();
   const { page, api, state } = ctx;
   await startBuilder(ctx);
@@ -664,7 +673,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
 }
 
 /* ---------------------------------------------------------------- F38-4 authoritative reads and pinned withdrawal */
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Gone Team", f1);
@@ -716,7 +725,7 @@ const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("vi
 
 /* ---------------------------------------------------------------- R2 F38-5: the recovery gate */
 const recoveryOf = (page) => page.getByRole("button", { name: /Send proposal|Save changes/ }).getAttribute("data-recovery");
-{
+if (p7) {
   // An edit refused for a restored service sends nothing until the proposal is read again.
   const ctx = await start();
   const { page, api } = ctx;
@@ -753,7 +762,7 @@ const recoveryOf = (page) => page.getByRole("button", { name: /Send proposal|Sav
   check(JSON.stringify(saved.operation.content).includes("Written before the restore"), "F38-5 edit: the author's change is what was saved");
   await finish(ctx, "F38-5 edit gate");
 }
-{
+if (p7) {
   // A new proposal: a failed reread keeps the gate; a successful one still needs an explicit review.
   const ctx = await start();
   const { page, api, state, request } = ctx;
@@ -804,7 +813,7 @@ const explanationIn = (stored, key) => {
 };
 const proposalKey = (stored, id) => Object.keys(stored).find((k) => k.endsWith(`:p:${id}`));
 const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`:r:${ctx.request.id}`));
-{
+if (p7) {
   // Submit A, edit to B while the receipt is delayed, then A is confirmed.
   const ctx = await start();
   const { page, api } = ctx;
@@ -833,7 +842,7 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check((await page.getByLabel("Why this team?").inputValue()) === "Version B", "F38-7 submit: editing the proposal recovers B");
   await finish(ctx, "F38-7 submit");
 }
-{
+if (p7) {
   // Revise A, edit to B while the receipt is delayed.
   const ctx = await start();
   const { page, api } = ctx;
@@ -859,7 +868,7 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check((await page.getByLabel("Why this team?").inputValue()) === "Revision B", "F38-7 revise: editing again recovers B");
   await finish(ctx, "F38-7 revise");
 }
-{
+if (p7) {
   // An unknown outcome: B is written while reconciliation reads, and while a retry is out.
   const ctx = await start();
   const { page, api } = ctx;
@@ -882,7 +891,7 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check(JSON.parse(stored[proposalKey(stored, id)] ?? "null")?.explanation === "Settled B", "F38-7 reconcile: B stays recoverable");
   await finish(ctx, "F38-7 reconcile");
 }
-{
+if (p7) {
   const ctx = await start();
   const { page, api } = ctx;
   await startBuilder(ctx);
@@ -906,7 +915,7 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check(JSON.parse(stored[proposalKey(stored, id)] ?? "null")?.explanation === "Retried B", "F38-7 retry: B stays recoverable");
   await finish(ctx, "F38-7 retry");
 }
-{
+if (p7) {
   // The account cleanup wins over a late receipt: nothing of A's is written back.
   const ctx = await start();
   const { page, api, state } = ctx;
@@ -930,7 +939,7 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check((await page.getByText("Proposal sent").count()) === 0, "F38-7 cleanup: the late receipt shows nothing to the new account");
   await finish(ctx, "F38-7 cleanup");
 }
-{
+if (p7) {
   // An unchanged draft is still cleared after a confirmed send.
   const ctx = await start();
   const { page, api } = ctx;
@@ -981,7 +990,7 @@ const openEdit = async (ctx, id) => {
   await formation(ctx.page).waitFor({ timeout: 30000 });
 };
 
-await r3("F38-8 revise receipt after leaving", async (ctx) => {
+if (p7) await r3("F38-8 revise receipt after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Left Team", f1);
   api.seed("acct-a", "Next Team", f2);
@@ -997,7 +1006,7 @@ await r3("F38-8 revise receipt after leaving", async (ctx) => {
   check(await editAnother(ctx, "Next Team", "Not blocked"), "F38-8 1: after the receipt the slot is released and another proposal can be edited");
 });
 
-await r3("F38-8 revise transport failure after leaving", async (ctx) => {
+if (p7) await r3("F38-8 revise transport failure after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Dropped Team", f1);
   api.seed("acct-a", "Other Team", f2);
@@ -1022,7 +1031,7 @@ await r3("F38-8 revise transport failure after leaving", async (ctx) => {
   check(await editAnother(ctx, "Other Team", "Free again"), "F38-8 3: the slot is free afterwards");
 });
 
-await r3("F38-8 reconciliation after leaving", async (ctx) => {
+if (p7) await r3("F38-8 reconciliation after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Settle Team", f1);
   api.seed("acct-a", "Free Team", f2);
@@ -1040,7 +1049,7 @@ await r3("F38-8 reconciliation after leaving", async (ctx) => {
   check(await editAnother(ctx, "Free Team", "After settling"), "F38-8 4: another proposal can be edited");
 });
 
-await r3("F38-8 reconciliation failure after leaving", async (ctx) => {
+if (p7) await r3("F38-8 reconciliation failure after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Unread Team", f1);
   api.seed("acct-a", "Later Team", f2);
@@ -1066,7 +1075,7 @@ await r3("F38-8 reconciliation failure after leaving", async (ctx) => {
   check(await editAnother(ctx, "Later Team", "Unblocked"), "F38-8 5: another proposal can be edited");
 });
 
-await r3("F38-8 withdrawal after leaving", async (ctx) => {
+if (p7) await r3("F38-8 withdrawal after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Withdraw Team", f1);
   api.seed("acct-a", "Stay Team", f2);
@@ -1091,7 +1100,7 @@ await r3("F38-8 withdrawal after leaving", async (ctx) => {
   check(await editAnother(ctx, "Stay Team", "Not blocked by the withdrawal"), "F38-8 6: later commands are not blocked");
 });
 
-await r3("F38-8 account switch while a left editor's POST is out", async (ctx) => {
+if (p7) await r3("F38-8 account switch while a left editor's POST is out", async (ctx) => {
   const { page, api, state } = ctx;
   const A = api.seed("acct-a", "Switch Team", f1);
   api.seed("acct-a", "Return Team", f2);
@@ -1123,7 +1132,7 @@ await r3("F38-8 account switch while a left editor's POST is out", async (ctx) =
   check(api.proposals.get(A).revision === 1, "F38-8 7: the old session's attempt changed nothing");
 });
 
-await r3("F38-8 current-session 401 after leaving", async (ctx) => {
+if (p7) await r3("F38-8 current-session 401 after leaving", async (ctx) => {
   const { page, api } = ctx;
   const A = api.seed("acct-a", "Expiring Team", f1);
   await openEdit(ctx, A);
@@ -1139,7 +1148,7 @@ await r3("F38-8 current-session 401 after leaving", async (ctx) => {
 });
 
 /* ---------------------------------------------------------------- 5. layouts and targets */
-for (const [width, height] of [[320, 740], [390, 844], [1280, 900]]) {
+if (p7) for (const [width, height] of [[320, 740], [390, 844], [1280, 900]]) {
   const ctx = await start({ width, height });
   const { page } = ctx;
   await startBuilder(ctx);
@@ -1160,8 +1169,599 @@ for (const [width, height] of [[320, 740], [390, 844], [1280, 900]]) {
   await finish(ctx, `${width}px`);
 }
 
+/* ================================================================ P8-B: strategy and video integration */
+const p8shots = path.resolve(".playwright-cli/p8b/screenshots");
+fs.mkdirSync(p8shots, { recursive: true });
+const f5 = distinct[4];
+const sentContent = (api, i = -1) => api.log.commands.at(i).command.operation.content;
+const toggle = (page, name) => page.locator("[data-section-toggle]", { hasText: name });
+const openSection = async (page, closed) => {
+  const t = toggle(page, closed);
+  if ((await t.count()) && (await t.getAttribute("aria-expanded")) === "false") await t.click();
+};
+const openGuidance = (page) => openSection(page, "Add combat guidance");
+const openVideos = (page) => openSection(page, "Attach videos");
+const stepText = (page, n) => page.getByLabel(`Step ${n} text`, { exact: true });
+const actorChip = (page, key, slotIndex) => page.locator(`[data-step-key="${key}"] [data-actor-slot="${slotIndex}"]`);
+const reviewPanel = (page) => page.locator("[data-guidance-review]");
+const affectedSteps = (page) => page.locator("[data-guidance-affected]").evaluateAll((els) => els.map((e) => e.getAttribute("data-step-key")));
+const linkField = (page) => page.getByLabel("Paste a YouTube link");
+const startField = (page, i) => page.locator(`[data-video-start="${i}"]`);
+const sendButton = (page) => page.getByRole("button", { name: /Send proposal|Save changes/ });
+const activeIs = (page, selector) => page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, selector);
+const replaceIn = async (page, i, formId) => {
+  await slot(page, i).click();
+  await tile(page, formId).click();
+};
+const removeFrom = async (page, i) => {
+  await slot(page, i).click();
+  await page.getByRole("button", { name: /^Remove .* from / }).click();
+};
+const P8_VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const P8_VIDEO_2 = "https://youtu.be/9bZkp7q19f0";
+/** Slots 0–2 filled, alias, one phase with steps on slots 0 and 1. */
+const authorTwoSteps = async (page, alias) => {
+  await tile(page, f1).click();
+  await tile(page, f2).click();
+  await tile(page, f3).click();
+  await page.getByLabel("Your alias").fill(alias);
+  await openGuidance(page);
+  await page.locator("[data-add-phase]").click();
+  await page.locator("[data-phase-title]").first().fill("Opening");
+  await stepText(page, 1).fill("Break the barrier");
+  await actorChip(page, "0-0", 0).click();
+  await page.locator("[data-phase='0'] [data-add-step]").click();
+  await stepText(page, 2).fill("Buff the team");
+  await actorChip(page, "0-1", 1).click();
+};
+const seededGuidance = {
+  phases: [
+    { title: "Open", steps: [{ text: "Break", actors: [0], turn: 1 }, { anotherForce: true }] },
+    { steps: [{ text: "Burst", actors: [1] }] },
+  ],
+};
+const seededVideos = [{ id: "dQw4w9WgXcQ", note: "Watch the break", start: 30 }];
+const reopenBuilder = async (page) => {
+  await page.reload();
+  await page.getByRole("button", { name: "Start contributing" }).click({ timeout: 15000 }).catch(() => undefined);
+  await formation(page).waitFor({ timeout: 20000 });
+  await page.getByLabel("Your alias").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(300);
+};
+/** A saved strategy opens with its phases collapsed (P8-A); the author opens them to edit. */
+const expandPhases = async (page) => {
+  const closed = page.locator("[data-guidance-editor] [data-phase] button[aria-expanded='false']");
+  while (await closed.count()) await closed.first().click();
+};
+const openGuided = async (ctx, id) => {
+  await openEdit(ctx, id);
+  await expandPhases(ctx.page);
+};
+/** Whether the sticky bottom bar holding `text` is drawn above whatever scrolls beneath it, at several scroll positions. */
+const barOnTop = (page, text) =>
+  page.evaluate(async (needle) => {
+    const owner = [...document.querySelectorAll(".sticky")].find((e) => e.textContent.includes(needle) && getComputedStyle(e).bottom === "0px");
+    if (!owner) return "no bar";
+    const scroller = document.querySelector("main") ?? document.scrollingElement;
+    const bad = [];
+    for (let y = 0; y < scroller.scrollHeight; y += 97) {
+      scroller.scrollTop = y;
+      window.scrollTo(0, y);
+      await new Promise((r) => requestAnimationFrame(r));
+      const r = owner.getBoundingClientRect();
+      for (const x of [r.left + 12, r.left + r.width / 2, r.right - 12]) {
+        const hit = document.elementFromPoint(x, r.top + 4);
+        if (hit && !owner.contains(hit)) bad.push(y);
+      }
+    }
+    scroller.scrollTop = 0;
+    window.scrollTo(0, 0);
+    return bad.length ? `covered at ${[...new Set(bad)].slice(0, 5)}` : "ok";
+  }, text);
+const p8 = async (label, body, opts) => {
+  if (process.env.JOURNEY_GREP && !label.includes(process.env.JOURNEY_GREP)) return;
+  const ctx = await start(opts);
+  try {
+    await body(ctx);
+  } catch (error) {
+    check(false, `${label}: stopped (${String(error.message).split("\n")[0]})`);
+    console.log(`DUMP ${label} ${ctx.page.url()} ${(await ctx.page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 900)}`);
+  }
+  await finish(ctx, label);
+};
+
+await p8("P8-B 1 create, send and read guidance and videos", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  check((await toggle(page, "Add combat guidance").getAttribute("aria-expanded")) === "false", "P8-B 1: guidance starts closed and optional");
+  await authorTwoSteps(page, "Guide Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  await startField(page, 0).fill("1:30");
+  await page.screenshot({ path: path.join(p8shots, "builder-guidance-1280.png"), fullPage: true });
+  await sendButton(page).click();
+  await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
+  const content = sentContent(api);
+  check(
+    JSON.stringify(content.guidance) ===
+      JSON.stringify({ phases: [{ title: "Opening", steps: [{ text: "Break the barrier", actors: [0] }, { text: "Buff the team", actors: [1] }] }] }),
+    `P8-B 1: the guidance was sent as authored (${JSON.stringify(content.guidance)})`,
+  );
+  check(JSON.stringify(content.videos) === JSON.stringify([{ id: "dQw4w9WgXcQ", start: 90 }]), `P8-B 1: the video was sent with its start (${JSON.stringify(content.videos)})`);
+  check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 1: nothing changed after the send, so no later-changes note");
+  await page.waitForTimeout(400);
+  check(Object.keys(await draftStorage(page)).length === 0, "P8-B 1: the confirmed draft is removed");
+  // Reader: My contributions shows the guidance and the video, with nothing loaded from YouTube until Play.
+  const id = api.log.commands[0].command.operation.proposalId;
+  await requestsPage(ctx, `p=${id}`);
+  await page.locator("[data-contribution-guidance]").waitFor({ timeout: 30000 });
+  const guide = await page.locator("[data-contribution-guidance]").innerText();
+  check(/Break the barrier/.test(guide) && /Buff the team/.test(guide), "P8-B 14: the reader shows the authored steps");
+  check((await page.locator("[data-contribution-videos] iframe").count()) === 0, "P8-B 14: no player before an explicit Play");
+  check(ctx.log.external.length === 0, "P8-B 14: no YouTube request before Play");
+  await page.screenshot({ path: path.join(p8shots, "reader-1280.png"), fullPage: true });
+  await page.locator("[data-contribution-videos]").getByRole("button", { name: /Play/ }).first().click();
+  await page.locator("[data-contribution-videos] iframe").first().waitFor({ timeout: 10000 });
+  const src = await page.locator("[data-contribution-videos] iframe").first().getAttribute("src");
+  check(src?.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ") && /start=90/.test(src), `P8-B 14: Play loads the privacy-enhanced player at the start (${src})`);
+  await page.waitForTimeout(500);
+  check(ctx.log.external.every((u) => u.startsWith("https://www.youtube-nocookie.com/")), "P8-B 14: only the consented player was requested");
+  ctx.log.external.length = 0;
+});
+
+await p8("P8-B 2 edit existing guidance and keep unrelated fields", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Guided Team", [f1, f2], { guidance: seededGuidance, videos: seededVideos, notes: ["Lead the break"] });
+  await openGuided(ctx, A);
+  check((await toggle(page, "Combat guidance").getAttribute("aria-expanded")) === "true", "P8-B 2: existing guidance opens for editing");
+  check((await stepText(page, 1).inputValue()) === "Break", "P8-B 2: the saved step is shown");
+  check((await page.locator("[data-video-note='0']").inputValue()) === "Watch the break", "P8-B 2: the saved video note is shown");
+  check((await reviewPanel(page).count()) === 0, "P8-B 2: an unchanged formation asks for no guidance review");
+  await stepText(page, 1).fill("Break harder");
+  await sendButton(page).click();
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  const saved = api.proposals.get(A).content;
+  check(saved.guidance.phases[0].steps[0].text === "Break harder", "P8-B 2: the edited step was saved");
+  check(JSON.stringify(saved.guidance.phases[0].steps[1]) === JSON.stringify({ anotherForce: true }), "P8-B 2: the Another Force step is kept");
+  check(JSON.stringify(saved.guidance.phases[1]) === JSON.stringify(seededGuidance.phases[1]), "P8-B 2: the untouched phase is kept");
+  check(saved.guidance.phases[0].steps[0].turn === 1, "P8-B 2: the step's turn marker is kept");
+  check(isDeepStrictEqual(saved.videos, seededVideos), "P8-B 2: videos, notes and starts are kept");
+  check(saved.team.slots[0].assignment.notes === "Lead the break" && saved.team.name === "Guided Team", "P8-B 2: slot notes and the team name are kept");
+});
+
+await p8("P8-B 3-5 formation changes against referenced slots", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Formation Author");
+  check((await reviewPanel(page).count()) === 0, "P8-B 3: guidance written for the current formation needs no review");
+  // Replacement.
+  await replaceIn(page, 0, f4);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  check(JSON.stringify(await affectedSteps(page)) === JSON.stringify(["0-0"]), "P8-B 3 replace: only the step on slot 1 is marked");
+  check((await actorChip(page, "0-0", 0).getAttribute("aria-pressed")) === "true", "P8-B 3 replace: the step keeps its slot");
+  await page.screenshot({ path: path.join(p8shots, "guidance-review-1280.png"), fullPage: true });
+  await sendButton(page).click();
+  await page.waitForTimeout(500);
+  check(api.log.commands.length === 0, "P8-B 4: a send waits for the guidance review");
+  check(await page.getByText("Review the combat guidance before sending.").isVisible(), "P8-B 4: the send bar says why");
+  check(await activeIs(page, "[data-guidance-review]"), "P8-B 4: focus moves to the review");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  check((await reviewPanel(page).count()) === 0, "P8-B 4: the acknowledgement clears the review");
+  // Removal leaves the slot empty, not unknown, and the step still names it.
+  await removeFrom(page, 1);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  check(JSON.stringify(await affectedSteps(page)) === JSON.stringify(["0-1"]), "P8-B 3 remove: the step on the emptied slot is marked");
+  check((await actorChip(page, "0-1", 1).getAttribute("aria-pressed")) === "true", "P8-B 3 remove: the reference is not removed");
+  check(/is empty/.test(await page.locator("[data-step-key='0-1']").innerText()), "P8-B 3 remove: the mark says the slot is empty");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  // Movement: f4 from slot 1 to slot 2 changes both referenced ends.
+  await tile(page, f4).click();
+  await slot(page, 1).click();
+  await tile(page, f4).click();
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  check(JSON.stringify((await affectedSteps(page)).sort()) === JSON.stringify(["0-0", "0-1"]), `P8-B 3 move: both referenced slots are marked (${await affectedSteps(page)})`);
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  // Another relevant change invalidates the acknowledgement.
+  await replaceIn(page, 0, f1);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  check(true, "P8-B 4: a later referenced change asks again");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  // Unreferenced slots never block.
+  await replaceIn(page, 2, f5);
+  await replaceIn(page, 4, f3);
+  check((await reviewPanel(page).count()) === 0, "P8-B 5: changes to slots no step names ask for nothing");
+  await sendButton(page).click();
+  await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
+  check(
+    JSON.stringify(sentContent(api).guidance.phases[0].steps.map((s) => s.actors)) === JSON.stringify([[0], [1]]),
+    "P8-B 3: the sent steps keep their original slots",
+  );
+});
+
+await p8("P8-B 4 reload keeps the review", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Reload Author");
+  await replaceIn(page, 1, f4);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  await page.waitForTimeout(600);
+  await reopenBuilder(page);
+  await reviewPanel(page).waitFor({ timeout: 10000 });
+  check(JSON.stringify(await affectedSteps(page)) === JSON.stringify(["0-1"]), "P8-B 4 reload: the pending review survives a reload");
+  await sendButton(page).click();
+  await page.waitForTimeout(500);
+  check(api.log.commands.length === 0, "P8-B 4 reload: the reload did not open the gate");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  await page.waitForTimeout(600);
+  await reopenBuilder(page);
+  await expandPhases(page);
+  await stepText(page, 1).waitFor({ timeout: 10000 });
+  check((await reviewPanel(page).count()) === 0, "P8-B 4 reload: an acknowledged review stays acknowledged");
+  // Edit mode: a change to the saved formation, then a reload.
+  const A = api.seed("acct-a", "Edit Reload", [f1, f2], { guidance: seededGuidance });
+  await openGuided(ctx, A);
+  await replaceIn(page, 0, f4);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  await page.waitForTimeout(600);
+  await page.reload();
+  await formation(page).waitFor({ timeout: 30000 });
+  await reviewPanel(page).waitFor({ timeout: 10000 });
+  check(true, "P8-B 4 reload: an edit's pending review survives a reload");
+});
+
+await p8("P8-B 6 video validity at an explicit send", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Video Author");
+  await openVideos(page);
+  // A typed link and a click in the same task: no effect has run in between.
+  await page.evaluate((url) => {
+    const input = document.querySelector("input[type=url]");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    set.call(input, url);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...document.querySelectorAll("button")].find((b) => /Send proposal/.test(b.textContent)).click();
+  }, P8_VIDEO);
+  await page.waitForTimeout(600);
+  check(api.log.commands.length === 0, "P8-B 6 immediate: a link typed just before Send blocks the send");
+  check(await page.getByText("Add this link, or clear the field, before sending.").isVisible(), "P8-B 6: the error is beside the link field");
+  check(await activeIs(page, "input[type=url]"), "P8-B 6: focus moves to the link field");
+  check((await linkField(page).inputValue()) === P8_VIDEO, "P8-B 6: the link is neither dropped nor added for the author");
+  check((await page.locator("[data-video]").count()) === 0, "P8-B 6: the link was not added automatically");
+  await linkField(page).press("Enter");
+  // An invalid start typed, then Send by keyboard without leaving the field first.
+  await startField(page, 0).fill("99:99");
+  await sendButton(page).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(600);
+  check(api.log.commands.length === 0, "P8-B 6 keyboard: an invalid start blocks a keyboard send");
+  check(await activeIs(page, "[data-video-start='0']"), "P8-B 6: focus moves to the invalid start");
+  check((await startField(page, 0).getAttribute("aria-invalid")) === "true", "P8-B 6: the start field is marked invalid");
+  // A valid start typed and sent at once: the sent value is the one typed.
+  await page.evaluate(() => {
+    const input = document.querySelector("[data-video-start='0']");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    set.call(input, "2:05");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    [...document.querySelectorAll("button")].find((b) => /Send proposal/.test(b.textContent)).click();
+  });
+  await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
+  check(JSON.stringify(sentContent(api).videos) === JSON.stringify([{ id: "dQw4w9WgXcQ", start: 125 }]), `P8-B 6: the validated start is the sent start (${JSON.stringify(sentContent(api).videos)})`);
+});
+
+await p8("P8-B 7 draft restore, malformed optional content and P7 drafts", async (ctx) => {
+  const { page } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Restore Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  await page.waitForTimeout(600);
+  const stored = await draftStorage(page);
+  const key = requestKey(stored, ctx);
+  const entry = JSON.parse(stored[key]);
+  check(entry.guidance?.phases?.length === 1 && entry.videos?.length === 1 && Array.isArray(entry.guidanceBase), "P8-B 7: guidance, videos and the review point are stored");
+  check(!/token|snapshot|portrait|invalid|pending|valid|http/.test(stored[key]), `P8-B 7: nothing transient or request-owned is stored (${stored[key].slice(0, 200)})`);
+  await reopenBuilder(page);
+  await expandPhases(page);
+  check((await stepText(page, 1).inputValue()) === "Break the barrier", "P8-B 7: guidance is restored");
+  check((await page.locator("[data-video]").count()) === 1, "P8-B 7: the video is restored");
+  // A malformed video list is dropped on its own.
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify({ ...entry, videos: [{ id: "<bad>" }] })]);
+  await reopenBuilder(page);
+  check((await page.locator("[data-video]").count()) === 0 && (await stepText(page, 1).inputValue()) === "Break the barrier", "P8-B 7: a malformed video list is dropped alone");
+  // A P7 entry: no optional fields.
+  const p7entry = { ...entry };
+  delete p7entry.guidance;
+  delete p7entry.videos;
+  delete p7entry.guidanceBase;
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(p7entry)]);
+  await reopenBuilder(page);
+  check((await page.getByLabel("Your alias").inputValue()) === "Restore Author", "P8-B 7: a P7 draft still restores");
+  check((await toggle(page, "Add combat guidance").count()) === 1, "P8-B 7: a P7 draft has no guidance");
+});
+
+await p8("P8-B 8 submit A, edit guidance and videos to B, recover B", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Pending Author");
+  api.control.postDelay = 2500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  check(!(await stepText(page, 1).isDisabled()) && !(await page.locator("[data-add-phase]").isDisabled()), "P8-B 8: the guidance editor stays editable while the send is out");
+  await stepText(page, 1).fill("Version B step");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO_2);
+  await linkField(page).press("Enter");
+  await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  const id = api.log.commands[0].command.operation.proposalId;
+  check(api.log.commands.length === 1, "P8-B 8: one command; the edits did not start another");
+  const sent = sentContent(api);
+  check(sent.guidance.phases[0].steps[0].text === "Break the barrier" && !sent.videos, "P8-B 8: A is exactly what was sent");
+  check(await page.locator("[data-later-kept]").isVisible(), "P8-B 8: the screen says later changes were kept");
+  await page.waitForTimeout(500);
+  const stored = await draftStorage(page);
+  const kept = JSON.parse(stored[proposalKey(stored, id)] ?? "null");
+  check(kept?.guidance?.phases[0]?.steps[0]?.text === "Version B step" && kept?.videos?.[0]?.id === "9bZkp7q19f0" && kept?.baseRevision === 1, "P8-B 8: B's guidance and video are kept at the confirmed revision");
+  await requestsPage(ctx, `p=${id}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByText("Your unsaved changes to this proposal were restored").waitFor({ timeout: 20000 });
+  check((await stepText(page, 1).inputValue()) === "Version B step" && (await page.locator("[data-video]").count()) === 1, "P8-B 8: editing the proposal recovers B");
+  check(api.log.commands.length === 1, "P8-B 8: nothing was published without an explicit save");
+});
+
+await p8("P8-B 9 revise with guidance edited while pending", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Revise Guided", [f1, f2], { guidance: seededGuidance });
+  await openGuided(ctx, A);
+  await stepText(page, 1).fill("Revision A");
+  api.control.postDelay = 2500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await stepText(page, 1).fill("Revision B");
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  check(api.proposals.get(A).content.guidance.phases[0].steps[0].text === "Revision A", "P8-B 9 revise: A was saved");
+  check(await page.locator("[data-later-kept]").isVisible(), "P8-B 9 revise: later changes kept");
+  await page.waitForTimeout(500);
+  const stored = await draftStorage(page);
+  const kept = JSON.parse(stored[proposalKey(stored, A)] ?? "null");
+  check(kept?.guidance?.phases[0]?.steps[0]?.text === "Revision B" && kept?.baseRevision === 2, "P8-B 9 revise: B kept at revision 2");
+});
+
+await p8("P8-B 9-10 retry replays A; temporary video input holds the receipt", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Retry Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  api.control.failNext = "502-before-commit";
+  await sendButton(page).click();
+  await page.getByRole("button", { name: "Try the same attempt again" }).waitFor({ timeout: 20000 });
+  const id = api.log.commands[0].command.operation.proposalId;
+  // Later content: new guidance, and a start time that does not parse yet.
+  await stepText(page, 2).fill("Retry B");
+  await startField(page, 0).fill("9:99:99");
+  api.control.postDelay = 1500;
+  await page.getByRole("button", { name: "Try the same attempt again" }).click();
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  check(api.log.commands.length === 2 && api.log.commands[0].raw === api.log.commands[1].raw, "P8-B 9 retry: the retry replayed A exactly, despite later invalid input");
+  check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 10: the screen waits instead of switching");
+  check((await startField(page, 0).inputValue()) === "9:99:99", "P8-B 10: the typed start is not discarded");
+  await page.waitForTimeout(500);
+  let stored = await draftStorage(page);
+  let kept = JSON.parse(stored[proposalKey(stored, id)] ?? "null");
+  check(kept?.guidance?.phases[0]?.steps[1]?.text === "Retry B" && kept?.videos?.[0]?.start === undefined && kept?.baseRevision === 1, "P8-B 10: B is already recoverable, without the unparsed start");
+  await page.screenshot({ path: path.join(p8shots, "awaiting-1280.png"), fullPage: true });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForTimeout(300);
+  check(await activeIs(page, "[data-video-start='0']"), "P8-B 10: Continue points at the field still to resolve");
+  check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 10: Continue does not switch while it is unresolved");
+  await sendButton(page).click();
+  await page.waitForTimeout(500);
+  check(api.log.commands.length === 2, "P8-B 10: no second command while the screen waits");
+  await startField(page, 0).fill("0:45");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("[data-later-kept]").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(500);
+  stored = await draftStorage(page);
+  kept = JSON.parse(stored[proposalKey(stored, id)] ?? "null");
+  check(kept?.videos?.[0]?.start === 45, "P8-B 10: the resolved start is kept for the later save");
+});
+
+await p8("P8-B 10 an unadded link at receipt, then cleared", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Typing Author");
+  api.control.postDelay = 2000;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO_2);
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  check((await linkField(page).inputValue()) === P8_VIDEO_2, "P8-B 10 link: the typed link is still there");
+  check(/isn’t saved yet/.test(await page.locator("[data-awaiting]").innerText()), "P8-B 10 link: it is not reported as saved");
+  await linkField(page).fill("");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("heading", { name: "Proposal sent" }).waitFor({ timeout: 10000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
+  check((await page.locator("[data-awaiting]").count()) === 0, "P8-B 10 link: Continue switches once the field is clear");
+  check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 10 link: cleared input leaves nothing later to keep");
+  check(Object.keys(await draftStorage(page)).length === 0, "P8-B 10 link: the drafts are removed");
+});
+
+await p8("P8-B 9 reconciliation with guidance edited while it reads", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Reconcile Author");
+  api.control.failNext = "after-commit";
+  await sendButton(page).click();
+  await page.getByRole("button", { name: "Check what was saved" }).waitFor({ timeout: 20000 });
+  const id = api.log.commands[0].command.operation.proposalId;
+  api.control.readDelay = 2000;
+  await page.getByRole("button", { name: "Check what was saved" }).click();
+  await page.waitForTimeout(300);
+  await stepText(page, 1).fill("Reconciled B");
+  await page.locator("[data-later-kept]").waitFor({ timeout: 20000 });
+  api.control.readDelay = 0;
+  check(api.log.commands.length === 1, "P8-B 9 reconcile: reconciliation submitted nothing new");
+  await page.waitForTimeout(500);
+  const stored = await draftStorage(page);
+  check(JSON.parse(stored[proposalKey(stored, id)] ?? "null")?.guidance?.phases[0]?.steps[0]?.text === "Reconciled B", "P8-B 9 reconcile: B stays recoverable");
+});
+
+await p8("P8-B 11 snapshot rebase and guidance review together", async (ctx) => {
+  const { page, api, request } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Rebase Guide");
+  const ids = sharedIds.map((f) => f.id).filter((id) => id !== f2);
+  request.snapshot = { ...request.snapshot, forms: request.snapshot.forms.filter((e) => ids.includes(e.formId)) };
+  request.snapshotVersion = 4;
+  await sendButton(page).click();
+  await page.locator("[data-rebase]").waitFor({ timeout: 20000 });
+  check((await reviewPanel(page).count()) === 0, "P8-B 11: the rebase alone changes no slot, so the guidance is not marked");
+  await replaceIn(page, 1, f4);
+  await reviewPanel(page).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "I’ve reviewed my team" }).click();
+  await sendButton(page).click();
+  await page.waitForTimeout(600);
+  check(api.log.commands.length === 1, "P8-B 11: the team review does not open the guidance review");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  await sendButton(page).click();
+  await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
+  const last = api.log.commands.at(-1).command;
+  check(last.operation.expectedSnapshotVersion === 4 && last.operation.content.guidance.phases[0].steps[1].actors[0] === 1, "P8-B 11: sent against v4 with the slot reference kept");
+});
+
+await p8("P8-B 11 recovery generation with guidance", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Restored Guided", [f1, f2], { guidance: seededGuidance, videos: seededVideos });
+  await openGuided(ctx, A);
+  await stepText(page, 1).fill("Before the restore");
+  api.restore();
+  await sendButton(page).click();
+  await page.getByText("EdenForge was restored since you opened this proposal").waitFor({ timeout: 20000 });
+  await sendButton(page).click();
+  await page.waitForTimeout(600);
+  check(api.log.commands.length === 1, "P8-B 11 recovery: nothing is posted while the gate is closed");
+  await page.getByRole("button", { name: "Load the latest version" }).click();
+  await page.getByText("Your unsaved changes to this proposal were restored").waitFor({ timeout: 20000 });
+  check((await stepText(page, 1).inputValue()) === "Before the restore", "P8-B 11 recovery: the guidance edit survives the reload");
+  check((await reviewPanel(page).count()) === 0, "P8-B 11 recovery: an unchanged formation is not marked after the reload");
+  await sendButton(page).click();
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  const saved = api.proposals.get(A).content;
+  check(saved.guidance.phases[0].steps[0].text === "Before the restore" && isDeepStrictEqual(saved.videos, seededVideos), "P8-B 11 recovery: saved with videos intact");
+});
+
+await p8("P8-B 12 same-account navigation while a guidance save is out", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Left Guided", [f1, f2], { guidance: seededGuidance });
+  api.seed("acct-a", "Other Team", f3);
+  await openGuided(ctx, A);
+  await stepText(page, 1).fill("Saved after leaving");
+  api.control.postDelay = 2500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  check(api.proposals.get(A).content.guidance.phases[0].steps[0].text === "Saved after leaving", "P8-B 12: the save made before leaving was applied");
+  check(await editAnother(ctx, "Other Team", "Not blocked"), "P8-B 12: the slot is released for another proposal");
+});
+
+await p8("P8-B 13 account switch with a late receipt", async (ctx) => {
+  const { page, api, state } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Switching Author");
+  api.control.postDelay = 2500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await stepText(page, 1).fill("Typed during the switch");
+  state.session = person("acct-b");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByText("Signed in as Traveller acct-b").waitFor({ timeout: 15000 });
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("acct-a")).forEach((k) => localStorage.removeItem(k)));
+  check((await page.getByText("Typed during the switch").count()) === 0 && (await page.locator("[data-guidance-editor] textarea").evaluateAll((els) => els.filter((e) => e.value.includes("Typed")).length)) === 0, "P8-B 13: B sees none of A's guidance");
+  state.session = person("acct-a");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByText("Signed in as Traveller acct-a").waitFor({ timeout: 15000 });
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  const stored = await draftStorage(page);
+  check(!Object.values(stored).some((v) => v.includes("Typed during the switch")), "P8-B 13: A's late receipt writes no old guidance back (A → B → A)");
+  check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 13: the late receipt shows nothing to the returning session");
+});
+
+/* ---------------------------------------------------------------- P8-B layouts, themes and edge actors */
+for (const [width, height, theme] of [[320, 740, "light"], [390, 844, "dark"], [1280, 900, "dark"]]) {
+  await p8(
+    `P8-B layout ${width} ${theme}`,
+    async (ctx) => {
+      const { page, api } = ctx;
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      const phases = Array.from({ length: 4 }, (_, p) => ({
+        title: `Phase ${p + 1}`,
+        steps: Array.from({ length: 5 }, (_, s) => ({
+          text: `Step ${p * 5 + s + 1}: a long instruction that wraps on small screens and keeps going.`,
+          actors: [s % 3],
+          ...(s % 2 ? { turn: s + 1 } : {}),
+        })),
+      }));
+      phases.push({ steps: [{ text: "Empty slot step", actors: [2] }] });
+      const A = api.seed("acct-a", "Long Strategy", [f1, "fixture-unknown-form", null, f2], { guidance: { phases }, videos: seededVideos });
+      await openGuided(ctx, A);
+      await stepText(page, 1).waitFor({ timeout: 10000 });
+      const a11y = (await page.evaluate(audit, width)).filter((p) => !/^unnamed (input|textarea|select)$/.test(p));
+      check(a11y.length === 0, `P8-B ${width}: ${a11y.join(" | ").slice(0, 300)}`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(overflow <= 1, `P8-B ${width}: no horizontal overflow (${overflow})`);
+      const bar = await sendButton(page).boundingBox();
+      check(bar && bar.y + bar.height <= height + 1, `P8-B ${width}: the send bar stays on screen with a long strategy`);
+      const chips = await page.locator("[data-step-key='0-1'] [data-actor-slot]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-actor-slot"), e.textContent.trim()]));
+      check(chips.some(([s, t]) => s === "1" && /2/.test(t)), `P8-B ${width}: an unknown form stays a filled slot (${JSON.stringify(chips)})`);
+      check((await page.locator("[data-step-key='4-0'] [data-actor-slot='2']").count()) === 1, `P8-B ${width}: a step on an empty slot still shows it so it can be cleared`);
+      // Scroll into phase 3: its header must stay pinned below the formation strip and the app header.
+      await stepText(page, 14).scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(300);
+      const pinned = await page.evaluate(() => {
+        const header = document.querySelector("[data-guidance-editor] [data-phase='2'] > :first-child");
+        const strip = document.querySelector("[aria-label='Formation']")?.closest(".sticky");
+        const h = header.getBoundingClientRect();
+        const st = strip ? strip.getBoundingClientRect() : null;
+        const stripPinned = strip && getComputedStyle(strip).position === "sticky";
+        const app = [...document.querySelectorAll("header")].map((e) => e.getBoundingClientRect()).filter((r) => r.top <= 0 && r.bottom > 0);
+        return { headerTop: h.top, stripBottom: stripPinned ? st.bottom : null, appBottom: app.length ? Math.max(...app.map((r) => r.bottom)) : 0 };
+      });
+      const floor = Math.max(pinned.stripBottom ?? 0, pinned.appBottom);
+      check(pinned.headerTop >= floor - 1, `P8-B ${width}: the phase header is pinned below the strip and header (${JSON.stringify(pinned)})`);
+      await page.screenshot({ path: path.join(p8shots, `edit-${width}-${theme}-pinned.png`) });
+      const editBar = await barOnTop(page, "Save changes");
+      check(editBar === "ok", `P8-B ${width}: nothing in the strategy draws over the send bar (${editBar})`);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(p8shots, `edit-${width}-${theme}.png`) });
+      await page.screenshot({ path: path.join(p8shots, `edit-${width}-${theme}-full.png`), fullPage: true });
+      await requestsPage(ctx, `p=${A}`);
+      await page.locator("[data-contribution-guidance]").waitFor({ timeout: 30000 });
+      check((await page.locator("iframe").count()) === 0 && ctx.log.external.length === 0, `P8-B ${width}: the reader loads nothing from YouTube`);
+      const readBar = await barOnTop(page, "Withdraw");
+      check(readBar === "ok", `P8-B ${width}: nothing in the reader draws over its bottom bar (${readBar})`);
+      await page.screenshot({ path: path.join(p8shots, `reader-${width}-${theme}-full.png`), fullPage: true });
+    },
+    { width, height },
+  );
+}
+
 await browser.close();
 console.log(`\n${results.passed} passed, ${results.failed.length} failed`);
 for (const f of results.failed) console.log("  FAIL " + f);
-fs.writeFileSync(path.resolve(".playwright-cli/p7/results.json"), JSON.stringify(results, null, 2));
+fs.writeFileSync(path.resolve(only === "p8b" ? ".playwright-cli/p8b/results.json" : ".playwright-cli/p7/results.json"), JSON.stringify(results, null, 2));
 process.exit(results.failed.length ? 1 : 0);

@@ -1,4 +1,4 @@
-# Strategy Requests — P8-A strategy editor and reader
+# Strategy Requests — P8 strategy editor, reader and integration
 
 Independent UI half of P8 (technical plan §P8), built while P7 lands the contextual builder in parallel. Everything here is in `src/features/strategy-requests/guidance/**`, controlled through props and callbacks, and not yet mounted by any route. No API, migration, persistence, CSP, builder, public page, workspace or contributor lifecycle change. Strategy Requests stays disabled.
 
@@ -46,45 +46,53 @@ type VideoEditorValidity = {
 - **Switching proposals.** The typed link, start text and errors are local to the editor instance and are never persisted. To load another proposal (or a reloaded revision), give the editor a new React `key`, as with `PhaseEditor`. The new instance starts clean and reports `valid: true` for the loaded list on mount. Discarding a typed link or invalid start on a switch is intended: it was never part of the proposal.
 - The schema, parser, limits and zero-network behavior are unchanged. The root element also carries `data-video-editor-valid` for tests.
 
-## P8-B integration handoff (not implemented here)
+## P8-B integration (implemented)
 
-**Formation changes and selected actors.** `step.actors` stores formation slots (0–5), not characters. Placing, replacing, removing or moving characters in P7's formation therefore changes who a slot refers to without touching the guidance, as the P1 contract intends ("the slot can change"). Rebuild `actors` from the live formation on every render: `{ slot, name, portrait, element }` for a filled slot and `{ slot, empty: true }` for an empty one. Do not rewrite steps when the formation changes. A selection on a slot that became empty stays visible in the editor as "Slot N · empty", so the author can clear it. The reader omits it, and a step left with nothing to show is hidden. If P8-B ever adds "swap two slots", that action, and only that one, should remap the slot numbers in steps.
+P8-B places the P8-A editors in P7's contribution builder: in a new proposal (`/r`) and in editing an existing one from My contributions. It also places the reader in the contribution detail. Both editors are optional sections below "Why this team?". Guidance opens on its own only when the proposal already has some. A team and an alias remain a complete proposal. Nothing in the API, the database or the P1 contracts changed.
 
-**Empty and unknown slots.** A slot is empty when its formation position has no character. It is unknown when the formation references a form that is not in the current snapshot index (P7 marks it stale) or not in the catalog. Pass an unknown slot as filled, with whatever name P7 already shows (or none: the chip falls back to "Slot N"). Pass no portrait unless P7 has one. Never mark it empty, because the author chose a character there. Leave the stale-character decision to P7's existing snapshot rules.
+**D-P8B-01: the editors stay editable while a command is out.** This replaces the earlier handoff rule that disabled `PhaseEditor` and `VideoAttachmentsEditor` while a command was unresolved. The builder follows P7 (F38-7):
 
-**Existing guidance and videos when editing.** P7's `Draft.kept.guidance` and `kept.videos` already carry the loaded envelope's content untouched. In P8-B they become editable: `PhaseEditor`'s `phases` and `onChange` read and write `kept.guidance.phases`, and `VideoAttachmentsEditor` reads and writes `kept.videos`. Key both editors by proposal id + revision, so a reload or a conflict refresh starts clean. Absent guidance means `phases = []`. Write `guidance` back only if it has at least one phase after normalization, otherwise omit it (a quick contribution). The unit tests cover editing any field so that every other phase, step and field is preserved. Keep the P7 "kept" notice for anything the editor still does not edit (purpose, intents, notes).
+- The draft and the submitted command are separate objects. A command keeps its identity and the exact bytes it was sent with. A retry replays those bytes and is never rebuilt from the draft.
+- The author may keep editing everything: formation, guidance, phases, steps, actors, turn markers and videos. These edits belong to the local draft. They start no second command while the slot is held, and reconciliation never submits them.
+- When the receipt arrives, the builder compares it with the latest draft (guidance and videos included), not with what was on screen when the send started. If they differ, the later changes are stored for the proposal at the confirmed revision, and the screen says so (`laterKept`). My contributions → Edit restores them. Publishing them takes an explicit save.
 
-**Draft persistence.** P7's stored draft (`builder/storage.ts`) holds only catalog ids and the author's own text, never the requester's snapshot, a link capability, a session or credentials. Today it reads guidance and videos back from the server. To persist authored guidance locally, P8-B adds optional `guidance` and `videos` fields to `storedSchema`:
+**Formation changes and guidance (gate A).** Steps refer to formation slots, never to characters, and nothing is ever remapped. The draft keeps `guidanceBase`: the formation each referenced slot held when the guidance was last reviewed.
 
-- They hold authored content only.
-- Validate them on read with the P1 shapes, in a lenient draft form that allows empty steps. On failure, drop just those fields, not the whole draft.
-- Keep them within the same limits and draft lifetime, under the same per-account, per-scope key.
-- Never store the editor's validity, a typed link, invalid start text, the formation `actors` list, portraits or snapshot data.
+- A slot keeps its reviewed character only while a step kept referring to it through a change. A slot a step names for the first time is taken as written for the formation as it is now. A slot no step names can never ask for a review.
+- When a referenced slot holds another character, or nobody, every step on it is marked with what changed, keeping its original slot. Sending waits for "I’ve reviewed the guidance".
+- Any later change to a referenced slot asks again. Putting the reviewed character back clears the mark by itself.
+- Moves are a remove plus a pick, so a move marks steps on both slots. No swap operation was added.
+- An empty slot reads "empty"; a form the catalog does not know stays a filled slot (`actorOptions` in `builder/present.ts`).
+- The rule applies the same way to rebase, restoration, conflict recovery and reload:
+  - `guidanceBase` is stored with the guidance, so a pending review survives a reload.
+  - A stored draft without it is compared with the saved formation (when editing) or with an empty formation (a new proposal). This is a conservative re-review, never a silent pass.
+  - The team review ("I’ve reviewed my team") and the guidance review are separate.
 
-`clearAccountDrafts` on sign-out removes them with the rest.
+**Video validity at an explicit send (gate B).** The builder no longer relies on `onValidityChange` alone. `VideoAttachmentsEditor` takes a `handle` (`VideoEditorHandle`).
 
-**Invalid editor state and explicit submission.** Send only on an explicit action (the existing Send / Save changes button), never on blur, autosave or navigation. Before building the command:
+- `check(videos)` answers from refs that the input handlers write as the author types. A link typed, or a start time changed, in the same task as the click or the Enter press is therefore seen.
+- An unadded link or an unparsable start stops the send. The message appears beside its field, and focus moves to it.
+- A link is never added, and never dropped, on the author's behalf. A valid start time is already in the draft through `onChange`, so the validated list and the sent list are the same object.
+- The envelope is then built from the latest draft through `normalizeProposalDraft` and the strict P1 schema. A guidance or video error is shown at its editor.
+- A retry and a reconciliation never pass through this check: later invalid input can neither change nor block an attempt that is already out.
 
-1. Block if the video validity is not `valid`, as described above.
-2. Run `normalizeProposalDraft`, which drops empty steps (the only automatic removal), then the strict schema. Show any remaining error next to the editor; do not silently trim.
+**Temporary input at receipt.** If the receipt arrives while the video editor holds an unadded link or a start that does not parse:
 
-Steps the person left empty are dropped without a prompt, as the step card already says.
+- The builder stores the outcome at once: later changes are kept at the confirmed revision, or the drafts are removed if nothing else changed. It then holds the switch to the confirmation.
+- A notice says the earlier send was saved and that the typed input is not. Its Continue re-checks the editor and points at the field still to resolve.
+- Send is refused while the notice is up. Edits made meanwhile keep being stored against the confirmed revision.
+- Leaving the screen loses only the typed text, which was never reported as saved.
 
-**Account lifecycle and the corrected P7 command lifecycle.** The guidance and video state is part of the draft, so it follows P7's rules:
+**Draft persistence (gate C).** Guidance and video edits go through the builder's `edit()`, so the `latest` ref used by sends and receipts is always current. `storage.ts` adds three optional fields: `guidance` (in its draft form, so a step may still be empty), `videos`, and `guidanceBase`, which is written only together with guidance.
 
-- Drafts are keyed by account.
-- An account switch or sign-out unmounts the builder (new `key`) and clears that account's drafts on an explicit sign-out.
-- A command is claimed per account and per workflow (`kind:proposalId`) before its first await. An unknown outcome keeps the command and its exact bytes for a retry.
+- A quick draft is stored exactly as P7 stored it, and P7 entries still restore.
+- Each optional field is validated on its own. An invalid field is dropped without dropping the rest of the draft.
+- The entry never holds validity flags, typed links, unparsed start text, actor lists, portraits, snapshot data, capabilities or credentials.
+- Scope, the 30-day lifetime and account cleanup are unchanged.
 
-The P8-B consequences:
+**Reader.** The My contributions detail shows the guidance with `PhaseList` (actors read from the saved formation; actors on empty slots are omitted). Each video is a `VideoCard`, which loads nothing from YouTube until its own Play.
 
-- Build the envelope bytes once per attempt.
-- While a command is unresolved, disable `PhaseEditor` and `VideoAttachmentsEditor` (`disabled`), so a retry cannot send different content under the same command identity.
-- Re-enable them only on a definite answer or after reconciliation.
-- A late answer for another account or workflow must not overwrite the editors' state.
-- After a successful edit, reload with the new revision as the editor `key`.
-
-Out of scope (P9): requester review, unread and hidden states, Save to my teams. `new-request.tsx` stays unchanged; P8 does not need to reuse the video editor there.
+Not done here (P9 and later): requester review, unread and hidden states, Save to my teams. Individually collapsible steps were not added: the phase list already collapses by phase, and no long-strategy case needed more. `new-request.tsx` is unchanged.
 
 ## Verification
 
@@ -94,3 +102,5 @@ Out of scope (P9): requester review, unread and hidden states, Save to my teams.
 - F39-2 harness fix: those assertions waited only for the iframe and then read the request count right away. Now, after every explicit Play whose request count is asserted, the run waits for the embed response itself, which exists only once the route handler has recorded the request, and then for the iframe. A Play that makes no request now fails with a timeout. All consent, iframe removal, request-count and no-auto-play assertions are unchanged, and `VideoCard` is not changed. Use `UI_LAB_ONLY=<sections>` to run only some sections.
 - F39 focused run (`UI_LAB_ONLY=consent,video,video-edit`): 66 passed, 0 failed, including the F29-1 checks and the new F39-1 validity checks (a typed but unadded link, an invalid start reported as `invalidStarts: [2]`, and both resolving). The layout matrix, keyboard, grouping and expansion sections were not rerun: the code they exercise is unchanged since `66e7f21`.
 - Not verified here: integration in the real builder and reader routes, real catalog portraits, Safari/iOS/Android, screen readers.
+- P8-B unit: `tests/strategy-requests-p8b.test.ts` covers guidance and video edits through the reducer, sent normalization, the invalid-guidance and invalid-videos problems, gate A (replace, remove, move, acknowledge, invalidate, unreferenced slots, newly referenced slots, edit baseline), stored round trip, malformed optional fields, P7 entries and the conservative restore. Full suite: 293 passed.
+- P8-B browser: the P8-B section of `tests/browser/strategy-contribution-journey.mjs` (`JOURNEY_ONLY=p8b` runs it alone, `JOURNEY_GREP=<label>` one scenario) uses the real `/r` and `/requests` routes of a production build, with the P7 fixtures. It covers create and send, edit preserving unrelated fields, formation changes against referenced slots, review and reload, video validity at button, keyboard and same-task sends, restore and malformed drafts, submit, revise, retry and reconcile with later edits, temporary input at receipt, rebase and recovery-generation gates, same-account navigation, A → B → A, the reader with explicit Play, and layouts at 320 (light), 390 and 1280 (dark). The layout checks include the pinned phase header below the formation strip and nothing drawing over the sticky bars; with the old `z-10` header both bar checks fail. Full run (P7 + P8-B): 447 passed, 0 failed. P8-A lab (`UI_LAB_ONLY=p8,video-edit,video,consent,grouping,expansion`, 320 and 1280): 117 passed after `F39-1: clearing the link resolves it` was made to wait for the effect-reported value (it failed once by reading it in the same tick, then passed in three isolated reruns). Screenshots in `.playwright-cli/p8b/screenshots/` (not committed).

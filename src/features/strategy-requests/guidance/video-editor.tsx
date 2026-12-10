@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { AlertTriangle, ExternalLink, Trash2 } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { Button, IconButton, buttonClass } from "../../../components/ui/button";
@@ -34,7 +41,21 @@ function without<T>(record: Record<string, T>, key: string) {
 const messages = {
   invalid: "That is not a supported YouTube link.",
   duplicate: "This video is already attached.",
+  pending: "Add this link, or clear the field, before sending.",
 } as const;
+
+/**
+ * Read by the parent at the moment it sends (P8-B gate B). It answers from
+ * what the person has typed so far, updated in the input handlers themselves,
+ * so a change made just before a click or a key press is never missed the way
+ * an effect-reported validity could be.
+ */
+export type VideoEditorHandle = {
+  /** The editor as it is now, for this list. Shows the problem beside its field and focuses it. */
+  check(videos: readonly VideoReference[]): VideoEditorValidity;
+  /** The same answer, without showing or focusing anything. */
+  peek(videos: readonly VideoReference[]): VideoEditorValidity;
+};
 
 /**
  * Video attachments for a request or a proposal (approved design): each attached video shows its description and
@@ -51,6 +72,7 @@ export function VideoAttachmentsEditor({
   disabled = false,
   owner = "proposal",
   onValidityChange,
+  handle,
 }: {
   videos: readonly VideoReference[];
   onChange: (videos: VideoReference[]) => void;
@@ -59,6 +81,8 @@ export function VideoAttachmentsEditor({
   owner?: "proposal" | "request";
   /** Called on mount and whenever the validity changes. Send only while `valid` is true. */
   onValidityChange?: (validity: VideoEditorValidity) => void;
+  /** Synchronous validity for a parent that sends (see `VideoEditorHandle`). */
+  handle?: Ref<VideoEditorHandle>;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -69,6 +93,44 @@ export function VideoAttachmentsEditor({
   // Start text being typed, by video id (ids are unique in the list), and which of them do not parse.
   const [startText, setStartText] = useState<Record<string, string>>({});
   const [startInvalid, setStartInvalid] = useState<Record<string, boolean>>({});
+  // The same two facts, written in the handlers as they happen (see VideoEditorHandle).
+  const typedLink = useRef("");
+  const invalidStarts = useRef<Record<string, boolean>>({});
+  const setTypedLink = (value: string) => {
+    typedLink.current = value;
+    setInput(value);
+  };
+  const markStart = (videoId: string, invalid: boolean | undefined) => {
+    invalidStarts.current =
+      invalid === undefined
+        ? without(invalidStarts.current, videoId)
+        : { ...invalidStarts.current, [videoId]: invalid };
+    setStartInvalid(invalidStarts.current);
+  };
+  const now = (list: readonly VideoReference[]) =>
+    videoEditorValidity(
+      list,
+      invalidStarts.current,
+      canAddVideo(list) ? typedLink.current : "",
+    );
+  useImperativeHandle(handle, () => ({
+    peek: now,
+    check(list) {
+      const result = now(list);
+      if (result.pendingLink) {
+        setError("pending");
+        root.current
+          ?.querySelector<HTMLElement>(`#${CSS.escape(`${id}-url`)}`)
+          ?.focus();
+      } else if (result.invalidStarts.length)
+        root.current
+          ?.querySelector<HTMLElement>(
+            `[data-video-start="${result.invalidStarts[0]! - 1}"]`,
+          )
+          ?.focus();
+      return result;
+    },
+  }));
 
   const full = !canAddVideo(videos);
   // A link left in the field is unresolved only while the field is shown (below the limit).
@@ -96,7 +158,7 @@ export function VideoAttachmentsEditor({
       focusNext.current = `#${CSS.escape(`${id}-url`)}`;
       return;
     }
-    setInput("");
+    setTypedLink("");
     setError(undefined);
     setNotice(
       result.warning === "timestamp-ignored"
@@ -110,7 +172,7 @@ export function VideoAttachmentsEditor({
   const remove = (index: number) => {
     const video = videos[index]!;
     setStartText((all) => without(all, video.id));
-    setStartInvalid((all) => without(all, video.id));
+    markStart(video.id, undefined);
     setNotice(`Video ${index + 1} removed.`);
     focusNext.current = `#${CSS.escape(`${id}-url`)}`;
     onChange(removeVideo(videos, index));
@@ -120,7 +182,7 @@ export function VideoAttachmentsEditor({
     const video = videos[index]!;
     setStartText((all) => ({ ...all, [video.id]: text }));
     const result = setVideoStart(videos, index, text);
-    setStartInvalid((all) => ({ ...all, [video.id]: !result.ok }));
+    markStart(video.id, !result.ok);
     if (result.ok) onChange(result.videos);
   };
 
@@ -275,7 +337,7 @@ export function VideoAttachmentsEditor({
                 error && `${id}-url-error`,
               )}
               onChange={(event) => {
-                setInput(event.target.value);
+                setTypedLink(event.target.value);
                 if (error) setError(undefined);
               }}
               onKeyDown={(event) => {
