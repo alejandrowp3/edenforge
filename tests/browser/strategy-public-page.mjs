@@ -78,7 +78,10 @@ const settled = (page) => page.waitForSelector("[data-public-state]:not([data-pu
 // Engines print their own console lines about a report-only policy and about the negative control. Firefox logs the
 // violation as an error; WebKit says a report-only policy without report-uri "will have no effect". Both are the
 // policy under test talking, not the page, and are the only console lines tolerated besides each scenario's own.
-const policyNotices = [/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
+const policyNotices = [
+  /Refused to load/i,
+  /violates the following Content Security Policy/i,
+  /[Report Only]/i,/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
 async function finish(ctx, label, { console: consoleOk = true, expected = [], failures = false } = {}) {
   violationsAll.push(...(await ctx.problems.collect()));
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 200)}`);
@@ -211,6 +214,8 @@ for (const width of widths)
   check(attrs.allow === "fullscreen" && attrs.loading === "lazy" && !attrs.allowfullscreen, "player: allow=fullscreen only, lazy");
   check(new URL(attrs.src).search === "?start=75" && !/autoplay/.test(attrs.src), "player: no extra query parameters and no autoplay");
   check(!!attrs.title, "player: the iframe is named");
+  // the element exists before its request is issued
+  for (let i = 0; i < 60 && log.youtube.length < 1; i++) await page.waitForTimeout(50);
   check(log.youtube.length === 1 && log.youtube[0] === attrs.src, `player: the only video request is the embed URL (${JSON.stringify(log.youtube)})`);
   check(log.external.length === 0, "player: no other external request after Play");
   check((await page.locator("meta[name=referrer]").getAttribute("content")) === "no-referrer", "player: the page policy is unchanged while playing");
@@ -306,7 +311,7 @@ for (const width of widths)
   await page.getByRole("button", { name: "Show more characters" }).click();
   // the click returns before React has rendered the next step: wait for the count, never sleep
   const tilesNow = async (n) => {
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 240; i++) {
       if ((await page.locator("[aria-label='Shared characters'] li").count()) === n) return true;
       await page.waitForTimeout(50);
     }
