@@ -2,8 +2,8 @@ import { Sparkles } from "lucide-react";
 import { cn } from "../../../lib/cn";
 
 /**
- * Marks a step (or counts steps in a phase) that uses Another Force. Prominent but not loud: a gold hairline and
- * the text label, never colour alone. `count` renders the phase-header form, for example "Another Force ×2".
+ * Marks a step that uses Another Force, or counts them ("2 Another Force") in a summary. Prominent but not loud, as
+ * in the approved design: a Stellar Awakening tint pill with a gold hairline and the text label, never colour alone.
  */
 export function AnotherForceMarker({
   count,
@@ -14,19 +14,15 @@ export function AnotherForceMarker({
 }) {
   return (
     <span
+      data-another-force-marker
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-[3px] border border-border-deco bg-secondary px-1.5 py-[3px] font-sans text-[11px] font-semibold leading-none tracking-[0.04em] text-gold-ink",
+        "inline-flex h-6 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full border border-border-deco bg-sa-tint pl-[7px] pr-[9px] font-sans text-[12px] font-semibold leading-none text-sa-ink",
         className,
       )}
     >
-      <Sparkles aria-hidden="true" size={11} strokeWidth={2.2} />
+      <Sparkles aria-hidden="true" size={13} strokeWidth={1.9} />
+      {count !== undefined && <span className="font-numeric">{count}</span>}
       Another Force
-      {count !== undefined && (
-        <span className="font-numeric">
-          <span aria-hidden="true"> ×{count}</span>
-          <span className="sr-only">, {count} steps</span>
-        </span>
-      )}
     </span>
   );
 }

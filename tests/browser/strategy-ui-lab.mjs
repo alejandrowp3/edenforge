@@ -23,7 +23,8 @@ const { chromium } = require("playwright-core");
 const out = path.resolve(".playwright-cli/ui-foundation");
 fs.mkdirSync(out, { recursive: true });
 
-const widths = [320, 390, 768, 1440];
+// The full foundation matrix is 320/390/768/1440; later increments may narrow it, e.g. UI_LAB_WIDTHS=320,1280.
+const widths = (process.env.UI_LAB_WIDTHS ?? "320,390,768,1440").split(",").map(Number);
 const themes = ["light", "dark"];
 const matrix = [
   ["short", "edit"],
@@ -38,6 +39,10 @@ const matrix = [
   ["none", "edit"],
   ["none", "read"],
   ["video", "edit"],
+  ["portraits", "edit"],
+  ["portraits", "read"],
+  ["video-edit", "edit"],
+  ["video-edit-full", "edit"],
 ];
 const results = { passed: 0, failed: [], notes: [] };
 const check = (ok, message) => {
@@ -136,7 +141,11 @@ for (const [scenario, mode] of matrix)
     for (const theme of themes) {
       const tag = `${scenario}-${mode}-${width}-${theme}`;
       const { context, page, problems } = await open(width, theme, scenario, mode);
-      if (mode === "edit") await expandAll(page);
+      if (mode === "edit") {
+        const section = page.locator("[data-section-toggle]");
+        if (await section.count()) await section.click();
+        await expandAll(page);
+      }
       const a = await page.evaluate(audit, width);
       check(a.dark === (theme === "dark"), `${tag}: theme not applied`);
       check(!a.hscroll, `${tag}: horizontal scroll ${a.scrollWidth}>${a.clientWidth}`);
@@ -144,7 +153,7 @@ for (const [scenario, mode] of matrix)
       check(a.unnamed.length === 0, `${tag}: unnamed controls ${a.unnamed.join(" | ")}`);
       check(a.small.length === 0, `${tag}: small targets ${a.small.slice(0, 4).join(" | ")}`);
       check(problems.length === 0, `${tag}: ${problems.join(" | ")}`);
-      const shoot = ["detailed", "long", "maximum", "video"].includes(scenario) || scenario === "empty";
+      const shoot = ["detailed", "long", "maximum", "video", "portraits", "video-edit"].includes(scenario) || scenario === "empty";
       if (shoot) await page.screenshot({ path: path.join(out, `${tag}.png`), fullPage: true });
       await context.close();
     }
@@ -189,18 +198,24 @@ for (const [scenario, mode] of matrix)
   await page.keyboard.type("Typed with the keyboard");
   check((await json())[0].steps[before].text === "Typed with the keyboard", "keyboard: typing edits step text");
   // Move the new step up: focus stays on the Move up control of the moved step.
-  await page.getByRole("button", { name: "Move Phase 1, step 4 up" }).focus();
+  await page.getByRole("button", { name: "Move step 4 up" }).focus();
   await page.keyboard.press("Enter");
   check((await json())[0].steps[before - 1].text === "Typed with the keyboard", "keyboard: Move up reorders");
-  check((await active()) === "Move Phase 1, step 3 up", `focus after move: ${await active()}`);
+  check((await active()) === "Move step 3 up", `focus after move: ${await active()}`);
   // Toggle an actor and Another Force with Space; pressed state is exposed.
-  const actor = page.locator('[data-step-key="0-2"]').getByRole("button", { name: /Slot 6/ });
+  // Only formation slots with a character are offered (approved design); slot 6 is empty in the fixture.
+  check((await page.locator('[data-step-key="0-2"] [data-actor-slot="5"]').count()) === 0, "editor: an unselected empty slot is not offered");
+  const actor = page.locator('[data-step-key="0-2"]').getByRole("button", { name: /Vanguard Alpha/ });
   await actor.focus();
   await page.keyboard.press("Space");
   check((await actor.getAttribute("aria-pressed")) === "true", "keyboard: actor chip toggles aria-pressed");
-  check((await json())[0].steps[before - 1].actors?.includes(5), "keyboard: actor stored");
+  check((await json())[0].steps[before - 1].actors?.includes(0), "keyboard: actor stored");
+  const af = page.locator('[data-step-key="0-2"]').getByRole("button", { name: /Another Force/ });
+  await af.focus();
+  await page.keyboard.press("Space");
+  check((await json())[0].steps[before - 1].anotherForce === true, "keyboard: Another Force toggles with Space");
   // Remove the step: focus moves to Add step.
-  await page.getByRole("button", { name: "Remove Phase 1, step 3" }).focus();
+  await page.getByRole("button", { name: "Remove step 3" }).focus();
   await page.keyboard.press("Enter");
   check((await json())[0].steps.length === before, "keyboard: Remove removes the step");
   check((await active()) === "Add step to Phase 1", `focus after remove: ${await active()}`);
@@ -208,7 +223,8 @@ for (const [scenario, mode] of matrix)
   await page.getByRole("button", { name: "Add phase" }).focus();
   await page.keyboard.press("Enter");
   check((await json()).length === 4, "keyboard: Add phase");
-  check(await page.evaluate(() => document.activeElement?.hasAttribute("data-phase-toggle")), "focus: new phase header focused");
+  check(await page.evaluate(() => document.activeElement?.hasAttribute("data-phase-title")), "focus: new phase title field focused");
+  check((await json())[3].steps.length === 1, "Add phase starts with one empty step");
   // Phase reorder keeps focus on the moved phase's control.
   await page.getByRole("button", { name: "Move Phase 4 up" }).focus();
   await page.keyboard.press("Enter");
@@ -342,8 +358,8 @@ for (const [scenario, mode] of matrix)
   check((await groups.nth(0).locator(":scope > ol > li").count()) === 2, "F29-2: consecutive turn-3 steps share one group");
   check((await groups.nth(1).locator(":scope > ol > li").count()) === 1, "F29-2: later turn 3 is its own group");
   check((await page.locator("[data-turn-group='1'] > ol > li").count()) === 2, "F29-2: turn 1 group holds two steps");
-  const numbers = await page.locator("li span[aria-hidden=true].font-numeric").allTextContents();
-  check(numbers.join(",") === "1,2,3,1,2,3,4", `F29-2: numbering is per phase and ignores turns (${numbers.join(",")})`);
+  const numbers = await page.locator("[data-step-number]").allTextContents();
+  check(numbers.join(",") === "1,2,3,4,5,6,7", `numbering runs across phases and ignores turns (${numbers.join(",")})`);
   check((await page.getByText("Slot 6").count()) === 0, "F29-2: reader omits actors on empty slots");
   check(await page.getByText("No fixed turn: adapt to the boss pattern.").isVisible(), "F29-2: step with only an omitted actor keeps its text");
   await page.screenshot({ path: path.join(review, "detailed-read-390-light.png"), fullPage: true });
@@ -380,20 +396,20 @@ for (const [scenario, mode] of matrix)
   // Steps to the last and the first position keep text, actors, turn and Another Force together.
   await page.getByRole("button", { name: "Expand all" }).click();
   const before = (await json())[1].steps;
-  await page.getByRole("button", { name: "Move Phase 2, step 1 down" }).click();
-  await page.getByRole("button", { name: "Move Phase 2, step 2 down" }).click();
-  await page.getByRole("button", { name: "Move Phase 2, step 3 down" }).click();
+  await page.getByRole("button", { name: "Move step 4 down" }).click();
+  await page.getByRole("button", { name: "Move step 5 down" }).click();
+  await page.getByRole("button", { name: "Move step 6 down" }).click();
   let after = (await json())[1].steps;
   check(JSON.stringify(after[3]) === JSON.stringify(before[0]), "F29-3: first step reached the last position intact");
-  check((await active()) === "Move Phase 2, step 4 up", `F29-3: focus after moving to last: ${await active()}`);
-  await page.getByRole("button", { name: "Move Phase 2, step 4 up" }).click();
-  await page.getByRole("button", { name: "Move Phase 2, step 3 up" }).click();
-  await page.getByRole("button", { name: "Move Phase 2, step 2 up" }).click();
+  check((await active()) === "Move step 7 up", `F29-3: focus after moving to last: ${await active()}`);
+  await page.getByRole("button", { name: "Move step 7 up" }).click();
+  await page.getByRole("button", { name: "Move step 6 up" }).click();
+  await page.getByRole("button", { name: "Move step 5 up" }).click();
   after = (await json())[1].steps;
   check(JSON.stringify(after) === JSON.stringify(before), "F29-3: moved back to the first position intact");
-  check((await active()) === "Move Phase 2, step 1 down", `F29-3: focus at the first position falls to Move down: ${await active()}`);
+  check((await active()) === "Move step 4 down", `F29-3: focus at the first position falls to Move down: ${await active()}`);
   // Remove a step, then a phase.
-  await page.getByRole("button", { name: "Remove Phase 2, step 2" }).click();
+  await page.getByRole("button", { name: "Remove step 5" }).click();
   check((await json())[1].steps.length === 3, "F29-3: step removed");
   check((await active()) === "Add step to Phase 2", `F29-3: focus after step removal: ${await active()}`);
   await page.getByRole("button", { name: "Remove Phase 1", exact: true }).click();
@@ -413,6 +429,115 @@ for (const [scenario, mode] of matrix)
   await page.getByRole("button", { name: "Expand all" }).click();
   check((await page.locator("textarea").first().inputValue()) === "B1", "F29-3: replacement shows proposal B content only");
   check((await page.locator("[data-step-key]").count()) === 3, "F29-3: no leftover steps from the previous proposal");
+  await context.close();
+}
+
+// 10. P8-A: Same turn, collapsible sections, actor portraits, reader summary and video attachment editing.
+{
+  const { context, page, problems } = await open(320, "light", "detailed", "edit");
+  const json = async () => JSON.parse(await page.locator("[data-lab-json]").textContent());
+  await expandAll(page);
+  await page.getByRole("button", { name: "Add another step in the same turn after step 1" }).click();
+  const steps = (await json())[0].steps;
+  check(steps.length === 4 && JSON.stringify(steps[1]) === '{"turn":1}', `P8 same turn: new step carries turn 1 (${JSON.stringify(steps[1])})`);
+  check(await page.evaluate(() => document.activeElement?.closest("[data-step-key]")?.getAttribute("data-step-key") === "0-1" && document.activeElement.tagName === "TEXTAREA"), "P8 same turn: focus in the new step's text");
+  check(await page.locator('[data-step-key="0-1"]').getByText("Same turn as step 1").isVisible(), "P8 same turn: hint names the previous step");
+  const numbers = await page.locator("[data-step-number]").allTextContents();
+  check(numbers.join(",") === "1,2,3,4,5,6,7,8", `P8 editor numbering runs across phases (${numbers.join(",")})`);
+  check(problems.length === 0, `P8 same turn: ${problems.join(" | ")}`);
+  await context.close();
+}
+{
+  const { context, page, problems, external } = await open(320, "light", "portraits", "edit");
+  const section = page.locator("[data-section-toggle]");
+  check((await section.getAttribute("aria-expanded")) === "false", "P8 section: guidance collapsed by default");
+  check((await section.textContent()).includes("Add combat guidance"), "P8 section: closed label");
+  await section.focus();
+  await page.keyboard.press("Enter");
+  check((await section.getAttribute("aria-expanded")) === "true", "P8 section: Enter opens");
+  check((await section.textContent()).includes("Combat guidance") && !(await section.textContent()).includes("Add combat"), "P8 section: open label");
+  await page.locator('[data-phase="1"] [data-phase-toggle]').click();
+  await page.keyboard.press("Tab");
+  await section.click();
+  await section.click();
+  check((await page.locator('[data-phase="1"] [data-phase-toggle]').getAttribute("aria-expanded")) === "true", "P8 section: phase state survives close and reopen");
+  check((await page.locator('[data-phase="1"] img[src^="data:image/svg"]').count()) > 0, "P8 actors: portraits render in editor chips");
+  check((await page.locator('[data-step-key="1-2"] [data-actor-slot="5"]').getAttribute("aria-pressed")) === "true", "P8 actors: selected empty slot stays offered and pressed");
+  check(external.length === 0, `P8 section: third-party requests ${external.join(", ")}`);
+  check(problems.length === 0, `P8 section: ${problems.join(" | ")}`);
+  await context.close();
+}
+{
+  const { context, page, problems } = await open(320, "light", "portraits", "read");
+  const pills = await page.locator("section[aria-label='Combat strategy'] > div").first().textContent();
+  check(/3\s*phases/.test(pills) && /7\s*steps/.test(pills) && /1\s*Another Force/.test(pills), `P8 reader summary: ${pills}`);
+  check((await page.locator("[data-another-force=true]").count()) === 1, "P8 reader: one Another Force step");
+  check((await page.locator("[data-another-force=true] [data-another-force-marker]").count()) === 1, "P8 reader: Another Force marked with text");
+  check((await page.getByText("Slot 6").count()) === 0, "P8 reader: empty slot omitted");
+  check((await page.getByText("Reserve Epsilon with an unusually long display name").count()) >= 1, "P8 reader: long actor names render");
+  check(problems.length === 0, `P8 reader: ${problems.join(" | ")}`);
+  await context.close();
+}
+{
+  const { context, page, problems, external } = await open(320, "light", "video-edit", "edit");
+  const vids = async () => JSON.parse(await page.locator("[data-lab-videos]").textContent());
+  const url = page.getByLabel("Paste a YouTube link");
+  const focused = () => page.evaluate(() => document.activeElement?.id === document.querySelector("label[for]")?.htmlFor || document.activeElement?.getAttribute("data-video-note") || document.activeElement?.getAttribute("type"));
+  await url.fill("<iframe src=x></iframe>");
+  await url.press("Enter");
+  check(await page.getByRole("alert").filter({ hasText: "That is not a supported YouTube link." }).isVisible(), "P8 video: invalid link explained");
+  check((await url.getAttribute("aria-invalid")) === "true", "P8 video: invalid link marks the field");
+  await url.fill("https://youtu.be/dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Add video" }).click();
+  check(await page.getByRole("alert").filter({ hasText: "This video is already attached." }).isVisible(), "P8 video: duplicate refused");
+  await url.fill("https://www.youtube.com/watch?v=jNQXAC9IVRw&t=90");
+  await url.press("Enter");
+  let list = await vids();
+  check(list.length === 2 && list[1].id === "jNQXAC9IVRw" && list[1].start === 90, `P8 video: added with start (${JSON.stringify(list)})`);
+  check(await page.evaluate(() => document.activeElement?.getAttribute("data-video-note") === "1"), "P8 video: focus moves to the new description");
+  await page.keyboard.type("Second angle");
+  check((await vids())[1].note === "Second angle", "P8 video: description stored");
+  const start = page.getByLabel("Starts at for video 2");
+  check((await start.inputValue()) === "1:30", "P8 video: start shown as m:ss");
+  await start.fill("1:7");
+  check((await start.getAttribute("aria-invalid")) === "true" && (await vids())[1].start === 90, "P8 video: invalid start keeps the stored value");
+  await start.fill("125");
+  await start.blur();
+  check((await vids())[1].start === 125 && (await start.inputValue()) === "2:05", "P8 video: valid start stored and normalized on blur");
+  await start.fill("");
+  check(!("start" in (await vids())[1]), "P8 video: blank start removed");
+  await url.fill("https://youtu.be/aqz-KE-bpKQ");
+  await url.press("Enter");
+  check(await page.getByText("Three videos is the most a proposal can hold.").isVisible(), "P8 video: limit message at three");
+  check((await page.getByLabel("Paste a YouTube link").count()) === 0, "P8 video: paste field hidden at the limit");
+  await page.getByRole("button", { name: "Remove video 1" }).click();
+  list = await vids();
+  check(list.length === 2 && list[0].id === "jNQXAC9IVRw", "P8 video: removed the first");
+  check(await page.evaluate(() => document.activeElement?.getAttribute("type") === "url"), "P8 video: focus returns to the paste field");
+  check((await page.locator("iframe").count()) === 0 && external.length === 0, `P8 video: nothing loaded from YouTube (${external.join(", ")})`);
+  const link = page.getByRole("link", { name: "Open video 1 on YouTube (opens in a new tab)" });
+  check((await link.getAttribute("rel")) === "noopener noreferrer" && (await link.getAttribute("href")) === "https://www.youtube.com/watch?v=jNQXAC9IVRw", "P8 video: external link");
+  check(problems.length === 0, `P8 video: ${problems.join(" | ")}`);
+  void focused;
+  await context.close();
+}
+for (const [name, w, theme, scenario, mode, prep] of [
+  ["p8-editor-320-light", 320, "light", "portraits", "edit", "open"],
+  ["p8-editor-1280-dark", 1280, "dark", "portraits", "edit", "open"],
+  ["p8-editor-collapsed-320-light", 320, "light", "portraits", "edit", ""],
+  ["p8-reader-320-light", 320, "light", "portraits", "read", ""],
+  ["p8-reader-1280-light", 1280, "light", "portraits", "read", ""],
+  ["p8-reader-long-320-dark", 320, "dark", "long", "read", ""],
+  ["p8-videos-320-light", 320, "light", "video-edit-full", "edit", ""],
+  ["p8-videos-1280-dark", 1280, "dark", "video-edit-full", "edit", ""],
+]) {
+  const { context, page } = await open(w, theme, scenario, mode);
+  if (prep === "open") {
+    await page.locator("[data-section-toggle]").click();
+    await page.locator('[data-phase="0"] [data-phase-toggle]').click();
+    await page.locator('[data-phase="1"] [data-phase-toggle]').click();
+  }
+  await page.screenshot({ path: path.join(review, `${name}.png`), fullPage: true });
   await context.close();
 }
 

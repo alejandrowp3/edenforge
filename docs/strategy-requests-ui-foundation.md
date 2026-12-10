@@ -2,6 +2,8 @@
 
 Reusable components delivered in parallel with P2a/P2b. They are **not** P6 or P8: no route, API, persistence or CSP change, and Strategy Requests stays disabled. Visual identity is the approved Traveller's Codex, built from existing tokens, `Button`/`IconButton`/`FilterChip` and Lucide icons. The original design handoff package is not available locally, so no exact visual parity with it is claimed; the components follow `docs/strategy-requests-design-evidence.md` and the design system.
 
+> **Superseded in part by P8-A** (`docs/strategy-requests-p8.md`): the components were aligned with the approved prototype. Steps are now numbered across the whole strategy (not per phase), control names use that number ("Move step 5 up"), the editor offers only filled formation slots plus a still-selected empty one, and `ActorChip`, `StrategySection` and `VideoAttachmentsEditor` were added. The rest of this document still applies.
+
 ## Components
 
 - **`VideoCard`** (`src/features/strategy-requests/video-card.tsx`, `video-embed.ts`). `video: unknown` is re-validated with the P1 `videoSchema`; an invalid reference renders an "unavailable" card with no link. Optional `label`. D-S2-1 exactly: the iframe exists only after Play, `referrerpolicy="origin"`, the approved `sandbox`, `allow="fullscreen"`, `loading="lazy"`, no autoplay, `src` carries only `start`, the external link and the third-party disclosure are always visible, the iframe is removed on Close and on unmount, and focus returns to Play.

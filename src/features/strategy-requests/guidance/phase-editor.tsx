@@ -12,15 +12,18 @@ import {
   addStep,
   canAddPhase,
   canAddStep,
+  insertStepSameTurn,
   moveOpen,
   movePhase,
-  openAt,
   moveStep,
+  openAt,
   removeOpen,
   removePhase,
   removeStep,
   setPhaseTitle,
+  sharesTurnWithPrevious,
   stepCount,
+  stepOffsets,
   updateStep,
   type ActorOption,
   type Phase,
@@ -30,11 +33,12 @@ const control =
   "h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text placeholder:text-text-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * Editor for the ordered strategy phases of a proposal. Controlled: it never stores the guidance itself, it only
- * calls `onChange` with the next P1-shaped `Phase[]`. Persistence, drafts and validation on send belong to the
- * caller (`normalizeProposalDraft` drops empty steps). Phases start collapsed. Only the open/closed state of each
- * phase is local, and it is positional: it follows reorder and removal done here. An updated `phases` value from
- * outside keeps the open phases by position; to load a different proposal, give the editor a new React `key`.
+ * Editor for the ordered strategy phases of a proposal (approved design "Combat guidance" editor). Controlled: it
+ * never stores the guidance itself, it only calls `onChange` with the next P1-shaped `Phase[]`. Persistence, drafts
+ * and validation on send belong to the caller (`normalizeProposalDraft` drops empty steps). Phases start collapsed;
+ * a phase added here opens. Only the open/closed state of each phase is local, and it is positional: it follows
+ * reorder and removal done here. An updated `phases` value from outside keeps the open phases by position; to load a
+ * different proposal, give the editor a new React `key`.
  */
 export function PhaseEditor({
   phases,
@@ -53,6 +57,7 @@ export function PhaseEditor({
   const [open, setOpen] = useState<boolean[]>(() => phases.map(() => false));
   const isOpen = (i: number) => openAt(open, i);
   const total = stepCount(phases);
+  const offsets = stepOffsets(phases);
 
   // Focus follows the thing the person just acted on, because reorder and remove re-render by position.
   useEffect(() => {
@@ -67,6 +72,7 @@ export function PhaseEditor({
     onChange(next);
   };
   const phaseSel = (p: number) => `[data-phase="${p}"]`;
+  const stepSel = (p: number, s: number) => `[data-step-key="${p}-${s}"]`;
 
   return (
     <section
@@ -74,40 +80,45 @@ export function PhaseEditor({
       aria-label="Detailed strategy"
       className="flex min-w-0 flex-col gap-3"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[13px] text-text-2">
-        <span>
+      <p className="font-sans text-[13px] text-text-2">
+        Group the fight into phases. Steps are numbered in the order to follow;
+        the turn number is a separate label, and a turn can hold several steps.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-sans text-[13px] text-text-2">
           <span className="font-numeric">{phases.length}</span>/{limits.phases}{" "}
-          phases
+          phases · <span className="font-numeric">{total}</span>/
+          {limits.stepsTotal} steps
         </span>
-        <span>
-          <span className="font-numeric">{total}</span>/{limits.stepsTotal}{" "}
-          steps
-        </span>
+        {phases.length > 1 && (
+          <span className="ml-auto flex flex-wrap gap-1">
+            <Button
+              variant="tertiary"
+              onClick={() => setOpen(phases.map(() => true))}
+            >
+              Expand all
+            </Button>
+            <Button
+              variant="tertiary"
+              onClick={() => setOpen(phases.map(() => false))}
+            >
+              Collapse all
+            </Button>
+          </span>
+        )}
       </div>
-      {phases.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="tertiary"
-            onClick={() => setOpen(phases.map(() => true))}
-          >
-            Expand all
-          </Button>
-          <Button
-            variant="tertiary"
-            onClick={() => setOpen(phases.map(() => false))}
-          >
-            Collapse all
-          </Button>
-        </div>
-      )}
 
-      <ol className="flex min-w-0 flex-col gap-4">
+      <ol className="flex min-w-0 flex-col gap-3">
         {phases.map((phase, p) => {
           const panel = `${id}-phase-${p}`;
           const name = `Phase ${p + 1}`;
           const addable = canAddStep(phases, p);
           return (
-            <li key={p} data-phase={p} className="min-w-0">
+            <li
+              key={p}
+              data-phase={p}
+              className="min-w-0 rounded-lg border border-border bg-surface"
+            >
               <PhaseHeader
                 phase={phase}
                 number={p + 1}
@@ -167,7 +178,7 @@ export function PhaseEditor({
               <div
                 id={panel}
                 hidden={!isOpen(p)}
-                className="flex flex-col gap-3 pt-3"
+                className="flex flex-col gap-1 px-3 pb-3 pt-3 sm:px-3.5"
               >
                 <div className="flex flex-col gap-1.5">
                   <label
@@ -179,68 +190,82 @@ export function PhaseEditor({
                   </label>
                   <input
                     id={`${panel}-title`}
+                    data-phase-title
                     type="text"
                     value={phase.title ?? ""}
                     maxLength={limits.phaseTitle}
                     disabled={disabled}
+                    placeholder="For example: Break the barrier"
                     onChange={(event) =>
-                      onChange(
-                        setPhaseTitle(phases.slice(), p, event.target.value),
-                      )
+                      onChange(setPhaseTitle(phases, p, event.target.value))
                     }
                     className={control}
                   />
                 </div>
                 {phase.steps.length ? (
-                  <ol className="flex flex-col gap-3">
-                    {phase.steps.map((step, s) => (
-                      <StepEditor
-                        key={s}
-                        stepKey={`${p}-${s}`}
-                        step={step}
-                        position={s + 1}
-                        phaseName={name}
-                        actors={actors}
-                        disabled={disabled}
-                        canMoveUp={s > 0}
-                        canMoveDown={s < phase.steps.length - 1}
-                        onChange={(next) =>
-                          onChange(updateStep(phases, p, s, next))
-                        }
-                        onMove={(dir) => {
-                          const target = s + dir;
-                          const edge =
-                            target === 0 || target === phase.steps.length - 1;
-                          // Keep focus on the same control; at the edge that control is disabled, so use its sibling.
-                          const wanted = dir === -1 ? "up" : "down";
-                          const fallback = dir === -1 ? "down" : "up";
-                          focusNext.current = `[data-step-key="${p}-${target}"] [data-move="${edge ? fallback : wanted}"]`;
-                          onChange(moveStep(phases, p, s, target));
-                        }}
-                        onRemove={() => {
-                          focusNext.current = `${phaseSel(p)} [data-add-step]`;
-                          onChange(removeStep(phases, p, s));
-                        }}
-                      />
-                    ))}
+                  <ol className="flex flex-col">
+                    {phase.steps.map((step, s) => {
+                      const number = offsets[p]! + s + 1;
+                      return (
+                        <StepEditor
+                          key={s}
+                          stepKey={`${p}-${s}`}
+                          step={step}
+                          number={number}
+                          actors={actors}
+                          disabled={disabled}
+                          canMoveUp={s > 0}
+                          canMoveDown={s < phase.steps.length - 1}
+                          canAddSameTurn={addable}
+                          sameTurnAs={
+                            sharesTurnWithPrevious(phase.steps, s)
+                              ? number - 1
+                              : undefined
+                          }
+                          onChange={(next) =>
+                            onChange(updateStep(phases, p, s, next))
+                          }
+                          onMove={(dir) => {
+                            const target = s + dir;
+                            const edge =
+                              target === 0 || target === phase.steps.length - 1;
+                            // Keep focus on the same control; at the edge that control is disabled, so use its sibling.
+                            const wanted = dir === -1 ? "up" : "down";
+                            const fallback = dir === -1 ? "down" : "up";
+                            focusNext.current = `${stepSel(p, target)} [data-move="${edge ? fallback : wanted}"]`;
+                            onChange(moveStep(phases, p, s, target));
+                          }}
+                          onSameTurn={() => {
+                            focusNext.current = `${stepSel(p, s + 1)} textarea`;
+                            onChange(insertStepSameTurn(phases, p, s));
+                          }}
+                          onRemove={() => {
+                            focusNext.current = `${phaseSel(p)} [data-add-step]`;
+                            onChange(removeStep(phases, p, s));
+                          }}
+                        />
+                      );
+                    })}
                   </ol>
                 ) : (
-                  <p className="font-sans text-[14px] text-text-3">
+                  <p className="py-2 font-sans text-[14px] text-text-3">
                     No steps yet.
                   </p>
                 )}
                 <div className="flex flex-col items-start gap-1">
                   <Button
+                    variant="tertiary"
                     data-add-step
-                    icon={<Plus aria-hidden="true" size={16} />}
+                    className="-ml-3"
+                    icon={<Plus aria-hidden="true" size={15} />}
                     disabled={disabled || !addable}
                     onClick={() => {
                       const next = addStep(phases, p);
-                      focusNext.current = `[data-step-key="${p}-${next[p]!.steps.length - 1}"] textarea`;
+                      focusNext.current = `${stepSel(p, next[p]!.steps.length - 1)} textarea`;
                       onChange(next);
                     }}
                   >
-                    Add step to {name}
+                    Add step<span className="sr-only"> to {name}</span>
                   </Button>
                   {!addable && !disabled && (
                     <p className="font-sans text-[12.5px] text-text-3">
@@ -263,7 +288,7 @@ export function PhaseEditor({
           disabled={disabled || !canAddPhase(phases)}
           onClick={() => {
             const next = addPhase(phases);
-            focusNext.current = `${phaseSel(next.length - 1)} [data-phase-toggle]`;
+            focusNext.current = `${phaseSel(next.length - 1)} [data-phase-title]`;
             commit(next, addOpen(open, phases.length));
           }}
         >

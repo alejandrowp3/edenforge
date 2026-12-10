@@ -6,8 +6,15 @@ import { Button } from "../../../components/ui/button";
 import {
   PhaseEditor,
   PhaseList,
+  StrategySection,
+  VideoAttachmentsEditor,
+  guidanceSummary,
 } from "../../../features/strategy-requests/guidance";
-import type { Phase } from "../../../features/strategy-requests/guidance";
+import type {
+  ActorOption,
+  Phase,
+} from "../../../features/strategy-requests/guidance";
+import type { VideoReference } from "../../../features/strategy-requests/video";
 import { VideoCard } from "../../../features/strategy-requests/video-card";
 import {
   detailedStrategy,
@@ -20,12 +27,30 @@ import {
 
 const scenarios: Record<string, Phase[]> = {
   short: shortRecommendation,
+  portraits: detailedStrategy,
   detailed: detailedStrategy,
   long: longContent,
   maximum: maximumStrategy,
   empty: emptyOptionals,
   none: [],
 };
+// P8: synthetic portraits (inline SVG data URLs, no artwork) and elements for the actor chips.
+const avatar = (fill: string) =>
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><rect width="44" height="44" fill="${fill}"/><circle cx="22" cy="17" r="8" fill="#f4ecd8"/><rect x="9" y="28" width="26" height="16" rx="8" fill="#f4ecd8"/></svg>`,
+  );
+const portraitSlots: ActorOption[] = [
+  { slot: 0, name: "Vanguard Alpha", portrait: avatar("#7a2e2e"), element: "fire" },
+  { slot: 1, name: "Vanguard Beta", portrait: avatar("#2e4f7a"), element: "water" },
+  { slot: 2, name: "Vanguard Gamma", element: "wind" },
+  { slot: 3, name: "Vanguard Delta", element: "earth" },
+  { slot: 4, name: "Reserve Epsilon with an unusually long display name", element: "shade" },
+  { slot: 5, empty: true },
+];
+const editVideos: VideoReference[] = [
+  { id: "dQw4w9WgXcQ", start: 75, note: "Opening rotation, synthetic reference." },
+];
 const proposalB: Phase[] = [
   { title: "Replacement one", steps: [{ text: "B1", actors: [2], turn: 1 }] },
   { title: "Replacement two", steps: [] },
@@ -61,6 +86,12 @@ export function StrategyRequestsLab({
   const [video, setVideo] = useState<unknown>(original);
   const [phases, setPhases] = useState<Phase[]>(scenarios[scenario] ?? []);
   const [proposal, setProposal] = useState(0);
+  const [attached, setAttached] = useState<VideoReference[]>(
+    scenario === "video-edit-full"
+      ? [...editVideos, { id: "jNQXAC9IVRw" }, { id: "aqz-KE-bpKQ", start: 3725 }]
+      : editVideos,
+  );
+  const portraitPhases = scenario === "portraits";
   return (
     <div
       data-lab-ready
@@ -72,7 +103,33 @@ export function StrategyRequestsLab({
         </h1>
         <ThemeToggleForLab />
       </header>
-      {scenario === "video" ? (
+      {scenario === "video-edit" || scenario === "video-edit-full" ? (
+        <>
+          <VideoAttachmentsEditor videos={attached} onChange={setAttached} />
+          <output data-lab-videos className="sr-only">
+            {JSON.stringify(attached)}
+          </output>
+        </>
+      ) : portraitPhases && mode === "edit" ? (
+        <>
+          <StrategySection
+            title="Combat guidance"
+            closedTitle="Add combat guidance"
+            summary={(() => {
+              const t = guidanceSummary(phases);
+              return `${t.phases} phases · ${t.steps} steps`;
+            })()}
+          >
+            <PhaseEditor phases={phases} onChange={setPhases} actors={portraitSlots} />
+          </StrategySection>
+          <VideoAttachmentsEditor videos={attached} onChange={setAttached} />
+          <output data-lab-json className="sr-only">
+            {JSON.stringify(phases)}
+          </output>
+        </>
+      ) : portraitPhases ? (
+        <PhaseList phases={phases} actors={portraitSlots} initialOpen="all" />
+      ) : scenario === "video" ? (
         <>
           <Button onClick={() => setShowVideos((v) => !v)}>
             {showVideos ? "Unmount video cards" : "Mount video cards"}
