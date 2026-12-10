@@ -1,4 +1,4 @@
-// Usage: node tests/browser/run-strategy-contribution.mjs [port] [--no-build]
+// Usage: node tests/browser/run-strategy-contribution.mjs [port] [--no-build] [--script=tests/browser/<journey>.mjs]
 // Builds the app (Strategy Requests development flag on, synthetic Managed Auth values), serves it on a local port this
 // process owns and runs tests/browser/strategy-contribution-journey.mjs. Run it only in a dedicated worktree: `next build`
 // replaces `.next`. No request reaches Neon Auth or a database: the browser harness answers /api/auth/* and the
@@ -11,6 +11,9 @@ const root = process.cwd();
 const port = process.argv.find((a) => /^\d{4,5}$/.test(a)) ?? "3477";
 assert.ok(!(await portInUse(port)), `port ${port} is already in use; the runner never reuses or stops a server it did not start`);
 const origin = `http://127.0.0.1:${port}`;
+// The P9a review journey runs against the same build: --script=tests/browser/strategy-review-journey.mjs
+const script = process.argv.find((a) => a.startsWith("--script="))?.slice(9) ?? "tests/browser/strategy-contribution-journey.mjs";
+assert.ok(/^tests\/browser\/strategy-[a-z-]+-journey\.mjs$/.test(script), "unknown journey script");
 const env = {
   EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT: "1",
   NEON_AUTH_BASE_URL: "https://p7-synthetic.neon.tech",
@@ -32,7 +35,7 @@ try {
   }
   server = startNext(root, "start", port, env);
   assert.ok(await waitFor(`${origin}/r`), "next start did not become ready");
-  status = spawnSync(process.execPath, ["tests/browser/strategy-contribution-journey.mjs", origin], { stdio: "inherit", cwd: root }).status ?? 1;
+  status = spawnSync(process.execPath, [script, origin], { stdio: "inherit", cwd: root }).status ?? 1;
 } finally {
   server?.stop();
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Pencil } from "lucide-react";
 import { Dialog } from "../../../components/dialog";
@@ -8,17 +8,9 @@ import { Button } from "../../../components/ui/button";
 import { InlineNotice } from "../../../components/ui/feedback";
 import { cn } from "../../../lib/cn";
 import { useAccountSession } from "../../account/account";
-import type { Form } from "../../catalog/schema";
-import { positions } from "../../team-builder/model";
-import { positionLabels, sidekickLabels } from "../../team-builder/picks";
-import { sidekickName } from "../../team-builder/sidekicks";
 import type { contributionStatusSchema } from "../contributor-api";
 import { shortDate } from "../format";
-import {
-  readProposalEnvelope,
-  snapshotSchema,
-  type ProposalEnvelope,
-} from "../schema";
+import { snapshotSchema } from "../schema";
 import { contributionEditKey } from "../keys";
 import { useRequestsCatalog } from "../snapshot-view";
 import type { z } from "zod";
@@ -42,9 +34,7 @@ import {
   type Held,
 } from "./contributor-client";
 import { contributorMessage } from "./messages";
-import { PhaseList } from "../guidance";
-import { VideoCard } from "../video-card";
-import { actorOptions, formView } from "./present";
+import { envelopeOf, ProposalTeam } from "./proposal-reader";
 
 type Status = z.infer<typeof contributionStatusSchema>;
 
@@ -109,12 +99,6 @@ export function ContributionPill({ status }: { status: Status }) {
       {meta.label}
     </span>
   );
-}
-
-/** A withdrawn tombstone or a newer envelope is never interpreted as a team. */
-function envelopeOf(content: unknown): ProposalEnvelope | null {
-  const read = readProposalEnvelope(content);
-  return read.status === "supported" ? read.value : null;
 }
 
 const requestTitleOf = (row: { requestTitle: string; status: Status }) =>
@@ -286,108 +270,6 @@ export function ContributionsList({
         >
           Show older contributions
         </Button>
-      )}
-    </section>
-  );
-}
-
-function TeamSummary({ envelope }: { envelope: ProposalEnvelope }) {
-  const catalog = useRequestsCatalog().data;
-  const forms = useMemo(
-    () => new Map<string, Form>(catalog?.forms.map((f) => [f.id, f]) ?? []),
-    [catalog],
-  );
-  const phases = envelope.guidance?.phases ?? [];
-  const videos = envelope.videos ?? [];
-  const actors = actorOptions(
-    positions.map(
-      (position) => envelope.team.slots[position].assignment?.formId ?? null,
-    ),
-    forms,
-    catalog ?? undefined,
-  );
-  return (
-    <section
-      aria-labelledby="contribution-team"
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-    >
-      <h2
-        id="contribution-team"
-        className="font-serif text-[21px] leading-tight [overflow-wrap:anywhere]"
-      >
-        {envelope.team.name}
-      </h2>
-      <ol className="grid gap-1.5 font-sans text-[14px] min-[480px]:grid-cols-2">
-        {positions.map((position) => {
-          const formId = envelope.team.slots[position].assignment?.formId;
-          return (
-            <li key={position} className="flex min-w-0 gap-2">
-              <span className="w-[5.5rem] shrink-0 text-text-3">
-                {positionLabels[position]}
-              </span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {formId ? (
-                  formView(formId, forms, catalog ?? undefined).full
-                ) : (
-                  <span className="text-text-3">Empty</span>
-                )}
-              </span>
-            </li>
-          );
-        })}
-        {(["main", "sub"] as const).map((position) => (
-          <li key={position} className="flex min-w-0 gap-2">
-            <span className="w-[5.5rem] shrink-0 text-text-3">
-              {sidekickLabels[position].replace(" Sidekick", "")}
-            </span>
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {sidekickName(envelope.team.sidekicks[position]) ?? (
-                <span className="text-text-3">None</span>
-              )}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {envelope.team.strategyNotes && (
-        <p className="whitespace-pre-line font-sans text-[15px] leading-[1.6] text-text [overflow-wrap:anywhere]">
-          {envelope.team.strategyNotes}
-        </p>
-      )}
-      {phases.length > 0 && (
-        <section
-          aria-labelledby="contribution-guidance"
-          className="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
-          data-contribution-guidance
-        >
-          <h3
-            id="contribution-guidance"
-            className="font-sans text-[15px] font-semibold text-text"
-          >
-            Combat guidance
-          </h3>
-          <PhaseList phases={phases} actors={actors} />
-        </section>
-      )}
-      {videos.length > 0 && (
-        <section
-          aria-labelledby="contribution-videos"
-          className="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
-          data-contribution-videos
-        >
-          <h3
-            id="contribution-videos"
-            className="font-sans text-[15px] font-semibold text-text"
-          >
-            Videos
-          </h3>
-          <ul className="flex min-w-0 flex-col gap-3">
-            {videos.map((video, i) => (
-              <li key={video.id} className="min-w-0">
-                <VideoCard video={video} label={`Video ${i + 1}`} />
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
     </section>
   );
@@ -748,7 +630,7 @@ export function ContributionDetail({
         </InlineNotice>
       )}
 
-      {envelope && <TeamSummary envelope={envelope} />}
+      {envelope && <ProposalTeam envelope={envelope} />}
 
       <div className="sticky bottom-0 z-[5] -mx-4 border-t border-border bg-plate px-4 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center gap-x-3 gap-y-2">

@@ -576,7 +576,7 @@ for (const kind of ["create", "edit", "replace", "delete", "refresh"]) {
   await context.close();
 }
 
-// ------------------------- releasing the identity is explicit, and starts anew
+// ------------------- an unconfirmed attempt stays held; retrying it sends the same identity (R1 F41-1)
 {
   const { context, page } = await session({
     width: 1280,
@@ -595,29 +595,31 @@ for (const kind of ["create", "edit", "replace", "delete", "refresh"]) {
     (await labCommits(page)) === 0,
     "a confirmation lost in transport commits nothing",
   );
+  const lost = await commandBodies(page);
 
   await labCall(page, "offline", false);
   await dialog.getByRole("button", { name: "Reload the current state" }).click();
   await dialog
-    .getByText(/outcome of your last attempt is unknown/i)
-    .waitFor({ state: "detached", timeout: 20_000 });
+    .getByText(/can’t confirm your last change yet/i)
+    .waitFor({ timeout: 20_000 });
   check(
     (await dialog
       .getByRole("button", { name: "Retry the same attempt" })
-      .count()) === 0,
-    "a reload that found nothing published releases the attempt instead of offering it again",
+      .count()) === 1,
+    "a reload that finds nothing published keeps the attempt held: it may still arrive",
   );
-  await dialog.getByRole("button", { name: "Back to the request" }).click();
-  await dialog.getByLabel("Challenge").fill("Changed after an explicit reload");
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
-  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  check(
+    (await commandBodies(page)).length === lost.length,
+    "the reload sent nothing while the attempt can still commit",
+  );
+  await dialog.getByRole("button", { name: "Retry the same attempt" }).click();
   await dialog
     .getByRole("heading", { name: "Link ready" })
     .waitFor({ timeout: 20_000 });
-  const sent = await labCommands(page);
+  const bodies = await commandBodies(page);
   check(
-    sent.length === 1,
-    "after an explicit reload, changed input goes out as one new command",
+    bodies.length === lost.length + 1 && bodies.at(-1) === lost.at(-1),
+    "the explicit retry sent the exact identity and payload",
   );
   check(
     (await labCommits(page)) === 1,

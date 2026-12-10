@@ -29,6 +29,12 @@ import {
   retryDeadline,
   sameCommandInput,
 } from "./commands";
+import { reconcileVerdict, verdictNotice, type Verdict } from "./reconcile";
+import {
+  reviewCommandResponseSchema,
+  type ReviewCommand,
+  type ReviewCommandResponse,
+} from "./review-api";
 import {
   strategyDetailKey,
   strategyOverviewKey,
@@ -43,7 +49,15 @@ type Detail = z.infer<typeof requestDetailSchema>;
 type CommandResult = z.infer<typeof commandResponseSchema>;
 type PreviewResult = z.infer<typeof previewResponseSchema>;
 type LinkResult = z.infer<typeof linkResponseSchema>;
-type Operation = StrategyCommand["operation"];
+/** Moderation shares the requester's command slot: it moves the same request revision. */
+export type ModerationOperation = Extract<
+  ReviewCommand["operation"],
+  { kind: "hide" | "restore" | "block" | "unblock" }
+>;
+type Operation = StrategyCommand["operation"] | ModerationOperation;
+const moderationKinds = new Set(["hide", "restore", "block", "unblock"]);
+const isModeration = (operation: Operation): operation is ModerationOperation =>
+  moderationKinds.has(operation.kind);
 
 const endpoint = "/api/strategy-requests";
 const timeoutMs = 20_000;
@@ -62,7 +76,7 @@ export class StrategyError extends Error {
 export const strategyMessage = (code: string) =>
   strategyErrorMessages[code] ?? strategyErrorFallback;
 
-const isSessionFailure = (error: unknown) =>
+export const isSessionFailure = (error: unknown) =>
   error instanceof StrategyError &&
   (error.status === 401 || error.status === 403);
 
@@ -73,7 +87,7 @@ const isSessionFailure = (error: unknown) =>
  * with its controls live. A transport failure proves none of that, and keeps
  * what was read, marked stale.
  */
-const isDefinitiveRefusal = (error: unknown) =>
+export const isDefinitiveRefusal = (error: unknown) =>
   error instanceof StrategyError &&
   (error.status === 401 ||
     error.status === 403 ||
@@ -83,14 +97,14 @@ const isDefinitiveRefusal = (error: unknown) =>
 
 const errorBody = z.object({ error: z.string() });
 
-async function readFailure(response: Response) {
+export async function readFailure(response: Response) {
   const payload: unknown = await response.json().catch(() => null);
   const parsed = errorBody.safeParse(payload);
   return new StrategyError(parsed.data?.error ?? "unexpected", response.status);
 }
 
 export type CommandOutcome =
-  | { status: "ok"; result: CommandResult }
+  | { status: "ok"; result: CommandResult | ReviewCommandResponse }
   | {
       status: "rejected";
       code: string;
@@ -116,7 +130,11 @@ export type CommandOutcome =
 type Pending = {
   intent: string;
   account: string;
-  command: StrategyCommand;
+  command: {
+    generation: string;
+    commandId: string;
+    operation: Operation;
+  };
   description: string;
 };
 type Work = {
@@ -135,9 +153,15 @@ type Work = {
 
 /** What reading the current state established about an unresolved command. */
 export type ReconcileOutcome =
-  /** The server was read. `committed` says whether the change is there. */
-  | { status: "reconciled"; committed: boolean }
-  /** Nothing was established, so the command is still held for a retry. */
+  /**
+   * The server was read. `verdict` says what it established about this very
+   * command (see reconcile.ts); `committed` is true only when it proved it.
+   */
+  | { status: "reconciled"; committed: boolean; verdict: Verdict }
+  /**
+   * Nothing was established — the read failed, or it could not settle the
+   * command (`unconfirmed`) — so the command is still held for a retry.
+   */
   | { status: "failed"; message: string }
   /** There was nothing to settle, or something else is settling it. */
   | { status: "busy" };
@@ -181,28 +205,40 @@ async function fetchDetail(
   return requestDetailSchema.parse(await response.json());
 }
 
-/**
- * Whether the held command's own change is there, read from the resource it
- * actually names rather than inferred from the call having returned. A create
- * is accounted for by its request existing, a delete by its request being gone,
- * and every other kind by that request's revision having moved past the one the
- * command expected.
- */
-async function commandLanded(
+/** Where one command is sent, and what its receipt looks like. */
+function commandRoute(pending: Pending) {
+  const operation = pending.command.operation;
+  return isModeration(operation)
+    ? {
+        url: `${endpoint}/${encodeURIComponent(operation.requestId)}/moderation`,
+        schema: reviewCommandResponseSchema as z.ZodType<
+          CommandResult | ReviewCommandResponse
+        >,
+      }
+    : {
+        url: endpoint,
+        schema: commandResponseSchema as z.ZodType<
+          CommandResult | ReviewCommandResponse
+        >,
+      };
+}
+
+async function sendCommand(
   account: string,
-  held: Pending,
-  overview: Overview,
+  pending: Pending,
   signal: AbortSignal,
 ) {
-  const operation = held.command.operation;
-  const listed = overview.requests.some(
-    (summary) => summary.id === operation.requestId,
+  const route = commandRoute(pending);
+  const result = await post(
+    account,
+    route.url,
+    { action: "command", command: pending.command },
+    route.schema,
+    signal,
   );
-  if (operation.kind === "create") return listed;
-  if (operation.kind === "delete") return !listed;
-  if (!listed) return false;
-  const detail = await fetchDetail(account, operation.requestId, signal);
-  return detail.revision > operation.expectedRevision;
+  if (result.commandId !== pending.command.commandId)
+    throw new Error("unmatched-receipt");
+  return result;
 }
 
 /**
@@ -223,13 +259,23 @@ function useRefusalGate(signature: string) {
   return { closed: refused === signature, note, reset };
 }
 
-async function request<T>(
+function request<T>(
   account: string,
   body: unknown,
   schema: z.ZodType<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(endpoint, {
+  return post(account, endpoint, body, schema, signal);
+}
+
+async function post<T>(
+  account: string,
+  url: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(url, {
     method: "POST",
     cache: "no-store",
     headers: { [accountHeader]: account, "Content-Type": "application/json" },
@@ -354,14 +400,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         pending,
       });
       try {
-        const result = await request(
-          owner,
-          { action: "command", command: pending.command },
-          commandResponseSchema,
-          controller.signal,
-        );
-        if (result.commandId !== pending.command.commandId)
-          throw new Error("unmatched-receipt");
+        const result = await sendCommand(owner, pending, controller.signal);
         // An answer arriving after the owner left is written nowhere: the
         // command still ran, and that account reconciles from the server when
         // it is next read.
@@ -562,18 +601,41 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       const fresh = await fetchOverview(owner, controller.signal);
       if (!mine()) return { status: "busy" };
       client.setQueryData<Overview>(strategyOverviewKey(owner), fresh);
-      const committed = await commandLanded(
-        owner,
-        held,
-        fresh,
-        controller.signal,
-      );
+      // The held identity, replayed with its exact bytes where the receipt
+      // contract can still answer. A moved revision alone proves nothing: a
+      // hide or a block moves it too.
+      const verdict = await reconcileVerdict(held.command, fresh, {
+        readRevision: async (id) =>
+          (await fetchDetail(owner, id, controller.signal)).revision,
+        replay: async () => {
+          try {
+            await sendCommand(owner, held, controller.signal);
+            return { ok: true };
+          } catch (error) {
+            if (error instanceof StrategyError && error.status < 500)
+              return { ok: false, code: error.code };
+            throw error;
+          }
+        },
+        replayable: canRetryCommand(held.command.commandId),
+      });
       if (!mine()) return { status: "busy" };
+      if (verdict === "unconfirmed") {
+        // Nothing settles it yet: the identity stays held for an explicit
+        // retry of the same bytes, and the screen shows what the server holds.
+        client.setQueryData<Work>(key, latest);
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return { status: "failed", message: verdictNotice.unconfirmed.message };
+      }
       await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
       if (!mine()) return { status: "busy" };
-      // Only a read that succeeded releases the identity.
+      // Only a read that settled it releases the identity.
       release(key);
-      return { status: "reconciled", committed };
+      return {
+        status: "reconciled",
+        committed: verdict === "committed",
+        verdict,
+      };
     } catch {
       // Nothing was established. The command stays exactly as it was, so it can
       // still be retried under its own identity.
@@ -645,6 +707,8 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
     status,
     /** The last read failed for a reason that proves nothing about the state. */
     stale: !!overview && !!query.error && !gone,
+    /** The overview is being read again. */
+    fetching: query.isFetching,
     error: query.error instanceof StrategyError ? query.error : undefined,
     busy: work?.phase === "sending" || !!work?.settling,
     work,
@@ -714,6 +778,8 @@ export function useStrategyRequestDetail(
             : ("unavailable" as const),
     /** The last read failed for a reason that proves nothing about the state. */
     stale: !!detail && !!query.error && !gone,
+    /** The detail is being read again. */
+    fetching: query.isFetching,
     error: query.error instanceof StrategyError ? query.error : undefined,
   };
 }

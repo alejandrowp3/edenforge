@@ -13,6 +13,7 @@ import { statusLine } from "./format";
 import { NewRequestDialog } from "./new-request";
 import { Chip, StatePill } from "./pieces";
 import { RequestDetail } from "./request-detail";
+import { ProposalReview } from "./request-review";
 import {
   ContributionDetail,
   ContributionsList,
@@ -20,6 +21,7 @@ import {
 } from "./builder/my-contributions";
 import type { z } from "zod";
 import type { requestSummarySchema } from "./api";
+import { verdictNotice, type Verdict } from "./reconcile";
 
 type Summary = z.infer<typeof requestSummarySchema>;
 type Source = "cloud" | "guest-published";
@@ -142,6 +144,7 @@ function Workspace() {
   const params = useSearchParams();
   const base = usePathname();
   const openId = params.get("r");
+  const reviewId = params.get("proposal");
   // One of the author's own proposals, read by its id: no link token is involved.
   const proposalId = params.get("p");
   const editing = params.get("edit") === "1";
@@ -159,7 +162,9 @@ function Workspace() {
     setSettleError(undefined);
     const outcome = await api.discard();
     if (outcome.status === "failed") setSettleError(outcome.message);
+    if (outcome.status === "reconciled") setSettled(outcome.verdict);
   };
+  const [settled, setSettled] = useState<Verdict>();
   const [tab, setTab] = useState<Tab>(() =>
     params.get("view") === "contributions" ? "contributions" : "requests",
   );
@@ -170,6 +175,10 @@ function Workspace() {
   // owns its own address instead of this component assuming one.
   const show = (id: string | null) =>
     router.push(id ? `${base}?r=${encodeURIComponent(id)}` : base);
+  const showProposal = (id: string, proposal: string) =>
+    router.push(
+      `${base}?r=${encodeURIComponent(id)}&proposal=${encodeURIComponent(proposal)}`,
+    );
   const showContribution = (id: string | null, edit = false) => {
     if (!id) setTab("contributions");
     router.push(
@@ -238,6 +247,17 @@ function Workspace() {
       </Page>
     );
 
+  if (openId && reviewId)
+    return (
+      <ProposalReview
+        key={`${openId}|${reviewId}`}
+        api={api}
+        account={account}
+        requestId={openId}
+        proposalId={reviewId}
+        onBack={() => show(openId)}
+      />
+    );
   if (openId)
     return (
       <RequestDetail
@@ -247,6 +267,7 @@ function Workspace() {
         requestId={openId}
         source={cloud ? "cloud" : "guest-published"}
         onBack={() => show(null)}
+        onOpenProposal={(proposal) => showProposal(openId, proposal)}
       />
     );
 
@@ -336,6 +357,16 @@ function Workspace() {
         </InlineNotice>
       )}
 
+      {settled && (
+        <InlineNotice
+          tone={verdictNotice[settled].tone}
+          onDismiss={() => setSettled(undefined)}
+        >
+          <span data-reconcile-verdict={settled}>
+            {verdictNotice[settled].message}
+          </span>
+        </InlineNotice>
+      )}
       {api.stale && (
         <InlineNotice tone="warning" title="This may not be the latest version">
           The last attempt to read your requests did not get through, so this is
