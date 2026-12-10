@@ -220,21 +220,38 @@ export function contributorCommands({
   port,
   account,
   inScope,
+  inSession = inScope,
   expire,
   now = () => Date.now(),
 }: {
   store: Store;
   port: Port;
   account: string;
-  /** Whether this account is still the one on screen. */
+  /**
+   * Whether a screen of this account may start or drive work now: it is on
+   * screen and its account is the one signed in. Checked when run, retry or
+   * reconcile is called, never by a continuation.
+   */
   inScope: (owner: string) => boolean;
+  /**
+   * Whether this account is still the signed-in one, whether or not the screen
+   * that started the work is still mounted. A command already posted belongs
+   * to the account and its session, not to the screen.
+   */
+  inSession?: (owner: string) => boolean;
   /** Called only for a 401 that belongs to the account in scope. */
   expire: () => void;
   now?: () => number;
 }) {
   const key = contributorWorkKey(account);
+  // A continuation owns its work while the session is still this account's
+  // and the slot still holds its controller. The account cleanup drops the
+  // slot with the session (sign-out, switch, expiry), and a newer claim
+  // replaces the controller, so old work never lands in a new session, even
+  // A → B → A. Leaving a screen ends neither: the command still reaches a
+  // terminal or uncertain state for the account that sent it.
   const owns = (controller: AbortController) =>
-    inScope(account) && store.get(key)?.controller === controller;
+    inSession(account) && store.get(key)?.controller === controller;
   const busy = (work: Work | null | undefined) =>
     !!work && (work.phase !== "uncertain" || !!work.settling);
   /**
@@ -249,7 +266,7 @@ export function contributorCommands({
       owned &&
       error instanceof ContributorError &&
       error.status === 401 &&
-      inScope(account)
+      inSession(account)
     )
       expire();
   };

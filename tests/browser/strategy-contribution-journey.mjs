@@ -126,12 +126,17 @@ function service(request) {
       log.reads.push(url.pathname);
       if (control.readDelay) {
         const delay = control.readDelay;
+        const drop = control.readDropAfterDelay;
         control.readDelay = 0;
+        control.readDropAfterDelay = false;
         await wait(delay);
+        // Only the held read is dropped; a screen reading the proposal meanwhile is answered.
+        if (drop) return route.abort("failed");
       }
       const wanted = decodeURIComponent(url.pathname.split("/").pop());
       const failing = control.readFail.get(wanted);
       if (failing === "abort") return route.abort("failed");
+
       if (failing === "404") return route.fulfill({ status: 404, json: { error: "proposal-unavailable" } });
       const p = proposals.get(wanted);
       if (!p || p.account !== account) return route.fulfill({ status: 404, json: { error: "proposal-unavailable" } });
@@ -154,6 +159,14 @@ function service(request) {
       const command = body.command;
       log.commands.push({ raw, account, url: url.href, referer: request_.headers().referer ?? null, command });
       if (control.onPost) await control.onPost(command);
+      // "drop": the connection is lost before the service runs (nothing changed); "401": the session ended.
+      // Both answer after postDelay, so a screen can be left while they are out.
+      if (control.failNext === "drop" || control.failNext === "401") {
+        const fail = control.failNext;
+        control.failNext = null;
+        if (control.postDelay) await wait(control.postDelay);
+        return fail === "drop" ? route.abort("failed") : route.fulfill({ status: 401, json: { error: "unauthorized" } });
+      }
       // P4: a command built against another recovery generation is refused before anything runs.
       if (command.generation !== generation) return route.fulfill({ status: 409, json: { error: "stale-generation" } });
       // "502-before-commit": the gateway failed before the service ran; nothing changed.
@@ -278,7 +291,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
   if (consoleOk) {
     // A deliberately lost answer (502) is the browser's own console line, not the page's.
-    const unexpected = ctx.problems.console.filter((l) => !/502|Bad Gateway|409|404|ERR_FAILED/.test(l));
+    const unexpected = ctx.problems.console.filter((l) => !/502|Bad Gateway|401|409|404|ERR_FAILED/.test(l));
     check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
   }
   check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
@@ -933,6 +946,197 @@ const requestKey = (stored, ctx) => Object.keys(stored).find((k) => k.includes(`
   check((await page.locator("[data-later-kept]").count()) === 0, "F38-7: no later-changes note when nothing changed");
   await finish(ctx, "F38-7 unchanged");
 }
+
+/* ---------------------------------------------------------------- R3 F38-8: leaving a screen within the same account */
+// Every way out here is the app's own navigation, so the query cache (and the command slot in it) survives.
+const leaveEditor = (page) => page.getByRole("button", { name: "Cancel" }).click();
+const toList = (page) => page.getByRole("button", { name: "My contributions" }).first().click();
+const openFromList = async (page, name) => {
+  await page.getByText(name).first().click();
+  await page.getByRole("button", { name: "Edit proposal" }).waitFor({ timeout: 20000 });
+};
+/** Edits another proposal from the list and reports whether it was saved (false when the slot is still locked). */
+const editAnother = async (ctx, name, text) => {
+  const { page } = ctx;
+  await toList(page);
+  await openFromList(page, name);
+  await page.getByRole("button", { name: "Edit proposal" }).click();
+  await formation(page).waitFor({ timeout: 20000 });
+  await page.getByLabel("Why this team?").fill(text);
+  await page.getByRole("button", { name: "Save changes" }).click({ timeout: 5000 }).catch(() => undefined);
+  return page.getByText("Proposal updated").waitFor({ timeout: 8000 }).then(() => true, () => false);
+};
+const r3 = async (label, body) => {
+  const ctx = await start();
+  try {
+    await body(ctx);
+  } catch (error) {
+    check(false, `${label}: stopped (${String(error.message).split("\n")[0]})`);
+    console.log(`DUMP ${label} ${ctx.page.url()} ${(await ctx.page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 700)}`);
+  }
+  await finish(ctx, label);
+};
+const openEdit = async (ctx, id) => {
+  await requestsPage(ctx, `p=${id}&edit=1`);
+  await formation(ctx.page).waitFor({ timeout: 30000 });
+};
+
+await r3("F38-8 revise receipt after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Left Team", f1);
+  api.seed("acct-a", "Next Team", f2);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Saved after I left");
+  api.control.postDelay = 2500;
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  check(api.proposals.get(A).revision === 2, "F38-8 1: the revise posted while the editor was open was applied");
+  check(await editAnother(ctx, "Next Team", "Not blocked"), "F38-8 1: after the receipt the slot is released and another proposal can be edited");
+});
+
+await r3("F38-8 revise transport failure after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Dropped Team", f1);
+  api.seed("acct-a", "Other Team", f2);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Lost on the way");
+  api.control.postDelay = 2500;
+  api.control.failNext = "drop";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  await page.getByText("We couldn’t confirm your last edit").waitFor({ timeout: 10000 });
+  const retry = page.getByRole("button", { name: "Try the same attempt again" });
+  check(await retry.isEnabled(), "F38-8 2: the dropped attempt is recoverably uncertain, not permanently sending");
+  check(api.proposals.get(A).revision === 1, "F38-8 2: nothing was applied by the dropped attempt");
+  await retry.click();
+  await page.getByText("Your edit was saved.").waitFor({ timeout: 15000 });
+  const [first, again] = api.log.commands;
+  check(api.log.commands.length === 2 && first.raw === again.raw, "F38-8 3: back on A the retry carries exactly the original identity and payload");
+  check(api.proposals.get(A).revision === 2 && JSON.stringify(api.proposals.get(A).content).includes("Lost on the way"), "F38-8 3: the retried change is saved once");
+  check(await editAnother(ctx, "Other Team", "Free again"), "F38-8 3: the slot is free afterwards");
+});
+
+await r3("F38-8 reconciliation after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Settle Team", f1);
+  api.seed("acct-a", "Free Team", f2);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Committed, answer lost");
+  api.control.failNext = "after-commit";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Check what was saved" }).waitFor({ timeout: 20000 });
+  api.control.readDelay = 2500;
+  await page.getByRole("button", { name: "Check what was saved" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.waitForTimeout(3500);
+  check((await page.getByText("We couldn’t confirm your last edit").count()) === 0, "F38-8 4: the reconciliation finished after the editor was left; no settling lock remains");
+  check(await editAnother(ctx, "Free Team", "After settling"), "F38-8 4: another proposal can be edited");
+});
+
+await r3("F38-8 reconciliation failure after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Unread Team", f1);
+  api.seed("acct-a", "Later Team", f2);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Committed, check fails");
+  api.control.failNext = "after-commit";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Check what was saved" }).waitFor({ timeout: 20000 });
+  const sentRaw = api.log.commands[0].raw;
+  api.control.readDelay = 2500;
+  api.control.readDropAfterDelay = true;
+  await page.getByRole("button", { name: "Check what was saved" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.waitForTimeout(3500);
+  await page.getByText("We couldn’t confirm your last edit").waitFor({ timeout: 10000 });
+  const checkAgain = page.getByRole("button", { name: "Check what was saved" }).first();
+  check(await checkAgain.isEnabled(), "F38-8 5: a failed reconciliation leaves the attempt uncertain, not settling");
+  check(await page.getByRole("button", { name: "Try the same attempt again" }).isEnabled(), "F38-8 5: the original attempt can still be replayed");
+  await checkAgain.click();
+  await page.getByText("Your earlier edit was saved", { exact: false }).or(page.getByText("was saved", { exact: false })).first().waitFor({ timeout: 15000 });
+  check(api.log.commands.length === 1 && api.log.commands[0].raw === sentRaw, "F38-8 5: settling sent nothing new");
+  check(await editAnother(ctx, "Later Team", "Unblocked"), "F38-8 5: another proposal can be edited");
+});
+
+await r3("F38-8 withdrawal after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Withdraw Team", f1);
+  api.seed("acct-a", "Stay Team", f2);
+  await requestsPage(ctx, `p=${A}`);
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await page.getByRole("dialog").waitFor();
+  api.control.postDelay = 2500;
+  api.control.failNext = "drop";
+  await page.getByRole("dialog").getByRole("button", { name: "Withdraw" }).click();
+  await page.waitForTimeout(300);
+  await toList(page);
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  await page.getByText("Withdraw Team").first().click();
+  await page.getByText("We couldn’t confirm your withdrawal").waitFor({ timeout: 15000 });
+  const retry = page.getByRole("button", { name: "Try the same attempt again" });
+  check(await retry.isEnabled(), "F38-8 6: the withdrawal's outcome is recoverable after leaving the detail screen");
+  await retry.click();
+  await page.getByText("Proposal withdrawn.").waitFor({ timeout: 15000 });
+  check(api.log.commands.length === 2 && api.log.commands[0].raw === api.log.commands[1].raw, "F38-8 6: the same withdrawal identity and payload");
+  check(api.proposals.get(A).state === "withdrawn", "F38-8 6: withdrawn once");
+  check(await editAnother(ctx, "Stay Team", "Not blocked by the withdrawal"), "F38-8 6: later commands are not blocked");
+});
+
+await r3("F38-8 account switch while a left editor's POST is out", async (ctx) => {
+  const { page, api, state } = ctx;
+  const A = api.seed("acct-a", "Switch Team", f1);
+  api.seed("acct-a", "Return Team", f2);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Out during the switch");
+  api.control.postDelay = 3000;
+  api.control.failNext = "401";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  // On /requests the account is not named on screen: wait for the session read itself.
+  const switchTo = async (id) => {
+    state.session = person(id);
+    const read = page.waitForResponse((r) => r.url().endsWith("/api/auth/session"), { timeout: 15000 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await read;
+    await page.waitForTimeout(800);
+  };
+  await switchTo("acct-b");
+  check((await page.getByText("Out during the switch").count()) === 0, "F38-8 7: B sees nothing of A");
+  await switchTo("acct-a");
+  await page.waitForTimeout(3500);
+  api.control.postDelay = 0;
+  check((await page.getByText("Session expired").count()) === 0, "F38-8 7: A's late 401 does not expire the new A session (A → B → A)");
+  await toList(page);
+  await page.getByText("Return Team").first().waitFor({ timeout: 15000 });
+  check(true, "F38-8 7: the new A session stays signed in and reads its own list");
+  check(await editAnother(ctx, "Return Team", "New session"), "F38-8 7: the new session's commands are not blocked by old work");
+  check(api.proposals.get(A).revision === 1, "F38-8 7: the old session's attempt changed nothing");
+});
+
+await r3("F38-8 current-session 401 after leaving", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Expiring Team", f1);
+  await openEdit(ctx, A);
+  await page.getByLabel("Why this team?").fill("Session ends");
+  api.control.postDelay = 2000;
+  api.control.failNext = "401";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForTimeout(300);
+  await leaveEditor(page);
+  await page.getByText("Session expired").first().waitFor({ timeout: 10000 }).catch(() => undefined);
+  api.control.postDelay = 0;
+  check((await page.getByText("Session expired").count()) > 0, "F38-8 8: a 401 that belongs to the current session still expires it after the editor was left");
+});
 
 /* ---------------------------------------------------------------- 5. layouts and targets */
 for (const [width, height] of [[320, 740], [390, 844], [1280, 900]]) {

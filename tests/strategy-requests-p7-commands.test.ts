@@ -105,13 +105,15 @@ function harness() {
     read: (account, proposalId, signal) =>
       net.read(account, proposalId, signal),
   };
-  const session = { scope: "acct-a", expired: [] as string[] };
+  // scope: the signed-in account; screen: whether the screen that drives the work is mounted.
+  const session = { scope: "acct-a", screen: true, expired: [] as string[] };
   const commandsFor = (account: string) =>
     contributorCommands({
       store,
       port,
       account,
-      inScope: (owner) => owner === session.scope,
+      inScope: (owner) => session.screen && owner === session.scope,
+      inSession: (owner) => owner === session.scope,
       expire: () => session.expired.push(session.scope),
     });
   // Enough of a QueryClient for the shared account cleanup.
@@ -605,4 +607,118 @@ test("F38-6: retry and reconcile do nothing for an account that is no longer in 
   assert.equal((await h.commandsFor("acct-a").reconcile(intent)).status, "none");
   assert.equal(h.posts.length, posts, "nothing is posted");
   assert.deepEqual(h.session.expired, []);
+});
+
+/* ------------------------------------------------------------ F38-8 */
+
+test("F38-8: a posted command finishes for its account after its screen is gone", async () => {
+  const h = harness();
+  const a = newStrategyCommandId();
+  const op = revise(a, "left");
+  const answer = deferred<Receipt>();
+  h.net.post = async () => answer.promise;
+  const sent = h.commandsFor("acct-a").run(intentFor("revise", a), prepared(op));
+  await new Promise((r) => setTimeout(r, 0));
+  h.session.screen = false;
+  answer.resolve(receiptFor(op, JSON.parse(h.posts[0].raw).commandId, 2));
+  assert.equal((await sent).status, "ok");
+  assert.equal(h.store.get(contributorWorkKey("acct-a")), null, "the slot is released");
+  // A new screen of the same account can start other work.
+  h.session.screen = true;
+  h.net.post = async (_account, command) => receiptFor(command.operation, command.commandId, 2);
+  const b = newStrategyCommandId();
+  assert.equal((await h.commandsFor("acct-a").run(intentFor("revise", b), prepared(revise(b, "next")))).status, "ok");
+});
+
+test("F38-8: a transport failure after the screen is gone leaves the exact attempt uncertain", async () => {
+  const h = harness();
+  const a = newStrategyCommandId();
+  const intent = intentFor("revise", a);
+  const answer = deferred<Receipt>();
+  h.net.post = async () => answer.promise;
+  const sent = h.commandsFor("acct-a").run(intent, prepared(revise(a, "dropped")));
+  await new Promise((r) => setTimeout(r, 0));
+  h.session.screen = false;
+  answer.reject(new TypeError("Failed to fetch"));
+  assert.equal((await sent).status, "uncertain");
+  const work = h.store.get(contributorWorkKey("acct-a"));
+  assert.equal(work?.phase, "uncertain");
+  assert.equal(work?.controller, undefined, "no longer sending");
+  // Back on the screen: the retry replays the same bytes.
+  h.session.screen = true;
+  h.net.post = async (_account, command) => receiptFor(command.operation, command.commandId, 2);
+  assert.equal((await h.commandsFor("acct-a").retry(intent)).status, "ok");
+  assert.equal(h.posts[0].raw, h.posts[1].raw);
+});
+
+test("F38-8: a reconciliation whose screen is gone never leaves the slot settling", async () => {
+  for (const ending of ["read", "transport"] as const) {
+    const h = harness();
+    const a = newStrategyCommandId();
+    const op = submit(a) as Extract<Operation, { kind: "submit" }>;
+    const intent = intentFor("submit", a);
+    await h.commandsFor("acct-a").run(intent, prepared(op));
+    const answer = deferred<ProposalState>();
+    h.net.read = async () => answer.promise;
+    const settling = h.commandsFor("acct-a").reconcile(intent);
+    await new Promise((r) => setTimeout(r, 0));
+    h.session.screen = false;
+    if (ending === "read")
+      answer.resolve({ alias: op.alias, content: op.content, revision: 1, snapshotVersion: 3, state: "active" });
+    else answer.reject(new TypeError("Failed to fetch"));
+    const outcome = await settling;
+    const work = h.store.get(contributorWorkKey("acct-a"));
+    if (ending === "read") {
+      assert.equal(outcome.status, "reconciled");
+      assert.equal(work, null);
+    } else {
+      assert.equal(outcome.status, "failed");
+      assert.equal(work?.phase, "uncertain");
+      assert.equal(!!work?.settling, false);
+    }
+  }
+});
+
+test("F38-8: leaving a screen does not move session ownership: a current 401 still expires, old work still cannot", async () => {
+  const h = harness();
+  const a = newStrategyCommandId();
+  h.net.post = async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    throw new ContributorError("unauthorized", 401);
+  };
+  const sent = h.commandsFor("acct-a").run(intentFor("submit", a), prepared(submit(a)));
+  await new Promise((r) => setTimeout(r, 0));
+  h.session.screen = false;
+  await sent;
+  assert.deepEqual(h.session.expired, ["acct-a"]);
+  // The same after A → B → A with the account cleanup in between: nothing.
+  const h2 = harness();
+  const answer = deferred<Receipt>();
+  h2.net.post = async () => answer.promise;
+  const late = h2.commandsFor("acct-a").run(intentFor("submit", a), prepared(submit(a)));
+  await new Promise((r) => setTimeout(r, 0));
+  h2.session.screen = false;
+  clearStrategyAccount(h2.client as never, "acct-a");
+  h2.session.scope = "acct-b";
+  h2.session.scope = "acct-a";
+  answer.reject(new ContributorError("unauthorized", 401));
+  await late;
+  assert.deepEqual(h2.session.expired, []);
+  assert.equal(h2.store.get(contributorWorkKey("acct-a")), undefined);
+});
+
+test("F38-8: a workflow still preparing stops when its screen is abandoned", async () => {
+  const h = harness();
+  const a = newStrategyCommandId();
+  const intent = intentFor("submit", a);
+  const gen = deferred<{ generation: string; operation: Operation }>();
+  const commands = h.commandsFor("acct-a");
+  const run = commands.run(intent, () => gen.promise);
+  await new Promise((r) => setTimeout(r, 0));
+  commands.abandon(intent);
+  h.session.screen = false;
+  gen.resolve({ generation, operation: submit(a) });
+  assert.equal((await run).status, "not-sent");
+  assert.equal(h.posts.length, 0);
+  assert.equal(h.store.get(contributorWorkKey("acct-a")), null);
 });

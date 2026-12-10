@@ -134,17 +134,27 @@ export function useContributorCommands(account: string) {
   const workKey = contributorWorkKey(account);
   const signedIn = session.state === "signed-in" ? session.account.id : null;
 
-  // In scope only while this hook is mounted and its account is the one the
-  // account session has signed in. A machine from an earlier account, or from a
-  // screen that is gone, never finds itself in scope again.
+  // Two lifetimes, kept apart (F38-8):
+  // - the screen: work is started or driven only by a mounted screen whose
+  //   account is signed in (`inScope`, cleared on unmount);
+  // - the session: a command already posted is followed to its answer while
+  //   its account stays signed in, whichever screen is showing (`inSession`).
+  //   Old work never reaches a new session: the account cleanup drops the slot
+  //   it would have to own, and a 401 needs that ownership too.
   const scope = useRef<string | null>(null);
+  const signedInAs = useRef<string | null>(null);
   useLayoutEffect(() => {
+    signedInAs.current = signedIn;
     scope.current = signedIn === account ? account : null;
     return () => {
       scope.current = null;
     };
   }, [account, signedIn]);
   const inScope = useCallback((owner: string) => scope.current === owner, []);
+  const inSession = useCallback(
+    (owner: string) => signedInAs.current === owner,
+    [],
+  );
 
   // null is "nothing is held": a written value, so every reader re-renders.
   const { data: work } = useQuery<Work | null>({
@@ -159,6 +169,7 @@ export function useContributorCommands(account: string) {
       contributorCommands({
         account,
         inScope,
+        inSession,
         expire,
         store: {
           get: (key) => client.getQueryData<Work | null>(key),
@@ -167,7 +178,7 @@ export function useContributorCommands(account: string) {
         },
         port: { post: postCommand, read: fetchContribution },
       }),
-    [account, client, expire, inScope],
+    [account, client, expire, inScope, inSession],
   );
 
   const held = heldOf(work);
