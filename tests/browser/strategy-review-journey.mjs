@@ -60,7 +60,10 @@ function service(owner) {
   const aliases = new Map();
   const receipts = new Map();
   const log = { moderation: [], commands: [], markers: [], reads: [] };
-  const control = { failNext: null, postDelay: 0, quota: false, capacity: false, markerDelay: 0 };
+  // failNext/postDelay apply to request and moderation commands, markerFail/markerDelay to markers.
+  // readDelay/readFail/beforeRead are one-shot per read ("all", "new", "hidden", "contributors").
+  const control = { failNext: null, postDelay: 0, lateMs: 4000, quota: false, capacity: false, markerDelay: 0, markerFail: null, readDelay: {}, readFail: {}, beforeRead: {} };
+  log.byAccount = [];
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -125,6 +128,9 @@ function service(owner) {
     const held = receipts.get(cmd.commandId);
     if (held) return held.raw === raw ? [200, held.receipt] : [409, { error: "command-conflict" }];
     const op = cmd.operation;
+    // strategy_marker_command: 24 hours; strategy_request_command: 168 hours (migration 0015).
+    const issued = Number.parseInt(cmd.commandId.slice(0, 8) + cmd.commandId.slice(9, 13), 16);
+    if (issued + (kind === "marker" ? 24 : 168) * 3_600_000 <= Date.now()) return [409, { error: "command-expired" }];
     if (kind === "marker") {
       const p = proposals.get(op.proposalId);
       if (!p || p.state !== "active") return [404, { error: "proposal-unavailable" }];
@@ -138,23 +144,29 @@ function service(owner) {
     if (op.expectedRevision !== request.revision) return [409, { error: "revision-conflict" }];
     if (control.quota) return [429, { error: "quota-exceeded" }];
     if (control.capacity) return [429, { error: "receipt-capacity" }];
+    // A command whose target state already holds commits a receipt without moving the revision (changed=false).
+    let changed = true;
     if (kind === "moderation") {
       if (op.kind === "hide" || op.kind === "restore") {
         const p = proposals.get(op.proposalId);
         if (!p || p.state !== "active") return [404, { error: "proposal-unavailable" }];
+        changed = p.hidden !== (op.kind === "hide");
         p.hidden = op.kind === "hide";
       } else {
         if (![...proposals.values()].some((p) => p.handle === op.handle)) return [404, { error: "contributor-unavailable" }];
-        if (op.kind === "block") blocks.set(op.handle, now());
+        changed = blocks.has(op.handle) !== (op.kind === "block");
+        if (op.kind === "block") blocks.set(op.handle, blocks.get(op.handle) ?? now());
         else blocks.delete(op.handle);
       }
     } else if (op.kind === "edit") {
       request.title = op.metadata.title;
       request.description = op.metadata.description;
       request.constraints = op.metadata.constraints;
-    } else if (op.kind === "close") request.status = "closed";
-    else return [400, { error: "invalid-input" }];
-    touch();
+    } else if (op.kind === "close") {
+      changed = request.status === "open";
+      request.status = "closed";
+    } else return [400, { error: "invalid-input" }];
+    if (changed) touch();
     const receipt =
       kind === "moderation"
         ? { kind: op.kind, generation, commandId: cmd.commandId, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, linkGeneration: request.linkGeneration }
@@ -167,6 +179,20 @@ function service(owner) {
     const account = req.headers()["x-edenforge-account"];
     const method = req.method();
     const p = url.pathname;
+    log.byAccount.push(`${account} ${method} ${p.replace(/[0-9a-f-]{36}/g, ":id")}${url.search}`);
+    const readKey = p.endsWith("/proposals") ? (url.searchParams.get("filter") ?? "all") : p.endsWith("/contributors") ? "contributors" : null;
+    if (readKey && method === "GET") {
+      const delay = control.readDelay[readKey];
+      delete control.readDelay[readKey];
+      if (delay) await wait(delay);
+      const hook = control.beforeRead[readKey];
+      delete control.beforeRead[readKey];
+      hook?.();
+      if (control.readFail[readKey]) {
+        delete control.readFail[readKey];
+        return route.fulfill({ status: 502, body: "Bad gateway" });
+      }
+    }
     if (p === "/api/strategy-requests" && method === "GET")
       return route.fulfill({
         json: { generation, openLimit: 3, retainedLimit: 20, unread: account === owner ? summary().unread : 0, requests: account === owner ? [summary()] : [] },
@@ -201,10 +227,16 @@ function service(owner) {
     if (m[2] === "/moderation" && method === "POST") {
       const kind = body.command.operation.kind === "seen" ? "marker" : "moderation";
       (kind === "marker" ? log.markers : log.moderation).push(JSON.stringify(body.command));
-      if (kind === "marker" && control.markerDelay) {
+      if (kind === "marker") {
         const d = control.markerDelay;
         control.markerDelay = 0;
-        await wait(d);
+        if (d) await wait(d);
+        const fail = control.markerFail;
+        control.markerFail = null;
+        if (fail === "drop") return route.abort("failed");
+        if (fail) return route.fulfill({ status: fail.status, json: { error: fail.code } });
+        const [status, json] = command(account, body, kind);
+        return route.fulfill({ status, json });
       }
       return answer(route, () => command(account, body, kind));
     }
@@ -220,6 +252,11 @@ function service(owner) {
     }
     // "drop": the connection failed before the server ran anything.
     if (fail === "drop") return route.abort("failed");
+    // "late": the connection failed, but the request is still on its way and commits later.
+    if (fail === "late") {
+      setTimeout(run, control.lateMs);
+      return route.abort("failed");
+    }
     const [status, json] = run();
     // "after-commit": it ran, but the answer was lost.
     if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
@@ -662,6 +699,250 @@ await run("reader", "P9a 15 reader", async (ctx) => {
   const src = await page.locator("[data-contribution-videos] iframe").getAttribute("src");
   check(src?.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), `15: Play loads the privacy-enhanced player (${src})`);
   check((await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()) === "Guided team", "15: one page heading names the team");
+});
+
+/* ------------------------------------------------ R1 F41-1. no premature release; no-op receipts; generation first */
+const switchTo = async (ctx, account) => {
+  ctx.state.session = person(account);
+  await ctx.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+};
+const editHeld = async (ctx, text, fail) => {
+  const { page, api } = ctx;
+  await openDetail(ctx);
+  await page.getByRole("button", { name: "Edit" }).first().click();
+  await page.getByLabel("What is going wrong?").fill(text);
+  api.control.failNext = fail;
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Retry the same attempt" }).first().waitFor({ timeout: 20000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+};
+const reloadState = (page) => page.getByRole("button", { name: "Reload the current state" }).first().click();
+
+await run("f411", "R1 F41-1", async (ctx) => {
+  const { page, api } = ctx;
+  api.seed(undefined, "Night Owl", "Shieldwall opener");
+  // (a) The original POST is still on its way: an unmoved revision keeps it held, then its receipt settles it.
+  api.control.lateMs = 5000;
+  await editHeld(ctx, "An edit that arrives late.", "late");
+  const sentBefore = api.log.commands.length;
+  await reloadState(page);
+  await page.locator("[data-settle-message]").waitFor({ timeout: 20000 });
+  check(/can’t confirm your last change yet/.test(await page.locator("[data-settle-message]").innerText()), "F41-1a: an unmoved revision is reported as unconfirmed, not absent");
+  check(api.log.commands.length === sentBefore, "F41-1a: nothing is replayed while the expected revision still matches");
+  check(await page.getByRole("button", { name: "Retry the same attempt" }).first().isVisible(), "F41-1a: the identity stays held for an explicit retry");
+  await wait(5500);
+  check(api.request.description === "An edit that arrives late.", "F41-1a: (fixture) the original attempt committed afterwards");
+  await reloadState(page);
+  await page.locator("[data-reconcile-verdict=committed]").waitFor({ timeout: 20000 });
+  const replays = api.log.commands.slice(sentBefore);
+  check(replays.length === 1 && replays[0] === api.log.commands[sentBefore - 1], "F41-1a: the later reload replayed the same bytes and got the original receipt");
+
+  // (b) An explicit retry while the original is still on its way sends the identical command; it commits once.
+  await editHeld(ctx, "A retried edit.", "late");
+  const rev = api.request.revision;
+  const before = api.log.commands.length;
+  await page.getByRole("button", { name: "Retry the same attempt" }).first().click();
+  await page.locator("text=The outcome of the last change is unknown").waitFor({ state: "detached", timeout: 20000 });
+  await wait(5500);
+  check(api.log.commands[before] === api.log.commands[before - 1], "F41-1b: the explicit retry sent the exact identity and payload");
+  check(api.request.revision === rev + 1, `F41-1b: the change committed once (revision ${rev} → ${api.request.revision})`);
+
+  // (c) A recovery generation change at the same revision: no replay, nothing claimed.
+  await editHeld(ctx, "An edit across a restore.", "drop");
+  api.restore();
+  const n = api.log.commands.length;
+  await reloadState(page);
+  await page.locator("[data-reconcile-verdict=unattributed]").waitFor({ timeout: 20000 });
+  check(api.log.commands.length === n, "F41-1c: after a restore the old identity is never replayed");
+});
+
+await run("f411noop", "R1 F41-1 no-op", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  // Fixture: the target state already holds on the server, at the same revision the screen was read at.
+  api.proposals.get(p.proposalId).hidden = true;
+  const rev = api.request.revision;
+  await moderate(page, "hide");
+  api.control.failNext = "after-commit";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("The outcome of your last attempt is unknown").waitFor({ timeout: 20000 });
+  check(api.request.revision === rev, "F41-1 no-op: (fixture) the hide committed a receipt without moving the revision");
+  await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+  await page.getByRole("dialog").getByText(/can’t confirm your last change yet/).waitFor({ timeout: 20000 });
+  check(!(await page.locator("[data-reconcile-verdict=absent]").count()), "F41-1 no-op: a successful no-op is never reported absent");
+  await confirmButton(page).click();
+  await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 });
+  const sent = api.log.moderation;
+  check(sent.length === 2 && sent[0] === sent[1] && api.request.revision === rev, "F41-1 no-op: the retry replayed the original receipt");
+});
+
+/* ------------------------------------------------ R1 F41-2. markers owned by the account lifecycle */
+await run("f412", "R1 F41-2", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  // A → B → A, live, while A's marker is pending.
+  api.control.markerDelay = 6000;
+  await openReader(ctx, p);
+  check(await until(() => api.log.markers.length === 1), "F41-2: A's first marker is in flight");
+  await switchTo(ctx, "owner-b");
+  await page.getByText(/can’t be shown|not available|Sign in/).first().waitFor({ timeout: 30000 });
+  check(!(await page.content()).includes("Shieldwall opener"), "F41-2: live switch to B retires A's proposal");
+  await switchTo(ctx, "owner-a");
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+  check(await until(() => api.log.markers.length === 2), `F41-2: back on A, the obsolete pending entry is not inherited (${api.log.markers.length})`);
+  const [m1, m2] = ops(api.log.markers);
+  check(m1.commandId !== m2.commandId && m2.operation.revision === 1, "F41-2: A's new session marks under a new identity, at the revision shown");
+  await wait(6500);
+  check(api.log.markers.length === 2, "F41-2: the late success changes nothing and sends nothing");
+  check(api.proposals.get(p.proposalId).seenRevision === 1, "F41-2: the watermark is right");
+
+  // Late refusal after cleanup.
+  const q = api.seed(undefined, "Tidecaller", "Other team");
+  api.control.markerDelay = 5000;
+  api.control.markerFail = { status: 429, code: "quota-exceeded" };
+  await openReader(ctx, q);
+  check(await until(() => api.log.markers.length === 3), "F41-2: q's marker is in flight");
+  await switchTo(ctx, "owner-b");
+  await page.getByText(/can’t be shown|not available|Sign in/).first().waitFor({ timeout: 30000 });
+  await switchTo(ctx, "owner-a");
+  await page.locator(`[data-proposal-reader="${q.proposalId}"]`).waitFor({ timeout: 30000 });
+  check(await until(() => api.log.markers.length === 4), "F41-2: a late refusal for the old session does not defer the new one");
+  await wait(5500);
+  check(api.proposals.get(q.proposalId).seenRevision === 1, "F41-2: q is marked by the new session");
+
+  // Same-account navigation during a marker whose answer is lost: recoverable under the same identity.
+  const r = api.seed(undefined, "Quiet One", "Third team");
+  api.control.markerFail = "drop";
+  await openReader(ctx, r);
+  check(await until(() => api.log.markers.length === 5), "F41-2: r's marker was sent");
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${r.proposalId}"]`).click();
+  check(await until(() => api.log.markers.length === 6), "F41-2: reopening retries the lost marker");
+  const [lost, again] = ops(api.log.markers.slice(4));
+  check(lost.commandId === again.commandId, "F41-2: the retry keeps the original identity");
+
+  // Recovery generation changes: equal and lower proposal revisions are marked again, in the new generation.
+  for (const [label, change] of [
+    ["equal", (x) => { x.seenRevision = 0; }],
+    ["lower", (x) => { x.revision = 1; x.seenRevision = 0; }],
+  ]) {
+    const x = api.seed(undefined, "Restored", `Restored ${label}`, { revision: label === "lower" ? 2 : 1 });
+    await openReader(ctx, x);
+    check(await until(() => ops(api.log.markers).some((m) => m.operation.proposalId === x.proposalId)), `F41-2 ${label}: marked once`);
+    api.restore();
+    change(api.proposals.get(x.proposalId));
+    await page.getByRole("button", { name: "Request", exact: true }).click();
+    await page.locator("[data-proposal-list]").waitFor();
+    await page.locator(`[data-proposal-row="${x.proposalId}"]`).click();
+    await wait(1500);
+    const stale = page.locator("[data-authority=mismatch], [data-authority=failed]");
+    if (await stale.count()) await page.getByRole("button", { name: "Read it again" }).first().click();
+    const marked = await until(() => ops(api.log.markers).some((m) => m.operation.proposalId === x.proposalId && m.generation === api.generation), 15000);
+    check(marked, `F41-2 ${label}: after a restore the revision is marked again under the new generation`);
+  }
+});
+
+/* ------------------------------------------------ R1 F41-3. coherent context before moderation */
+await run("f413", "R1 F41-3", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  const q = api.seed(undefined, "Tidecaller", "Other team");
+  // Cached proposal opened after withdrawal.
+  await openDetail(ctx);
+  api.withdraw(p);
+  api.control.readDelay.all = 2500;
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).click();
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor();
+  check(await page.locator('[data-moderate="hide"]').isDisabled(), "F41-3: a cached proposal cannot authorize a moderation");
+  await page.locator("[data-proposal-gone]").waitFor({ timeout: 20000 });
+  check(api.log.markers.length === 0 && api.log.moderation.length === 0, "F41-3: no marker or moderation from withdrawn cached content");
+
+  // Failed fresh read with cached data.
+  await openDetail(ctx);
+  api.control.readFail.all = true;
+  await page.locator(`[data-proposal-row="${q.proposalId}"]`).click();
+  await page.locator("[data-authority=failed]").waitFor({ timeout: 20000 });
+  check(await page.locator('[data-moderate="hide"]').isDisabled(), "F41-3: a failed refresh disables moderation");
+  check(api.log.markers.length === 0, "F41-3: and sends no marker");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  check(await until(() => api.log.markers.length === 1), "F41-3: a successful read restores the marker and the actions");
+
+  // All and Hidden read across a moderation elsewhere.
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  api.control.readDelay.hidden = 1200;
+  // Another tab moderates between the All read and the Hidden read.
+  api.control.beforeRead.hidden = () => api.bump();
+  await page.locator(`[data-proposal-row="${q.proposalId}"]`).click();
+  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  check(await page.locator('[data-moderate="hide"]').isDisabled(), "F41-3: lists read at different revisions disable moderation");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  await moderate(page, "hide");
+  check(ops([await (async () => { await confirmButton(page).click(); await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 }); return api.log.moderation.at(-1); })()])[0].operation.expectedRevision === api.request.revision - 1, "F41-3: coherent refreshed data authorizes the action at the current revision");
+
+  // Recovery generation changing between reads.
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  api.control.readDelay.hidden = 1200;
+  api.control.beforeRead.hidden = () => api.restore();
+  await page.locator("[data-filter=hidden]").click();
+  await page.locator(`[data-proposal-row="${q.proposalId}"]`).click();
+  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  check(await page.locator('[data-moderate="restore"]').isDisabled(), "F41-3: reads from different generations disable moderation");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.locator('[data-moderate="restore"]:not([disabled])').waitFor({ timeout: 20000 });
+  await moderate(page, "restore");
+  await confirmButton(page).click();
+  await page.getByText("Proposal restored.").waitFor({ timeout: 20000 });
+  check(ops(api.log.moderation).at(-1).generation === api.generation, "F41-3: the command carries the generation the coherent reads agree on");
+});
+
+await run("f413roster", "R1 F41-3 roster", async (ctx) => {
+  const { page, api } = ctx;
+  api.seed(7, "Night Owl", "Blocked team");
+  await openDetail(ctx);
+  // Block contributor 7 from the reader first, so the card has someone to unblock.
+  const p = [...api.proposals.values()][0];
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "block");
+  await confirmButton(page).click();
+  await page.getByText("Contributor 7 blocked.").waitFor({ timeout: 20000 });
+  // The roster is read at a revision the detail on screen has not reached.
+  api.control.beforeRead.contributors = () => api.bump();
+  await openDetail(ctx);
+  await page.locator("[data-blocked-handle='7']").waitFor({ timeout: 20000 });
+  await page.locator("[data-authority=mismatch]").waitFor({ timeout: 20000 });
+  check(await page.locator("[data-unblock='7']").isDisabled(), "F41-3: a roster that disagrees with the request detail cannot unblock");
+  await page.getByRole("button", { name: "Read it again" }).click();
+  await page.locator("[data-unblock='7']:not([disabled])").waitFor({ timeout: 20000 });
+  await page.locator("[data-unblock='7']").click();
+  await confirmButton(page).click();
+  await page.getByText("Contributor 7 unblocked.").waitFor({ timeout: 20000 });
+  check(ops(api.log.moderation).at(-1).operation.expectedRevision === api.request.revision - 1, "F41-3: unblock is pinned to the coherent revision");
+});
+
+/* ------------------------------------------------ R1 F41-4. temporary marker refusals */
+await run("f414", "R1 F41-4", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  api.control.markerFail = { status: 429, code: "quota-exceeded" };
+  await openReader(ctx, p);
+  check(await until(() => api.log.markers.length === 1), "F41-4: the marker was sent and refused");
+  // Remounts and a focus refetch inside the deferral send nothing more.
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).click();
+  await refocus(page);
+  await settle(page);
+  check(api.log.markers.length === 1, `F41-4: no automatic retry loop after quota-exceeded (${api.log.markers.length})`);
+  check(api.proposals.get(p.proposalId).seenRevision === 0, "F41-4: the revision stays unread, as the server reports");
+  const already = api.seed(undefined, "Tidecaller", "Already seen", { seenRevision: 1 });
+  await openReader(ctx, already);
+  await settle(page);
+  check(!ops(api.log.markers).some((m) => m.operation.proposalId === already.proposalId), "F41-4: an already-seen revision emits no command");
 });
 
 /* ------------------------------------------------ 16-17. layouts, themes, keyboard and dialog focus */

@@ -322,6 +322,11 @@ export function RequestDetail({
           }
         >
           {api.work.message}
+          {!sheet && failure && (
+            <span className="mt-2 block" data-settle-message>
+              {failure}
+            </span>
+          )}
         </InlineNotice>
       )}
       {detail.status === "closed" && (

@@ -49,11 +49,24 @@ A `seen` marker names the revision that was actually presented
 
 - only after a read made while the reader is open (never from a cached row);
 - never for a withdrawn proposal, and never for a revision already marked;
-- once per proposal revision for the page's lifetime, so re-renders, remounts
-  and focus refetches send nothing;
-- a marker whose answer is lost is retried under the same identity while the
-  receipt would replay it; a named refusal (quota, proposal moved) leaves the
-  unread state as the server reports it;
+- only when the read that delivered the proposal is in the recovery
+  generation the overview reports, and under that generation;
+- once per proposal revision, so re-renders, remounts and focus refetches send
+  nothing. The entries live in the account's query cache
+  (`strategySeenKey(account, generation)`), so they are dropped with
+  everything else when the account changes or signs out
+  (`clearStrategyAccount`), and a new generation starts empty. An answer that
+  arrives after that cleanup is discarded: it recreates nothing and refreshes
+  nothing for the next session;
+- a marker whose answer is lost is retried under the same identity while
+  `strategy_marker_command` would still replay its receipt (24 hours); after
+  that a new identity is safe, because the marker watermark is monotonic;
+- `quota-exceeded`, `receipt-capacity` and `command-expired` are temporary:
+  the revision is left unread as the server reports it, nothing is retried for
+  five minutes, and opening the proposal again after that sends it again
+  (a new identity after `command-expired`). There is no timer and no retry loop;
+- a 401/403 ends the session through the account lifecycle; other named
+  refusals (proposal moved or withdrawn) are final for that revision;
 - hidden and blocked proposals are marked like any other when opened, because
   the server's unread count includes them.
 
@@ -68,14 +81,28 @@ revision, so a hide in another tab made a lost edit look saved. P9a replaces
 that with `reconcileVerdict` (`reconcile.ts`), which returns:
 
 - **committed** — the held command's receipt proves it;
-- **absent** — the revision did not move, or the replay was refused with
-  `revision-conflict`;
-- **unattributed** — the revision moved but nothing ties it to this command
-  (receipt window over, another recovery generation, another refusal).
+- **unconfirmed** — the revision did not move and the identity can still
+  commit: the original may still be on its way, or it may have committed as a
+  no-op (hide, restore, block, unblock and close commit a receipt without
+  moving the revision when the target state already holds). The command stays
+  held, nothing is sent, and the requester can retry the same attempt — same
+  identity, same bytes — or check again later;
+- **absent** — proven not to have committed: the replay was refused with
+  `revision-conflict`, or the revision did not move and the identity is past
+  the 168-hour receipt window, so it can never apply. The requester is told to
+  make the change again; nothing is reissued silently;
+- **unattributed** — nothing ties the outcome to this command (another recovery
+  generation, checked first; receipt window over after the revision moved; an
+  unknown replay answer).
+
+Create and delete are read from the list: a listed create, or an unlisted
+delete, is committed; otherwise they are unconfirmed inside the window and
+absent after it.
 
 "Reload the current state" therefore sends the held command once more, with
 its original identity and exact bytes, but only when the revision moved, the
 identity is inside its retry window and the recovery generation is unchanged.
+While the expected revision still matches it never sends anything.
 `strategy_request_command` looks the receipt up before it checks the expected
 revision (`drizzle/0015`, receipt at the top of the function, revision check
 last), so the replay returns the original result if the command ran and
@@ -90,6 +117,19 @@ keeps its identity across retries and is refused while an earlier command is
 unresolved. Each dialog is pinned to its target, request revision and
 recovery generation; if either moves while it is open the dialog says so and
 cannot send.
+
+## Moderation authority (R1 F41-3)
+
+A moderation is offered only when the reads on screen agree
+(`review-context.ts`): the proposals page or contributor roster that delivered
+the target was read while the screen was open, is not a cached copy whose last
+refresh failed, and carries the same request revision as the detail and the
+same recovery generation as the overview (and, in the reader, as the other
+list). The dialog is pinned to that revision and generation, not to whatever
+the detail says at the moment of the click. Otherwise the actions are disabled
+and the screen says why: "Checking for the latest version" while reads are in
+flight, or a warning with "Read it again" when a refresh failed or the reads
+disagree. Pinned dialogs and held retries behave as before.
 
 ## UX-06 — request detail layout
 
@@ -112,7 +152,9 @@ separate moderation budget or a higher requester ceiling.
 ## Evidence
 
 - Unit: `tests/strategy-requests-p9a.test.ts` (the commandLanded regression
-  reproduced against the 6959dcb logic, the verdicts, and the marker rules).
+  reproduced against the 6959dcb logic, the R1 premature release reproduced
+  against the 4d1bc5d logic, the verdicts against a fake of the SQL contract,
+  the marker rules and the moderation authority).
 - Browser (mocked API, production build):
   `node tests/browser/run-strategy-contribution.mjs <port> --script=tests/browser/strategy-review-journey.mjs`.
   Screenshots and results go to `.playwright-cli/p9a/`, which is not

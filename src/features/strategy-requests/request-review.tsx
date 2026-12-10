@@ -27,6 +27,9 @@ import {
 } from "./review-client";
 import type { ProposalFilter, RequestProposal } from "./review-api";
 import { useRequestsCatalog } from "./snapshot-view";
+import { authorize, type Authority } from "./review-context";
+import { strategyPrivateKey } from "./keys";
+import { useQueryClient } from "@tanstack/react-query";
 
 // P9a: the requester reads the proposals sent to one request, marks what they
 // read, and moderates — hide or restore a proposal, block or unblock a
@@ -316,7 +319,12 @@ function useModeration(
   /** The request detail shows its own notice for an unresolved command. */
   ownsUncertain = true,
 ) {
-  const { detail } = useStrategyRequestDetail(account, requestId, true);
+  const { detail, stale: detailStale } = useStrategyRequestDetail(
+    account,
+    requestId,
+    true,
+  );
+  const client = useQueryClient();
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -346,17 +354,37 @@ function useModeration(
       ? "It changed somewhere else while this was open. Close this, look at the current state, and choose again."
       : undefined;
 
+  /**
+   * Opens a confirmation pinned to the read that authorized it: the target,
+   * and the revision and generation that read was taken at.
+   */
   const open = (
     make: (expectedRevision: number) => Omit<Pinned, "generation">,
+    authority: Authority,
   ) => {
-    if (!detail || !api.overview) return;
+    if (!authority.ready || api.busy) return;
     setFailure(undefined);
     setNotice(undefined);
     setPinned({
-      ...make(detail.revision),
-      generation: api.overview.generation,
+      ...make(authority.revision),
+      generation: authority.generation,
     });
   };
+  /** Reads everything this account shows again, together. */
+  const refresh = () =>
+    void client.invalidateQueries({ queryKey: strategyPrivateKey(account) });
+  const authorityOf = (
+    input: Omit<
+      Parameters<typeof authorize>[0],
+      "detailRevision" | "overviewGeneration"
+    >,
+  ) =>
+    authorize({
+      ...input,
+      failed: input.failed || detailStale,
+      detailRevision: detail?.revision,
+      overviewGeneration: api.overview?.generation,
+    });
   const confirm = async () => {
     if (!pinned) return;
     setBusy(true);
@@ -468,7 +496,9 @@ function useModeration(
   );
   return {
     detail,
-    ready: !!detail && !!api.overview && !api.busy,
+    idle: !api.busy,
+    authorityOf,
+    refresh,
     open,
     dialog,
     feedback,
@@ -538,6 +568,18 @@ export function BlockedContributors({
   const roster = useRequestContributors(account, requestId);
   const mod = useModeration(api, account, requestId, false);
   const blocked = (roster.contributors ?? []).filter((c) => c.blocked);
+  const [openedAt] = useState(() => Date.now());
+  // A cached roster is read again before it can authorize anything.
+  useEffect(() => {
+    if (roster.updatedAt) void roster.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const authority = mod.authorityOf({
+    source: roster.context,
+    fresh: roster.updatedAt >= openedAt,
+    failed: roster.stale,
+    fetching: roster.fetching,
+  });
   return (
     <Card>
       <FieldLabel>Blocked contributors</FieldLabel>
@@ -579,9 +621,10 @@ export function BlockedContributors({
               </span>
               <Button
                 variant="tertiary"
-                disabled={!mod.ready}
+                disabled={!authority.ready || !mod.idle}
+                data-unblock={c.handle}
                 onClick={() =>
-                  mod.open(moderation.unblock(requestId, c.handle))
+                  mod.open(moderation.unblock(requestId, c.handle), authority)
                 }
               >
                 Unblock
@@ -589,6 +632,9 @@ export function BlockedContributors({
             </li>
           ))}
         </ul>
+      )}
+      {blocked.length > 0 && !authority.ready && (
+        <AuthorityNotice authority={authority} onRefresh={mod.refresh} />
       )}
       {mod.dialog}
     </Card>
@@ -627,17 +673,19 @@ export function ProposalReview({
     if (hidden.updatedAt) void hidden.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A list whose last refresh failed is an older copy: it neither proves a
+  // proposal gone nor authorizes anything.
+  const failed = all.stale || hidden.stale;
   const fresh =
     all.status === "ready" &&
     hidden.status === "ready" &&
     all.updatedAt >= openedAt &&
     hidden.updatedAt >= openedAt &&
     !all.fetching &&
-    !hidden.fetching;
-  const proposal =
-    all.proposals.find((p) => p.proposalId === proposalId) ??
-    hidden.proposals.find((p) => p.proposalId === proposalId);
-  const generation = all.first?.generation ?? hidden.first?.generation;
+    !hidden.fetching &&
+    !failed;
+  const found = all.find(proposalId) ?? hidden.find(proposalId);
+  const proposal = found?.proposal;
   const missing = fresh && !proposal;
   const more =
     (all.hasMore && !all.loadingMore) ||
@@ -651,13 +699,27 @@ export function ProposalReview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missing, more]);
 
-  // The revision presented, marked once it comes from a fresh read.
-  const shown = fresh && proposal ? proposal : undefined;
+  // The revision presented, marked once it comes from a fresh read in the
+  // generation the overview is in.
+  const generation = found?.context.generation;
+  const shown =
+    fresh && found && generation === api.overview?.generation
+      ? found.proposal
+      : undefined;
   useEffect(() => {
     if (!shown || !generation) return;
     void markSeen(requestId, generation, shown, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown?.proposalId, shown?.revision, generation]);
+  // Only a coherent, fresh set of reads authorizes a new moderation.
+  const authority = mod.authorityOf({
+    source: found?.context,
+    fresh,
+    failed,
+    fetching: all.fetching || hidden.fetching,
+    others: [...all.contexts, ...hidden.contexts],
+  });
+  const canModerate = authority.ready && mod.idle;
 
   const entry = roster.contributors?.find((c) => c.handle === proposal?.handle);
   const earlierAliases = (entry?.aliasHistory ?? []).filter(
@@ -768,10 +830,8 @@ export function ProposalReview({
       </header>
 
       {mod.feedback}
-      {!fresh && (
-        <p role="status" className="font-sans text-[13px] text-text-3">
-          Checking for the latest version…
-        </p>
+      {!authority.ready && (
+        <AuthorityNotice authority={authority} onRefresh={mod.refresh} />
       )}
       {proposal.blocked && (
         <InlineNotice tone="warning" title="You blocked this contributor">
@@ -815,7 +875,7 @@ export function ProposalReview({
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={!mod.ready}
+              disabled={!canModerate}
               data-moderate={proposal.hidden ? "restore" : "hide"}
               aria-label={
                 proposal.hidden ? "Restore proposal" : "Hide proposal"
@@ -833,6 +893,7 @@ export function ProposalReview({
                     requestId,
                     proposal.proposalId,
                   ),
+                  authority,
                 )
               }
             >
@@ -840,7 +901,7 @@ export function ProposalReview({
             </Button>
             <Button
               variant={proposal.blocked ? "secondary" : "destructive"}
-              disabled={!mod.ready}
+              disabled={!canModerate}
               data-moderate={proposal.blocked ? "unblock" : "block"}
               aria-label={
                 proposal.blocked ? "Unblock contributor" : "Block contributor"
@@ -858,6 +919,7 @@ export function ProposalReview({
                     requestId,
                     proposal.handle,
                   ),
+                  authority,
                 )
               }
             >
@@ -876,5 +938,42 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 pt-5 md:px-6 lg:px-8">
       {children}
     </div>
+  );
+}
+
+/** Why a moderation is not offered right now, and how to get it back. */
+function AuthorityNotice({
+  authority,
+  onRefresh,
+}: {
+  authority: Exclude<Authority, { ready: true }>;
+  onRefresh: () => void;
+}) {
+  if (authority.reason === "loading" || authority.reason === "checking")
+    return (
+      <p
+        role="status"
+        data-authority={authority.reason}
+        className="font-sans text-[13px] text-text-3"
+      >
+        Checking for the latest version…
+      </p>
+    );
+  return (
+    <InlineNotice
+      tone="warning"
+      title={
+        authority.reason === "failed"
+          ? "This may not be the latest version"
+          : "This view is out of date"
+      }
+      actions={<Button onClick={onRefresh}>Read it again</Button>}
+    >
+      <span data-authority={authority.reason}>
+        {authority.reason === "failed"
+          ? "The last check did not get through, so this is what was read before. Hiding and blocking wait for a successful read."
+          : "Parts of this screen were read at different moments. Hiding and blocking wait until they are read again together."}
+      </span>
+    </InlineNotice>
   );
 }

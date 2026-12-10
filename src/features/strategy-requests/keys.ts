@@ -20,6 +20,9 @@ export const strategyProposalsKey = (
 /** The requester's contributor roster of one request: handles, aliases, blocks. */
 export const strategyContributorsKey = (account: string, requestId: string) =>
   [...strategyPrivateKey(account), "contributors", requestId] as const;
+/** The requester's seen-marker entries for one recovery generation. Never persisted. */
+export const strategySeenKey = (account: string, generation: string) =>
+  [...strategyPrivateKey(account), "seen-markers", generation] as const;
 /** Command state: in flight, rejected or of unknown outcome. Never persisted. */
 export const strategyWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "work"] as const;

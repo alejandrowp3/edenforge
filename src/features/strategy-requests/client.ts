@@ -29,7 +29,7 @@ import {
   retryDeadline,
   sameCommandInput,
 } from "./commands";
-import { reconcileVerdict, type Verdict } from "./reconcile";
+import { reconcileVerdict, verdictNotice, type Verdict } from "./reconcile";
 import {
   reviewCommandResponseSchema,
   type ReviewCommand,
@@ -158,7 +158,10 @@ export type ReconcileOutcome =
    * command (see reconcile.ts); `committed` is true only when it proved it.
    */
   | { status: "reconciled"; committed: boolean; verdict: Verdict }
-  /** Nothing was established, so the command is still held for a retry. */
+  /**
+   * Nothing was established — the read failed, or it could not settle the
+   * command (`unconfirmed`) — so the command is still held for a retry.
+   */
   | { status: "failed"; message: string }
   /** There was nothing to settle, or something else is settling it. */
   | { status: "busy" };
@@ -617,9 +620,16 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         replayable: canRetryCommand(held.command.commandId),
       });
       if (!mine()) return { status: "busy" };
+      if (verdict === "unconfirmed") {
+        // Nothing settles it yet: the identity stays held for an explicit
+        // retry of the same bytes, and the screen shows what the server holds.
+        client.setQueryData<Work>(key, latest);
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return { status: "failed", message: verdictNotice.unconfirmed.message };
+      }
       await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
       if (!mine()) return { status: "busy" };
-      // Only a read that succeeded releases the identity.
+      // Only a read that settled it releases the identity.
       release(key);
       return {
         status: "reconciled",

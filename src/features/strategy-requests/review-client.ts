@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { useAccountSession } from "../account/account";
 import { accountHeader } from "../collection/cloud-model";
 import { newStrategyCommandId } from "./api";
@@ -15,12 +15,12 @@ import {
   isSessionFailure,
   readFailure,
 } from "./client";
-import { canRetryCommand } from "./commands";
 import {
   strategyContributorsKey,
   strategyDetailKey,
   strategyOverviewKey,
   strategyProposalsKey,
+  strategySeenKey,
 } from "./keys";
 import {
   requestContributorsSchema,
@@ -29,7 +29,7 @@ import {
   type ProposalFilter,
   type RequestProposal,
 } from "./review-api";
-import { seenDecision, type SeenEntry } from "./seen";
+import { seenDecision, settleSeen, type SeenEntry } from "./seen";
 
 // The requester's review reads (P4 endpoints) and the `seen` marker. Hide,
 // restore, block and unblock are not here: they move the request revision, so
@@ -102,6 +102,25 @@ export function useRequestProposals(
   return {
     proposals,
     first: pages[0],
+    /** Each page's own read: the request revision and generation it was taken at. */
+    contexts: pages.map((page) => ({
+      generation: page.generation,
+      revision: page.revision,
+    })),
+    /** A proposal together with the read that delivered it. */
+    find: (proposalId: string) => {
+      for (const page of pages) {
+        const proposal = page.proposals.find(
+          (p) => p.proposalId === proposalId && p.state === "active",
+        );
+        if (proposal)
+          return {
+            proposal,
+            context: { generation: page.generation, revision: page.revision },
+          };
+      }
+      return undefined;
+    },
     status: !enabled
       ? ("disabled" as const)
       : gone
@@ -147,6 +166,18 @@ export function useRequestContributors(
   const gone = useRetired(enabled, query.error, key);
   return {
     contributors: gone ? undefined : query.data?.contributors,
+    /** The request revision and generation this roster was read at. */
+    context:
+      gone || !query.data
+        ? undefined
+        : {
+            generation: query.data.generation,
+            revision: query.data.revision,
+          },
+    stale: !!query.data && !!query.error && !gone,
+    fetching: query.isFetching,
+    updatedAt: query.dataUpdatedAt,
+    refetch: () => query.refetch(),
     status: gone
       ? ("unavailable" as const)
       : query.data
@@ -159,21 +190,34 @@ export function useRequestContributors(
 }
 
 /**
- * Marks the revision a requester was shown as seen. Entries are per account
- * and proposal, kept for the page's lifetime: a remount, a re-render or a
- * background read finds them and sends nothing again.
+ * The marker entries of one account in one recovery generation. They live in
+ * the account's private query cache, so the account lifecycle owns them:
+ * `clearStrategyAccount` (sign-out, account switch, expiry) removes them with
+ * everything else the account read, and a store found in the cache later is a
+ * new one. A late answer checks that its own store is still the cached one
+ * before it records anything or touches a query, so it can never write into a
+ * replacement session — including the same account signed in again.
  */
-const seenEntries = new Map<string, SeenEntry>();
+type SeenStore = { entries: Map<string, SeenEntry> };
+
+function seenStore(
+  client: ReturnType<typeof useQueryClient>,
+  account: string,
+  generation: string,
+) {
+  const key = strategySeenKey(account, generation);
+  const found = client.getQueryData<SeenStore>(key);
+  if (found) return found;
+  const store: SeenStore = { entries: new Map() };
+  // Never collected while the account is signed in; only its lifecycle drops it.
+  client.setQueryDefaults(key, { gcTime: Infinity });
+  client.setQueryData(key, store);
+  return store;
+}
 
 export function useSeenMarker(account: string) {
   const client = useQueryClient();
-  // The account this reader serves right now. A late answer for another one
-  // changes no cache and no entry of the session that replaced it.
-  const scope = useRef(account);
-  useLayoutEffect(() => {
-    scope.current = account;
-  }, [account]);
-
+  const { expire } = useAccountSession();
   return useCallback(
     async (
       requestId: string,
@@ -182,21 +226,26 @@ export function useSeenMarker(account: string) {
       fresh: boolean,
     ) => {
       const owner = account;
-      const entryKey = `${owner}|${proposal.proposalId}`;
+      const key = strategySeenKey(owner, generation);
+      const store = seenStore(client, owner, generation);
       const decision = seenDecision(
-        seenEntries.get(entryKey),
+        store.entries.get(proposal.proposalId),
         proposal,
         fresh,
         newStrategyCommandId,
-        (id) => canRetryCommand(id),
       );
       if (!decision.send) return decision.reason;
-      const entry: SeenEntry = {
+      const sent: SeenEntry = {
         revision: decision.revision,
         commandId: decision.commandId,
         state: "inflight",
       };
-      seenEntries.set(entryKey, entry);
+      store.entries.set(proposal.proposalId, sent);
+      /** Still the store this marker was sent from, and still its entry. */
+      const owned = () =>
+        client.getQueryData<SeenStore>(key) === store &&
+        store.entries.get(proposal.proposalId) === sent;
+      let answer: Parameters<typeof settleSeen>[1];
       try {
         const response = await fetch(
           `${endpoint}/${encodeURIComponent(requestId)}/moderation`,
@@ -223,36 +272,41 @@ export function useSeenMarker(account: string) {
             signal: AbortSignal.timeout(timeoutMs),
           },
         );
-        if (!response.ok) throw await readFailure(response);
-        const result = reviewCommandResponseSchema.parse(await response.json());
-        if (result.commandId !== decision.commandId)
-          throw new Error("unmatched-receipt");
-        entry.state = "done";
-        if (scope.current !== owner) return "left";
-        // The unread arithmetic is the server's: read it back rather than
-        // computing it here. Moving the counts is all a marker changes.
-        await Promise.all([
-          client.invalidateQueries({
-            queryKey: strategyProposalsKey(owner, requestId, "all").slice(0, 4),
-          }),
-          client.invalidateQueries({
-            queryKey: strategyDetailKey(owner, requestId),
-          }),
-          client.invalidateQueries({ queryKey: strategyOverviewKey(owner) }),
-        ]);
-        return "marked";
-      } catch (error) {
-        // A named refusal settles this revision (quota, receipt capacity, a
-        // proposal that moved or left): the unread state simply stays as the
-        // server reports it. Anything else may have committed, so the same
-        // identity is kept for the next time this proposal is opened.
-        entry.state =
-          error instanceof StrategyError && error.status < 500
-            ? "done"
-            : "retry";
-        return entry.state === "done" ? "refused" : "unknown";
+        if (!response.ok) {
+          const failure = await readFailure(response);
+          answer = { ok: false, status: failure.status, code: failure.code };
+        } else {
+          const result = reviewCommandResponseSchema.parse(
+            await response.json(),
+          );
+          answer =
+            result.commandId === decision.commandId
+              ? { ok: true }
+              : { ok: false };
+        }
+      } catch {
+        answer = { ok: false };
       }
+      // Retired with its account or generation: nothing is recorded or read.
+      if (!owned()) return "retired";
+      store.entries.set(proposal.proposalId, settleSeen(sent, answer));
+      if (!answer.ok) {
+        if (answer.status === 401 || answer.status === 403) expire();
+        return answer.code ?? "unknown";
+      }
+      // The unread arithmetic is the server's: read it back rather than
+      // computing it here. Moving the counts is all a marker changes.
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: strategyProposalsKey(owner, requestId, "all").slice(0, 4),
+        }),
+        client.invalidateQueries({
+          queryKey: strategyDetailKey(owner, requestId),
+        }),
+        client.invalidateQueries({ queryKey: strategyOverviewKey(owner) }),
+      ]);
+      return "marked";
     },
-    [account, client],
+    [account, client, expire],
   );
 }
