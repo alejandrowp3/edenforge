@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Pencil } from "lucide-react";
 import { Dialog } from "../../../components/dialog";
@@ -19,6 +19,7 @@ import {
   snapshotSchema,
   type ProposalEnvelope,
 } from "../schema";
+import { contributionEditKey } from "../keys";
 import { useRequestsCatalog } from "../snapshot-view";
 import type { z } from "zod";
 import {
@@ -32,8 +33,13 @@ import {
   contributionsKey,
   fetchContribution,
   fetchContributions,
+  intentFor,
+  isDefinitiveRefusal,
+  uncertainMessage,
   useContributorCommands,
   type ContributionRead,
+  type ContributorOutcome,
+  type Held,
 } from "./contributor-client";
 import { contributorMessage } from "./messages";
 import { formView } from "./present";
@@ -145,7 +151,11 @@ export function ContributionsList({
     retry: false,
   });
   useSessionExpiry(query.error);
-  const rows = query.data?.pages.flatMap((page) => page.contributions) ?? [];
+  // A definitive refusal retires what was read; a transport failure keeps it, labelled.
+  const definitive = isDefinitiveRefusal(query.error);
+  const rows = definitive
+    ? []
+    : (query.data?.pages.flatMap((page) => page.contributions) ?? []);
 
   if (query.isPending)
     return (
@@ -153,7 +163,7 @@ export function ContributionsList({
         Loading your contributions…
       </p>
     );
-  if (query.isError && rows.length === 0)
+  if (definitive || (query.isError && rows.length === 0))
     return (
       <InlineNotice
         tone="error"
@@ -183,6 +193,18 @@ export function ContributionsList({
     );
   return (
     <section aria-label="My contributions" className="flex flex-col gap-2">
+      {query.isRefetchError && (
+        <InlineNotice
+          tone="warning"
+          title="This list may be out of date"
+          actions={
+            <Button onClick={() => void query.refetch()}>Try again</Button>
+          }
+        >
+          It couldn’t be refreshed, so this is what was loaded earlier.{" "}
+          {loadMessage(query.error)}
+        </InlineNotice>
+      )}
       <ul className="flex flex-col gap-2">
         {rows.map((row) => {
           const meta = statusMeta[row.status];
@@ -249,7 +271,7 @@ export function ContributionsList({
           );
         })}
       </ul>
-      {query.isError && (
+      {query.isFetchNextPageError && (
         <InlineNotice tone="warning" title="More couldn’t be loaded">
           {loadMessage(query.error)}
         </InlineNotice>
@@ -340,17 +362,55 @@ function TeamSummary({ envelope }: { envelope: ProposalEnvelope }) {
   );
 }
 
+/** What a reconciliation found, worded for the proposal it belongs to. */
+function settledNotice(
+  verdict: "committed" | "absent" | "unattributed",
+  kind: Held["kind"],
+  here: boolean,
+): Notice {
+  const what =
+    kind === "withdraw"
+      ? "withdrawal"
+      : kind === "revise"
+        ? "edit"
+        : "proposal";
+  const where = here ? "" : " to the other proposal";
+  if (verdict === "committed")
+    return {
+      tone: "success",
+      message: `Your ${what}${where} was saved.`,
+    };
+  if (verdict === "absent")
+    return {
+      tone: "info",
+      message: `Your ${what}${where} isn’t on the server yet. If that attempt is still being processed it may still arrive; trying again can’t apply it twice.`,
+    };
+  return {
+    tone: "warning",
+    message: here
+      ? "This proposal changed since that attempt, so it can’t be confirmed. Check it below before changing it again."
+      : "The other proposal changed since that attempt, so it can’t be confirmed. Open it to check.",
+  };
+}
+
+type Notice = {
+  tone: "success" | "warning" | "error" | "info";
+  message: string;
+};
+
 /** One contribution: its status, its content, and the edit and withdraw entry points. */
 export function ContributionDetail({
   account,
   proposalId,
   onBack,
   onEdit,
+  onOpenHeld,
 }: {
   account: string;
   proposalId: string;
   onBack: () => void;
   onEdit: () => void;
+  onOpenHeld?: (held: Held) => void;
 }) {
   const query = useQuery({
     queryKey: contributionKey(account, proposalId),
@@ -360,12 +420,20 @@ export function ContributionDetail({
   });
   useSessionExpiry(query.error);
   const commands = useContributorCommands(account);
-  const [confirming, setConfirming] = useState(false);
-  const [notice, setNotice] = useState<{
-    tone: "success" | "warning" | "error" | "info";
-    message: string;
-    uncertain?: boolean;
+  /** The revision and recovery generation the author confirmed against. */
+  const [confirming, setConfirming] = useState<{
+    revision: number;
+    generation: string;
   } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // A late answer never speaks on a screen that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const back = (
     <Button
@@ -387,77 +455,123 @@ export function ContributionDetail({
         </p>
       </div>
     );
-  if (!query.data)
+  // A definitive refusal retires what was read, with its controls; a transport
+  // failure keeps it below, labelled as possibly out of date.
+  const definitive = isDefinitiveRefusal(query.error);
+  if (!query.data || definitive) {
+    const status =
+      query.error instanceof ContributorError ? query.error.status : 0;
     return (
       <div className="flex flex-col gap-3">
         {back}
         <InlineNotice
           tone="error"
           title={
-            query.error instanceof ContributorError &&
-            (query.error.status === 404 ||
-              query.error.code === "proposal-unavailable")
+            status === 404 || status === 410
               ? "This proposal isn’t available"
-              : "Your proposal could not be loaded"
+              : status === 503
+                ? "Requests aren’t available right now"
+                : status === 401 || status === 403
+                  ? "This account can’t open this proposal"
+                  : "Your proposal could not be loaded"
           }
           actions={
-            <Button onClick={() => void query.refetch()}>Try again</Button>
+            !definitive || status === 503 ? (
+              <Button onClick={() => void query.refetch()}>Try again</Button>
+            ) : undefined
           }
         >
           {loadMessage(query.error)}
         </InlineNotice>
       </div>
     );
+  }
 
   const read = query.data;
   const meta = statusMeta[read.status];
   const envelope = envelopeOf(read.content);
-  const intent = `withdraw:${read.proposalId}`;
+  const intent = intentFor("withdraw", read.proposalId);
   const canWithdraw =
     read.state === "active" && read.status !== "request-unavailable";
   const canEdit = read.editable && read.state === "active" && !!envelope;
+  const held = commands.held?.phase === "uncertain" ? commands.held : undefined;
+  /** An unknown outcome of this proposal's own workflow (a withdrawal or an edit). */
+  const mine = held?.proposalId === read.proposalId ? held : undefined;
+  const other = held && !mine ? held : undefined;
 
-  async function withdraw() {
-    setConfirming(false);
-    setNotice(null);
-    const outcome = await commands.run(intent, read.generation, {
-      kind: "withdraw",
-      requestId: read.requestId,
-      proposalId: read.proposalId,
-      expectedRevision: read.revision,
+  function report(outcome: ContributorOutcome) {
+    if (!mounted.current) return;
+    switch (outcome.status) {
+      case "busy":
+      case "uncertain":
+        return;
+      case "not-sent":
+        if (!outcome.interrupted)
+          setNotice({ tone: "error", message: outcome.message });
+        return;
+      case "blocked":
+        return setNotice({ tone: "warning", message: outcome.message });
+      case "ok":
+        setNotice({
+          tone: "success",
+          message:
+            outcome.sent.kind === "withdraw"
+              ? "Proposal withdrawn."
+              : "Your edit was saved.",
+        });
+        void query.refetch();
+        return;
+    }
+    setNotice({
+      tone: "error",
+      message:
+        outcome.code === "proposal-conflict"
+          ? "This proposal changed since you opened it. It was read again: check it before withdrawing."
+          : outcome.code === "stale-generation"
+            ? "EdenForge was restored since you opened this proposal. It was read again: check it before withdrawing."
+            : outcome.message,
     });
-    settle(outcome);
-  }
-  function settle(outcome: Awaited<ReturnType<typeof commands.run>>) {
-    if (outcome.status === "busy") return;
-    if (outcome.status === "ok") {
-      setNotice({ tone: "success", message: "Proposal withdrawn." });
-      void query.refetch();
-      return;
-    }
-    if (outcome.status === "uncertain" || outcome.status === "blocked") {
-      setNotice({ tone: "warning", message: outcome.message, uncertain: true });
-      return;
-    }
-    setNotice({ tone: "error", message: outcome.message });
     void query.refetch();
   }
-  async function check() {
-    const outcome = await commands.reconcile();
-    if (outcome.status === "reconciled") {
-      setNotice(
-        outcome.committed
-          ? { tone: "success", message: "Saved. The server has your change." }
-          : { tone: "info", message: "It wasn’t saved. Nothing changed." },
-      );
-      void query.refetch();
-    } else if (outcome.status === "failed")
+
+  async function withdraw() {
+    const pinned = confirming;
+    setConfirming(null);
+    if (!pinned) return;
+    // The confirmation covers the revision the author looked at, nothing newer.
+    if (
+      read.revision !== pinned.revision ||
+      read.generation !== pinned.generation
+    ) {
       setNotice({
-        tone: "error",
+        tone: "warning",
         message:
-          "We still couldn’t check what was saved. The attempt is kept; try again when the connection is back.",
-        uncertain: true,
+          "This proposal changed while you were confirming. Check it again before withdrawing.",
       });
+      return;
+    }
+    setNotice(null);
+    report(
+      await commands.run(intent, async () => ({
+        generation: pinned.generation,
+        operation: {
+          kind: "withdraw",
+          requestId: read.requestId,
+          proposalId: read.proposalId,
+          expectedRevision: pinned.revision,
+        },
+      })),
+    );
+  }
+
+  async function check(target: Held, here: boolean) {
+    const outcome = await commands.reconcile(target.intent);
+    if (!mounted.current) return;
+    if (outcome.status === "failed")
+      return setNotice({ tone: "error", message: outcome.message });
+    if (outcome.status !== "reconciled") return;
+    setNotice(settledNotice(outcome.verdict, outcome.kind, here));
+    if (here) void query.refetch();
   }
 
   return (
@@ -484,28 +598,84 @@ export function ContributionDetail({
         <ContributionPill status={read.status} />
       </div>
 
-      {notice && (
+      {query.isRefetchError && (
         <InlineNotice
-          tone={notice.tone}
-          onDismiss={notice.uncertain ? undefined : () => setNotice(null)}
+          tone="warning"
+          title="This may be out of date"
           actions={
-            notice.uncertain && commands.uncertainIntent === intent ? (
-              <>
-                {commands.canRetry && (
-                  <Button
-                    disabled={commands.busy}
-                    onClick={() => void commands.retry().then(settle)}
-                  >
-                    Try the same attempt again
-                  </Button>
-                )}
-                <Button disabled={commands.busy} onClick={() => void check()}>
-                  Check what was saved
-                </Button>
-              </>
-            ) : undefined
+            <Button onClick={() => void query.refetch()}>Try again</Button>
           }
         >
+          It couldn’t be read again, so this is what was loaded earlier.{" "}
+          {loadMessage(query.error)}
+        </InlineNotice>
+      )}
+
+      {mine && (
+        <InlineNotice
+          tone="warning"
+          title={
+            mine.kind === "withdraw"
+              ? "We couldn’t confirm your withdrawal"
+              : "We couldn’t confirm your last edit"
+          }
+          live={false}
+          actions={
+            <>
+              {commands.canRetry(mine.intent) && (
+                <Button
+                  disabled={commands.busy}
+                  onClick={() => void commands.retry(mine.intent).then(report)}
+                >
+                  Try the same attempt again
+                </Button>
+              )}
+              {mine.kind === "revise" && canEdit && (
+                <Button disabled={commands.busy} onClick={onEdit}>
+                  Continue editing
+                </Button>
+              )}
+              <Button
+                disabled={commands.busy}
+                onClick={() => void check(mine, true)}
+              >
+                Check what was saved
+              </Button>
+            </>
+          }
+        >
+          {uncertainMessage}
+        </InlineNotice>
+      )}
+
+      {other && (
+        <InlineNotice
+          tone="warning"
+          title="An earlier change isn’t confirmed"
+          live={false}
+          actions={
+            <>
+              {onOpenHeld && other.kind !== "submit" && (
+                <Button onClick={() => onOpenHeld(other)}>
+                  Open that proposal
+                </Button>
+              )}
+              <Button
+                disabled={commands.busy}
+                onClick={() => void check(other, false)}
+              >
+                Check what was saved
+              </Button>
+            </>
+          }
+        >
+          An attempt on another of your proposals hasn’t been accounted for.
+          Nothing new can be sent until it is.
+        </InlineNotice>
+      )}
+
+      {notice && (
+        <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
           {notice.message}
         </InlineNotice>
       )}
@@ -559,7 +729,12 @@ export function ContributionDetail({
               variant="tertiary"
               className="text-error"
               disabled={commands.busy}
-              onClick={() => setConfirming(true)}
+              onClick={() =>
+                setConfirming({
+                  revision: read.revision,
+                  generation: read.generation,
+                })
+              }
             >
               Withdraw
             </Button>
@@ -582,7 +757,7 @@ export function ContributionDetail({
           title="Withdraw this proposal?"
           serif={false}
           narrow
-          onClose={() => setConfirming(false)}
+          onClose={() => setConfirming(null)}
         >
           <p className="font-sans text-[14.5px] text-text-2">
             The requester will no longer see it. If they already saved it to
@@ -590,7 +765,7 @@ export function ContributionDetail({
             can send a new proposal while the request is open.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button onClick={() => setConfirming(false)}>Keep it</Button>
+            <Button onClick={() => setConfirming(null)}>Keep it</Button>
             <Button variant="destructive" onClick={() => void withdraw()}>
               Withdraw
             </Button>
@@ -629,13 +804,15 @@ export function EditContribution({
   account,
   proposalId,
   onDone,
+  onOpenHeld,
 }: {
   account: string;
   proposalId: string;
   onDone: () => void;
+  onOpenHeld?: (held: Held) => void;
 }) {
   const query = useQuery({
-    queryKey: [...contributionKey(account, proposalId), "edit"],
+    queryKey: contributionEditKey(account, proposalId),
     queryFn: ({ signal }) => fetchContribution(account, proposalId, signal),
     staleTime: Infinity,
     gcTime: 0,
@@ -649,7 +826,9 @@ export function EditContribution({
         Opening your proposal…
       </p>
     );
-  const edit = query.data ? editTarget(query.data) : null;
+  // Only a successful read opens the editor; a refusal or a failed reload never
+  // leaves an earlier read editable.
+  const edit = query.data && !query.isError ? editTarget(query.data) : null;
   if (!edit)
     return (
       <div className="flex flex-col gap-3">
@@ -658,13 +837,23 @@ export function EditContribution({
             ? loadMessage(query.error)
             : "The request no longer accepts changes, or this proposal can’t be read by this version."}
         </InlineNotice>
-        <Button onClick={onDone} className="self-start">
-          Back to my contribution
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {query.error && !isDefinitiveRefusal(query.error) && (
+            <Button onClick={() => void query.refetch()}>Try again</Button>
+          )}
+          <Button onClick={onDone}>Back to my contribution</Button>
+        </div>
       </div>
     );
-  const reload: Reload = async () => {
-    const next = await fetchContribution(account, proposalId);
+  const reload: Reload = async (signal) => {
+    let next: ContributionRead;
+    try {
+      next = await fetchContribution(account, proposalId, signal);
+    } catch (error) {
+      if (isDefinitiveRefusal(error))
+        return { kind: "ended", message: loadMessage(error) };
+      throw error;
+    }
     const again = editTarget(next);
     if (!again)
       return {
@@ -676,6 +865,9 @@ export function EditContribution({
               ? "This request reached its end date."
               : "This request no longer accepts changes.",
       };
+    // A newer revision is not rebased silently: the editor is reopened on it instead.
+    if (edit.target.mode === "edit" && next.revision !== edit.target.revision)
+      return { kind: "moved" };
     return {
       kind: "open",
       current: {
@@ -685,11 +877,15 @@ export function EditContribution({
       generation: next.generation,
     };
   };
+  const target = edit.target as Extract<BuilderTarget, { mode: "edit" }>;
   return (
     <div className="-mx-4 -my-5 md:-mx-6 lg:-mx-8">
       <ContributionBuilder
+        // A newer read is a new editor: the author's unsaved changes are offered
+        // back for review there rather than applied to it silently.
+        key={`${target.revision}:${target.generation}`}
         account={account}
-        target={edit.target}
+        target={target}
         initial={{
           snapshot: edit.snapshot,
           version: query.data!.requestSnapshotVersion,
@@ -701,6 +897,8 @@ export function EditContribution({
         onExit={onDone}
         exitLabel="Cancel"
         contributionsHref="/requests?view=contributions"
+        onReloadLatest={() => void query.refetch()}
+        onOpenHeld={onOpenHeld}
         done={() => (
           <Button variant="primary" onClick={onDone}>
             Back to my contribution

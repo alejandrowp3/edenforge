@@ -66,6 +66,24 @@ export function draftStore(): Store | null {
   }
 }
 
+/**
+ * Whether this browser keeps what is written now: a blocked, full or
+ * private-mode store can be present and still refuse a write. The answer decides
+ * whether the proposal identity survives a reload, so it is asked, not assumed.
+ */
+export function storageWorks(store: Store | null): boolean {
+  if (!store) return false;
+  const probe = `${prefix}probe`;
+  try {
+    store.setItem(probe, "1");
+    const kept = store.getItem(probe) === "1";
+    store.removeItem(probe);
+    return kept;
+  } catch {
+    return false;
+  }
+}
+
 export function readDraft(
   store: Store | null,
   account: string,

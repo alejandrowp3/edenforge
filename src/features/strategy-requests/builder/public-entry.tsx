@@ -60,9 +60,9 @@ function PublicBuilder({
   const { account, token, request, exit } = handoff;
   const catalog = useQuery(catalogQuery(reference));
   // The current authorized read is the public resolve of the same link: the same contract the page used.
-  const reload: Reload = async () => {
+  const reload: Reload = async (signal) => {
     try {
-      const view = await resolveRequest(token, new AbortController().signal);
+      const view = await resolveRequest(token, signal);
       if (view.status === "closed")
         return { kind: "ended", message: "The requester closed this request." };
       if (view.status === "expired")

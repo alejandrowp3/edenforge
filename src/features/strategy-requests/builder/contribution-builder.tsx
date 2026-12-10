@@ -29,11 +29,15 @@ import type { ContributorCommand } from "../contributor-api";
 import { Field } from "../inputs";
 import { limits } from "../limits";
 import type { ProposalEnvelope, StrategySnapshot } from "../schema";
+import { sameCommandInput } from "../commands";
 import {
   fetchContribution,
   fetchContributions,
+  intentFor,
+  uncertainMessage,
   useContributorCommands,
-  ContributorError,
+  type ContributorOutcome,
+  type Held,
 } from "./contributor-client";
 import {
   affectedSelections,
@@ -58,6 +62,7 @@ import {
   readDraft,
   removeDraft,
   restoreDraft,
+  storageWorks,
   writeDraft,
   type DraftScope,
 } from "./storage";
@@ -81,17 +86,19 @@ export type BuilderTarget =
     };
 
 /** The current authorized read of the request: the public resolve for a new proposal, the author's own read for an edit. */
-export type Reload = () => Promise<
+export type Reload = (signal: AbortSignal) => Promise<
   | { kind: "open"; current: BuilderSnapshot; generation?: string }
   | { kind: "ended"; message: string }
+  /** Edit only: the proposal itself has a newer revision; the author reopens it. */
+  | { kind: "moved" }
 >;
 
 type Notice = {
   tone: "info" | "warning" | "error";
   title?: string;
   message: string;
-  /** Rendered live from the command state, so Retry appears once the attempt is held. */
-  uncertain?: boolean;
+  /** A way forward that the notice offers. */
+  action?: "reload-latest" | "open-existing";
 };
 
 const scopeOf = (target: BuilderTarget): DraftScope =>
@@ -109,13 +116,13 @@ function initialState(account: string, target: BuilderTarget, version: number) {
           draft: restoreDraft(stored),
           proposalId: stored.proposalId,
           restored: true,
-          discarded: false,
+          earlier: null,
         }
       : {
           draft: emptyDraft(version),
           proposalId: newStrategyCommandId(),
           restored: false,
-          discarded: false,
+          earlier: null,
         };
   }
   const base = draftFromEnvelope(
@@ -128,17 +135,34 @@ function initialState(account: string, target: BuilderTarget, version: number) {
       draft: restoreDraft(stored, base),
       proposalId: target.proposalId,
       restored: true,
-      discarded: false,
+      earlier: null,
     };
-  // Local changes made on another revision would overwrite what was saved since: they are not reapplied.
-  if (stored) removeDraft(store, account, scope);
+  // Changes made on an earlier revision are neither applied nor thrown away:
+  // the author chooses, because applying them would overwrite what was saved since.
   return {
     draft: base,
     proposalId: target.proposalId,
     restored: false,
-    discarded: !!stored,
+    earlier: stored,
   };
 }
+
+/** Whether what the server holds (or was sent) is exactly this author's draft. */
+const carries = (
+  draft: Parameters<typeof buildEnvelope>[0],
+  sent: { alias: string; content: unknown },
+) => {
+  const built = buildEnvelope(draft);
+  return (
+    built.ok &&
+    sameCommandInput(
+      { alias: built.alias, content: built.envelope },
+      { alias: sent.alias, content: sent.content },
+    )
+  );
+};
+
+const verbOf = { submit: "send", revise: "save", withdraw: "withdraw" };
 
 export function ContributionBuilder({
   account,
@@ -153,6 +177,8 @@ export function ContributionBuilder({
   contributionsHref,
   stickyTop = "top-0",
   done,
+  onReloadLatest,
+  onOpenHeld,
 }: {
   account: string;
   target: BuilderTarget;
@@ -168,15 +194,21 @@ export function ContributionBuilder({
   stickyTop?: string;
   /** What to offer once the proposal is saved. */
   done: (proposalId: string) => ReactNode;
+  /** Edit only: read the proposal again after a conflict, keeping the author's changes for review. */
+  onReloadLatest?: () => void;
+  /** Where the workspace can open another proposal's unresolved workflow. */
+  onOpenHeld?: (held: Held) => void;
 }) {
   const [start] = useState(() =>
     initialState(account, target, initial.version),
   );
+  const [storageOk] = useState(() => storageWorks(draftStore()));
+  const [earlier, setEarlier] = useState(start.earlier);
   const [draft, dispatch] = useReducer(draftReducer, start.draft);
   const [current, setCurrent] = useState(initial);
   const [phase, setPhase] = useState<
     | { kind: "editing" }
-    | { kind: "sent"; proposalId: string }
+    | { kind: "sent"; proposalId: string; laterKept: boolean }
     | { kind: "ended"; message: string }
   >({ kind: "editing" });
   const [notice, setNotice] = useState<Notice | null>(
@@ -188,26 +220,61 @@ export function ContributionBuilder({
               ? "Your draft for this request was restored from this device."
               : "Your unsaved changes to this proposal were restored from this device.",
         }
-      : start.discarded
-        ? {
-            tone: "warning",
-            message:
-              "Unsaved changes from an older version of this proposal were discarded, because it was saved again since.",
-          }
-        : null,
+      : null,
   );
   const [announcement, setAnnouncement] = useState("");
   const [tried, setTried] = useState(false);
+  /** A review the author owes although the shared list kept its version (the service was restored). */
+  const [forced, setForced] = useState(false);
   const generation = useRef(
     target.mode === "edit" ? target.generation : undefined,
   );
   const commands = useContributorCommands(account);
   const proposalId = start.proposalId;
-  const intent = `${target.mode === "new" ? "submit" : "revise"}:${proposalId}`;
+  const intent = intentFor(
+    target.mode === "new" ? "submit" : "revise",
+    proposalId,
+  );
+  const held = commands.held;
+  const own = held?.intent === intent ? held : undefined;
+  const other =
+    held && held.intent !== intent && held.phase === "uncertain"
+      ? held
+      : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
+  const earlierRef = useRef<HTMLDivElement>(null);
   const aliasRef = useRef<HTMLDivElement>(null);
   const changed = useRef(start.restored);
+  /** The operation this screen last sent, to tell an existing proposal from proof of this draft. */
+  const attempted = useRef<{
+    alias: string;
+    content: unknown;
+    version: number;
+  }>(undefined);
+  const sending = useRef(false);
+  /** Whether the proposal identity this draft is sent under survives a reload. */
+  const [identityKept, setIdentityKept] = useState(storageOk);
+
+  // Everything this screen starts outside the command slot (snapshot reloads,
+  // existence reads) stops with it. A late answer never updates, finishes or
+  // clears anything after the screen, the account or the request is gone.
+  const live = useRef<AbortController | null>(null);
+  const leave = useRef(() => {});
+  useEffect(() => {
+    leave.current = () => commands.abandon(intent);
+  });
+  useEffect(() => {
+    const controller = new AbortController();
+    live.current = controller;
+    return () => {
+      controller.abort();
+      // A send still reading its generation stops with the screen.
+      leave.current();
+    };
+  }, []);
+  const alive = () => !!live.current && !live.current.signal.aborted;
+  const signal = () => live.current?.signal ?? AbortSignal.abort();
 
   const index = useMemo(
     () => indexSnapshot(current.snapshot, current.version),
@@ -224,25 +291,30 @@ export function ContributionBuilder({
     return map;
   }, [draft.slots, forms, catalog]);
   const affected = affectedSelections(draft, index);
-  const review = needsReview(draft, index);
+  const review = needsReview(draft, index) || forced;
   const filled = filledCount(draft);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
 
-  // Kept on this device, scoped to this account and this request or proposal, once the author changed something.
+  const keep = (d = draft) =>
+    writeDraft(draftStore(), account, scopeOf(target), d, {
+      proposalId,
+      ...(target.mode === "edit" ? { baseRevision: target.revision } : {}),
+    });
+
+  // Kept on this device, scoped to this account and this request or proposal,
+  // once the author changed something. Changes from an earlier revision wait for
+  // the author's choice and are never overwritten by this write.
   useEffect(() => {
-    if (!changed.current || phase.kind === "sent") return;
+    if (!changed.current || phase.kind === "sent" || earlier) return;
     const timer = window.setTimeout(() => {
-      writeDraft(draftStore(), account, scopeOf(target), draft, {
-        proposalId,
-        ...(target.mode === "edit" ? { baseRevision: target.revision } : {}),
-      });
+      if (alive()) keep();
     }, 300);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, phase.kind, account]);
+  }, [draft, phase.kind, account, earlier]);
 
   function edit(action: Parameters<typeof draftReducer>[1]) {
     changed.current = true;
@@ -289,20 +361,66 @@ export function ContributionBuilder({
       );
   }
 
-  async function refreshSnapshot(reason: string) {
+  function keepEarlier() {
+    if (!earlier) return;
+    const base = draftFromEnvelope(
+      (target as Extract<BuilderTarget, { mode: "edit" }>).envelope,
+      (target as Extract<BuilderTarget, { mode: "edit" }>).alias,
+      (target as Extract<BuilderTarget, { mode: "edit" }>).proposalVersion,
+    );
+    edit({ type: "replace", draft: restoreDraft(earlier, base) });
+    setEarlier(null);
+    setNotice({
+      tone: "info",
+      message:
+        "Your changes are applied to the latest saved version. Check them before saving.",
+    });
+  }
+
+  function discardEarlier() {
+    removeDraft(draftStore(), account, scopeOf(target));
+    setEarlier(null);
+    setNotice({
+      tone: "info",
+      message: "Your earlier changes were discarded.",
+    });
+  }
+
+  async function refreshSnapshot(reason: string, force = false) {
     try {
-      const next = await reload();
+      const next = await reload(signal());
+      if (!alive()) return;
       if (next.kind === "ended") {
         setPhase({ kind: "ended", message: next.message });
         return;
       }
+      if (next.kind === "moved") {
+        keep();
+        setNotice({
+          tone: "warning",
+          message:
+            "This proposal was saved somewhere else since you opened it. Load the latest version: your changes here are kept for you to review.",
+          action: "reload-latest",
+        });
+        return;
+      }
+      // A different recovery generation means the service was restored: the
+      // author looks again before anything is sent against it.
+      if (
+        next.generation &&
+        generation.current &&
+        next.generation !== generation.current
+      )
+        force = true;
       if (next.generation) generation.current = next.generation;
+      if (force) setForced(true);
       setCurrent(next.current);
       setNotice({ tone: "warning", message: reason });
       requestAnimationFrame(() =>
         reviewRef.current?.focus({ preventScroll: false }),
       );
     } catch {
+      if (!alive()) return;
       setNotice({
         tone: "error",
         message:
@@ -311,78 +429,152 @@ export function ContributionBuilder({
     }
   }
 
+  /** The proposal ends here only for its own receipt; whether the draft goes depends on what was sent. */
+  function finish(saved: string, sentDraft: boolean) {
+    if (!alive() || saved !== proposalId) return;
+    if (sentDraft) removeDraft(draftStore(), account, scopeOf(target));
+    // Changes made after the attempt that was saved stay on this device.
+    else keep();
+    changed.current = false;
+    setNotice(null);
+    setPhase({ kind: "sent", proposalId: saved, laterKept: !sentDraft });
+  }
+
   async function settle() {
-    const outcome = await commands.reconcile();
-    if (outcome.status === "reconciled") {
-      if (outcome.committed) finish(outcome.proposalId);
-      else
-        setNotice({
-          tone: "info",
+    const outcome = await commands.reconcile(intent);
+    if (!alive()) return;
+    if (outcome.status === "failed")
+      return setNotice({ tone: "error", message: outcome.message });
+    if (outcome.status !== "reconciled") return;
+    if (outcome.verdict === "committed")
+      return finish(
+        outcome.proposalId,
+        outcome.sent.kind !== "withdraw" && carries(draft, outcome.sent),
+      );
+    if (outcome.verdict === "absent")
+      return setNotice({
+        tone: "info",
+        message:
+          target.mode === "new"
+            ? "Your proposal isn’t on the server yet. If that attempt is still being processed it may still arrive; sending again can’t create a second copy."
+            : "Your change isn’t on the server yet. If that attempt is still being processed it may still arrive; saving again can’t apply it twice.",
+      });
+    keep();
+    return target.mode === "new"
+      ? setNotice({
+          tone: "warning",
           message:
-            "It wasn’t saved. Nothing reached the requester; you can send it again.",
+            "A proposal from this draft exists, but it isn’t what this attempt carried, so we can’t say your latest changes were saved. Open it in My contributions to check.",
+          action: "open-existing",
+        })
+      : setNotice({
+          tone: "warning",
+          message:
+            "This proposal changed after your attempt, so we can’t tell whether your change was saved. Load the latest version: your changes here are kept for you to review.",
+          action: "reload-latest",
         });
-    } else if (outcome.status === "failed")
+  }
+
+  /** Another proposal's unknown outcome, settled for that proposal only. */
+  async function settleOther() {
+    if (!other) return;
+    const outcome = await commands.reconcile(other.intent);
+    if (!alive()) return;
+    if (outcome.status === "failed")
+      return setNotice({ tone: "error", message: outcome.message });
+    if (outcome.status !== "reconciled") return;
+    setNotice({
+      tone: outcome.verdict === "committed" ? "info" : "warning",
+      message:
+        outcome.verdict === "committed"
+          ? "Your earlier change to the other proposal was saved. You can send this one now."
+          : outcome.verdict === "absent"
+            ? "Your earlier change to the other proposal isn’t on the server yet. Open it from My contributions to try again."
+            : "The other proposal changed since, so that earlier attempt can’t be confirmed. Open it from My contributions to review it.",
+    });
+  }
+
+  async function existing() {
+    try {
+      const read = await fetchContribution(account, proposalId, signal());
+      if (!alive()) return;
+      const sent = attempted.current;
+      if (
+        sent &&
+        read.state === "active" &&
+        read.snapshotVersion === sent.version &&
+        sameCommandInput(
+          { alias: read.alias, content: read.content },
+          { alias: sent.alias, content: sent.content },
+        )
+      )
+        return finish(proposalId, carries(draft, sent));
+      keep();
+      setNotice({
+        tone: "warning",
+        message:
+          "A proposal from this draft was already sent, but it doesn’t match your latest changes. Edit it from My contributions to update it.",
+        action: "open-existing",
+      });
+    } catch {
+      if (!alive()) return;
       setNotice({
         tone: "error",
         message:
-          "We still couldn’t check what was saved. The attempt is kept; try again when the connection is back.",
-        uncertain: true,
+          "A proposal from this draft was already sent, but it couldn’t be read right now. Check My contributions.",
+        action: "open-existing",
       });
+    }
   }
 
-  function uncertainActions() {
-    return (
-      <>
-        {commands.canRetry && (
-          <Button onClick={() => void retry()} disabled={commands.busy}>
-            Try the same attempt again
-          </Button>
-        )}
-        <Button onClick={() => void settle()} disabled={commands.busy}>
-          Check what was saved
-        </Button>
-      </>
-    );
-  }
-
-  function finish(saved: string) {
-    removeDraft(draftStore(), account, scopeOf(target));
-    changed.current = false;
-    setNotice(null);
-    setPhase({ kind: "sent", proposalId: saved });
-  }
-
-  async function handle(outcome: Awaited<ReturnType<typeof commands.run>>) {
-    if (outcome.status === "busy") return;
-    if (outcome.status === "ok") return finish(outcome.result.proposalId);
-    if (outcome.status === "uncertain")
-      return setNotice({
-        tone: "warning",
-        title: "We couldn’t confirm that",
-        message: outcome.message,
-        uncertain: true,
-      });
-    if (outcome.status === "blocked")
-      return setNotice({
-        tone: "warning",
-        message: outcome.message,
-        uncertain: true,
-      });
+  async function handle(outcome: ContributorOutcome) {
+    if (!alive()) return;
+    switch (outcome.status) {
+      case "busy":
+        return;
+      case "ok":
+        return finish(
+          outcome.result.proposalId,
+          outcome.sent.kind !== "withdraw" && carries(draft, outcome.sent),
+        );
+      case "uncertain":
+        // The held attempt's own notice says so, with its retry.
+        return setNotice(null);
+      case "not-sent":
+        return outcome.interrupted
+          ? undefined
+          : setNotice({ tone: "error", message: outcome.message });
+      case "blocked":
+        return setNotice({ tone: "warning", message: outcome.message });
+    }
     switch (outcome.code) {
       case "snapshot-stale":
         return refreshSnapshot(contributorMessage("snapshot-stale"));
       case "stale-generation":
         generation.current = undefined;
-        return setNotice({ tone: "warning", message: outcome.message });
-      case "proposal-exists": {
-        // A draft sent earlier from this device under the same identity: read it rather than send it twice.
-        try {
-          await fetchContribution(account, proposalId);
-          return finish(proposalId);
-        } catch {
-          return setNotice({ tone: "error", message: outcome.message });
+        if (target.mode === "edit") {
+          keep();
+          return setNotice({
+            tone: "warning",
+            message:
+              "EdenForge was restored since you opened this proposal. Load the latest version before saving: your changes here are kept for you to review.",
+            action: "reload-latest",
+          });
         }
-      }
+        return refreshSnapshot(
+          "EdenForge was restored since you started. Check your team against the request as it is now, then send again.",
+          true,
+        );
+      case "proposal-conflict":
+        keep();
+        return setNotice({
+          tone: "warning",
+          message:
+            "This proposal was saved somewhere else since you opened it. Load the latest version: your changes here are kept for you to review.",
+          action: "reload-latest",
+        });
+      case "proposal-exists":
+        return existing();
       case "request-closed":
       case "request-unavailable":
         return setPhase({ kind: "ended", message: outcome.message });
@@ -393,11 +585,11 @@ export function ContributionBuilder({
 
   async function retry() {
     setNotice(null);
-    await handle(await commands.retry());
+    await handle(await commands.retry(intent));
   }
 
   async function send() {
-    if (commands.busy) return;
+    if (commands.busy || sending.current) return;
     setTried(true);
     const built = buildEnvelope(draft);
     if (!built.ok) {
@@ -412,26 +604,15 @@ export function ContributionBuilder({
         });
       return;
     }
+    if (earlier) {
+      earlierRef.current?.focus();
+      return;
+    }
     if (review) {
       reviewRef.current?.focus();
       return;
     }
     setNotice(null);
-    if (!generation.current) {
-      try {
-        generation.current = (
-          await fetchContributions(account, undefined)
-        ).generation;
-      } catch (error) {
-        return setNotice({
-          tone: "error",
-          message:
-            error instanceof ContributorError
-              ? contributorMessage(error.code)
-              : "Your proposal couldn’t be sent. Check your connection and try again. Your draft is kept.",
-        });
-      }
-    }
     const operation: ContributorCommand["operation"] =
       target.mode === "new"
         ? {
@@ -452,7 +633,33 @@ export function ContributionBuilder({
             alias: built.alias,
             content: built.envelope,
           };
-    await handle(await commands.run(intent, generation.current, operation));
+    attempted.current = {
+      alias: built.alias,
+      content: built.envelope,
+      version: index.version,
+    };
+    // The identity goes on the device before anything leaves it, so a reload
+    // after an unknown outcome sends under the same proposal and the server's
+    // proposal-exists check prevents a second copy. Only ids and text are kept.
+    // An edit's text is kept the same way, so leaving after an unknown outcome
+    // loses nothing the author wrote.
+    const kept = keep();
+    if (target.mode === "new") setIdentityKept(kept);
+    sending.current = true;
+    try {
+      const outcome = await commands.run(intent, async (claim) => {
+        // Read under the workflow's own claim: the account cleanup aborts it,
+        // and a second click finds the claim instead of a second lookup.
+        if (!generation.current)
+          generation.current = (
+            await fetchContributions(account, undefined, claim)
+          ).generation;
+        return { generation: generation.current, operation };
+      });
+      await handle(outcome);
+    } finally {
+      sending.current = false;
+    }
   }
 
   if (phase.kind === "sent")
@@ -474,6 +681,20 @@ export function ContributionBuilder({
           can edit or withdraw it from My contributions while the request is
           open.
         </p>
+        {phase.laterKept && (
+          <p
+            data-later-kept
+            className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
+          >
+            What was saved is the attempt you sent earlier. Changes you made
+            after it weren’t part of it; they are still in your draft on this
+            device
+            {target.mode === "new"
+              ? ", and you can apply them by editing the proposal from My contributions"
+              : ""}
+            .
+          </p>
+        )}
         <div className="flex flex-wrap justify-center gap-2">
           {done(phase.proposalId)}
         </div>
@@ -509,7 +730,8 @@ export function ContributionBuilder({
   const keptSteps =
     kept.guidance?.phases.reduce((n, p) => n + p.steps.length, 0) ?? 0;
   const keptVideos = kept.videos?.length ?? 0;
-  const status = commands.sending
+  const sendingNow = !!own && own.phase !== "uncertain";
+  const status = sendingNow
     ? "Sending…"
     : tried && filled === 0
       ? "Choose at least one character to send."
@@ -517,7 +739,9 @@ export function ContributionBuilder({
         ? "Add an alias to send."
         : review
           ? "Review the updated character list before sending."
-          : "Draft kept on this device · private to the requester";
+          : storageOk
+            ? "Draft kept on this device · private to the requester"
+            : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -549,16 +773,108 @@ export function ContributionBuilder({
           </p>
         </div>
 
+        {!storageOk && (
+          <InlineNotice tone="info" live={false}>
+            This browser isn’t keeping drafts on this device, so a reload loses
+            this draft and can’t recognise an attempt that was already sent.
+            Keep this page open until your proposal is sent.
+          </InlineNotice>
+        )}
+
+        {earlier && (
+          <div
+            ref={earlierRef}
+            tabIndex={-1}
+            data-earlier
+            className="flex flex-col gap-3 rounded-md border border-[color-mix(in_oklab,var(--ef-warning)_35%,transparent)] bg-warning-tint px-4 py-3.5 font-sans text-[14px] focus:outline-2 focus:outline-offset-2 focus:outline-focus"
+          >
+            <p className="font-semibold text-text">
+              You have changes on this device from an earlier version of this
+              proposal.
+            </p>
+            <p className="text-text-2">
+              It was saved again since, so they weren’t applied. Keep them to
+              review them on top of the latest version, or discard them.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={keepEarlier}>
+                Keep my changes
+              </Button>
+              <Button onClick={discardEarlier}>Discard them</Button>
+            </div>
+          </div>
+        )}
+
+        {own?.phase === "uncertain" && (
+          <InlineNotice
+            tone="warning"
+            title="We couldn’t confirm that"
+            live={false}
+            actions={
+              <>
+                {commands.canRetry(intent) && (
+                  <Button onClick={() => void retry()} disabled={commands.busy}>
+                    Try the same attempt again
+                  </Button>
+                )}
+                <Button onClick={() => void settle()} disabled={commands.busy}>
+                  Check what was saved
+                </Button>
+              </>
+            }
+          >
+            {uncertainMessage}
+            {!identityKept &&
+              " This browser couldn’t keep the draft, so don’t reload: settle it here."}
+          </InlineNotice>
+        )}
+
+        {other && (
+          <InlineNotice
+            tone="warning"
+            title="An earlier change isn’t confirmed"
+            live={false}
+            actions={
+              <>
+                {onOpenHeld && other.kind !== "submit" && (
+                  <Button onClick={() => onOpenHeld(other)}>
+                    Open that proposal
+                  </Button>
+                )}
+                <Button
+                  onClick={() => void settleOther()}
+                  disabled={commands.busy}
+                >
+                  Check what was saved
+                </Button>
+              </>
+            }
+          >
+            Your attempt to {verbOf[other.kind]} another proposal hasn’t been
+            accounted for. Nothing new can be sent until it is; this draft is
+            untouched.
+          </InlineNotice>
+        )}
+
         {notice && (
           <InlineNotice
             tone={notice.tone}
             title={notice.title}
-            actions={notice.uncertain ? uncertainActions() : undefined}
-            onDismiss={
-              commands.uncertain && notice.uncertain
-                ? undefined
-                : () => setNotice(null)
+            actions={
+              notice.action === "reload-latest" && onReloadLatest ? (
+                <Button variant="primary" onClick={onReloadLatest}>
+                  Load the latest version
+                </Button>
+              ) : notice.action === "open-existing" ? (
+                <a
+                  href={`/requests?p=${encodeURIComponent(proposalId)}`}
+                  className="inline-flex h-11 items-center rounded-md px-3 font-sans text-[15px] font-medium text-gold-ink hover:bg-secondary"
+                >
+                  Open it in My contributions
+                </a>
+              ) : undefined
             }
+            onDismiss={() => setNotice(null)}
           >
             {notice.message}
           </InlineNotice>
@@ -572,8 +888,9 @@ export function ContributionBuilder({
             className="flex flex-col gap-3 rounded-md border border-[color-mix(in_oklab,var(--ef-warning)_35%,transparent)] bg-warning-tint px-4 py-3.5 font-sans text-[14px] focus:outline-2 focus:outline-offset-2 focus:outline-focus"
           >
             <p className="font-semibold text-text">
-              The requester updated the characters they share (v
-              {draft.reviewedVersion} → v{index.version}).
+              {draft.reviewedVersion !== index.version
+                ? `The requester updated the characters they share (v${draft.reviewedVersion} → v${index.version}).`
+                : "Check your team against the request as it is now."}
             </p>
             {affected.length > 0 ? (
               <>
@@ -622,6 +939,7 @@ export function ContributionBuilder({
                 variant="primary"
                 onClick={() => {
                   edit({ type: "reviewed", version: index.version });
+                  setForced(false);
                   setAnnouncement(
                     `Reviewed against snapshot v${index.version}.`,
                   );
@@ -765,7 +1083,7 @@ export function ContributionBuilder({
           <Button
             variant="primary"
             onClick={() => void send()}
-            loading={commands.sending}
+            loading={sendingNow}
             disabled={commands.busy}
             icon={<Send size={16} aria-hidden="true" />}
             className="h-12 shrink-0 px-5 text-[15.5px]"

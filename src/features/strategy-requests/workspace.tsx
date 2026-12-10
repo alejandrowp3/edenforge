@@ -216,6 +216,9 @@ function Workspace() {
           account={account}
           proposalId={proposalId}
           onDone={() => showContribution(proposalId)}
+          onOpenHeld={(held) =>
+            showContribution(held.proposalId, held.kind === "revise")
+          }
         />
       </Page>
     );
@@ -228,6 +231,9 @@ function Workspace() {
           proposalId={proposalId}
           onBack={() => showContribution(null)}
           onEdit={() => showContribution(proposalId, true)}
+          onOpenHeld={(held) =>
+            showContribution(held.proposalId, held.kind === "revise")
+          }
         />
       </Page>
     );

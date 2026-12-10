@@ -40,7 +40,10 @@ function service(request) {
   const proposals = new Map();
   const receipts = new Map();
   const log = { commands: [], reads: [] };
-  const control = { failNext: null };
+  // listDelay/postDelay hold an answer; readFail answers a proposal read with "404" or a dropped connection ("abort");
+  // onPost runs before a command is answered (the journey reads the device's storage there).
+  const control = { failNext: null, listDelay: 0, postDelay: 0, readFail: new Map(), onPost: null };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let handle = 0;
   const now = () => new Date().toISOString();
   const statusOf = (p) => (p.state === "withdrawn" ? "withdrawn" : request.status === "open" ? "active" : `request-${request.status}`);
@@ -110,12 +113,21 @@ function service(request) {
       return route.fulfill({ json: { generation, openLimit: 3, retainedLimit: 20, unread: 0, requests: [] } });
     if (url.pathname === "/api/strategy-requests/contributions" && request_.method() === "GET") {
       log.reads.push(url.pathname + url.search);
+      if (control.listDelay) {
+        const delay = control.listDelay;
+        control.listDelay = 0;
+        await wait(delay);
+      }
       const contributions = [...proposals.values()].filter((p) => p.account === account).reverse().map(row);
       return route.fulfill({ json: { generation, contributions, nextBefore: null, perRequestLimit: 3 } });
     }
     if (url.pathname.startsWith("/api/strategy-requests/contributions/") && request_.method() === "GET") {
       log.reads.push(url.pathname);
-      const p = proposals.get(decodeURIComponent(url.pathname.split("/").pop()));
+      const wanted = decodeURIComponent(url.pathname.split("/").pop());
+      const failing = control.readFail.get(wanted);
+      if (failing === "abort") return route.abort("failed");
+      if (failing === "404") return route.fulfill({ status: 404, json: { error: "proposal-unavailable" } });
+      const p = proposals.get(wanted);
       if (!p || p.account !== account) return route.fulfill({ status: 404, json: { error: "proposal-unavailable" } });
       const r = row(p);
       delete r.requestSnapshotVersion;
@@ -135,6 +147,12 @@ function service(request) {
       const body = JSON.parse(raw);
       const command = body.command;
       log.commands.push({ raw, account, url: url.href, referer: request_.headers().referer ?? null, command });
+      if (control.onPost) await control.onPost(command);
+      // "502-before-commit": the gateway failed before the service ran; nothing changed.
+      if (control.failNext === "502-before-commit") {
+        control.failNext = null;
+        return route.fulfill({ status: 502, body: "Bad gateway" });
+      }
       const seen = receipts.get(command.commandId);
       let status, json;
       if (seen) {
@@ -159,6 +177,7 @@ function service(request) {
           [status, json] = [200, receipt];
         }
       }
+      if (control.postDelay) await wait(control.postDelay);
       const fail = control.failNext;
       control.failNext = null;
       // "after-commit": the change landed but the answer was lost — the outcome is unknown to the browser.
@@ -167,7 +186,39 @@ function service(request) {
     }
     return null;
   }
-  return { handler, log, control, proposals, generation };
+  /** A proposal this account already has, as if sent earlier. */
+  function seed(account, name, formId) {
+    const p = {
+      account,
+      proposalId: uuidv7(),
+      handle: ++handle,
+      alias: "Synthetic Strategist",
+      content: {
+        version: 1,
+        team: {
+          version: 1,
+          name,
+          slots: [{ assignment: { formId } }, ...Array.from({ length: 5 }, () => ({ assignment: null }))],
+          sidekicks: { main: null, sub: null },
+        },
+      },
+      snapshotVersion: request.snapshotVersion,
+      revision: 1,
+      state: "active",
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    proposals.set(p.proposalId, p);
+    return p.proposalId;
+  }
+  /** Another device of the same author saves a different version. */
+  function elsewhere(proposalId, name) {
+    const p = proposals.get(proposalId);
+    p.content = { ...p.content, team: { ...p.content.team, name } };
+    p.revision += 1;
+    p.updatedAt = now();
+  }
+  return { handler, log, control, proposals, generation, seed, elsewhere };
 }
 
 async function start({ width = 1280, height = 900, account = "acct-a" } = {}) {
@@ -208,7 +259,7 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
   if (consoleOk) {
     // A deliberately lost answer (502) is the browser's own console line, not the page's.
-    const unexpected = ctx.problems.console.filter((l) => !/502|Bad Gateway|409|404/.test(l));
+    const unexpected = ctx.problems.console.filter((l) => !/502|Bad Gateway|409|404|ERR_FAILED/.test(l));
     check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
   }
   check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
@@ -369,7 +420,10 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
   check((await page.getByLabel("Team name").inputValue()) === "Barrier break", "edit: the stored proposal is loaded without the link");
   await page.getByLabel("Why this team?").fill("Updated: keep the burst for phase three.");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 }).catch(async (e) => {
+    console.log("DUMP", (await page.locator("main").innerText()).slice(0, 2500), JSON.stringify(api.log.commands.map((c) => c.command.operation.kind)));
+    throw e;
+  });
   const revise = api.log.commands.at(-1).command.operation;
   check(revise.kind === "revise" && revise.expectedRevision === 1 && !("token" in revise), "edit: a revise at the expected revision, with no capability");
   check(revise.content.guidance !== undefined, "edit: guidance written elsewhere is preserved");
@@ -408,6 +462,224 @@ const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
   check((await page.locator("[aria-label='Formation']").count()) === 0, "A→B→A: the first account does not regain its active builder");
   check(await page.getByRole("button", { name: "Start contributing" }).isVisible(), "A→B→A: contributing needs a new explicit start");
   await finish(ctx, "account change");
+}
+
+/* ---------------------------------------------------------------- PR 38 review: F38-1 pending command ownership */
+const requestsPage = (ctx, query) => ctx.page.goto(`${origin}/requests?${query}`);
+const formation = (page) => page.locator("[aria-label='Formation']");
+const refocus = (page) => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+{
+  const ctx = await start();
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Team A", f1);
+  const B = api.seed("acct-a", "Team B", f2);
+  await requestsPage(ctx, `p=${A}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByLabel("Why this team?").fill("My edit of A");
+  api.control.failNext = "after-commit";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Try the same attempt again" }).waitFor({ timeout: 20000 });
+  check(api.proposals.get(A).revision === 2, "F38-1: the edit of A committed on the server, unknown to the browser");
+  // Away from A, to B.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByText("We couldn’t confirm your last edit").waitFor({ timeout: 20000 });
+  check(true, "F38-1: A's own page offers to resume its unresolved edit");
+  await page.getByRole("button", { name: "My contributions", exact: true }).click();
+  await page.getByText("Team B", { exact: true }).click();
+  await page.getByText("An earlier change isn’t confirmed").waitFor({ timeout: 20000 }).catch(async (e) => {
+    console.log("DUMP", page.url(), (await page.locator("main").innerText()).slice(0, 1500));
+    throw e;
+  });
+  check((await page.getByText("We couldn’t confirm your last edit").count()) === 0, "F38-1: B does not present A's outcome as its own");
+  check((await page.getByRole("button", { name: "Try the same attempt again" }).count()) === 0, "F38-1: B offers no retry of A's command");
+  await page.getByRole("button", { name: "Edit proposal" }).click();
+  await formation(page).waitFor({ timeout: 20000 });
+  await page.getByLabel("Why this team?").fill("My edit of B");
+  await page.waitForTimeout(400);
+  const before = api.log.commands.length;
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("An earlier attempt hasn’t been accounted for yet").waitFor({ timeout: 20000 });
+  check(api.log.commands.length === before, "F38-1: nothing is sent for B while A is unresolved");
+  check((await page.getByText("Proposal updated").count()) === 0, "F38-1: A's receipt is never B's success");
+  const draftB = await page.evaluate((id) => Object.keys(localStorage).some((k) => k.endsWith(`p:${id}`)), B);
+  check(draftB, "F38-1: B's draft is kept");
+  check(api.proposals.get(B).revision === 1, "F38-1: B is unchanged on the server");
+  // The way back to A's workflow.
+  await page.getByRole("button", { name: "Open that proposal" }).click();
+  await formation(page).waitFor({ timeout: 20000 });
+  await page.getByRole("button", { name: "Try the same attempt again" }).waitFor({ timeout: 20000 });
+  await page.screenshot({ path: path.join(shots, "review-resume-a-1280.png") });
+  await page.getByRole("button", { name: "Try the same attempt again" }).click();
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  const sentA = api.log.commands.filter((c) => c.command.operation.proposalId === A);
+  check(sentA.length === 2 && sentA[0].raw === sentA[1].raw, "F38-1: A's retry replays A's exact command");
+  check(api.proposals.get(A).revision === 2 && api.proposals.get(B).revision === 1, "F38-1: no duplicate change, B untouched");
+  await finish(ctx, "F38-1 ownership");
+}
+
+/* ---------------------------------------------------------------- F38-2 durable identity and honest reconciliation */
+{
+  const ctx = await start();
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Durable");
+  let storedAtPost = null;
+  api.control.onPost = async () => {
+    storedAtPost = await page.evaluate(() =>
+      Object.entries(localStorage).find(([k]) => k.startsWith("edenforge-contribution-draft"))?.[1] ?? null,
+    );
+  };
+  api.control.failNext = "after-commit";
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  await page.getByRole("button", { name: "Try the same attempt again" }).waitFor({ timeout: 20000 });
+  api.control.onPost = null;
+  const sentId = api.log.commands[0].command.operation.proposalId;
+  check(storedAtPost && JSON.parse(storedAtPost).proposalId === sentId, "F38-2: the proposal identity is on the device before the first POST");
+  check(storedAtPost && !storedAtPost.includes(ctx.request.token) && !/commandId|"token"|"snapshot"/.test(storedAtPost), "F38-2: no capability, command or snapshot is stored");
+  // Reload loses the held command but not the identity; later changes are not claimed as saved.
+  await page.reload();
+  await page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
+  await page.getByRole("button", { name: "Start contributing" }).click();
+  await page.getByText("Your draft for this request was restored").waitFor({ timeout: 15000 });
+  await page.getByLabel("Why this team?").fill("A later change");
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  await page.getByText("already sent, but it doesn’t match your latest changes").waitFor({ timeout: 20000 });
+  const resend = api.log.commands.at(-1).command.operation;
+  check(resend.proposalId === sentId, "F38-2: the reload re-sends under the same proposal identity");
+  check(api.proposals.size === 1, "F38-2: no second proposal");
+  check((await page.getByText("Proposal sent").count()) === 0, "F38-2: an existing proposal is not proof the latest draft was saved");
+  check(await page.getByRole("link", { name: "Open it in My contributions" }).isVisible(), "F38-2: the existing proposal can be opened");
+  await finish(ctx, "F38-2 identity");
+}
+{
+  // A higher revision made elsewhere is not the held edit's success.
+  const ctx = await start();
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Team A", f1);
+  await requestsPage(ctx, `p=${A}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByLabel("Why this team?").fill("My careful edit");
+  api.control.failNext = "502-before-commit";
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Check what was saved" }).waitFor({ timeout: 20000 });
+  api.elsewhere(A, "Renamed on another device");
+  await page.getByRole("button", { name: "Check what was saved" }).click();
+  await page.getByText("we can’t tell whether your change was saved").waitFor({ timeout: 20000 });
+  check((await page.getByText("Proposal updated").count()) === 0, "F38-2: a moved revision is reported as uncertain, not as saved");
+  await page.getByRole("button", { name: "Load the latest version" }).click();
+  await page.locator("[data-earlier]").waitFor({ timeout: 20000 });
+  await page.screenshot({ path: path.join(shots, "review-earlier-changes-1280.png") });
+  check((await page.getByLabel("Team name").inputValue()) === "Renamed on another device", "F38-2: the latest version is loaded");
+  await page.getByRole("button", { name: "Keep my changes" }).click();
+  check((await page.getByLabel("Why this team?").inputValue()) === "My careful edit", "F38-4: the author's changes were kept, not discarded");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 });
+  check(api.log.commands.at(-1).command.operation.expectedRevision === 2, "F38-4: saved against the reviewed latest revision");
+  await finish(ctx, "F38-2 attribution");
+}
+{
+  // An edit conflict offers the latest version without overwriting it or dropping the author's work.
+  const ctx = await start();
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Team A", f1);
+  await requestsPage(ctx, `p=${A}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByLabel("Why this team?").fill("Edit that will conflict");
+  api.elsewhere(A, "Saved elsewhere first");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("saved somewhere else since you opened it").waitFor({ timeout: 20000 });
+  check(api.proposals.get(A).content.team.name === "Saved elsewhere first", "F38-4: the newer revision was not overwritten");
+  await page.getByRole("button", { name: "Load the latest version" }).click();
+  await page.locator("[data-earlier]").waitFor({ timeout: 20000 });
+  await page.getByRole("button", { name: "Discard them" }).click();
+  check((await page.getByLabel("Why this team?").inputValue()) === "", "F38-4: discarding is the author's explicit choice");
+  await finish(ctx, "F38-4 conflict");
+}
+
+/* ---------------------------------------------------------------- F38-3 account and async lifecycle */
+{
+  const ctx = await start();
+  const { page, api, state } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Slow network");
+  api.control.listDelay = 2500;
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  await page.waitForTimeout(300);
+  const switchTo = async (id) => {
+    state.session = person(id);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByText(`Signed in as Traveller ${id}`).waitFor({ timeout: 15000 });
+  };
+  await switchTo("acct-b");
+  await page.waitForTimeout(3000);
+  check(api.log.commands.length === 0, "F38-3: a delayed generation read followed by A→B starts no command");
+  await switchTo("acct-a");
+  await page.waitForTimeout(500);
+  check(api.log.commands.length === 0, "F38-3: …and A→B→A does not resume it");
+  check((await formation(page).count()) === 0, "F38-3: A does not regain its active builder");
+  // Leaving the builder while the read is still out.
+  api.control.listDelay = 2500;
+  await page.getByRole("button", { name: "Start contributing" }).click();
+  await formation(page).waitFor({ timeout: 20000 });
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.waitForTimeout(3000);
+  check(api.log.commands.length === 0, "F38-3: leaving during the generation read starts no command");
+  await finish(ctx, "F38-3 lifecycle");
+}
+
+/* ---------------------------------------------------------------- F38-4 authoritative reads and pinned withdrawal */
+{
+  const ctx = await start();
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Gone Team", f1);
+  await requestsPage(ctx, `p=${A}`);
+  await page.getByRole("button", { name: "Withdraw" }).waitFor({ timeout: 30000 });
+  api.control.readFail.set(A, "404");
+  await page.waitForTimeout(5300);
+  await refocus(page);
+  await page.getByText("This proposal isn’t available").waitFor({ timeout: 15000 });
+  check((await page.getByRole("button", { name: "Withdraw" }).count()) === 0 && (await page.getByRole("button", { name: "Edit proposal" }).count()) === 0, "F38-4: a 404 retires the controls");
+  check((await page.getByText("Gone Team").count()) === 0, "F38-4: a 404 retires the private content");
+
+  const B = api.seed("acct-a", "Kept Team", f2);
+  await requestsPage(ctx, `p=${B}`);
+  await page.getByRole("button", { name: "Withdraw" }).waitFor({ timeout: 30000 });
+  api.control.readFail.set(B, "abort");
+  await page.waitForTimeout(5300);
+  await refocus(page);
+  await page.getByText("This may be out of date").waitFor({ timeout: 15000 });
+  check(await page.getByRole("heading", { name: "Kept Team" }).first().isVisible(), "F38-4: a transport failure keeps what was read, labelled");
+  api.control.readFail.delete(B);
+
+  // The confirmation covers the revision it was opened for.
+  const C = api.seed("acct-a", "Pinned Team", f3);
+  await requestsPage(ctx, `p=${C}`);
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await page.getByRole("dialog").waitFor();
+  api.elsewhere(C, "Changed while confirming");
+  await page.waitForTimeout(5300);
+  await refocus(page);
+  await page.getByRole("heading", { name: "Changed while confirming" }).first().waitFor({ timeout: 15000 });
+  const sentBefore = api.log.commands.length;
+  await page.getByRole("dialog").getByRole("button", { name: "Withdraw" }).click();
+  await page.getByText("changed while you were confirming").waitFor({ timeout: 15000 });
+  check(api.log.commands.length === sentBefore, "F38-4: a confirmation for an older revision sends nothing");
+  check(api.proposals.get(C).state === "active", "F38-4: the newer revision was not withdrawn");
+  // Without a refresh in between, the server's revision check refuses it.
+  const D = api.seed("acct-a", "Raced Team", f4);
+  await requestsPage(ctx, `p=${D}`);
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await page.getByRole("dialog").waitFor();
+  api.elsewhere(D, "Raced elsewhere");
+  await page.getByRole("dialog").getByRole("button", { name: "Withdraw" }).click();
+  await page.getByText("changed since you opened it").waitFor({ timeout: 15000 });
+  check(api.log.commands.at(-1).command.operation.expectedRevision === 1, "F38-4: the withdrawal carried the confirmed revision");
+  check(api.proposals.get(D).state === "active", "F38-4: nothing newer was withdrawn");
+  await finish(ctx, "F38-4 reads and withdrawal");
 }
 
 /* ---------------------------------------------------------------- 5. layouts and targets */
