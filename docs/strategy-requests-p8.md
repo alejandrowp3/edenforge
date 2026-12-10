@@ -65,7 +65,9 @@ P8-B places the P8-A editors in P7's contribution builder: in a new proposal (`/
 - An empty slot reads "empty"; a form the catalog does not know stays a filled slot (`actorOptions` in `builder/present.ts`).
 - The rule applies the same way to rebase, restoration, conflict recovery and reload:
   - `guidanceBase` is stored with the guidance, so a pending review survives a reload.
-  - A stored draft without it is compared with the saved formation (when editing) or with an empty formation (a new proposal). This is a conservative re-review, never a silent pass.
+  - The review point belongs to the guidance it was stored with (F40-1). When the stored guidance is missing or malformed, the guidance restored from the server keeps its own base (the saved formation when editing, an empty formation for a new proposal); a review point stored for other guidance is never applied to it.
+  - Stored guidance whose review point is missing or malformed restores with an unknown review point, so every step that names a slot, filled or empty, asks for review. Actor references are never rewritten.
+  - Missing guidance (P7 entry) and an explicitly cleared strategy (`{ phases: [] }`) stay distinct: the second stays cleared.
   - The team review ("I’ve reviewed my team") and the guidance review are separate.
 
 **Video validity at an explicit send (gate B).** The builder no longer relies on `onValidityChange` alone. `VideoAttachmentsEditor` takes a `handle` (`VideoEditorHandle`).
@@ -80,8 +82,11 @@ P8-B places the P8-A editors in P7's contribution builder: in a new proposal (`/
 
 - The builder stores the outcome at once: later changes are kept at the confirmed revision, or the drafts are removed if nothing else changed. It then holds the switch to the confirmation.
 - A notice says the earlier send was saved and that the typed input is not. Its Continue re-checks the editor and points at the field still to resolve.
-- Send is refused while the notice is up. Edits made meanwhile keep being stored against the confirmed revision.
+- Send is visibly disabled while the notice is up, and the status line says the proposal is already saved and Continue is needed (F40-3).
+- Every edit made meanwhile is stored at once against the confirmed revision, inside `edit()`, not after the 300 ms debounce that leaving the screen cancels (F40-2). Nothing is written once the screen or the account is gone.
+- If this browser refuses that write, nothing claims the changes were kept: the screen holds with a notice that they could not be kept so the author can copy them, and the receipt then says they were not kept (`data-later-not-kept`).
 - Leaving the screen loses only the typed text, which was never reported as saved.
+- A send that finds an invalid field inside the collapsed Videos section opens it before focusing the field (F40-3).
 
 **Draft persistence (gate C).** Guidance and video edits go through the builder's `edit()`, so the `latest` ref used by sends and receipts is always current. `storage.ts` adds three optional fields: `guidance` (in its draft form, so a step may still be empty), `videos`, and `guidanceBase`, which is written only together with guidance.
 
@@ -93,6 +98,8 @@ P8-B places the P8-A editors in P7's contribution builder: in a new proposal (`/
 **Reader.** The My contributions detail shows the guidance with `PhaseList` (actors read from the saved formation; actors on empty slots are omitted). Each video is a `VideoCard`, which loads nothing from YouTube until its own Play.
 
 Not done here (P9 and later): requester review, unread and hidden states, Save to my teams. Individually collapsible steps were not added: the phase list already collapses by phase, and no long-strategy case needed more. `new-request.tsx` is unchanged.
+
+**Deferred to the design and release review (not blocking R1):** compact sticky formation during long mobile strategies; individually collapsible steps; reader action-bar density at 320 px; duplicate team-name presentation; real catalog portraits and real-device validation.
 
 ## Verification
 

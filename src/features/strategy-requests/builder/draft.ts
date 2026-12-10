@@ -323,6 +323,14 @@ export function affectedSelections(draft: Draft, index: SnapshotIndex) {
 export const needsReview = (draft: Draft, index: SnapshotIndex) =>
   draft.reviewedVersion !== index.version;
 
+/**
+ * A review point that is not known (authored guidance restored without a
+ * trustworthy one). It equals no slot, not even an empty one, so every step
+ * that names a slot asks for review until the author acknowledges it. It is
+ * never stored: it is not a catalog id.
+ */
+export const unknownBase = "?unknown";
+
 /** One step whose acting slot holds a different character (or none) than when the guidance was last reviewed. */
 export type AffectedStep = {
   phase: number;

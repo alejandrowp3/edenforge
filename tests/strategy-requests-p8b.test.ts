@@ -294,11 +294,11 @@ test("without a stored review point, restore re-reviews conservatively", () => {
   delete stored.guidanceBase;
   // New proposal: nothing was reviewed, so every referenced filled slot asks.
   assert.equal(guidanceAffected(restoreDraft(stored)).length, 2);
-  // Edit: compared with the saved formation the server holds.
+  // Edit: the local guidance survived without its review point, so it is not trusted either (F40-1).
   const saved = buildEnvelope(draft);
   assert.ok(saved.ok);
   const server = draftFromEnvelope(saved.envelope, "Mira", 1);
-  assert.equal(guidanceAffected(restoreDraft(stored, server)).length, 0);
+  assert.equal(guidanceAffected(restoreDraft(stored, server)).length, 2);
 });
 
 test("the actor list marks empty slots, keeps unknown forms filled and names known ones", () => {
@@ -319,4 +319,106 @@ test("video validity counts only typed text the list does not hold", () => {
     videoEditorValidity([], {}, "https://youtu.be/x").pendingLink,
     true,
   );
+});
+
+/* ---------------------------------------------------------------- R1 F40-1: the review point belongs to its guidance */
+function storedFor(draft: Draft, extra: Record<string, unknown> = {}) {
+  const store = memoryStore();
+  const scope = { kind: "proposal", proposalId: "p" } as const;
+  writeDraft(store, "acc", scope, draft, {
+    proposalId: newStrategyCommandId(),
+    baseRevision: 1,
+  });
+  const key = draftKey("acc", scope);
+  store.map.set(
+    key,
+    JSON.stringify({ ...JSON.parse(store.map.get(key)!), ...extra }),
+  );
+  return readDraft(store, "acc", scope)!;
+}
+
+test("F40-1: a discarded local guidance never borrows the local review point for the server's guidance", () => {
+  // The server proposal: guidance written for a in slot 0.
+  const saved = buildEnvelope(draftReducer(team(), guidance(twoSteps)));
+  assert.ok(saved.ok);
+  const server = draftFromEnvelope(saved.envelope, "Mira", 1);
+  // Locally: a replaced by d, guidance revised and reviewed against d.
+  let local = put(server, 0, d);
+  local = draftReducer(
+    local,
+    guidance([{ steps: [{ text: "For d", actors: [0] }] }]),
+  );
+  local = draftReducer(local, { type: "guidance-reviewed" });
+  assert.deepEqual(guidanceAffected(local), []);
+  // The local guidance is malformed on disk; formation and review point are valid.
+  const stored = storedFor(local, { guidance: { phases: "broken" } });
+  assert.equal(stored.guidance, undefined);
+  assert.ok(stored.guidanceBase);
+  const restored = restoreDraft(stored, server);
+  assert.deepEqual(
+    restored.kept.guidance,
+    server.kept.guidance,
+    "falls back to the server's guidance",
+  );
+  assert.deepEqual(
+    guidanceAffected(restored).map((x) => [x.number, x.slots]),
+    [[0, [0]]],
+    "the step written for a asks for review now that d is there",
+  );
+  assert.deepEqual(
+    restored.kept.guidance?.phases[0]?.steps[0]?.actors,
+    [0],
+    "no actor is rewritten",
+  );
+  // Acknowledging allows the send.
+  const acknowledged = draftReducer(restored, { type: "guidance-reviewed" });
+  assert.deepEqual(guidanceAffected(acknowledged), []);
+  assert.ok(buildEnvelope(acknowledged).ok);
+});
+
+test("F40-1: authored guidance without its review point asks for review on every referenced slot", () => {
+  const saved = buildEnvelope(draftReducer(team(), guidance(twoSteps)));
+  assert.ok(saved.ok);
+  const server = draftFromEnvelope(saved.envelope, "Mira", 1);
+  let local = draftReducer(
+    server,
+    guidance([
+      {
+        steps: [
+          { text: "Local", actors: [0] },
+          { text: "Gone", actors: [5] },
+        ],
+      },
+    ]),
+  );
+  // The review point is malformed (or missing): it cannot be trusted.
+  for (const extra of [
+    { guidanceBase: ["not a stable id!"] },
+    { guidanceBase: undefined },
+  ]) {
+    const restored = restoreDraft(storedFor(local, extra), server);
+    assert.equal(restored.kept.guidance?.phases[0]?.steps[0]?.text, "Local");
+    assert.deepEqual(
+      guidanceAffected(restored).map((x) => x.number),
+      [0, 1],
+      "filled and empty referenced slots both ask",
+    );
+  }
+  // Valid guidance with its own review point restores as it was.
+  local = draftReducer(local, { type: "guidance-reviewed" });
+  assert.deepEqual(
+    guidanceAffected(restoreDraft(storedFor(local), server)),
+    [],
+  );
+});
+
+test("F40-1: an intentionally cleared strategy stays cleared", () => {
+  const saved = buildEnvelope(draftReducer(team(), guidance(twoSteps)));
+  assert.ok(saved.ok);
+  const server = draftFromEnvelope(saved.envelope, "Mira", 1);
+  const cleared = draftReducer(server, guidance([]));
+  const restored = restoreDraft(storedFor(cleared), server);
+  assert.deepEqual(restored.kept.guidance, { phases: [] });
+  const built = buildEnvelope(restored);
+  assert.ok(built.ok && !("guidance" in built.envelope));
 });

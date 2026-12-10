@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { ArrowLeft, ListOrdered, PlaySquare, Send } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { InlineNotice } from "../../../components/ui/feedback";
@@ -240,7 +241,13 @@ export function ContributionBuilder({
   const [current, setCurrent] = useState(initial);
   const [phase, setPhase] = useState<
     | { kind: "editing" }
-    | { kind: "sent"; proposalId: string; laterKept: boolean }
+    | {
+        kind: "sent";
+        proposalId: string;
+        laterKept: boolean;
+        /** The later changes could not be stored on this device. */
+        notKept?: boolean;
+      }
     | { kind: "ended"; message: string }
   >({ kind: "editing" });
   const [notice, setNotice] = useState<Notice | null>(
@@ -304,11 +311,16 @@ export function ContributionBuilder({
     message: string;
   } | null>(null);
   /**
-   * A confirmed proposal while a link or start time typed here is still not in
-   * the draft. The screen stays until the author resolves it, so nothing typed
-   * is dropped by the switch to the confirmation, nor reported as saved.
+   * A confirmed proposal the screen does not leave yet:
+   * - "input": a link or start time typed here is still not in the draft. The
+   *   screen stays until the author resolves it, so nothing typed is dropped by
+   *   the switch to the confirmation, nor reported as saved.
+   * - "storage": changes made after the send could not be kept on this device.
+   *   The screen stays so the author can copy them before leaving (F40-2).
    */
-  const [awaiting, setAwaiting] = useState(false);
+  const [awaiting, setAwaiting] = useState<"input" | "storage" | null>(null);
+  /** Whether the latest changes made after the confirmed send are stored on this device. */
+  const [holdKept, setHoldKept] = useState(true);
   /** The confirmed outcome, so later edits keep being stored against it while the screen waits. */
   const settled = useRef<{
     sent: { alias: string; content: unknown } | null;
@@ -418,7 +430,6 @@ export function ContributionBuilder({
     if (!changed.current || phase.kind === "sent" || earlier) return;
     const timer = window.setTimeout(() => {
       if (!confirmed.current) keep();
-      else if (settled.current) record(settled.current);
     }, 300);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -428,6 +439,24 @@ export function ContributionBuilder({
     changed.current = true;
     latest.current = draftReducer(latest.current, action);
     dispatch(action);
+    // After a confirmed send the screen may be left at any moment: what the
+    // author changes is stored now, not after a debounce that leaving cancels
+    // (F40-2). Nothing is written once the screen or the account is gone.
+    if (confirmed.current && settled.current && alive())
+      setHoldKept(record(settled.current).kept);
+  }
+
+  /** Opens the Videos section first, so the field the editor focuses is visible (F40-3). */
+  function checkVideos() {
+    const editor = videoEditor.current;
+    const videos = latest.current.kept.videos ?? [];
+    if (!editor || editor.peek(videos).valid) return true;
+    flushSync(() => setVideosOpen(true));
+    editor.check(videos);
+    // Clear of the sticky formation strip and action bar.
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.scrollIntoView({ block: "center" });
+    return false;
   }
 
   // An edit's gate opens only with a newer successful read of the proposal.
@@ -569,52 +598,78 @@ export function ContributionBuilder({
     confirmed.current = true;
     // Stored now, so changes made after the send stay recoverable at the
     // confirmed revision even if the author leaves this screen next.
-    const sentDraft = record(settled.current);
+    const outcome = record(settled.current);
+    setHoldKept(outcome.kept);
     // A link or start time still being typed is not in the draft: the screen
     // waits for the author instead of dropping it with the editor, and keeps
     // storing what they change meanwhile.
     if (!videoEditor.current?.peek(latest.current.kept.videos ?? []).valid) {
-      setAwaiting(true);
+      setAwaiting("input");
       setNotice(null);
       return;
     }
-    showSent(saved, sentDraft);
+    // Later changes this browser would not keep are not reported as kept.
+    if (!outcome.kept) {
+      setAwaiting("storage");
+      setNotice(null);
+      return;
+    }
+    showSent(saved, outcome);
   }
 
-  /** Whether the latest draft is exactly what was confirmed; otherwise it is kept for a later, explicit save. */
+  /**
+   * `same`: the latest draft is exactly what was confirmed, so the drafts go.
+   * Otherwise the later changes are kept for a later, explicit save, also under
+   * the proposal at the confirmed revision; `kept` says whether this browser
+   * actually stored them. It is never assumed.
+   */
   function record(outcome: NonNullable<typeof settled.current>) {
+    if (!alive()) return { same: false, kept: false };
     const store = draftStore();
-    const sentDraft = !!outcome.sent && carries(latest.current, outcome.sent);
-    if (sentDraft) {
+    const same = !!outcome.sent && carries(latest.current, outcome.sent);
+    if (same) {
       removeDraft(store, account, scopeOf(target));
       if (target.mode === "new")
         removeDraft(store, account, { kind: "proposal", proposalId });
-    } else if (keep() && outcome.revision)
-      writeDraft(
-        store,
-        account,
-        { kind: "proposal", proposalId },
-        latest.current,
-        { proposalId, baseRevision: outcome.revision },
-      );
-    return sentDraft;
+      return { same, kept: true };
+    }
+    const kept =
+      keep() &&
+      (!outcome.revision ||
+        writeDraft(
+          store,
+          account,
+          { kind: "proposal", proposalId },
+          latest.current,
+          { proposalId, baseRevision: outcome.revision },
+        ));
+    return { same, kept };
   }
 
-  function showSent(saved: string, sentDraft: boolean) {
-    setAwaiting(false);
+  function showSent(saved: string, outcome: { same: boolean; kept: boolean }) {
+    setAwaiting(null);
     changed.current = false;
     setNotice(null);
-    setPhase({ kind: "sent", proposalId: saved, laterKept: !sentDraft });
+    setPhase({
+      kind: "sent",
+      proposalId: saved,
+      laterKept: !outcome.same,
+      ...(outcome.same || outcome.kept ? {} : { notKept: true }),
+    });
   }
 
   function continueAwaiting() {
-    const outcome = settled.current;
-    if (!awaiting || !outcome) return;
-    if (!videoEditor.current?.check(latest.current.kept.videos ?? []).valid) {
-      setVideosOpen(true);
+    const settledOutcome = settled.current;
+    if (!awaiting || !settledOutcome) return;
+    if (!checkVideos()) return;
+    const outcome = record(settledOutcome);
+    setHoldKept(outcome.kept);
+    // Changes this browser would not keep are shown once more before leaving.
+    if (!outcome.kept && awaiting !== "storage") {
+      setAwaiting("storage");
       return;
     }
-    showSent(proposalId, record(outcome));
+    showSent(proposalId, outcome);
   }
 
   async function settle() {
@@ -786,13 +841,7 @@ export function ContributionBuilder({
     // Gate B: the video editor exactly as it is now. A link that was typed but
     // not added, or a start time that does not parse, stops the send beside its
     // field; nothing is added or dropped for the author.
-    if (
-      videoEditor.current &&
-      !videoEditor.current.check(latest.current.kept.videos ?? []).valid
-    ) {
-      setVideosOpen(true);
-      return;
-    }
+    if (!checkVideos()) return;
     const built = buildEnvelope(latest.current);
     if (!built.ok) {
       if (built.problem === "no-character")
@@ -902,7 +951,17 @@ export function ContributionBuilder({
           can edit or withdraw it from My contributions while the request is
           open.
         </p>
-        {phase.laterKept && (
+        {phase.laterKept && phase.notKept && (
+          <p
+            data-later-not-kept
+            className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
+          >
+            What was saved is the attempt you sent earlier. Changes you made
+            after it weren’t part of it, and this browser couldn’t keep them on
+            this device.
+          </p>
+        )}
+        {phase.laterKept && !phase.notKept && (
           <p
             data-later-kept
             className="font-sans text-[14.5px] text-text-2 [text-wrap:pretty]"
@@ -953,17 +1012,21 @@ export function ContributionBuilder({
   const sendingNow = !!own && own.phase !== "uncertain";
   const status = sendingNow
     ? "Sending…"
-    : tried && filled === 0
-      ? "Choose at least one character to send."
-      : tried && !draft.alias.trim()
-        ? "Add an alias to send."
-        : review
-          ? "Review the updated character list before sending."
-          : guidanceChanged.length
-            ? "Review the combat guidance before sending."
-            : storageOk
-              ? "Draft kept on this device · private to the requester"
-              : "This browser isn’t keeping drafts · keep this page open until it’s sent";
+    : awaiting === "input"
+      ? "Already saved · resolve the video field, then press Continue above"
+      : awaiting === "storage"
+        ? "Already saved · your later changes aren’t kept on this device"
+        : tried && filled === 0
+          ? "Choose at least one character to send."
+          : tried && !draft.alias.trim()
+            ? "Add an alias to send."
+            : review
+              ? "Review the updated character list before sending."
+              : guidanceChanged.length
+                ? "Review the combat guidance before sending."
+                : storageOk
+                  ? "Draft kept on this device · private to the requester"
+                  : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1221,7 +1284,7 @@ export function ContributionBuilder({
         )}
 
         {awaiting && (
-          <div data-awaiting>
+          <div data-awaiting={awaiting}>
             <InlineNotice
               tone="warning"
               title={
@@ -1233,10 +1296,23 @@ export function ContributionBuilder({
                 </Button>
               }
             >
-              What you sent earlier was saved. A video link or start time you
-              are still typing below isn’t part of it and isn’t saved yet: add
-              it, correct it or clear it, then continue. Anything else you
-              changed since stays in your draft on this device.
+              {awaiting === "input" ? (
+                <>
+                  What you sent earlier was saved. A video link or start time
+                  you are still typing below isn’t part of it and isn’t saved
+                  yet: add it, correct it or clear it, then continue.{" "}
+                  {holdKept
+                    ? "Anything else you changed since stays in your draft on this device."
+                    : "This browser couldn’t keep the other changes you made since, so copy anything you need before you leave."}
+                </>
+              ) : (
+                <>
+                  What you sent earlier was saved. This browser couldn’t keep
+                  the changes you made after it, so they will be lost when you
+                  leave this screen. Copy anything you want to keep, then
+                  continue.
+                </>
+              )}
             </InlineNotice>
           </div>
         )}
@@ -1415,7 +1491,7 @@ export function ContributionBuilder({
             onClick={() => void send()}
             data-recovery={recovery?.kind}
             loading={sendingNow}
-            disabled={commands.busy}
+            disabled={commands.busy || !!awaiting}
             icon={<Send size={16} aria-hidden="true" />}
             className="h-12 shrink-0 px-5 text-[15.5px]"
           >

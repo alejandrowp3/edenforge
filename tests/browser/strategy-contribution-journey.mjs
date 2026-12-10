@@ -1562,7 +1562,8 @@ await p8("P8-B 9-10 retry replays A; temporary video input holds the receipt", a
   await page.waitForTimeout(300);
   check(await activeIs(page, "[data-video-start='0']"), "P8-B 10: Continue points at the field still to resolve");
   check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 10: Continue does not switch while it is unresolved");
-  await sendButton(page).click();
+  check(await sendButton(page).isDisabled(), "P8-B 10: Send is disabled while the screen waits (F40-3)");
+  await sendButton(page).press("Enter").catch(() => undefined);
   await page.waitForTimeout(500);
   check(api.log.commands.length === 2, "P8-B 10: no second command while the screen waits");
   await startField(page, 0).fill("0:45");
@@ -1698,6 +1699,152 @@ await p8("P8-B 13 account switch with a late receipt", async (ctx) => {
   const stored = await draftStorage(page);
   check(!Object.values(stored).some((v) => v.includes("Typed during the switch")), "P8-B 13: A's late receipt writes no old guidance back (A → B → A)");
   check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 13: the late receipt shows nothing to the returning session");
+});
+
+/* ---------------------------------------------------------------- R1: F40-2 receipt hold persistence, F40-3 action bar and focus */
+const exitBuilder = (page) => page.locator("button", { hasText: /^(Request|Cancel)$/ }).first().click();
+const failDraftWrites = (page) =>
+  page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (String(k).startsWith("edenforge-contribution-draft")) throw new DOMException("QuotaExceededError", "QuotaExceededError");
+      return original.call(this, k, v);
+    };
+  });
+
+await p8("R1 F40-1 discarded local guidance does not borrow its review point", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Review Point", [f1, f2], { guidance: seededGuidance });
+  await openGuided(ctx, A);
+  await replaceIn(page, 0, f3);
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  await stepText(page, 1).fill("For the new character");
+  await page.waitForTimeout(700);
+  let stored = await draftStorage(page);
+  const key = proposalKey(stored, A);
+  const entry = JSON.parse(stored[key]);
+  check(Array.isArray(entry.guidanceBase) && entry.guidanceBase[0] === f3, "R1 F40-1: the local review point is for the new character");
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify({ ...entry, guidance: { phases: "broken" } })]);
+  await page.reload();
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.waitForTimeout(800);
+  await expandPhases(page);
+  check((await stepText(page, 1).inputValue().catch(() => "")) === "Break", "R1 F40-1: the server's guidance is restored, actors unchanged");
+  check((await reviewPanel(page).count()) === 1 && (await affectedSteps(page)).includes("0-0"), `R1 F40-1: the step written for the replaced character asks for review (${JSON.stringify(await affectedSteps(page))})`);
+  await sendButton(page).click();
+  await page.waitForTimeout(600);
+  check(api.log.commands.length === 0, "R1 F40-1: sending before acknowledgment posts nothing");
+  await page.getByRole("button", { name: "I’ve reviewed the guidance" }).click();
+  await sendButton(page).click();
+  await page.getByText("Proposal updated").waitFor({ timeout: 20000 }).catch(() => undefined);
+  check(api.log.commands.length === 1 && sentContent(api).guidance.phases[0].steps[0].actors?.[0] === 0, "R1 F40-1: after acknowledgment the save goes through, actors as written");
+});
+
+await p8("R1 F40-2 new: canonical edit during the hold survives immediate navigation", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Hold Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  api.control.postDelay = 1500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await startField(page, 0).fill("9:99:99");
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  const id = api.log.commands[0].command.operation.proposalId;
+  // F40-3: the bottom action agrees with the hold.
+  check(await sendButton(page).isDisabled(), "R1 F40-3: Send is visibly disabled while Continue is required");
+  check(/Already saved/.test(await page.locator("body").innerText()), "R1 F40-3: the status explains that it is already saved");
+  await page.screenshot({ path: path.join(p8shots, "r1-awaiting-1280.png"), fullPage: true });
+  // A canonical change, then leave at once (before any 300 ms debounce).
+  await stepText(page, 2).fill("Hold B");
+  await exitBuilder(page);
+  await page.waitForTimeout(800);
+  const stored = await draftStorage(page);
+  const kept = JSON.parse(stored[proposalKey(stored, id)] ?? "null");
+  check(kept?.guidance?.phases[0]?.steps[1]?.text === "Hold B" && kept?.baseRevision === 1, "R1 F40-2 new: the change made during the hold is stored at the confirmed revision");
+  check(!Object.values(stored).some((v) => v.includes("9:99:99")) && kept?.videos?.[0]?.start === undefined, "R1 F40-2 new: the unparsed start is not stored");
+  await requestsPage(ctx, `p=${id}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByText("Your unsaved changes to this proposal were restored").waitFor({ timeout: 20000 }).catch(() => undefined);
+  await expandPhases(page);
+  check((await stepText(page, 2).inputValue().catch(() => "")) === "Hold B", "R1 F40-2 new: reopening from My contributions recovers the latest content");
+  check(api.log.commands.length === 1, "R1 F40-2 new: nothing was resubmitted");
+});
+
+await p8("R1 F40-2 revise: canonical edit during the hold survives immediate navigation", async (ctx) => {
+  const { page, api } = ctx;
+  const A = api.seed("acct-a", "Hold Revise", [f1, f2], { guidance: seededGuidance });
+  await openGuided(ctx, A);
+  await stepText(page, 1).fill("Revision A");
+  api.control.postDelay = 1500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO_2);
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 });
+  api.control.postDelay = 0;
+  const before = api.log.commands[0].raw;
+  await stepText(page, 1).fill("Revision B during hold");
+  await exitBuilder(page);
+  await page.waitForTimeout(800);
+  const stored = await draftStorage(page);
+  const kept = JSON.parse(stored[proposalKey(stored, A)] ?? "null");
+  check(kept?.guidance?.phases[0]?.steps[0]?.text === "Revision B during hold" && kept?.baseRevision === 2, "R1 F40-2 revise: stored at revision 2");
+  check(!Object.values(stored).some((v) => v.includes("9bZkp7q19f0")), "R1 F40-2 revise: the unadded link is not stored");
+  await requestsPage(ctx, `p=${A}&edit=1`);
+  await formation(page).waitFor({ timeout: 30000 });
+  await page.getByText("Your unsaved changes to this proposal were restored").waitFor({ timeout: 20000 }).catch(() => undefined);
+  await expandPhases(page);
+  check((await stepText(page, 1).inputValue().catch(() => "")) === "Revision B during hold", "R1 F40-2 revise: reopening recovers the latest content");
+  check(api.log.commands.length === 1 && api.log.commands[0].raw === before, "R1 F40-2 revise: the sent payload is unchanged and nothing resubmitted");
+});
+
+await p8("R1 F40-2 storage refusal is never reported as kept", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await authorTwoSteps(page, "Full Storage");
+  api.control.postDelay = 1500;
+  await sendButton(page).click();
+  await page.waitForTimeout(300);
+  await failDraftWrites(page);
+  await stepText(page, 1).fill("Unkept change");
+  await page.locator("[data-awaiting]").waitFor({ timeout: 20000 }).catch(() => undefined);
+  await page.waitForTimeout(300);
+  api.control.postDelay = 0;
+  check((await page.locator("[data-later-kept]").count()) === 0, "R1 F40-2 storage: no false 'changes kept' confirmation");
+  check((await page.locator("[data-awaiting='storage']").count()) === 1 && /couldn’t keep/.test(await page.locator("[data-awaiting]").innerText().catch(() => "")), "R1 F40-2 storage: the author is told and the content stays on screen");
+  check((await stepText(page, 1).inputValue().catch(() => "")) === "Unkept change", "R1 F40-2 storage: the change is still on screen to copy");
+  await page.getByRole("button", { name: "Continue" }).click().catch(() => undefined);
+  await page.locator("[data-later-not-kept]").waitFor({ timeout: 10000 }).catch(() => undefined);
+  check((await page.locator("[data-later-not-kept]").count()) === 1 && (await page.locator("[data-later-kept]").count()) === 0, "R1 F40-2 storage: the receipt says the later changes were not kept");
+  check(api.log.commands.length === 1, "R1 F40-2 storage: nothing resubmitted");
+});
+
+await p8("R1 F40-3 an invalid field in collapsed Videos receives focus", async (ctx) => {
+  const { page, api } = ctx;
+  await startBuilder(ctx);
+  await tile(page, f1).click();
+  await page.getByLabel("Your alias").fill("Focus Author");
+  await openVideos(page);
+  await linkField(page).fill(P8_VIDEO);
+  await linkField(page).press("Enter");
+  await startField(page, 0).fill("9:99:99");
+  await toggle(page, "Videos").click();
+  check((await toggle(page, "Attach videos").getAttribute("aria-expanded")) === "false" || (await toggle(page, "Videos").getAttribute("aria-expanded")) === "false", "R1 F40-3: Videos is collapsed");
+  await sendButton(page).click();
+  await page.waitForTimeout(400);
+  check(await activeIs(page, "[data-video-start='0']"), "R1 F40-3: Send opens Videos and focuses the invalid start");
+  const seen = await page.evaluate(() => {
+    const field = document.activeElement.getBoundingClientRect();
+    const bar = [...document.querySelectorAll(".sticky")].find((e) => getComputedStyle(e).bottom === "0px")?.getBoundingClientRect();
+    return bar ? field.bottom <= bar.top && field.top >= 0 : field.bottom <= window.innerHeight;
+  });
+  check(seen, "R1 F40-3: the focused field is visible above the action bar");
+  check(api.log.commands.length === 0, "R1 F40-3: nothing was sent");
+  await page.screenshot({ path: path.join(p8shots, "r1-focus-1280.png") });
 });
 
 /* ---------------------------------------------------------------- P8-B layouts, themes and edge actors */

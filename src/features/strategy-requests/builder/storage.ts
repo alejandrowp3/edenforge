@@ -8,6 +8,7 @@ import { limits } from "../limits.ts";
 import { videosSchema } from "../video.ts";
 import {
   emptyDraft,
+  unknownBase,
   explanationLimit,
   teamNameLimit,
   type Draft,
@@ -265,9 +266,14 @@ export function restoreDraft(stored: StoredDraft, base?: Draft): Draft {
         : {}),
       ...(stored.videos ? { videos: stored.videos } : {}),
     },
-    // Without a stored review point the guidance is compared with what it was
-    // written for (an edit's saved formation), or with nobody at all: a
-    // conservative review, never a silent pass.
-    guidanceBase: stored.guidanceBase ?? draft.guidanceBase,
+    // The review point belongs to the guidance it was stored with (F40-1):
+    // - local guidance kept: its own review point or, if that is missing or
+    //   invalid, an unknown one, so every referenced step asks again;
+    // - local guidance absent or discarded: the fallback guidance keeps the
+    //   base it came with (an edit's saved formation; nobody for a new one),
+    //   never a review point recorded for other guidance.
+    guidanceBase: stored.guidance
+      ? (stored.guidanceBase ?? positions.map(() => unknownBase))
+      : draft.guidanceBase,
   };
 }
