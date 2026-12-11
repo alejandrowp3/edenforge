@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
-import { requestCspHeader } from "./src/features/strategy-requests/csp.ts";
+import {
+  documentCspSource,
+  requestCspHeader,
+} from "./src/features/strategy-requests/csp.ts";
 
 const config: NextConfig = {
   devIndicators: false,
@@ -15,10 +18,11 @@ const config: NextConfig = {
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
-          // Route-scoped (D-S2-1): the public request page is the only route that renders players.
-          ...(source === "/r" && csp ? [csp] : []),
         ],
       })),
+      // One policy for every document (D-S2-1 as amended in P10-A): players render on /r and inside /requests, and a
+      // client transition keeps the policy of the document it started in.
+      ...(csp ? [{ source: documentCspSource, headers: [csp] }] : []),
     ];
   },
 };

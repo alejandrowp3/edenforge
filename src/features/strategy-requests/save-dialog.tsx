@@ -93,10 +93,18 @@ const refusalText: Partial<Record<CopyOutcome["kind"], string>> = {
     "EdenForge was restored from a backup while you were deciding. Nothing was saved. Read the proposal again before saving.",
 };
 
+const rateLimited = (outcome: {
+  kind: string;
+  code?: string;
+  refused?: string;
+}) => outcome.code === "rate-limited" || outcome.refused === "rate-limited";
+
 const markerText = (marker: MarkerOutcome) =>
-  marker.kind === "refused" && marker.code === "quota-exceeded"
-    ? "Your team is saved, but EdenForge couldn’t mark this proposal as saved: today’s limit for marking proposals is reached. Your team isn’t affected; you can mark it again tomorrow by saving it again."
-    : "Your team is saved, but EdenForge couldn’t mark this proposal as saved. Your team isn’t affected, and trying again can’t create a second copy.";
+  rateLimited(marker)
+    ? "Your team is saved, but EdenForge couldn’t mark this proposal as saved: too many attempts right now. Your team isn’t affected; wait a minute, then try again."
+    : marker.kind === "refused" && marker.code === "quota-exceeded"
+      ? "Your team is saved, but EdenForge couldn’t mark this proposal as saved: today’s limit for marking proposals is reached. Your team isn’t affected; you can mark it again tomorrow by saving it again."
+      : "Your team is saved, but EdenForge couldn’t mark this proposal as saved. Your team isn’t affected, and trying again can’t create a second copy.";
 
 export function SaveDialog({
   subject,
@@ -236,7 +244,7 @@ export function SaveDialog({
                         .filter(Boolean)
                         .join(" and ")}. `
                     : "Combat guidance and video references, when there are any. "}
-                  Open the proposal any time to read them.
+                  Readable in the proposal while it is still available to you.
                 </p>
               </div>
             </div>
@@ -372,8 +380,9 @@ export function SaveDialog({
           <>
             <InlineNotice tone="warning">
               <span data-save-outcome="uncertain">
-                EdenForge couldn’t confirm the save. Try again: it can’t create
-                a second copy.
+                {rateLimited(result.copy)
+                  ? "Too many attempts right now, and EdenForge still couldn’t confirm the save. Wait a minute, then try again: it can’t create a second copy."
+                  : "EdenForge couldn’t confirm the save. Try again: it can’t create a second copy."}
               </span>
             </InlineNotice>
             <div className="flex justify-end gap-2">
@@ -397,8 +406,10 @@ export function SaveDialog({
                 <span data-save-outcome={result.copy.kind}>
                   {refusalText[result.copy.kind] ??
                     (result.copy.kind === "refused"
-                      ? (copyErrorMessages[result.copy.code] ??
-                        copyErrorFallback)
+                      ? result.copy.code === "rate-limited"
+                        ? "Too many attempts right now. Nothing was saved. Wait a minute, then try again."
+                        : (copyErrorMessages[result.copy.code] ??
+                          copyErrorFallback)
                       : copyErrorFallback)}
                 </span>
               </InlineNotice>

@@ -2,6 +2,9 @@
 // playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-signed-in-synthetic.js
 // /api/auth/session is answered by this script with fabricated accounts; /api/collection is blocked and counted.
+// The build must have Managed Auth configured (synthetic values are enough: NEON_AUTH_BASE_URL=https://<any>.neon.tech,
+// NEON_AUTH_COOKIE_SECRET, NEON_AUTH_APP_ORIGIN=<origin>), or no account provider is mounted and every session is a
+// Guest; this suite then fails waiting for "Ownership unknown" (P10-A R1).
 async (opener) => {
   const ok = (c, m) => { if (!c) throw new Error("FAIL: " + m) }
   const report = []

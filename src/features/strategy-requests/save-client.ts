@@ -3,6 +3,7 @@ import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newStrategyCommandId } from "./api.ts";
+import { edgeRefusal, readCommandFailure } from "./commands.ts";
 import { generationInForce } from "./generation.ts";
 import { strategySaveKey } from "./keys.ts";
 
@@ -40,6 +41,8 @@ export type HeldSave = {
   saved?: { teamId: string; copy: "created" | "existing" };
   /** The marker command, once one was sent; kept until it is confirmed. */
   marker?: { commandId: string };
+  /** The copy command was sent before without a known outcome (F44-1). */
+  copySent?: boolean;
 };
 
 /** Every held save of one account, by proposal revision. Lives in the account's query cache. */
@@ -59,14 +62,17 @@ export type CopyOutcome =
   | { kind: "unavailable" }
   /** Cloud teams were restored, or the account's generation moved: read again. */
   | { kind: "generation-changed" }
-  /** The server may have made the copy. Repeating is safe: it cannot make a second one. */
-  | { kind: "uncertain" }
+  /**
+   * The server may have made the copy. Repeating is safe: it cannot make a
+   * second one. `refused`: a retry was refused in transport (F44-1).
+   */
+  | { kind: "uncertain"; refused?: string }
   | { kind: "session"; status: number }
   | { kind: "refused"; code: string };
 
 export type MarkerOutcome =
   | { kind: "marked" }
-  | { kind: "uncertain" }
+  | { kind: "uncertain"; refused?: string }
   | { kind: "session"; status: number }
   | { kind: "refused"; code: string };
 
@@ -147,6 +153,8 @@ export async function sendCopy(
     if (work.saves.get(saveSlot(held.target)) === held)
       work.saves.delete(saveSlot(held.target));
   };
+  const replay = !!held.copySent;
+  held.copySent = true;
   let response: Response;
   try {
     response = await fetcher("/api/teams", {
@@ -175,6 +183,15 @@ export async function sendCopy(
     return { kind: "saved", ...held.saved };
   }
   if (response.status >= 500) return { kind: "uncertain" };
+  // Not the service's answer. Only the edge rate limit proves a first attempt
+  // never ran (F44-3); anything else, or a refused retry, leaves it held.
+  const failure = readCommandFailure(payload, response.status);
+  if (failure.transport) {
+    if (replay) return { kind: "uncertain", refused: failure.code };
+    if (!edgeRefusal(failure)) return { kind: "uncertain" };
+    drop();
+    return { kind: "refused", code: failure.code };
+  }
   // From here on the server answered for this exact command: a refusal is
   // definitive (a committed copy would have been replayed from its receipt).
   drop();
@@ -205,6 +222,8 @@ export async function sendMarker(
   fetcher: Fetch = fetch,
 ): Promise<MarkerOutcome> {
   if (!held.saved) throw new Error("A saved marker follows a confirmed copy.");
+  // A marker identity is kept only while its outcome is unknown.
+  const replay = !!held.marker;
   held.marker ??= { commandId: newStrategyCommandId() };
   const { target } = held;
   let response: Response;
@@ -247,6 +266,14 @@ export async function sendMarker(
     return { kind: "marked" };
   }
   if (response.status >= 500) return { kind: "uncertain" };
+  const failure = readCommandFailure(payload, response.status);
+  if (failure.transport && replay)
+    return { kind: "uncertain", refused: failure.code };
+  if (failure.transport && !edgeRefusal(failure)) return { kind: "uncertain" };
+  if (failure.transport) {
+    held.marker = undefined;
+    return { kind: "refused", code: failure.code };
+  }
   const code = errorOf(payload);
   // A refused marker is final for this identity; a later repair is a new one.
   held.marker = undefined;

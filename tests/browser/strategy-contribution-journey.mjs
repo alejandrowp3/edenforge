@@ -297,6 +297,8 @@ const draftStorage = (page) =>
   page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith("edenforge-contribution-draft")).map((k) => [k, localStorage.getItem(k)])));
 const finish = async (ctx, label, { console: consoleOk = true } = {}) => {
   await ctx.problems.collect();
+  // P10-A: every document carries the CSP, so every flow of this journey runs under it.
+  check(ctx.problems.violations.length === 0, `${label}: CSP violations ${JSON.stringify(ctx.problems.violations).slice(0, 300)}`);
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
   if (consoleOk) {
     // A deliberately lost answer (502) is the browser's own console line, not the page's.

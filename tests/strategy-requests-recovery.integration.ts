@@ -18,6 +18,7 @@ import {
   withCollectionSession,
   type CollectionTransaction,
 } from "../src/server/db/collection.ts";
+import { proposalOrigin } from "../src/server/db/teams.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   activateStrategyRequests,
@@ -317,6 +318,17 @@ test(
         requestId: kept,
         proposalId: proposals[0],
         revision: 2,
+      });
+      // Since P9b (F42-3) the saved marker needs evidence of this account's copy; a tombstone is that evidence,
+      // and it travels through the cut and the restore with the rest of the account's teams.
+      await source.admin.transaction(async (tx) => {
+        await tx.execute(
+          sql`set local edenforge.maintenance_capability = 'strategy-requests-v4'`,
+        );
+        await tx.execute(
+          sql`insert into edenforge.team_deletions(user_id,team_id,origin)
+            values (${requester},${randomUUID()}::uuid,${proposalOrigin(kept, proposals[0], 2)})`,
+        );
       });
       await moderate({
         kind: "save",

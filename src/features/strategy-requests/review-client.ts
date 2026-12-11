@@ -264,6 +264,9 @@ export function useSeenMarker(account: string) {
           );
           if (!response.ok) {
             const failure = await readFailure(response);
+            // Refused before the service (F44-1): an unknown outcome, so the
+            // marker keeps its identity for the next fresh read.
+            if (failure.transport) return { ok: false };
             return { ok: false, status: failure.status, code: failure.code };
           }
           const result = reviewCommandResponseSchema.parse(

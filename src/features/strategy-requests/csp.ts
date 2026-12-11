@@ -1,6 +1,10 @@
 /**
- * Route-scoped Content-Security-Policy for the public request page (D-S2-1, technical plan §22.1). It is applied to
- * `/r` only, never to `/s`, `/t` or any other route, and it is not a global CSP redesign.
+ * Content-Security-Policy of every EdenForge document (D-S2-1 as amended in P10-A, technical plan §22.1). It began as
+ * a policy for the public request page alone. Since P8/P9 the signed-in proposal reader and My contributions render
+ * players inside `/requests`, and a policy belongs to the document, not to the route a client transition shows: a
+ * document opened at `/` and navigated to `/requests` keeps the headers it was served with. So the one policy is
+ * served with every document (`documentCspSource`); the API and the build's static files are not documents and are
+ * left alone.
  *
  * `frame-src` allows exactly the player host. Everything else is the least that Next.js needs on this page, measured
  * in a browser against the production build rather than guessed (docs/strategy-requests-public-page.md): the App
@@ -13,6 +17,9 @@
  * is `report-only`, `enforce` turns the same policy into the enforced header, `off` removes it.
  */
 export type CspMode = "off" | "report-only" | "enforce";
+
+/** Every document route: everything except `/api/*` and `/_next/*`. */
+export const documentCspSource = "/:path((?!api/|_next/).*)";
 
 export function requestCspMode(
   env: Record<string, string | undefined>,

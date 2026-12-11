@@ -707,7 +707,7 @@ for (const name of ["closed", "expired"]) {
   await finish(ctx, "reduced motion");
 }
 
-/* ---------------------------------------------------------------- 10. route-scoped CSP */
+/* ---------------------------------------------------------------- 10. the document CSP (route-scoped until P10-A) */
 {
   const ctx = await open("open");
   const request = ctx.context.request;
@@ -721,10 +721,14 @@ for (const name of ["closed", "expired"]) {
     check(hr["content-security-policy-report-only"] === expected, "csp: /r serves the policy report-only");
     check(!hr["content-security-policy"], "csp: nothing is enforced yet");
   }
-  for (const p of ["/s", "/t", "/", "/teams"]) {
+  // P10-A: players also render inside /requests, and a policy belongs to the document, so every document carries it.
+  const served = cspMode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
+  for (const p of ["/s", "/t", "/", "/teams", "/requests"]) {
     const h = await fetchHeaders(p);
-    check(!h["content-security-policy"] && !h["content-security-policy-report-only"], `csp: ${p} has no CSP (global CSP not introduced)`);
+    check(h[served] === hr[served] && !h[cspMode === "enforce" ? "content-security-policy-report-only" : "content-security-policy"], `csp: ${p} carries the same document policy`);
   }
+  const api = await request.post(origin + "/api/strategy-requests/resolve", { data: {} });
+  check(!api.headers()["content-security-policy"] && !api.headers()["content-security-policy-report-only"], "csp: an API response is not a document and has no policy");
   for (const p of ["/s", "/t"]) {
     const h = await fetchHeaders(p);
     check(h["referrer-policy"] === "no-referrer" && /noindex/.test(h["x-robots-tag"] ?? ""), `csp: ${p} keeps no-referrer and noindex`);
@@ -759,7 +763,7 @@ for (const name of ["closed", "expired"]) {
   live.log.external.length = 0;
   await finish(live, "csp live", { expected: [/ERR_BLOCKED_BY_CLIENT/, /Content Security Policy/i, /Refused to/i] });
 }
-/* ---------------------------------------------------------------- 11. document boundaries and the route-scoped policy */
+/* ---------------------------------------------------------------- 11. document boundaries under the document policy */
 {
   const header = cspMode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
   const disposition = cspMode === "enforce" ? "enforce" : "report";
@@ -788,7 +792,7 @@ for (const name of ["closed", "expired"]) {
   // A normal EdenForge document entering /r by a full navigation receives the /r policy.
   await page.goto(`${origin}/`);
   await page.waitForLoadState("load");
-  check(!(await hasPolicy(page)), "boundary: the start page has no request policy");
+  check(await hasPolicy(page), "boundary: the start page carries the document policy (P10-A)");
   await page.evaluate(() => (window.__doc = "start"));
   const [entered] = await Promise.all([
     page.waitForResponse(doc("/r")),
@@ -805,9 +809,9 @@ for (const name of ["closed", "expired"]) {
   await page.locator("iframe").waitFor();
   const [left] = await Promise.all([page.waitForResponse(doc("/")), page.getByRole("link", { name: "Open EdenForge" }).click()]);
   await page.waitForURL(`${origin}/`);
-  check(!left.headers()["content-security-policy"] && !left.headers()["content-security-policy-report-only"], "boundary: the page it leads to is served without the request policy");
+  check(!!left.headers()[header], "boundary: the page it leads to is served with the same document policy");
   check((await page.evaluate(() => window.__doc)) === undefined, "boundary: leaving /r is a new document");
-  check(!(await hasPolicy(page)), "boundary: the restrictive policy does not linger on another route");
+  check(await hasPolicy(page), "boundary: another route keeps the policy");
   check((await page.locator("iframe").count()) === 0, "boundary: no player survives leaving");
 
   // Back returns to /r as a document that carries its policy and does not resume playback.
@@ -819,7 +823,7 @@ for (const name of ["closed", "expired"]) {
   // Forward and Back once more
   await page.goForward();
   await page.waitForURL(`${origin}/`);
-  check(!(await hasPolicy(page)), "boundary: Forward to the start page has no request policy");
+  check(await hasPolicy(page), "boundary: Forward to the start page has the policy");
   await page.goBack();
   await settled(page);
   check(await hasPolicy(page), "boundary: Back again has the /r policy");
@@ -836,7 +840,8 @@ for (const name of ["closed", "expired"]) {
   check(await hasPolicy(page), "boundary: and its policy");
   check((await page.locator("iframe").count()) === 0, "boundary: a hash-only change removes a playing player");
 
-  // The premise: a client-side transition would NOT give /r its policy, which is why nothing in the app makes one.
+  // A client-side transition keeps the policy of the document it started in. Every document has the same one, so a
+  // player reached by a transition (into /r, or into a reader in /requests) is under it (P10-A).
   await page.goto(`${origin}/s`);
   await page.waitForLoadState("load");
   const clientEntered = engine === "webkit" ? "skipped" : await page.evaluate((t) => {
@@ -853,7 +858,7 @@ for (const name of ["closed", "expired"]) {
       .then(() => true, () => false);
     if (arrived) {
       await page.waitForTimeout(500);
-      check(!(await hasPolicy(page)), "premise: a client-side transition into /r keeps the old document's (absent) policy");
+      check(await hasPolicy(page), "premise: a client-side transition into /r keeps the document policy");
     } else results.notes.push("premise: the client-side transition did not complete in this engine; not illustrated");
   } else results.notes.push("premise: window.next.router is not exposed by this build; the source guard covers it");
   ctx.log.external.length = 0; // the foreign-frame probes are deliberate

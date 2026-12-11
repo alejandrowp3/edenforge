@@ -25,6 +25,7 @@ import {
   AccountDeletedError,
   purgeAccount,
 } from "../src/server/db/account-lifecycle.ts";
+import { proposalOrigin } from "../src/server/db/teams.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   previewStrategySnapshot,
@@ -352,6 +353,19 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     as(account, (tx) => runContributorCommand(tx, account, command));
   const review = (account: string, command: ReviewCommand) =>
     as(account, (tx) => runReviewCommand(tx, account, command));
+  // Since P9b (F42-3) the saved marker needs evidence that the account copied that revision. A tombstone is
+  // that evidence (a deleted copy was still a copy), so these marker checks do not depend on the copy flow,
+  // which tests/strategy-requests-p9b.integration.ts covers.
+  const recordCopy = (
+    account: string,
+    requestId: string,
+    proposal: string,
+    revision: number,
+  ) =>
+    maintain(
+      sql`insert into edenforge.team_deletions(user_id,team_id,origin)
+        values (${account},${randomUUID()}::uuid,${proposalOrigin(requestId, proposal, revision)})`,
+    );
 
   // ======================================================= a real S3 schema
   await migrateTo(12);
@@ -871,6 +885,8 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
       where id=${firstProposal}::uuid`,
   );
   assert.equal(Number(unmoved.requester_seen_revision), 2);
+  await recordCopy(requesterA, first.id, firstProposal, 2);
+  await recordCopy(requesterA, first.id, firstProposal, 1);
   const savedCommand: ReviewCommand = {
     generation,
     commandId: commandId(),
@@ -1648,6 +1664,7 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     sql`update edenforge.strategy_write_budget set count=200
       where owner_id=${requesterA} and kind='marker'`,
   );
+  await recordCopy(requesterA, budgeted.id, budgetProposal, 1);
   await refuses(
     review(requesterA, {
       generation,
@@ -1959,6 +1976,7 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
       },
     });
 
+  await recordCopy(lane, laneRequest.id, guestProposal, 1);
   await clearBudget(lane);
   const beforeMixed = await receiptState(lane);
   const mixed = await Promise.all([

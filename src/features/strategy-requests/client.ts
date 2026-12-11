@@ -31,6 +31,8 @@ import type { previewSchema } from "./api";
 import {
   canRetryCommand,
   classifyOutcome,
+  heldRefusalMessage,
+  readCommandFailure,
   retryDeadline,
   sameCommandInput,
 } from "./commands";
@@ -77,11 +79,14 @@ const timeoutMs = 20_000;
 export class StrategyError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, status: number) {
+  /** Not written by the service (an edge or proxy refusal): see `readCommandFailure`. */
+  readonly transport: boolean;
+  constructor(code: string, status: number, transport = false) {
     super(code);
     this.name = "StrategyError";
     this.code = code;
     this.status = status;
+    this.transport = transport;
   }
 }
 export const strategyMessage = (code: string) =>
@@ -106,12 +111,10 @@ export const isDefinitiveRefusal = (error: unknown) =>
     error.status === 410 ||
     error.status === 503);
 
-const errorBody = z.object({ error: z.string() });
-
 export async function readFailure(response: Response) {
   const payload: unknown = await response.json().catch(() => null);
-  const parsed = errorBody.safeParse(payload);
-  return new StrategyError(parsed.data?.error ?? "unexpected", response.status);
+  const failure = readCommandFailure(payload, response.status);
+  return new StrategyError(failure.code, response.status, failure.transport);
 }
 
 export type CommandOutcome =
@@ -411,7 +414,11 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
    * same bytes and the database answers with the original result.
    */
   const send = useCallback(
-    async (pending: Pending): Promise<CommandOutcome> => {
+    async (
+      pending: Pending,
+      /** This identity was sent before and its outcome is still unknown. */
+      replay = false,
+    ): Promise<CommandOutcome> => {
       const owner = pending.account;
       if (!inScope(owner))
         return { status: "uncertain", message: uncertainMessage };
@@ -489,12 +496,19 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         if (retired()) return obsolete();
         const outcome = classifyOutcome(
           error instanceof StrategyError
-            ? { status: error.status, code: error.code }
+            ? {
+                status: error.status,
+                code: error.code,
+                transport: error.transport,
+              }
             : null,
+          replay,
         );
         if (outcome.kind === "rejected") {
+          // An edge refusal is not the service ending the session (F44-1).
           if (
             error instanceof StrategyError &&
+            !error.transport &&
             isSessionFailure(error) &&
             error.code !== "forbidden"
           )
@@ -527,14 +541,18 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         }
         // Aborting or losing the client proves nothing about the server: the
         // mutation may well have been committed, so the identity is held for a
-        // retry rather than treated as a change that did not happen.
+        // retry rather than treated as a change that did not happen. A retry
+        // refused at the edge says the same about the earlier attempt (F44-1).
+        const held = outcome.refused
+          ? heldRefusalMessage(outcome.refused)
+          : uncertainMessage;
         put({
           phase: "uncertain",
-          message: uncertainMessage,
+          message: held,
           intent: pending.intent,
           pending,
         });
-        return { status: "uncertain", message: uncertainMessage };
+        return { status: "uncertain", message: held };
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -591,7 +609,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
             review: true,
           };
         }
-        return send(held);
+        return send(held, true);
       }
       return send({
         intent,
@@ -637,7 +655,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         review: true,
       });
     }
-    return send(latest.pending);
+    return send(latest.pending, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, account, send]);
 
@@ -717,7 +735,13 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
               ? { ok: true }
               : { ok: false, code: "stale-generation" };
           } catch (error) {
-            if (error instanceof StrategyError && error.status < 500)
+            // Only the service's own refusal settles the replay; an edge
+            // refusal leaves the identity held (F44-1).
+            if (
+              error instanceof StrategyError &&
+              error.status < 500 &&
+              !error.transport
+            )
               return { ok: false, code: error.code };
             throw error;
           }

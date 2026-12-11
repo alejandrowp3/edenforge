@@ -946,7 +946,9 @@ export function ProposalReview({
               {proposal.hidden ? "Restore" : "Hide"}
             </Button>
             <Button
-              variant={proposal.blocked ? "secondary" : "destructive"}
+              // Confirmed in a destructive dialog; in the bar Block stays
+              // secondary so it does not compete with Save (P10-A UX-P9-2).
+              variant="secondary"
               disabled={!canModerate}
               data-moderate={proposal.blocked ? "unblock" : "block"}
               aria-label={
