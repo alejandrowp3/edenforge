@@ -3,7 +3,9 @@
 // answer the API did not write — a 408, a proxy's HTML page, a malformed body —
 // proves nothing about whether the command ran, so the identity is kept and a
 // retry replays it. These drive the real command lifecycles with a scripted
-// transport; the edge contract itself is simulated until the firewall rehearsal.
+// transport. The live edge answer was captured in the R4 firewall rehearsal
+// (a JSON body whose `error` is an object, plus `x-vercel-mitigated: deny`) and
+// is pinned below.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
@@ -19,6 +21,7 @@ import {
 } from "../src/features/strategy-requests/builder/contributor-commands.ts";
 import {
   classifyOutcome,
+  edgeRefusal,
   readCommandFailure,
 } from "../src/features/strategy-requests/commands.ts";
 import { contributorWorkKey } from "../src/features/strategy-requests/keys.ts";
@@ -299,4 +302,25 @@ test("F44-3: the edge 429 and the API's own refusals keep their outcomes on ever
     ),
     { kind: "session", status: 403 },
   );
+});
+
+test("F44-3: the edge 429 observed on a live Vercel rate-limit rule is an edge refusal", () => {
+  // Captured from the disposable rehearsal project (R4); the id is synthetic.
+  const observed = {
+    error: { code: "429", message: "Too Many Requests", id: "iad1::synthetic" },
+  };
+  const failure = readCommandFailure(observed, 429);
+  assert.deepEqual(failure, { code: "rate-limited", transport: true });
+  assert.equal(edgeRefusal(failure), true);
+  assert.deepEqual(classifyOutcome({ status: 429, ...failure }), {
+    kind: "rejected",
+    code: "rate-limited",
+    review: false,
+  });
+  assert.deepEqual(classifyOutcome({ status: 429, ...failure }, true), {
+    kind: "uncertain",
+    refused: "rate-limited",
+  });
+  // The same shape with any other status is not the firewall's refusal.
+  assert.equal(edgeRefusal(readCommandFailure(observed, 403)), false);
 });
