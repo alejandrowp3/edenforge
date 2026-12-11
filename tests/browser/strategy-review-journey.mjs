@@ -1544,6 +1544,45 @@ await run("f414", "R1 F41-4", async (ctx) => {
   check(!ops(api.log.markers).some((m) => m.operation.proposalId === already.proposalId), "F41-4: an already-seen revision emits no command");
 });
 
+/* ------------------------------------------------ P10-A performance at the largest realistic shape */
+// 40 active proposals (the per-request cap) and a reader holding the maximum guidance (6 phases, 40 steps of
+// 400 characters, 3 videos). Timings are recorded, not judged: no threshold is set here (P10-A brief §5). Only
+// correctness is checked: every row and every step renders.
+await run("perf", "P10-A perf", async (ctx) => {
+  const { page, api } = ctx;
+  const step = (p, s) => ({ text: `Phase ${p + 1}, step ${s + 1}: ${"Hold the line and rotate buffs before the burst. ".repeat(8)}`.slice(0, 400), turn: s + 1, actors: [s % 6] });
+  const guidance = { phases: Array.from({ length: 6 }, (_, p) => ({ title: `Phase ${p + 1}`, steps: Array.from({ length: p < 4 ? 7 : 6 }, (_, s) => step(p, s)) })) };
+  const videos = [{ id: "abcdefghijk" }, { id: "bcdefghijkl", start: 30 }, { id: "cdefghijklm", start: 95 }];
+  const seeded = Array.from({ length: 40 }, (_, i) => api.seed(undefined, `Alias ${i + 1}`, `Team ${i + 1} with a long enough name to wrap`, i === 0 ? { guidance, videos, notes: "x".repeat(4000) } : { notes: "Burst on four." }));
+  const cdp = await ctx.context.newCDPSession(page);
+  const sample = async (fn) => { const t0 = Date.now(); await fn(); return Date.now() - t0; };
+  const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const timings = {};
+  for (const [label, rate, viewport] of [["desktop-1x", 1, { width: 1280, height: 900 }], ["mobile-4x-cpu", 4, { width: 390, height: 844 }]]) {
+    await page.setViewportSize(viewport);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+    const list = [], reader = [], filter = [];
+    for (let i = 0; i < 5; i++) {
+      list.push(await sample(async () => {
+        await openDetail(ctx);
+        await page.waitForFunction(() => document.querySelectorAll("[data-proposal-row]").length === 40, null, { timeout: 30000 });
+      }));
+      filter.push(await sample(async () => { await filterTo(page, "new"); await filterTo(page, "all"); }));
+      reader.push(await sample(async () => {
+        await openReader(ctx, seeded[0]);
+        await page.waitForFunction(() => document.body.textContent.includes("Phase 6, step 6"), null, { timeout: 30000 });
+      }));
+    }
+    timings[label] = { detailWith40RowsMs: { samples: list, median: median(list) }, filterNewAndBackMs: { samples: filter, median: median(filter) }, readerMaxGuidanceMs: { samples: reader, median: median(reader) } };
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await openDetail(ctx);
+  check((await rows(page)).length === 40, "P10-A perf: all 40 active proposals are listed");
+  await openReader(ctx, seeded[0]);
+  for (const p of [1, 6]) check((await page.getByText(`Phase ${p}, step 6`, { exact: false }).count()) >= 1, `P10-A perf: phase ${p} steps render`);
+  fs.writeFileSync(path.join(out, "perf.json"), JSON.stringify(timings, null, 2));
+});
+
 /* ------------------------------------------------ 16-17. layouts, themes, keyboard and dialog focus */
 for (const [width, height] of [[320, 740], [390, 844], [820, 1180], [1280, 900]])
   for (const theme of ["light", "dark"])
