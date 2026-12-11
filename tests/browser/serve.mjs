@@ -17,6 +17,8 @@ for (const file of [".env.auth-development.local", ".env.neon-development.local"
 const database = new URL(env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank");
 assert.equal(database.pathname, "/edenforge_test", "Use the test database only.");
 env.EDENFORGE_DATABASE_URL = database.href;
+// /teams is prerendered, so Cloud Teams (read at build time) must be on for the cloud-workspace suites.
+env.EDENFORGE_CLOUD_TEAMS_DEVELOPMENT = "1";
 env.NEON_AUTH_APP_ORIGIN = `http://localhost:${port}`;
 const next = ["node_modules/next/dist/bin/next"];
 if (process.argv.includes("--build")) {
