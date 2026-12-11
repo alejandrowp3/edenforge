@@ -71,7 +71,9 @@ function service(owner) {
   // copyHold ms: the copy is decided at once, its answer arrives late (a late success after cleanup).
   // copyLatch / markerLatch: a promise the test resolves; the command is decided first and answered when it settles
   // (deterministic late answers, R2). markerLatchFail: the late marker answer is this failure instead.
-  const control = { copyFail: null, copyDelay: 0, copyHold: 0, copyLatch: null, markerFail: null, markerDelay: 0, markerLatch: null, markerLatchFail: null, beforeCopy: null };
+  // holdReads: { kinds: Set<"overview"|"proposals"|"contributors">, promise } — those reads wait for the promise and
+  // are then answered in the generation current at that moment, so the screen keeps its cached copy meanwhile.
+  const control = { holdReads: null, copyFail: null, copyDelay: 0, copyHold: 0, copyLatch: null, markerFail: null, markerDelay: 0, markerLatch: null, markerLatchFail: null, beforeCopy: null };
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -212,12 +214,19 @@ function service(owner) {
     return [200, receipt];
   }
 
+  const hold = async (kind) => {
+    const h = control.holdReads;
+    if (h?.kinds.has(kind)) await h.promise;
+  };
   async function strategyHandler(route, url, req) {
     const account = req.headers()["x-edenforge-account"];
     const method = req.method();
     const p = url.pathname;
-    if (p === "/api/strategy-requests" && method === "GET")
+    if (p === "/api/strategy-requests" && method === "GET") {
+      await hold("overview");
+      log.reads.push({ filter: "overview", generation });
       return route.fulfill({ json: { generation, openLimit: 3, retainedLimit: 20, unread: account === owner ? summary().unread : 0, requests: account === owner ? [summary()] : [] } });
+    }
     const body = method === "POST" ? JSON.parse(req.postData() ?? "{}") : null;
     const m = p.match(/^\/api\/strategy-requests\/([0-9a-f-]{36})(\/[a-z]+)?$/);
     if (!m) return null;
@@ -225,11 +234,14 @@ function service(owner) {
     if (!m[2] && method === "GET") return route.fulfill({ json: detail() });
     if (m[2] === "/proposals" && method === "GET") {
       const filter = url.searchParams.get("filter") ?? "all";
+      await hold("proposals");
       log.reads.push({ filter, generation });
       const rows = [...proposals.values()].filter((x) => visible(x, filter)).sort((a, b) => (a.proposalId < b.proposalId ? 1 : -1)).map(row);
       return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, snapshotVersion: request.snapshotVersion, filter, proposals: rows, nextBefore: null, activeLimit: 100, perContributorLimit: 3 } });
     }
     if (m[2] === "/contributors" && method === "GET") {
+      await hold("contributors");
+      log.reads.push({ filter: "contributors", generation });
       const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
         const mine = [...proposals.values()].filter((x) => x.handle === handle);
         return { handle, alias: mine.at(-1).alias, aliasHistory: [mine.at(-1).alias], blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
@@ -1132,6 +1144,8 @@ await run("f426", "R2 F42-6", async (ctx) => {
   await page.getByRole("button", { name: "Mark as saved" }).click();
   check(await until(() => q.savedRevision === 1), "F42-6 6: Mark as saved repairs the historical marker");
   check(api.log.copies.length === before6 && ![...api.library.values()].some((t) => t.origin === originQ), "F42-6 6: and creates no team");
+  // The dialog cannot be closed while it is still settling the marker: wait for the client, not only the server.
+  await page.locator('[data-save-phase="result"]').waitFor({ timeout: 15000 });
   await closeDialog(page);
   const r = api.seed("Quiet One", "Exact retry");
   await openReader(ctx, r);
@@ -1144,6 +1158,99 @@ await run("f426", "R2 F42-6", async (ctx) => {
   check((await outcome(page)) === "created", "F42-6 7: the retry gets the original answer");
   const [lost, again] = api.log.copies.slice(-2);
   check(JSON.stringify(lost) === JSON.stringify(again), "F42-6 7: the retry repeats the exact command identity and bytes");
+});
+
+/* ------------------------------------------------ Integration with the shared generation authority (P9a F41-6) */
+/** Restores the service and toggles focus until a read of `filter` is answered in the new generation. */
+const observeOnly = async (ctx, filter) => {
+  const { page, api } = ctx;
+  api.restore();
+  const from = api.log.reads.length;
+  const next = api.generation;
+  const seen = () => api.log.reads.slice(from).some((r) => r.filter === filter && r.generation === next);
+  for (const end = Date.now() + 40000; !seen() && Date.now() < end; ) {
+    await page.evaluate(async () => {
+      for (const state of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    });
+    await until(seen, 1500);
+  }
+  check(seen(), `integration: a ${filter} read was answered in the new generation`);
+  await wait(500);
+  return next;
+};
+await run("int", "Integration (shared authority)", async (ctx) => {
+  const { page, api } = ctx;
+  // 1. A fresh overview observes G2 while the reader still holds its G1 proposals and contributors.
+  const a = api.seed("Lantern Scholar", "Overview first");
+  await openReader(ctx, a);
+  await settle(page);
+  const g1 = api.generation;
+  await openSave(page);
+  const held1 = latch();
+  api.control.holdReads = { kinds: new Set(["proposals", "contributors"]), promise: held1.promise };
+  await observeOnly(ctx, "overview");
+  check(!api.log.reads.some((r) => ["all", "hidden", "contributors"].includes(r.filter) && r.generation === api.generation), "integration 1: no proposals or contributors read has been answered in G2 (the reader holds G1)");
+  const c1 = postsIn(api.log.copies, g1);
+  await confirmSave(page);
+  check((await outcome(page)) === "generation-changed", "integration 1: the G1 dialog is refused locally");
+  check(postsIn(api.log.copies, g1) === c1 && api.library.size === 0, `integration 1: no G1 POST (${postsIn(api.log.copies, g1) - c1})`);
+  await closeDialog(page).catch(() => {});
+  api.control.holdReads = null;
+  held1.open();
+  await settle(page);
+
+  // 2. A fresh proposals read observes G3 while the overview is still the cached G2 copy.
+  const b = api.seed("Tidecaller", "Proposals first");
+  await openReader(ctx, b);
+  await settle(page);
+  const g2 = api.generation;
+  await openSave(page);
+  const held2 = latch();
+  api.control.holdReads = { kinds: new Set(["overview"]), promise: held2.promise };
+  await observeOnly(ctx, "all");
+  const c2 = postsIn(api.log.copies, g2);
+  await confirmSave(page);
+  check((await outcome(page)) === "generation-changed", "integration 2: the G2 dialog is refused locally");
+  check(postsIn(api.log.copies, g2) === c2, `integration 2: no G2 POST (${postsIn(api.log.copies, g2) - c2})`);
+  await closeDialog(page).catch(() => {});
+  api.control.holdReads = null;
+  held2.open();
+  await settle(page);
+
+  // 8. A receipt already shown when its generation is retired cannot open or remember the obsolete team.
+  const c = api.seed("Quiet One", "Receipt across generations");
+  await openReader(ctx, c);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "integration 8: saved in the current generation");
+  const remembered = await page.evaluate(() => JSON.parse(sessionStorage.getItem("edenforge-team-open") ?? "null")?.teamId ?? null);
+  check(!!remembered && api.library.has(remembered), "integration 8: the current receipt remembers its team");
+  await observeOnly(ctx, "all");
+  await page.getByRole("button", { name: "Open in Team Builder" }).click();
+  await until(async () => (await dialog(page).count()) === 0, 5000);
+  await wait(800);
+  check(!/\/teams/.test(new URL(page.url()).pathname), `integration 8: no navigation to Team Builder (${new URL(page.url()).pathname})`);
+  check((await page.evaluate(() => sessionStorage.getItem("edenforge-team-open"))) === null, "integration 8: the obsolete team is forgotten");
+  check(await page.locator(`[data-proposal-reader="${c.proposalId}"]`).isVisible(), "integration 8: the reader stays and reads again");
+
+  // 9. In the current generation, save and marker repair still work.
+  const d = api.seed("Ember Ward", "Current generation");
+  await openReader(ctx, d);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "integration 9: a current save works");
+  await dialog(page).getByRole("button", { name: "Mark as saved" }).click();
+  check(await until(() => d.savedRevision === d.revision), "integration 9: Mark as saved repairs the marker");
+  await page.locator('[data-save-phase="result"]').waitFor({ timeout: 15000 });
+  check([...api.library.values()].filter((t) => t.team.name === "Current generation").length === 1, "integration 9: marker repair created no team");
+  await closeDialog(page).catch(() => {});
 });
 
 /* ------------------------------------------------ 8. layouts, themes, keyboard */

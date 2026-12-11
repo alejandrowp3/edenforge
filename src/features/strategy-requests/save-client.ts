@@ -3,7 +3,8 @@ import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newStrategyCommandId } from "./api.ts";
-import { strategySaveAuthorityKey, strategySaveKey } from "./keys.ts";
+import { generationInForce } from "./generation.ts";
+import { strategySaveKey } from "./keys.ts";
 
 /**
  * Save to my teams (P9b), the client side. Two separate commands, in order:
@@ -264,6 +265,12 @@ export type SaveResult = {
    * generation. Nothing is started, shown, remembered or expired for it.
    */
   retired?: true;
+  /**
+   * The store a current result settled in. Its owner asks `resultCurrent`
+   * again before publishing it and before acting on a receipt already shown:
+   * the reads a settlement starts can themselves observe a new generation.
+   */
+  store?: SaveStore;
 };
 
 /** One account's save work in one recovery generation: held commands and runs still on their way. */
@@ -272,50 +279,27 @@ export type SaveStore = SaveWork & {
 };
 
 /**
- * Generation authority for saves (R2 F42-5), kept apart from where the work is
- * stored. Only a reader's fresh, single-generation read of the proposals
- * establishes it (`observeSaveGeneration`); a target, however it was pinned,
- * never does. It lives in the account's private query cache, so the account
- * lifecycle (`clearStrategyAccount`) drops it with the work.
- *
- * NOTE for P9a F41-6: this is the save side of the account's observed
- * generation. When P9a gets a shared generation authority, saves should read
- * it instead of keeping their own.
+ * Generation authority for saves is the account's one shared authority
+ * (`generation.ts`, P9a F41-6): only a read's own answer establishes it, a
+ * cached copy never does, and an older read cannot roll it back. Save work is
+ * registered in `generationScoped`, so any observation of another generation
+ * (overview, proposals or contributors), or of overlapping reads that disagree,
+ * removes it. A pinned target never establishes anything here.
  */
-type SaveAuthority = { generation: string };
-
-/** A reader observed the account in `generation`: it becomes the only one saves may act in; every other generation's work is retired. */
-export function observeSaveGeneration(
-  client: QueryClient,
-  account: string,
-  generation: string,
-) {
-  const key = strategySaveAuthorityKey(account);
-  if (client.getQueryData<SaveAuthority>(key)?.generation !== generation) {
-    client.setQueryDefaults(key, { gcTime: Infinity });
-    client.setQueryData<SaveAuthority>(key, { generation });
-  }
-  client.removeQueries({
-    queryKey: strategySaveKey(account, generation).slice(0, 3),
-    predicate: (query) => query.queryKey[3] !== generation,
-  });
-}
-
-const authoritative = (client: QueryClient, target: SaveTarget) =>
-  client.getQueryData<SaveAuthority>(strategySaveAuthorityKey(target.account))
-    ?.generation === target.generation;
+const inForce = (client: QueryClient, target: SaveTarget) =>
+  generationInForce(client, target.account, target.generation);
 
 /**
- * The save work of one account in the generation a reader last observed, in
- * that account's private query cache, the way P9a keeps its seen markers. A
- * target in any other generation gets no store: it can neither create one nor
- * retire another generation's work.
+ * The save work of one account in the generation in force, in that account's
+ * private query cache, the way P9a keeps its seen markers. A target in any
+ * other generation, or while none is in force, gets no store: it can neither
+ * create one nor retire another generation's work.
  */
 export function saveStore(
   client: QueryClient,
   target: SaveTarget,
 ): SaveStore | null {
-  if (!authoritative(client, target)) return null;
+  if (!inForce(client, target)) return null;
   const key = strategySaveKey(target.account, target.generation);
   const found = client.getQueryData<SaveStore>(key);
   if (found) return found;
@@ -325,15 +309,31 @@ export function saveStore(
   return store;
 }
 
-/** Still the observed generation, and still this store: checked before and after every command. */
+/** Still the generation in force, and still this store (so still this session): checked before and after every command. */
 const current = (client: QueryClient, target: SaveTarget, store: SaveStore) =>
-  authoritative(client, target) &&
+  inForce(client, target) &&
   client.getQueryData(strategySaveKey(target.account, target.generation)) ===
     store;
 
-/** A save of this revision still running in the observed generation, so a reader opened again can join it. */
+/**
+ * Whether a result still speaks for the current session and generation: the
+ * generation it settled in is still in force, and its store is still the
+ * account's (so no sign-out, switch or change of generation came between). A
+ * result that was never current, or settled without a store, does not.
+ */
+export function resultCurrent(
+  client: QueryClient,
+  target: SaveTarget,
+  result: SaveResult,
+) {
+  return (
+    !result.retired && !!result.store && current(client, target, result.store)
+  );
+}
+
+/** A save of this revision still running in the generation in force, so a reader opened again can join it. */
 export function runningSave(client: QueryClient, target: SaveTarget) {
-  if (!authoritative(client, target)) return undefined;
+  if (!inForce(client, target)) return undefined;
   return client
     .getQueryData<SaveStore>(strategySaveKey(target.account, target.generation))
     ?.running.get(saveSlot(target));
@@ -394,12 +394,12 @@ export function runSave(
       current(client, target, store) && store.saves.get(slot) === held;
     const copy = await sendCopy(store, held, options.fetcher);
     if (!current(client, target, store)) return { copy, retired: true };
-    if (copy.kind !== "saved") return { copy };
+    if (copy.kind !== "saved") return { copy, store };
     if (!owned()) return { copy, retired: true };
     const marker = await sendMarker(store, held, options.fetcher);
     if (!current(client, target, store)) return { copy, marker, retired: true };
     options.onSaved?.();
-    return { copy, marker };
+    return { copy, marker, store };
   });
 }
 
@@ -414,7 +414,7 @@ export function markSave(
   options: { fetcher?: Fetch; onSaved?: () => void } = {},
 ): Promise<SaveResult> {
   const slot = saveSlot(target);
-  const store = authoritative(client, target)
+  const store = inForce(client, target)
     ? client.getQueryData<SaveStore>(
         strategySaveKey(target.account, target.generation),
       )
@@ -430,6 +430,6 @@ export function markSave(
     const copy: CopyOutcome = { kind: "saved", ...saved };
     if (!current(client, target, store)) return { copy, marker, retired: true };
     options.onSaved?.();
-    return { copy, marker };
+    return { copy, marker, store };
   });
 }

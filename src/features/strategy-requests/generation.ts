@@ -50,7 +50,11 @@ export type GenerationAuthority = {
  * `[…private, kind, generation]`. An observed change removes every other
  * generation's entry, so a late answer finds nothing it still owns.
  */
-export const generationScoped: ReadonlySet<string> = new Set(["seen-markers"]);
+export const generationScoped: ReadonlySet<string> = new Set([
+  "seen-markers",
+  // P9b: held save commands and saves still on their way (`strategySaveKey`).
+  "save-work",
+]);
 
 let clock = 0;
 /** A point in this tab's order of events. Take one before a read is sent. */

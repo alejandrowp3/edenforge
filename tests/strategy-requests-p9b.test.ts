@@ -10,9 +10,21 @@ import {
 import { QueryClient } from "@tanstack/react-query";
 import { clearStrategyAccount } from "../src/features/strategy-requests/keys.ts";
 import {
+  currentGeneration,
+  generationScoped,
+  generationTick,
+  observeGeneration,
+} from "../src/features/strategy-requests/generation.ts";
+import * as saveClient from "../src/features/strategy-requests/save-client.ts";
+import * as strategyKeys from "../src/features/strategy-requests/keys.ts";
+
+/** One read of the account, sent now and answered in `generation`: the shared authority's only input (P9a F41-6). */
+const read = (client: QueryClient, account: string, generation: string) =>
+  observeGeneration(client, account, generation, generationTick());
+import {
   holdSave,
   markSave,
-  observeSaveGeneration,
+  resultCurrent,
   runSave,
   runningSave,
   saveStore,
@@ -344,13 +356,13 @@ const copies = (calls: Call[]) => calls.filter((c) => c.url === "/api/teams");
 test("F42-1: account A → B → A while the copy is pending: the late success starts no marker", async () => {
   const client = new QueryClient();
   const t = target();
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   const g = gate();
   const { fetcher, calls } = server([late(g, ack("created"))]);
   let refreshed = 0;
   const run = runSave(client, t, { fetcher, onSaved: () => refreshed++ });
   clearStrategyAccount(client, t.account); // → B
-  observeSaveGeneration(client, t.account, t.generation); // → A again: a new session
+  read(client, t.account, t.generation); // → A again: a new session
   saveStore(client, t); // and its own store
   g.open();
   const result = await run;
@@ -368,7 +380,7 @@ test("F42-1: a late marker answer after cleanup (success or 401) is retired", as
   ]) {
     const client = new QueryClient();
     const t = target();
-    observeSaveGeneration(client, t.account, t.generation);
+    read(client, t.account, t.generation);
     const g = gate();
     const { fetcher } = server([ack("created"), late(g, answer)]);
     let refreshed = 0;
@@ -385,7 +397,7 @@ test("F42-1: a late marker answer after cleanup (success or 401) is retired", as
 test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts nothing", async () => {
   const client = new QueryClient();
   const g1 = target();
-  observeSaveGeneration(client, g1.account, g1.generation);
+  read(client, g1.account, g1.generation);
   const g2 = { ...g1, generation: uuid() };
   const g = gate();
   const { fetcher, calls } = server([
@@ -395,7 +407,7 @@ test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts
   ]);
   const first = runSave(client, g1, { fetcher });
   // A reader now reads the account in G2.
-  observeSaveGeneration(client, g1.account, g2.generation);
+  read(client, g1.account, g2.generation);
   assert.equal(runningSave(client, g2), undefined);
   const second = runSave(client, g2, { fetcher });
   assert.notEqual(first, second);
@@ -416,12 +428,12 @@ test("F42-1: recovery G1 → G2: G2 never joins G1, and G1's late success starts
 test("F42-1: same-account navigation joins the running save", async () => {
   const client = new QueryClient();
   const t = target();
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   const g = gate();
   const { fetcher, calls } = server([late(g, ack("created")), markerAck]);
   const run = runSave(client, t, { fetcher });
   // The reader is left and opened again in the same account and generation.
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   assert.equal(runningSave(client, t), run);
   assert.equal(runSave(client, t, { fetcher }), run);
   g.open();
@@ -432,7 +444,7 @@ test("F42-1: same-account navigation joins the running save", async () => {
 test("F42-1: a current-session marker failure is recoverable, and Mark as saved never copies", async () => {
   const client = new QueryClient();
   const t = target();
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   const { fetcher, calls } = server([
     ack("created"),
     () => json(503, { error: "strategy-requests-unavailable" }),
@@ -463,10 +475,10 @@ test("F42-5: a stale G1 target cannot send, create a store, or retire G2's work"
   const client = new QueryClient();
   const g1 = target();
   const g2 = { ...g1, generation: uuid() };
-  observeSaveGeneration(client, g1.account, g1.generation);
+  read(client, g1.account, g1.generation);
   const g = gate();
   const { fetcher, calls } = server([late(g, ack("created")), markerAck]);
-  observeSaveGeneration(client, g2.account, g2.generation);
+  read(client, g2.account, g2.generation);
   const pending = runSave(client, g2, { fetcher });
   // The old dialog: a new decision, a confirmation, a retry, and Mark as saved.
   for (const options of [
@@ -494,12 +506,12 @@ test("F42-5: late G1 answers (success, 401, 403) after G2 is observed are retire
   ]) {
     const client = new QueryClient();
     const g1 = target();
-    observeSaveGeneration(client, g1.account, g1.generation);
+    read(client, g1.account, g1.generation);
     const g = gate();
     const { fetcher, calls } = server([late(g, answer)]);
     let refreshed = 0;
     const run = runSave(client, g1, { fetcher, onSaved: () => refreshed++ });
-    observeSaveGeneration(client, g1.account, uuid());
+    read(client, g1.account, uuid());
     g.open();
     const result = await run;
     assert.equal(result.retired, true);
@@ -508,12 +520,12 @@ test("F42-5: late G1 answers (success, 401, 403) after G2 is observed are retire
   }
   const client = new QueryClient();
   const g1 = target();
-  observeSaveGeneration(client, g1.account, g1.generation);
+  read(client, g1.account, g1.generation);
   const g = gate();
   const { fetcher } = server([ack("created"), late(g, markerAck)]);
   const run = runSave(client, g1, { fetcher });
   await new Promise((r) => setTimeout(r, 10));
-  observeSaveGeneration(client, g1.account, uuid());
+  read(client, g1.account, uuid());
   g.open();
   assert.equal((await run).retired, true);
 });
@@ -522,7 +534,7 @@ test("F42-5: late G1 answers (success, 401, 403) after G2 is observed are retire
 test("F42-6: after a partial save and a deletion, a new Save asks the server and gets the recreation question", async () => {
   const client = new QueryClient();
   const t = target();
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   const confirmation = "c".repeat(64);
   const { fetcher, calls } = server([
     ack("created"),
@@ -543,7 +555,7 @@ test("F42-6: after a partial save and a deletion, a new Save asks the server and
 test("F42-6: an unknown outcome is retried with the exact held command; a new Save is a new command", async () => {
   const client = new QueryClient();
   const t = target();
-  observeSaveGeneration(client, t.account, t.generation);
+  read(client, t.account, t.generation);
   const { fetcher, calls } = server([
     "network",
     ack("created"),
@@ -566,4 +578,116 @@ test("F42-6: an unknown outcome is retried with the exact held command; a new Sa
     copies(calls)[2].body.commandId,
     copies(calls)[0].body.commandId,
   );
+});
+
+/* Integration with the shared account-generation authority (P9a F41-6, #43). */
+test("integration: save work is generation-scoped in the shared authority; no second mechanism exists", () => {
+  assert.ok(generationScoped.has("save-work"));
+  assert.ok(generationScoped.has("seen-markers"));
+  assert.equal("observeSaveGeneration" in saveClient, false);
+  assert.equal("retireSaves" in saveClient, false);
+  assert.equal("strategySaveAuthorityKey" in strategyKeys, false);
+});
+
+test("integration: any read observing G2 (overview, proposals or contributors) retires G1 save work; a cached copy does not establish anything", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  const g2 = { ...g1, generation: uuid() };
+  read(client, g1.account, g1.generation);
+  const g = gate();
+  const { fetcher, calls } = server([late(g, ack("created"))]);
+  const run = runSave(client, g1, { fetcher });
+  // Whichever read it is, the observation is the same call; nothing else on
+  // screen (a reader still showing G1) has to catch up first.
+  read(client, g1.account, g2.generation);
+  assert.equal(runningSave(client, g1), undefined, "G1's work is gone at once");
+  g.open();
+  const late1 = await run;
+  assert.equal(late1.retired, true);
+  assert.equal(markers(calls).length, 0, "no marker from G1");
+  // A stale G1 dialog cannot restore G1's authority by trying again.
+  const stale = await runSave(client, g1, { intent: "retry", fetcher });
+  assert.deepEqual(stale.copy, { kind: "generation-changed" });
+  assert.equal(currentGeneration(client, g1.account), g2.generation);
+  assert.equal(copies(calls).length, 1);
+});
+
+test("integration: an older read cannot roll the authority back to G1", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  const g2 = { ...g1, generation: uuid() };
+  const before = generationTick(); // a G1 read sent before G2 is known
+  read(client, g1.account, g1.generation);
+  read(client, g1.account, g2.generation);
+  observeGeneration(client, g1.account, g1.generation, before);
+  assert.equal(currentGeneration(client, g1.account), g2.generation);
+  const { fetcher, calls } = server([]);
+  assert.deepEqual((await runSave(client, g1, { fetcher })).copy, {
+    kind: "generation-changed",
+  });
+  assert.equal(calls.length, 0);
+});
+
+test("integration: ambiguous authority retires pending work and authorizes no new save until a later read settles it", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  const g2 = { ...g1, generation: uuid() };
+  const overlapping = generationTick(); // sent while G1 was being established
+  read(client, g1.account, g1.generation);
+  const g = gate();
+  const { fetcher, calls } = server([
+    late(g, ack("created")),
+    ack("created"),
+    markerAck,
+  ]);
+  const run = runSave(client, g1, { fetcher });
+  observeGeneration(client, g1.account, g2.generation, overlapping);
+  assert.equal(currentGeneration(client, g1.account), null, "ambiguous");
+  const during = await runSave(client, g1, { fetcher });
+  assert.deepEqual(during.copy, { kind: "generation-changed" });
+  g.open();
+  assert.equal((await run).retired, true);
+  assert.equal(markers(calls).length, 0);
+  // A read sent now settles it; a save in that generation works.
+  read(client, g2.account, g2.generation);
+  const ok = await runSave(client, g2, { fetcher });
+  assert.equal(ok.copy.kind, "saved");
+  assert.deepEqual(ok.marker, { kind: "marked" });
+});
+
+test("integration: a generation change during the refresh that follows a save makes its receipt not current", async () => {
+  const client = new QueryClient();
+  const g1 = target();
+  read(client, g1.account, g1.generation);
+  const { fetcher } = server([ack("created"), markerAck]);
+  // The refresh a settlement starts is the read that observes the change.
+  const result = await runSave(client, g1, {
+    fetcher,
+    onSaved: () => read(client, g1.account, uuid()),
+  });
+  assert.equal(result.copy.kind, "saved");
+  assert.equal(resultCurrent(client, g1, result), false);
+});
+
+test("integration: a receipt stays current in its session and generation, and not after G2 or A→B→A", async () => {
+  const client = new QueryClient();
+  const t = target();
+  read(client, t.account, t.generation);
+  const { fetcher } = server([
+    ack("created"),
+    markerAck,
+    ack("created"),
+    markerAck,
+  ]);
+  const receipt = await runSave(client, t, { fetcher });
+  assert.equal(resultCurrent(client, t, receipt), true);
+  read(client, t.account, t.generation); // a later read in the same generation
+  assert.equal(resultCurrent(client, t, receipt), true);
+  clearStrategyAccount(client, t.account); // → B
+  read(client, t.account, t.generation); // → A again, same generation
+  assert.equal(resultCurrent(client, t, receipt), false, "a new session");
+  const again = await runSave(client, t, { fetcher });
+  assert.equal(resultCurrent(client, t, again), true);
+  read(client, t.account, uuid());
+  assert.equal(resultCurrent(client, t, again), false, "a new generation");
 });

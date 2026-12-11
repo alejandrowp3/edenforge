@@ -14,7 +14,11 @@ import {
   copyErrorFallback,
   copyErrorMessages,
 } from "../team-sharing/copy-client";
-import { rememberOpenTeam } from "../team-sharing/copy-return";
+import {
+  clearOpenTeam,
+  readOpenTeam,
+  rememberOpenTeam,
+} from "../team-sharing/copy-return";
 import {
   strategyDetailKey,
   strategyOverviewKey,
@@ -23,6 +27,7 @@ import {
 import {
   markSave,
   runSave,
+  resultCurrent,
   runningSave,
   type CopyOutcome,
   type MarkerOutcome,
@@ -122,7 +127,13 @@ export function SaveDialog({
     if (!live.current) return;
     // Work retired with its account or generation reaches no session: nothing
     // is shown, remembered or expired for it. A reader read again decides anew.
-    if (result.retired) return onClose();
+    // Asked again here, just before publishing: a result that settled in a
+    // store is only shown while that store and its generation are current.
+    if (
+      result.retired ||
+      (result.store && !resultCurrent(client, target, result))
+    )
+      return onClose();
     if (result.copy.kind === "session" || result.marker?.kind === "session") {
       expire();
       return onClose();
@@ -309,6 +320,20 @@ export function SaveDialog({
               <Button
                 variant="primary"
                 onClick={() => {
+                  // A receipt shown before its generation or session was
+                  // retired no longer describes the current state: nothing is
+                  // remembered or opened, and the team this dialog remembered
+                  // when it was shown is forgotten; the proposal is read again.
+                  if (!resultCurrent(client, target, phase.result)) {
+                    if (
+                      readOpenTeam(window.sessionStorage, target.account)
+                        ?.teamId === saved.teamId
+                    )
+                      clearOpenTeam(window.sessionStorage);
+                    onClose();
+                    onRead();
+                    return;
+                  }
                   rememberOpenTeam(window.sessionStorage, target.account, {
                     teamId: saved.teamId,
                     destination: "cloud",

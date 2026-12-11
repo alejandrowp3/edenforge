@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useAccountSession } from "../account/account";
 import { SaveDialog, type SaveSubject } from "./save-dialog";
-import { observeSaveGeneration, type SaveTarget } from "./save-client";
+import type { SaveTarget } from "./save-client";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -688,7 +688,6 @@ export function ProposalReview({
   // it, captured when the dialog opens: a later read that moves on never
   // changes what the open dialog saves or describes.
   const [saving, setSaving] = useState<SaveSubject | null>(null);
-  const saveClient = useQueryClient();
   const all = useRequestProposals(account, requestId, "all");
   const hidden = useRequestProposals(account, requestId, "hidden");
   const roster = useRequestContributors(account, requestId);
@@ -742,22 +741,6 @@ export function ProposalReview({
   const canModerate = authority.ready && mod.idle && saving === null;
   const generation = authority.ready ? authority.generation : undefined;
   const shown = authority.ready ? found?.proposal : undefined;
-  // A fresh read of the proposals, all in one recovery generation, proves the
-  // service is in that generation: the save work of every other one is retired,
-  // so its late answers start nothing and reach no reader. This does not wait
-  // for the moderation authority, which may still be reconciling other reads.
-  const readGenerations = fresh
-    ? [...all.contexts, ...hidden.contexts].map((c) => c.generation)
-    : [];
-  const readGeneration =
-    readGenerations.length > 0 &&
-    readGenerations.every((g) => g === readGenerations[0])
-      ? readGenerations[0]
-      : undefined;
-  useEffect(() => {
-    if (readGeneration)
-      observeSaveGeneration(saveClient, account, readGeneration);
-  }, [saveClient, account, readGeneration]);
   useEffect(() => {
     if (!shown || !generation) return;
     void markSeen(requestId, generation, shown, true);
