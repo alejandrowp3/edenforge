@@ -352,7 +352,10 @@ function useModeration(
     pinned &&
     !held &&
     (detail?.revision !== pinned.operation.expectedRevision ||
-      api.overview?.generation !== pinned.generation)
+      api.overview?.generation !== pinned.generation ||
+      // The generation it was confirmed against is no longer in force, even
+      // if the overview on screen has not caught up (F43-1).
+      observedGeneration !== pinned.generation)
       ? "It changed somewhere else while this was open. Close this, look at the current state, and choose again."
       : undefined;
 

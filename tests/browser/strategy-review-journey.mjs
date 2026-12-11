@@ -75,6 +75,10 @@ function service(owner) {
   control.markerLatchFail = null;
   control.readGate = {};
   control.readHold = {};
+  // postLatch: a request or moderation command is decided on arrival and answered when the promise settles; with
+  // postLatchFail the late answer is that failure instead and nothing is committed (F43-1).
+  control.postLatch = null;
+  control.postLatchFail = null;
   let handles = 0;
 
   const unreadOf = (p) => p.state === "active" && p.revision > p.seenRevision;
@@ -297,6 +301,15 @@ function service(owner) {
   async function answer(route, run) {
     const fail = control.failNext;
     control.failNext = null;
+    const latch = control.postLatch;
+    const latchFail = control.postLatchFail;
+    control.postLatch = null;
+    control.postLatchFail = null;
+    if (latch) {
+      const decided = latchFail ? [latchFail.status, { error: latchFail.code }] : run();
+      await latch;
+      return route.fulfill({ status: decided[0], json: decided[1] });
+    }
     if (control.postDelay) {
       const d = control.postDelay;
       control.postDelay = 0;
@@ -738,8 +751,10 @@ await run("withdraw", "P9a 12-14 lifecycle", async (ctx) => {
   api.request.status = "closed";
   api.bump();
   await openReader(ctx, q);
+  // As in step 11: the actions wait for the other reads, so wait for them instead of sampling at once.
+  const moderable = await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 }).then(() => true, () => false);
   const text = await page.locator("main").innerText();
-  check(/This request is closed/.test(text) && (await page.locator('[data-moderate="hide"]').isEnabled()), "13: a closed request is still readable and moderable");
+  check(/This request is closed/.test(text) && moderable, "13: a closed request is still readable and moderable");
   api.request.status = "open";
   // Cross-account: a second browser context for another account.
   const other = await start({ account: "owner-b", api });
@@ -1124,6 +1139,153 @@ await run("f416", "R2 F41-6 accounts", async (ctx) => {
   check(await page.locator(`[data-proposal-reader="${p.proposalId}"]`).isVisible(), `${label}: the reader stays`);
   check(api.log.byAccount.filter((l) => l.startsWith("owner-b ")).length >= asB, `${label}: (fixture) B was served separately`);
 });
+
+/* ------------------------------------------------ R1 F43-1. a retired generation authorizes no moderation */
+// The same controlled ordering as F41-6. The G2 observation is produced by a held G1 seen marker: released after the
+// restore, it is still its generation's own answer, so it reads the proposals again — and that read is answered in G2.
+// The overview's reread is gated, so the copy on screen stays the G1 one.
+const never = () => latch();
+/** Reader open on an unread proposal with its marker held, in G1. */
+const readerWithHeldMarker = async (ctx, name) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", name);
+  const marker = holdMarker(api, "success");
+  await openReader(ctx, p);
+  check(await until(() => markersFor(api, p).length === 1), `${name}: (fixture) the G1 marker is in flight`);
+  await page.locator('[data-moderate="hide"]:not([disabled])').waitFor({ timeout: 20000 });
+  return { p, marker };
+};
+/** Restores the service; a fresh proposals read observes G2 while the overview on screen stays the G1 copy. */
+const observeG2BehindOverview = async (ctx, marker, label) => {
+  const { page, api } = ctx;
+  const gate = never();
+  const before = overviewGets(api);
+  api.restore();
+  api.control.readGate.overview = gate.promise;
+  const lists = Promise.all([readAnswer(page, "all"), readAnswer(page, "hidden")]);
+  marker.open();
+  await lists;
+  check(await until(() => overviewGets(api) === before + 1), `${label}: (fixture) the overview reread is on its way, unanswered`);
+  return gate;
+};
+const holdPost = (api, fail) => {
+  const held = latch();
+  api.control.postLatch = held.promise;
+  if (fail) api.control.postLatchFail = fail;
+  return held;
+};
+const unknownOutcome = (page) => page.getByRole("dialog").getByText("The outcome of your last attempt is unknown");
+
+// Cases 1, 2, 8. A confirmation opened in G1 sends nothing once G2 is observed; a fresh coherent G2 one works.
+for (const kind of ["hide", "block"]) {
+  await run("f431", `R1 F43-1 pinned ${kind}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F43-1 pinned ${kind}`;
+    const { p, marker } = await readerWithHeldMarker(ctx, `Pinned ${kind}`);
+    await moderate(page, kind);
+    const gate = await observeG2BehindOverview(ctx, marker, label);
+    const confirm = confirmButton(page);
+    const stopped = await page.getByRole("dialog").getByText(/changed somewhere else/).waitFor({ timeout: 4000 }).then(() => true, () => false);
+    check(stopped, `${label}: the open confirmation says the service moved on`);
+    if (await confirm.isEnabled()) await confirm.click();
+    await until(() => api.log.moderation.length > 0, 1500);
+    check(api.log.moderation.length === 0, `${label}: the G1 confirmation sends no moderation (${api.log.moderation.length} sent)`);
+    check(await confirm.isDisabled(), `${label}: and cannot be confirmed`);
+    check(api.proposals.get(p.proposalId).hidden === false, `${label}: nothing changed`);
+    // Case 8: read again, coherently, in G2 — the same action works and is not the old command retargeted.
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    gate.open();
+    const ready = page.locator(`[data-moderate="${kind}"]:not([disabled])`);
+    if (!(await ready.waitFor({ timeout: 4000 }).then(() => true, () => false))) await reread(page, "mismatch");
+    await ready.waitFor({ timeout: 20000 });
+    await moderate(page, kind);
+    await confirmButton(page).click();
+    await page.getByText(kind === "hide" ? "Proposal hidden." : /Contributor \d+ blocked\./).waitFor({ timeout: 20000 });
+    const sent = ops(api.log.moderation);
+    check(sent.length === 1 && sent[0].generation === api.generation && sent[0].operation.kind === kind, `${label}: a fresh coherent G2 confirmation sends one command, in G2`);
+  });
+}
+
+// Cases 4, 5. A moderation sent in G1 and answered after G2 was observed: its answer is not the current state's.
+for (const late of ["success", "401"]) {
+  await run("f431", `R1 F43-1 late ${late}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F43-1 late G1 moderation ${late}`;
+    const { marker } = await readerWithHeldMarker(ctx, `Late ${late}`);
+    await moderate(page, "hide");
+    const post = holdPost(api, late === "success" ? null : { status: 401, code: "unauthorized" });
+    await confirmButton(page).click();
+    check(await until(() => api.log.moderation.length === 1), `${label}: (fixture) the G1 hide is in flight`);
+    const gate = await observeG2BehindOverview(ctx, marker, label);
+    const answered = markerAnswer(page);
+    post.open();
+    await answered;
+    if (late === "success") {
+      const claimed = await page.getByText("Proposal hidden.").waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(!claimed, `${label}: is not presented as a success of the current generation`);
+    } else check(!(await sessionEnded(page)), `${label}: does not end the G2 session`);
+    check(await unknownOutcome(page).waitFor({ timeout: 5000 }).then(() => true, () => false), `${label}: the attempt is kept as unaccounted for, under its own identity`);
+    // Honest reconciliation: the receipt belongs to G1, so nothing is replayed and nothing is claimed.
+    gate.open();
+    await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+    await page.locator("[data-reconcile-verdict=unattributed]").waitFor({ timeout: 20000 });
+    check(api.log.moderation.length === 1, `${label}: reconciliation replays nothing in G2 (${api.log.moderation.length} sent)`);
+    check(!(await sessionEnded(page, 500)), `${label}: the session is intact`);
+  });
+}
+
+// Case 6. A current-generation authorization failure of a moderation keeps its handling.
+await run("f431", "R1 F43-1 current 401", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Current 401");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  const post = holdPost(api, { status: 401, code: "unauthorized" });
+  await confirmButton(page).click();
+  check(await until(() => api.log.moderation.length === 1), "F43-1 current 401: (fixture) the hide is in flight");
+  check(ops(api.log.moderation)[0].generation === api.generation, "F43-1 current 401: (fixture) in the current generation");
+  post.open();
+  check(await sessionEnded(page, 20000), "F43-1 current 401: a current-generation 401 still ends the session");
+});
+
+// Case 7. A held G1 moderation is never replayed once another read has retired G1 — whether that happens while the
+// reconciliation's overview read is on its way (a), or between that read and the replay (b).
+for (const when of ["overview", "detail"]) {
+  await run("f431", `R1 F43-1 reconcile ${when}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F43-1 reconcile (${when} read)`;
+    const { p, marker } = await readerWithHeldMarker(ctx, `Held ${when}`);
+    await moderate(page, "hide");
+    api.control.failNext = "after-commit";
+    await confirmButton(page).click();
+    await unknownOutcome(page).waitFor({ timeout: 20000 });
+    check(api.log.moderation.length === 1 && api.proposals.get(p.proposalId).hidden, `${label}: (fixture) the G1 hide committed and its answer was lost`);
+    // The reconciliation's own read is computed in G1 and held back.
+    const computed = latch();
+    const held = latch();
+    api.control.readHold[when] = { promise: held.promise, computed: computed.open };
+    await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+    await computed.promise;
+    api.restore();
+    const lists = Promise.all([readAnswer(page, "all"), readAnswer(page, "hidden")]);
+    marker.open();
+    await lists;
+    held.open();
+    if (when === "overview") {
+      // Nothing was established by an answer from a retired generation: the attempt stays held.
+      await page.waitForFunction(() => !document.querySelector("[role=dialog] [aria-busy=true]"));
+      await until(() => api.log.moderation.length > 1, 2000);
+      check(api.log.moderation.length === 1, `${label}: the held G1 command is not replayed (${api.log.moderation.length} sent)`);
+      check(await unknownOutcome(page).isVisible(), `${label}: and stays held under its own identity`);
+      await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+    }
+    await page.locator("[data-reconcile-verdict=unattributed]").waitFor({ timeout: 20000 });
+    check(api.log.moderation.length === 1, `${label}: reconciliation ends without a replay (${api.log.moderation.length} sent)`);
+    check(!(await sessionEnded(page, 500)), `${label}: the session is intact`);
+  });
+}
 
 /* ------------------------------------------------ R1 F41-3. coherent context before moderation */
 await run("f413", "R1 F41-3", async (ctx) => {

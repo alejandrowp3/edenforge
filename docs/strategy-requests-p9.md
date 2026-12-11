@@ -101,13 +101,34 @@ the current session and a success refreshed the G2 screen.
 - a read that was already on its way cannot bring a retired generation back by
   arriving late. If it names a generation never seen, nothing can order the
   two: no generation is in force — everything is retired and nothing is sent —
-  until a read sent afterwards settles it;
+  until a read sent afterwards settles it. Each generation heard of for the
+  first time moves that point forward, so a read sent before it was heard of
+  settles nothing (F43-2); answers naming generations already in contention
+  do not move it;
 - the entry is private to the account and dropped by `clearStrategyAccount`.
 
 Moderation and marker authority (`review-context.ts`) additionally require the
 reads on screen to agree with the generation in force. The observation never
 authorizes anything by itself. Marker windows, deferrals, quotas and the
 watermark rule are unchanged.
+
+Requester commands, moderation included, follow the same rule (F43-1):
+
+- a confirmation pinned to a generation that is no longer in force cannot be
+  confirmed, whatever the overview on screen still says;
+- `send` checks the generation in force at the moment of sending, for a new
+  command, a retry and a replay alike. A retired command is not sent and is
+  never rewritten for the new generation; a held one stays held;
+- an answer that arrives after its generation was retired is not a success of
+  the current state, does not end the session and is not taken as a refusal.
+  The command is kept as unaccounted for under its own identity, and "Reload
+  the current state" then reports it as unattributed without replaying it;
+- a reconciliation whose overview read was answered in a generation that is
+  not in force establishes nothing: the command stays held and the reload can
+  be repeated. The replay itself is checked again just before it is sent.
+
+A current-generation refusal, including a 401, is handled as before. Exact
+retries and reconciliation inside one generation are unchanged.
 
 The kinds of entry that hold one generation's work are listed in
 `generationScoped`; P9b's held saves can join it instead of keeping a second

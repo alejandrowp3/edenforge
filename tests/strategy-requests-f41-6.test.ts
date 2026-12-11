@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { newStrategyCommandId } from "../src/features/strategy-requests/api.ts";
 import {
   currentGeneration,
+  generationInForce,
   generationTick,
   observeGeneration,
 } from "../src/features/strategy-requests/generation.ts";
@@ -444,4 +445,161 @@ test("F41-6: three generations — each change retires exactly the earlier work"
   assert.equal(await three, "marked");
   assert.equal(s.observe(A, G1), true);
   assert.equal(s.entries(A, G3), undefined);
+});
+
+/* ------------------------------------------------ F43-2: the ambiguity boundary */
+
+const G4 = "0190e7a0-0000-7000-8000-000000000004";
+
+test("F43-2: a new contender advances the boundary — a read sent before it cannot settle the ambiguity", () => {
+  const s = screen();
+  const a = s.read(A);
+  const b = s.read(A);
+  const c = s.read(A);
+  assert.equal(a(G1), true);
+  assert.equal(b(G2), false);
+  assert.equal(currentGeneration(s.client, A), null);
+  // Sent after the first ambiguity, before G3 is heard of.
+  const d = s.read(A);
+  assert.equal(c(G3), false);
+  assert.equal(currentGeneration(s.client, A), null);
+  // D overlapped the read that named G3: its older G2 snapshot settles nothing.
+  assert.equal(d(G2), false);
+  assert.equal(
+    currentGeneration(s.client, A),
+    null,
+    "G2 is not put back in force",
+  );
+  // A read sent after the latest new contender does.
+  assert.equal(s.observe(A, G3), true);
+  assert.equal(currentGeneration(s.client, A), G3);
+  // And the others are retired for good.
+  assert.equal(a(G1), false);
+  assert.equal(d(G2), false);
+  assert.equal(currentGeneration(s.client, A), G3);
+});
+
+test("F43-2: answers naming known contenders do not move the boundary", () => {
+  const s = screen();
+  const a = s.read(A);
+  const b = s.read(A);
+  const a2 = s.read(A);
+  const b2 = s.read(A);
+  assert.equal(a(G1), true);
+  assert.equal(b(G2), false);
+  // Sent after the ambiguity was known.
+  const later = s.read(A);
+  // More overlapping answers, all naming generations already in contention.
+  assert.equal(a2(G1), false);
+  assert.equal(b2(G2), false);
+  assert.equal(a(G1), false);
+  assert.equal(currentGeneration(s.client, A), null);
+  // They did not push the boundary past `later`: it still settles it.
+  assert.equal(later(G2), true);
+  assert.equal(currentGeneration(s.client, A), G2);
+});
+
+test("F43-2: every new contender moves the boundary once; recovery follows the last one", async () => {
+  const s = screen();
+  const a = s.read(A);
+  const b = s.read(A);
+  const c = s.read(A);
+  const e = s.read(A);
+  assert.equal(a(G1), true);
+  const marking = s.mark(A, G1, proposal(1));
+  assert.equal(b(G2), false);
+  const afterG2 = s.read(A);
+  assert.equal(c(G3), false);
+  const afterG3 = s.read(A);
+  assert.equal(e(G4), false);
+  // Each of these overlapped a read that named a generation it could not know of.
+  assert.equal(afterG2(G3), false);
+  assert.equal(afterG3(G3), false);
+  assert.equal(currentGeneration(s.client, A), null);
+  // Generation-scoped work stays retired throughout, and nothing is sent.
+  assert.equal(s.entries(A, G1), undefined);
+  for (const g of [G1, G2, G3, G4])
+    assert.equal(await s.mark(A, g, proposal(2)), "retired");
+  assert.equal(s.sent.length, 1);
+  s.sent[0].answer({ ok: false, status: 401, code: "unauthorized" });
+  assert.equal(await marking, "retired");
+  assert.equal(s.expired, 0);
+  // The first read sent after the last new contender settles it.
+  assert.equal(s.observe(A, G4), true);
+  assert.equal(currentGeneration(s.client, A), G4);
+  assert.equal(afterG3(G3), false);
+  assert.equal(c(G3), false);
+  assert.equal(currentGeneration(s.client, A), G4);
+});
+
+test("F43-2: G1/G2 ordering is unchanged", () => {
+  const s = screen();
+  s.observe(A, G1);
+  const slow = s.read(A);
+  const quick = s.read(A);
+  assert.equal(quick(G2), true);
+  assert.equal(slow(G1), false);
+  assert.equal(currentGeneration(s.client, A), G2);
+  // A single overlap at first knowledge, settled by the next read.
+  const t = screen();
+  const first = t.read(A);
+  const second = t.read(A);
+  assert.equal(first(G1), true);
+  assert.equal(second(G2), false);
+  assert.equal(t.observe(A, G2), true);
+  assert.equal(first(G1), false);
+  assert.equal(currentGeneration(t.client, A), G2);
+});
+
+/* ------------------------------------------------ F43-1: command authority at the moment of sending */
+
+test("F43-1: a command may be sent, and its answer counts, only for the generation in force", () => {
+  const s = screen();
+  assert.equal(generationInForce(s.client, A, G1), false, "before any read");
+  s.observe(A, G1);
+  assert.equal(generationInForce(s.client, A, G1), true);
+  // A cached overview that still says G1 changes nothing once G2 is observed.
+  s.cache(A, G1);
+  s.observe(A, G2);
+  assert.equal(generationInForce(s.client, A, G1), false, "G1 is retired");
+  assert.equal(generationInForce(s.client, A, G2), true);
+  assert.equal(generationInForce(s.client, B, G2), false, "per account");
+  clearStrategyAccount(s.client, A);
+  assert.equal(
+    generationInForce(s.client, A, G2),
+    false,
+    "gone with the account",
+  );
+});
+
+test("F43-1 case 3: ambiguous generation authority permits no moderation", () => {
+  const s = screen();
+  const first = s.read(A);
+  const second = s.read(A);
+  first(G1);
+  second(G2);
+  assert.equal(currentGeneration(s.client, A), null);
+  for (const g of [G1, G2])
+    assert.equal(generationInForce(s.client, A, g), false, "nothing is sent");
+  // Nor is a confirmation offered, even by reads that agree with each other.
+  for (const g of [G1, G2]) {
+    const source = { generation: g, revision: 7 };
+    assert.deepEqual(
+      authorize({
+        source,
+        fresh: true,
+        failed: false,
+        fetching: false,
+        detailRevision: 7,
+        overviewGeneration: g,
+        observedGeneration: currentGeneration(s.client, A),
+        others: [source],
+      }),
+      { ready: false, reason: "mismatch" },
+    );
+  }
+  // A later read settles it; only that generation may send.
+  s.observe(A, G2);
+  assert.equal(generationInForce(s.client, A, G2), true);
+  assert.equal(generationInForce(s.client, A, G1), false);
 });

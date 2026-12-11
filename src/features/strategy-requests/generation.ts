@@ -23,8 +23,10 @@ import { strategyGenerationKey, strategyPrivateKey } from "./keys.ts";
  * read that was already on its way proves nothing by arriving late: if it
  * names a generation that was superseded it is ignored, and if it names one
  * never seen, nothing here can order the two, so no generation is in force
- * until a read sent afterwards settles it. A cached response is never an
- * observation: only a read's own answer is.
+ * until a read sent afterwards settles it. Each generation heard of for the
+ * first time moves that point forward: a read sent before it was heard of
+ * cannot know about it, so it cannot settle anything either (F43-2). A cached
+ * response is never an observation: only a read's own answer is.
  *
  * The entry lives in the account's private cache, so the account lifecycle
  * owns it: `clearStrategyAccount` drops it with everything else.
@@ -32,7 +34,10 @@ import { strategyGenerationKey, strategyPrivateKey } from "./keys.ts";
 export type GenerationAuthority = {
   /** The generation in force; `null` while overlapping reads disagree. */
   generation: string | null;
-  /** When this was established. A read sent after it is later knowledge. */
+  /**
+   * When this was established — while nothing is in force, when the latest
+   * contender was first heard of. A read sent after it is later knowledge.
+   */
   since: number;
   /** Generations a later read superseded. An earlier read cannot bring one back. */
   retired: ReadonlySet<string>;
@@ -58,6 +63,17 @@ export const generationTick = () => ++clock;
 export const currentGeneration = (client: QueryClient, account: string) =>
   client.getQueryData<GenerationAuthority>(strategyGenerationKey(account))
     ?.generation;
+
+/**
+ * Whether a command made for `generation` may still be sent, and whether its
+ * answer still speaks for this account's session. False once another
+ * generation has been observed, and while none is in force.
+ */
+export const generationInForce = (
+  client: QueryClient,
+  account: string,
+  generation: string,
+) => currentGeneration(client, account) === generation;
 
 /**
  * Records the generation one read of this account was answered in. `sentAt` is
@@ -93,10 +109,13 @@ export function observeGeneration(
       return false;
     // Two reads that overlapped name different generations, and neither is
     // known to be the earlier one. The generation has changed; which one is
-    // current waits for a read sent after this.
+    // current waits for a read sent after this — after *this* contender was
+    // heard of, so a read already on its way cannot settle it by naming an
+    // older one. Answers naming known contenders returned above and move
+    // nothing, so the boundary advances once per generation.
     put({
       generation: null,
-      since: held.generation === null ? held.since : generationTick(),
+      since: generationTick(),
       retired: held.retired,
       contenders: new Set([
         ...held.contenders,
