@@ -1287,6 +1287,128 @@ for (const when of ["overview", "detail"]) {
   });
 }
 
+/* ------------------------------------------------ R2 F43-3. the generation is retired while a command settles */
+// The answer arrives while G1 is in force; G2 is established by the reads that settlement itself starts. Those reads
+// are gated, so the restore happens after the answer was accepted and before any of them is computed.
+const arrivals = (api, filter) => api.log.byAccount.filter((l) => l.includes(`/proposals?filter=${filter}`)).length;
+const gateReads = (api, keys) => {
+  const gate = latch();
+  for (const key of keys) api.control.readGate[key] = gate.promise;
+  return gate;
+};
+const verdictShown = async (page) => {
+  await page.locator("[data-reconcile-verdict]").first().waitFor({ timeout: 20000 });
+  return page.locator("[data-reconcile-verdict]").first().getAttribute("data-reconcile-verdict");
+};
+const heldHide = async (ctx, p) => {
+  const { page, api } = ctx;
+  await moderate(page, "hide");
+  api.control.failNext = "after-commit";
+  await confirmButton(page).click();
+  await unknownOutcome(page).waitFor({ timeout: 20000 });
+  check(api.log.moderation.length === 1 && api.proposals.get(p.proposalId).hidden, "(fixture) the G1 hide committed and its answer was lost");
+};
+
+// Cases 1-3. A success, or a named refusal that asks for a review, acknowledged in G1; the refresh establishes G2.
+for (const [name, fail] of [["success", null], ["refusal", { status: 409, code: "revision-conflict" }]]) {
+  await run("f433", `R2 F43-3 settle ${name}`, async (ctx) => {
+    const { page, api } = ctx;
+    const label = `F43-3 settlement of a G1 ${name}`;
+    const p = api.seed(undefined, "Night Owl", `Settle ${name}`);
+    await openReader(ctx, p);
+    await settle(page);
+    await moderate(page, "hide");
+    const post = holdPost(api, fail);
+    await confirmButton(page).click();
+    check(await until(() => api.log.moderation.length === 1), `${label}: (fixture) the G1 hide is in flight`);
+    const g1 = api.generation;
+    const refresh = gateReads(api, ["overview", "detail", "all", "hidden", "contributors"]);
+    const before = arrivals(api, "all");
+    const acknowledged = markerAnswer(page);
+    post.open();
+    await acknowledged;
+    check(api.generation === g1, `${label}: (fixture) the answer arrived while G1 was in force`);
+    check(await until(() => arrivals(api, "all") > before), `${label}: (fixture) settlement is reading the state back`);
+    api.restore();
+    refresh.open();
+    if (name === "success") {
+      const claimed = await page.getByText("Proposal hidden.").waitFor({ timeout: 3000 }).then(() => true, () => false);
+      check(!claimed, `${label}: is not presented as a success of the restored state`);
+    }
+    check(await unknownOutcome(page).waitFor({ timeout: 5000 }).then(() => true, () => false), `${label}: the attempt is kept as unaccounted for, under its own identity`);
+    await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+    check((await verdictShown(page)) === "unattributed", `${label}: and is then reported as unattributed`);
+    check(api.log.moderation.length === 1, `${label}: nothing is sent again (${api.log.moderation.length} sent)`);
+    check(!(await sessionEnded(page, 500)), `${label}: the session is intact`);
+  });
+}
+
+// Case 4. The reconciliation's replay is sent while G1 is in force; G2 is observed before its answer arrives.
+await run("f433", "R2 F43-3 replay pending", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F43-3 replay answered after G2";
+  const { p, marker } = await readerWithHeldMarker(ctx, "Replay pending");
+  await heldHide(ctx, p);
+  const post = holdPost(api);
+  const g1 = api.generation;
+  await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+  check(await until(() => api.log.moderation.length === 2), `${label}: (fixture) the held command is replayed while G1 is in force`);
+  check(ops(api.log.moderation)[1].generation === g1 && api.log.moderation[0] === api.log.moderation[1], `${label}: (fixture) under its own identity and bytes`);
+  api.restore();
+  const lists = Promise.all([readAnswer(page, "all"), readAnswer(page, "hidden")]);
+  marker.open();
+  await lists;
+  post.open();
+  check((await verdictShown(page)) === "unattributed", `${label}: its receipt is not presented as a verdict for the restored state`);
+  check(api.log.moderation.length === 2, `${label}: nothing more is sent`);
+  check(!(await sessionEnded(page, 500)), `${label}: the session is intact`);
+});
+
+// Case 5. The verdict is reached in G1; the reconciliation's final refresh establishes G2 before the identity is released.
+await run("f433", "R2 F43-3 verdict refresh", async (ctx) => {
+  const { page, api } = ctx;
+  const label = "F43-3 verdict before a G2 refresh";
+  const p = api.seed(undefined, "Night Owl", "Verdict refresh");
+  await openReader(ctx, p);
+  await settle(page);
+  await heldHide(ctx, p);
+  const refresh = gateReads(api, ["all", "hidden", "contributors"]);
+  const before = arrivals(api, "all");
+  const g1 = api.generation;
+  await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+  check(await until(() => api.log.moderation.length === 2), `${label}: (fixture) the replay was answered in G1`);
+  check(await until(() => arrivals(api, "all") > before) && api.generation === g1, `${label}: (fixture) the verdict's final refresh is on its way, still in G1`);
+  api.restore();
+  refresh.open();
+  check((await verdictShown(page)) === "unattributed", `${label}: a verdict reached in G1 is not published for the restored state`);
+  check(api.log.moderation.length === 2, `${label}: nothing more is sent`);
+});
+
+// Case 7. Inside one generation nothing changes: a success is a success, and a lost answer reconciles as committed.
+await run("f433", "R2 F43-3 same generation", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Same generation");
+  const q = api.seed(undefined, "Tidecaller", "Same generation, lost answer");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  const post = holdPost(api);
+  await confirmButton(page).click();
+  check(await until(() => api.log.moderation.length === 1), "F43-3 same generation: (fixture) the hide is in flight");
+  post.open();
+  await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 });
+  check(api.proposals.get(p.proposalId).hidden, "F43-3 same generation: a success is presented as one");
+  await openReader(ctx, q);
+  await settle(page);
+  await moderate(page, "hide");
+  api.control.failNext = "after-commit";
+  await confirmButton(page).click();
+  await unknownOutcome(page).waitFor({ timeout: 20000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Reload the current state" }).click();
+  check((await verdictShown(page)) === "committed", "F43-3 same generation: a lost answer reconciles as committed");
+  check(api.log.moderation.length === 3 && api.log.moderation[1] === api.log.moderation[2], "F43-3 same generation: through one exact replay");
+});
+
 /* ------------------------------------------------ R1 F41-3. coherent context before moderation */
 await run("f413", "R1 F41-3", async (ctx) => {
   const { page, api } = ctx;

@@ -36,6 +36,7 @@ import {
 } from "./commands";
 import {
   generationInForce,
+  generationStanding,
   generationTick,
   observeGeneration,
 } from "./generation";
@@ -473,6 +474,9 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
         if (!current())
           return { status: "uncertain", message: uncertainMessage };
+        // The reads just made may be the ones that observe a new generation:
+        // asked again before the outcome is published (F43-3).
+        if (retired()) return obsolete();
         put({
           phase: "done",
           message: `${pending.description} saved.`,
@@ -504,6 +508,11 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
             });
           if (!current())
             return { status: "uncertain", message: uncertainMessage };
+          // Likewise for a refusal that waited for a read (F43-3) — except the
+          // refusal that says exactly this: `stale-generation` is the server
+          // naming the change the refresh has just observed, and it stays true.
+          if (outcome.code !== "stale-generation" && retired())
+            return obsolete();
           put({
             phase: outcome.review ? "review" : "rejected",
             message,
@@ -673,10 +682,25 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         return { status: "failed", message: settleMovedMessage };
       }
       client.setQueryData<Overview>(strategyOverviewKey(owner), fresh);
+      /**
+       * Whether a verdict reached against `fresh` may still be published
+       * (F43-3): its generation can be retired while the replay is on its way
+       * or by the final refresh. With another generation definitely in force
+       * the receipts read belong to a state that is gone, so nothing ties the
+       * current one to this command: `unattributed`. With none in force
+       * nothing can be concluded, and the command stays held.
+       */
+      const standing = () =>
+        generationStanding(client, owner, fresh.generation);
+      const keep = (): ReconcileOutcome => {
+        client.setQueryData<Work>(key, latest);
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return { status: "failed", message: settleMovedMessage };
+      };
       // The held identity, replayed with its exact bytes where the receipt
       // contract can still answer. A moved revision alone proves nothing: a
       // hide or a block moves it too.
-      const verdict = await reconcileVerdict(held.command, fresh, {
+      let verdict = await reconcileVerdict(held.command, fresh, {
         readRevision: async (id) =>
           (await fetchDetail(owner, id, controller.signal)).revision,
         replay: async () => {
@@ -687,7 +711,11 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
             return { ok: false, code: "stale-generation" };
           try {
             await sendCommand(owner, held, controller.signal);
-            return { ok: true };
+            // Asked again once the answer is here: a receipt from a
+            // generation retired meanwhile settles nothing.
+            return generationInForce(client, owner, held.command.generation)
+              ? { ok: true }
+              : { ok: false, code: "stale-generation" };
           } catch (error) {
             if (error instanceof StrategyError && error.status < 500)
               return { ok: false, code: error.code };
@@ -697,6 +725,8 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         replayable: canRetryCommand(held.command.commandId),
       });
       if (!mine()) return { status: "busy" };
+      if (standing() === "ambiguous") return keep();
+      if (standing() === "moved") verdict = "unattributed";
       if (verdict === "unconfirmed") {
         // Nothing settles it yet: the identity stays held for an explicit
         // retry of the same bytes, and the screen shows what the server holds.
@@ -706,6 +736,10 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       }
       await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
       if (!mine()) return { status: "busy" };
+      // Asked once more before the identity is released: the refresh above
+      // may be what observed the change.
+      if (standing() === "ambiguous") return keep();
+      if (standing() === "moved") verdict = "unattributed";
       // Only a read that settled it releases the identity.
       release(key);
       return {

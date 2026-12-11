@@ -5,6 +5,7 @@ import { newStrategyCommandId } from "../src/features/strategy-requests/api.ts";
 import {
   currentGeneration,
   generationInForce,
+  generationStanding,
   generationTick,
   observeGeneration,
 } from "../src/features/strategy-requests/generation.ts";
@@ -602,4 +603,52 @@ test("F43-1 case 3: ambiguous generation authority permits no moderation", () =>
   s.observe(A, G2);
   assert.equal(generationInForce(s.client, A, G2), true);
   assert.equal(generationInForce(s.client, A, G1), false);
+});
+
+/* ------------------------------------------------ F43-3: standing of a result while it settles */
+
+test("F43-3: a result reached in G1 is asked again after each read — in force, moved, or ambiguous", () => {
+  const s = screen();
+  assert.equal(
+    generationStanding(s.client, A, G1),
+    "ambiguous",
+    "before any read",
+  );
+  s.observe(A, G1);
+  assert.equal(generationStanding(s.client, A, G1), "in-force");
+  // A read started by the settlement itself observes G2.
+  s.observe(A, G2);
+  assert.equal(generationStanding(s.client, A, G1), "moved");
+  assert.equal(generationStanding(s.client, A, G2), "in-force");
+  assert.equal(generationInForce(s.client, A, G1), false);
+});
+
+test("F43-3 case 6: ambiguous authority during settlement neither releases nor concludes", () => {
+  const s = screen();
+  // Reads sent together: the one that first establishes G1, one still on its
+  // way, and the reads a settlement in G1 has already started.
+  const first = s.read(A);
+  const overlapping = s.read(A);
+  const refresh = s.read(A);
+  const refreshToo = s.read(A);
+  first(G1);
+  assert.equal(generationStanding(s.client, A, G1), "in-force");
+  // The overlapping read is answered while the G1 result is settling, in a
+  // generation never seen.
+  overlapping(G2);
+  assert.equal(generationStanding(s.client, A, G1), "ambiguous");
+  assert.equal(generationStanding(s.client, A, G2), "ambiguous");
+  assert.equal(generationInForce(s.client, A, G1), false, "no success");
+  // The settlement's reads were sent before that: they settle nothing.
+  assert.equal(refresh(G2), false);
+  assert.equal(refreshToo(G1), false);
+  assert.equal(generationStanding(s.client, A, G1), "ambiguous", "still held");
+  assert.equal(generationStanding(s.client, A, G2), "ambiguous");
+  // A sufficiently later read does; only then is the G1 result unattributable.
+  s.observe(A, G2);
+  assert.equal(generationStanding(s.client, A, G1), "moved");
+  assert.equal(generationStanding(s.client, A, G2), "in-force");
+  // Gone with the account: nothing is concluded for a session that ended.
+  clearStrategyAccount(s.client, A);
+  assert.equal(generationStanding(s.client, A, G2), "ambiguous");
 });

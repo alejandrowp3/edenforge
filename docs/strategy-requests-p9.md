@@ -127,6 +127,20 @@ Requester commands, moderation included, follow the same rule (F43-1):
   not in force establishes nothing: the command stays held and the reload can
   be repeated. The replay itself is checked again just before it is sent.
 
+The generation is asked again after every await and just before a result is
+published (F43-3), because the reads a settlement starts can be the ones that
+observe the change:
+
+- a success, or a refusal that waited for a refresh, acknowledged in G1 is
+  not published once that refresh has established another generation: the
+  command is kept as unaccounted for. The one refusal still published is
+  `stale-generation`: it is the server naming that very change;
+- a reconciliation's replay answer, and the verdict itself after its final
+  refresh, are checked the same way (`generationStanding`). With another
+  generation definitely in force the verdict is `unattributed`, whatever the
+  receipt said; with none in force nothing is concluded and the command stays
+  held until a later read settles it.
+
 A current-generation refusal, including a 401, is handled as before. Exact
 retries and reconciliation inside one generation are unchanged.
 

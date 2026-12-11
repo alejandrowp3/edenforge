@@ -76,6 +76,27 @@ export const generationInForce = (
 ) => currentGeneration(client, account) === generation;
 
 /**
+ * Where something established in `generation` stands now (F43-3). Asked again
+ * after every await and just before a result is published, because the reads
+ * a settlement starts can themselves observe a new generation.
+ *
+ * - `in-force`: it still speaks for the current state.
+ * - `moved`: another generation is definitely in force; what was established
+ *   belongs to a state that is gone.
+ * - `ambiguous`: no generation is in force. Nothing can be concluded either
+ *   way until a later read settles it.
+ */
+export function generationStanding(
+  client: QueryClient,
+  account: string,
+  generation: string,
+): "in-force" | "moved" | "ambiguous" {
+  const current = currentGeneration(client, account);
+  if (current === generation) return "in-force";
+  return typeof current === "string" ? "moved" : "ambiguous";
+}
+
+/**
  * Records the generation one read of this account was answered in. `sentAt` is
  * the tick taken before the read was sent. Returns whether that generation is
  * the one in force afterwards.
