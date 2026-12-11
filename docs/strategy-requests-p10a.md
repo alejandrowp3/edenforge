@@ -22,46 +22,51 @@ Vocabulary used throughout:
 
 ## 1. Release-gate inventory
 
-| Gate                                                                                                                                                       | Existing evidence (SHA)                                                     | Still applicable   | Missing                              | Environment                                                                                 | Planned verification                                     | Blocking                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
-| Static checks (typecheck, lint, unit, catalog, build)                                                                                                      | every increment                                                             | yes                | —                                    | local                                                                                       | §2 **PASS** at the baseline and the candidate            | yes                                      |
-| P5 requester lab (mocked)                                                                                                                                  | 571 at `92cad94`                                                            | yes                | —                                    | local                                                                                       | §2 **PASS** 571/571                                      | yes                                      |
-| P6 public page (mocked, report-only and enforced CSP)                                                                                                      | 758/engine at P6                                                            | yes                | WebKit/Firefox engines not run here  | local                                                                                       | §2 **PASS** Chromium 831 + 831, seam 42                  | yes                                      |
-| P6 real HTTP rehearsal (`test:strategy-public-rehearsal`)                                                                                                  | 82 at P6                                                                    | yes                | rerun on the candidate               | disposable EdenForge-QA branch                                                              | P10-B                                                    | yes                                      |
-| P7 + P8-B journeys (mocked)                                                                                                                                | 447 at P8-B                                                                 | yes                | —                                    | local                                                                                       | §2 **PASS** 502/502                                      | yes                                      |
-| P8-A UI lab (mocked)                                                                                                                                       | 117 subset at P8-B                                                          | yes                | —                                    | local                                                                                       | §2 **PASS** 912/912 (320/390/768/1440)                   | yes                                      |
-| P9a journey (mocked)                                                                                                                                       | 460 at `92cad94`                                                            | yes                | —                                    | local                                                                                       | §2 **PASS** 460/460, candidate 466/466 (adds P10-A perf) | yes                                      |
-| P9b journey (mocked)                                                                                                                                       | 348 at `1181708`                                                            | yes                | —                                    | local                                                                                       | §2 **PASS** 348/348                                      | yes                                      |
-| Real-DB Strategy Requests suites (`test:strategy-p3`, `-p4`, `-p9b`, `-recovery`, `-http`)                                                                 | P3/P4 at their merges; P9b 13 sections at `27c0861`; R1 additions never run | yes                | all, on the candidate                | disposable EdenForge-QA branch (`rapid-dream-09531232`) with the harness marker             | owner-approved branch, then run and delete               | yes, **BLOCKED**                         |
-| Operator takedown (`test:strategy-takedown`, new)                                                                                                          | —                                                                           | new                | real-DB run                          | same                                                                                        | same                                                     | yes, **BLOCKED**                         |
-| Cloud Collection, sharing API, deletion, recovery (`test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`) | R0 1/1 each (disposable branch, deleted) and 2.0 release                    | yes                | rerun on the candidate (RB matrix)   | disposable branch                                                                           | P10-B B1                                                 | yes, **BLOCKED**                         |
-| **Cloud Team Builder browser suites** (`cloud-workspace-*`, `team-sharing-flows/states`, `run.mjs` four scripts)                                           | never run during P9                                                         | yes, **mandatory** | all                                  | development Auth plus a database (`serve.mjs`, `serve-sharing.mjs`, `prepare-sessions.mjs`) | §3                                                       | yes, **BLOCKED**                         |
-| Guest Team Builder browser suites                                                                                                                          | earlier releases                                                            | yes                | —                                    | local `next start`                                                                          | §3 **PASS** 6 of 7; 1 stale (pre-existing)               | yes                                      |
-| Security review against the approved contracts                                                                                                             | P3–P9 reviews                                                               | yes                | CSP coverage of `/requests`          | —                                                                                           | §4                                                       | F-P10A-1: owner decision                 |
-| Firewall rule for `/api/strategy-requests/**`                                                                                                              | none (only resolver rule for `/api/shares/resolve`)                         | yes                | the rule                             | Vercel (P10-C)                                                                              | §5, prepared, not created                                | yes (P10-C)                              |
-| Operator takedown                                                                                                                                          | none (only account purge)                                                   | yes                | command                              | —                                                                                           | §6, implemented                                          | yes                                      |
-| Accessibility and UX                                                                                                                                       | P5–P9b journeys                                                             | yes                | contrast never measured; P9b backlog | local                                                                                       | §7                                                       | no blockers found                        |
-| Performance                                                                                                                                                | S1a (CPU), S1b (DB, Lab)                                                    | yes                | candidate client measurements        | local; DB part needs a branch                                                               | §8                                                       | no regression found; DB part **BLOCKED** |
-| §12 gates, rollback, recovery v4, keyring, custody, cut issuance                                                                                           | P2a/P2b records; 2.0 release record                                         | yes                | rehearsals on the release candidate  | Production clone, Preview, owner                                                            | §9, P10-B                                                | yes                                      |
+| Gate                                                                                                                                                       | Existing evidence (SHA)                                                                                                                                                                   | Missing                              | Environment                                | Status on the R1 candidate                                                                 | Blocking                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------ | ----------------------- |
+| Static checks (typecheck, lint, unit, catalog, build)                                                                                                      | every increment                                                                                                                                                                           | —                                    | local                                      | §2 **PASS**                                                                                | yes                     |
+| P5 requester lab (mocked)                                                                                                                                  | 571 at `92cad94`                                                                                                                                                                          | —                                    | local                                      | **PASS** 571/571                                                                           | yes                     |
+| P6 public page (mocked, both CSP modes)                                                                                                                    | 758/engine at P6                                                                                                                                                                          | —                                    | local                                      | **PASS** report-only Chromium 833, Firefox 830, WebKit 828; enforced Chromium 833; seam 42 | yes                     |
+| P6 real HTTP rehearsal (`test:strategy-public-rehearsal`)                                                                                                  | 82 at P6                                                                                                                                                                                  | rerun                                | disposable QA branch                       | **BLOCKED** (O4)                                                                           | yes                     |
+| P7 + P8-B journeys (mocked)                                                                                                                                | 447 at P8-B                                                                                                                                                                               | —                                    | local                                      | **PASS** 554/554 in each CSP mode                                                          | yes                     |
+| P8-A UI lab (mocked)                                                                                                                                       | 117 subset at P8-B                                                                                                                                                                        | —                                    | local                                      | **PASS** 912/912                                                                           | yes                     |
+| P9a journey (mocked)                                                                                                                                       | 460 at `92cad94`                                                                                                                                                                          | —                                    | local                                      | **PASS** 545/545 in each CSP mode (adds perf, F44-1, CSP)                                  | yes                     |
+| P9b journey (mocked)                                                                                                                                       | 348 at `1181708`                                                                                                                                                                          | —                                    | local                                      | **PASS** 370/370 in each CSP mode                                                          | yes                     |
+| CSP sweep, every document (Guest)                                                                                                                          | new in R1                                                                                                                                                                                 | —                                    | local `next start`                         | **PASS** 40/40 in each CSP mode                                                            | yes                     |
+| F44-1 command identity under edge refusals                                                                                                                 | new in R1                                                                                                                                                                                 | —                                    | unit + P9a                                 | **PASS** (before: 6 of 7 unit cases failed, browser scenario failed)                       | yes                     |
+| Real-DB Strategy Requests suites (`test:strategy-p3`, `-p4`, `-p9b`, `-recovery`, `-http`)                                                                 | P3/P4 at their merges. **P9b: the green run on `p9b-disposable-2026-12-10` predates `f94ac3b` (R1 F42-1..4, +174 lines), so the current suite, including F42-2 and F42-3, has never run** | all                                  | disposable QA branch                       | **BLOCKED** (O4)                                                                           | yes                     |
+| Operator takedown (`test:strategy-takedown`, extended in R1)                                                                                               | —                                                                                                                                                                                         | real-DB run                          | same                                       | **BLOCKED** (O4), typechecked                                                              | yes                     |
+| Cloud Collection, sharing API, deletion, recovery (`test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`) | R0 1/1 each and 2.0 release                                                                                                                                                               | rerun (B1)                           | disposable branch                          | **BLOCKED** (O4)                                                                           | yes                     |
+| **Cloud Team Builder browser suites** (`cloud-workspace-*`, `team-sharing-flows/states`, `run.mjs`)                                                        | never run during P9                                                                                                                                                                       | all                                  | development Auth + database                | **BLOCKED** (O2), mandatory                                                                | yes                     |
+| Guest Team Builder browser suites                                                                                                                          | earlier releases                                                                                                                                                                          | —                                    | local `next start`                         | **PASS** 7/7 in each CSP mode (`signed-in-synthetic` needs an Auth-configured build, §3)   | yes                     |
+| Security review                                                                                                                                            | P3–P9 reviews                                                                                                                                                                             | Preview enforcement                  | —                                          | §4: F-P10A-1 and F44-1 fixed                                                               | Preview CSP **BLOCKED** |
+| Firewall rules                                                                                                                                             | only `Resolve share links`                                                                                                                                                                | the rules                            | disposable Vercel project, then Production | §5 prepared, disjoint; not created                                                         | yes (P10-B/C)           |
+| Accessibility and UX                                                                                                                                       | P5–P9b journeys                                                                                                                                                                           | real devices                         | local                                      | §7, no blocker                                                                             | no                      |
+| Performance                                                                                                                                                | S1a, S1b                                                                                                                                                                                  | DB part                              | local; branch                              | §8, no regression; DB **BLOCKED**                                                          | no                      |
+| §12 gates, rollback, recovery v4, keyring, custody, cut issuance                                                                                           | P2a/P2b; 2.0 release                                                                                                                                                                      | classified rehearsals and live steps | §9                                         | §9                                                                                         | yes                     |
 
 ## 2. Integrated regression baseline
 
-The commands were discovered from `package.json` and the harness headers, and run one at a time in an isolated worktree.
+The commands were discovered from `package.json` and the harness headers, and run one at a time in an isolated worktree. "R1" is the candidate with the R1 corrections; the browser suites were run against a report-only build and an enforced build (`EDENFORGE_REQUEST_CSP=enforce`).
 
-| Check                             | Command                                                | Baseline `95aa0d6`                                           | Candidate                                   |
-| --------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------- |
-| Typecheck                         | `pnpm typecheck`                                       | PASS                                                         | PASS                                        |
-| Lint                              | `pnpm lint`                                            | PASS, 0 errors, 2 old warnings (`scripts/verify-catalog.ts`) | same                                        |
-| Unit                              | `pnpm test`                                            | PASS 367/367                                                 | PASS 369/369                                |
-| Catalog                           | `pnpm catalog:verify`                                  | PASS                                                         | PASS                                        |
-| Build                             | `pnpm build`                                           | PASS                                                         | PASS                                        |
-| P5 requester lab (mocked)         | `node tests/browser/run-requester-lab.mjs`             | PASS 571/571                                                 | not affected                                |
-| P6 public page (mocked, Chromium) | `pnpm test:strategy-public`                            | PASS 831 report-only + 831 enforced                          | not affected                                |
-| P6 seam                           | `pnpm test:strategy-public-seam`                       | PASS 42/42                                                   | not affected                                |
-| P7 + P8-B (mocked)                | `node tests/browser/run-strategy-contribution.mjs`     | PASS 502/502                                                 | not affected                                |
-| P8-A UI lab (mocked)              | `node tests/browser/run-strategy-ui-lab.mjs`           | PASS 912/912                                                 | not affected                                |
-| P9a (mocked)                      | `… --script=tests/browser/strategy-review-journey.mjs` | PASS 460/460                                                 | PASS 466/466 (adds the P10-A perf scenario) |
-| P9b (mocked)                      | `… --script=tests/browser/strategy-save-journey.mjs`   | PASS 348/348                                                 | PASS 348/348                                |
+| Check                         | Command                                                       | Baseline `95aa0d6`       | R0 `462f22a` | R1 candidate                          |
+| ----------------------------- | ------------------------------------------------------------- | ------------------------ | ------------ | ------------------------------------- |
+| Typecheck, catalog, build     | `pnpm typecheck`, `catalog:verify`, `build`                   | PASS                     | PASS         | PASS                                  |
+| Lint                          | `pnpm lint`                                                   | 0 errors, 2 old warnings | same         | same                                  |
+| Unit                          | `pnpm test`                                                   | 367/367                  | 369/369      | 377/377                               |
+| P5 requester lab              | `node tests/browser/run-requester-lab.mjs`                    | 571/571                  | —            | 571/571                               |
+| P6 public page                | `pnpm test:strategy-public --engines=chromium,firefox,webkit` | 831 + 831 (Chromium)     | —            | 833/830/828 report-only, 833 enforced |
+| P6 seam                       | `pnpm test:strategy-public-seam`                              | 42/42                    | —            | 42/42                                 |
+| P7 + P8-B                     | `node tests/browser/run-strategy-contribution.mjs`            | 502/502                  | —            | 554/554 × 2 modes                     |
+| P8-A UI lab                   | `node tests/browser/run-strategy-ui-lab.mjs`                  | 912/912                  | —            | 912/912                               |
+| P9a                           | `… --script=tests/browser/strategy-review-journey.mjs`        | 460/460                  | 466/466      | 545/545 × 2 modes                     |
+| P9b                           | `… --script=tests/browser/strategy-save-journey.mjs`          | 348/348                  | 348/348      | 370/370 × 2 modes                     |
+| CSP sweep                     | `node tests/browser/csp-sweep.mjs <origin> <mode>`            | —                        | —            | 40/40 × 2 modes                       |
+| Guest Team Builder (7 suites) | `playwright-cli run-code`                                     | —                        | 6/7          | 7/7 × 2 modes                         |
+
+The suites that grew in R1 (P7/P8-B, P9a, P9b) gained the CSP-violation checks and the F44-1 and CSP scenarios; no earlier check was removed. Logs: `.playwright-cli/p10a/r1/gates/`, `rerun/`, `rerun2/`.
+
+**Harness correction found in R1.** Playwright evaluates scripts with `eval` allowed (`allowUnsafeEvalBlockedByCSP`), and a script appended synchronously inside `page.evaluate` inherits that. The first enforced run therefore reported `eval` as allowed. The probe now runs in a later task. Under the enforced build it is refused, and under report-only it is allowed (`.playwright-cli/p10a/r1/eval-probe*.mjs`).
 
 The Collection import, export and sharing flows, Guest Collection, Guest Team Builder and Team Sharing resolution are covered by the unit suite and by the mocked and Guest browser suites above. Their **real-environment** coverage belongs to the blocked rows in §1 and §3.
 
@@ -70,14 +75,24 @@ The Collection import, export and sharing flows, Guest Collection, Guest Team Bu
 **Guest Team Builder** (`node tests/browser/serve-guest.mjs`, `playwright-cli run-code`, synthetic `localStorage`, candidate build):
 
 - **PASS:** `concurrency-recovery`, `keyboard-sidekicks-library`, `navigation-isolation`, `responsive-sheets`, `skip-link`, `preview-smoke`.
-- **FAIL, pre-existing:** `team-builder-signed-in-synthetic`. It waits for "Ownership unknown" after fabricating a signed-in session with `cloud: true`. It fails identically on R2.0 (`ca650d3`, built and run here). The script predates Cloud Teams: a signed-in account now gets the Cloud Team Builder rather than the guest library. This is not a P10-A or Strategy Requests regression. It is recorded as a stale suite to rewrite or retire; nothing was changed.
+- **`team-builder-signed-in-synthetic`: not stale; it needs Auth in the build (R1).**
+  - **Investigation:** with no Managed Auth variables, `src/app/(codex)/layout.tsx` mounts no `AccountProvider`. Every session is then a Guest, and the script's fabricated `/api/auth/session` is never read. Screenshot: `.playwright-cli/p10a/r1/stale-signed-in.png`, showing "Ownership source: Guest collection on this device."
+  - **Result with an Auth-configured build:** built with synthetic, unreachable Auth values (`NEON_AUTH_BASE_URL=https://p10a-synthetic.neon.tech`, a dummy cookie secret, the local origin), the unchanged suite passes every step:
+    - signed in as A: ownership unknown;
+    - switched to B: no leak from A or from the guest collection;
+    - expired session;
+    - fresh guest load;
+    - no Collection requests, and the stored bytes are unchanged.
+    - Log: `.playwright-cli/p10a/r1/stale-synthetic-auth.log`.
+  - **What changed:** the script's header now states this build precondition. Its coverage is unchanged, and it runs in the R1 gates under both CSP modes.
+  - **Not covered here:** real Cloud Team Builder ownership, which remains a real-environment gate (below).
 
 **Cloud Team Builder, real environment: BLOCKED.** This is a mandatory release gate. It covers Cloud Collection, Cloud Team Builder, account switching and sign-out, ownership and team edits, Team Sharing publish, resolve, revoke and copy, and the failed OAuth callback. It was not run, and no mocked suite stands in for it.
 
 - **What the suites need:** a candidate built with development Managed Auth (`tests/browser/serve.mjs --build` or `serve-sharing.mjs --build`), synthetic accounts from `prepare-sessions.mjs`, and a database.
 - **What the local files point at:** `.env.auth-development.local` and `.env.neon-development.local` point at the original EdenForge project's development endpoint. This task is not authorized to use that project.
 - **What the authorized lab has:** EdenForge-QA (`rapid-dream-09531232`) has only its `main` branch and no Managed Auth.
-- **Owner decision O2:** either authorize a run against the existing development Auth and development database for these suites (synthetic accounts, no Production), or authorize provisioning Neon Auth on a disposable EdenForge-QA branch.
+- **O2 (R1):** isolated development Managed Auth on a disposable EdenForge-QA branch with synthetic accounts. The consolidated authorization request is in §10.
 
 ## 4. Security review
 
@@ -94,28 +109,95 @@ The Strategy Requests code was reviewed against the approved contracts (technica
 | Logs and telemetry                                | OK. There are two constant `console.warn` lines and no telemetry on these paths.                                                                                                                                                                            |
 | YouTube                                           | OK. Hosts are allow-listed and the id is checked. The URL is rebuilt from id and start. No iframe exists before Play. The iframe has `sandbox`, `referrerpolicy="origin"` and `youtube-nocookie`.                                                           |
 | Account deletion                                  | OK. All eight Strategy Requests tables are purged, request tombstones are written and the result is verified.                                                                                                                                               |
-| **CSP coverage**                                  | **F-P10A-1, LOW, owner decision.** See below.                                                                                                                                                                                                               |
+| **CSP coverage**                                  | **F-P10A-1: implemented in R1 (O3 option a).** One policy for every application document, report-only by default. See below.                                                                                                                                |
+| **Command identity under edge refusals**          | **F-P10A-2 / F44-1: fixed in R1.** A body-less refusal of a replayed command no longer proves the earlier attempt failed. See below.                                                                                                                        |
 | Quotas                                            | Unchanged. The P9a note on moderation exhausting the requester's daily budget remains a product question for the owner.                                                                                                                                     |
 
-**F-P10A-1: the route-scoped CSP covers `/r` but not `/requests`, which now renders players.**
+**F-P10A-1 (R1): one Content Security Policy for every application document.**
 
-- `next.config.ts` attaches the request CSP to `/r` only. D-S2-1 (§22.1) asks for it "on routes that render players".
-- P8 and P9 added the proposal reader, which renders `VideoCard` on `/requests` (requester review) and in My contributions. A Play there creates the `youtube-nocookie` iframe in a document with no CSP. The iframe's own sandbox, referrer policy and allow-listed source hold.
-- This is not fixed in P10-A, because the smallest correct fix is not a header line:
-  - A CSP belongs to a document. `/requests` is normally reached by a client transition from the app shell, so a header on `/requests` would only protect full loads.
-  - It would also follow the user out of `/requests` into every other route.
-  - The `jitless` zod setting that keeps the policy free of violations is scoped to `/r`.
-- Two options for the owner (decision **O3**):
-  - (a) Extend the route-scoped CSP to the whole application document, report-only first, then measure and enforce. This is a deliberate change to the "no global CSP" decision.
-  - (b) Amend D-S2-1 so the CSP gate covers the public page `/r`. The signed-in readers would rely on the iframe attributes, which are tested (D-S2-1 §22.2 items 3–4).
-- Gate (6) of §12, "CSP enforced in Preview", still needs `EDENFORGE_REQUEST_CSP=enforce` on the Preview build. It is set nowhere today.
+- **Finding (P10-A):** the route-scoped policy covered `/r` but not `/requests` or My contributions, which render players since P8/P9. A CSP belongs to the document, and those readers are reached by client transitions from the shell, so only a whole-application policy protects them.
+- **Owner direction O3 (R1):** option (a), report-only first, then enforce. This amends D-S2-1's "no global CSP": the policy now covers every document.
+- **What changed:**
+  - `next.config.ts` attaches the existing `requestCsp` header to `documentCspSource` = `/:path((?!api/|_next/).*)`, every page, and no longer to `/r` alone. API responses and static assets carry no policy.
+  - `/s`, `/t` and `/r` keep their own `Referrer-Policy` and `X-Robots-Tag`.
+  - `src/instrumentation-client.ts` sets zod `config({ jitless: true })` for the whole application, unconditionally, so an enforced policy without `'unsafe-eval'` raises no violation on any route.
+  - The policy text is unchanged. It was not weakened to pass the tests.
+  - The mode is still a build-time switch: `EDENFORGE_REQUEST_CSP` unset gives report-only, `enforce` enforces, `off` drops the header.
+- **Policy:**
 
-**F-P10A-2, LOW, fixed:**
+  ```
+  default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+  img-src 'self' data: blob: <artwork origin>; font-src 'self' data:; connect-src 'self';
+  frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self';
+  form-action 'self'; frame-ancestors 'none'
+  ```
 
-- **Defect:** a Vercel firewall 429 has no JSON body, and the private client read it as `unexpected`.
-- **Fix:** `failureCode` (`src/features/strategy-requests/commands.ts`) maps a body-less 429 to the existing `rate-limited` transport code ("Too many attempts. Try again in a minute."). The API's own codes are unchanged.
-- **Regression:** `tests/strategy-requests-p10a.test.ts`.
-- **Before:** an edge 429 showed the generic failure. **After:** the rate-limit message is shown and the command is treated as a definite refusal. That is correct, because an edge-refused command never ran.
+- **Cost of jitless zod everywhere.** These are p50 figures from `pnpm measure:benchmarks`, JIT against jitless. The full table is in `.playwright-cli/p10a/r1/jit/table.md`.
+  - Snapshot parse at 2,500 forms: 2.03 → 2.27 ms.
+  - `snapshotCollectionAvailability` at 2,500 forms: 2.33 → 3.46 ms.
+  - Envelope parse, detailed: 262 → 283 µs.
+  - All of these stay within one frame and within the S1a records.
+- **Verification on the candidate.** Each item was run with a report-only build and again with an enforced build:
+  - **P6 public page:**
+    - report-only: Chromium 833/833, Firefox 830/830, WebKit 828/828;
+    - enforced: Chromium 833/833;
+    - this suite now asserts the same policy on `/s`, `/t`, `/`, `/teams` and `/requests`, no policy on an API response, and the policy across a client transition into `/r`.
+  - **P9a `csp` scenario:**
+    - headers on six routes;
+    - a client transition from `/` into the requester reader;
+    - no YouTube request before Play, and only `youtube-nocookie` after Play;
+    - negative controls: a foreign frame and a foreign `fetch` are refused;
+    - leaving the reader removes the player;
+    - `eval` from a page script is refused only when enforced;
+    - no violation reports.
+  - **CSP-checked journeys:** P7/P8-B 554/554 and P9b 370/370 (Strategy Requests on), plus P9a 545/545 (§2). Every journey's `finish` now also checks for CSP violations.
+  - **Guest sweep** (`tests/browser/csp-sweep.mjs`):
+    - `/`, `/teams`, `/requests`, `/s`, `/t`, `/r`, `/r#r=<bad token>` and `/?auth=error`, at 1280 light and at 390 dark;
+    - client navigation through the shell, and theme changes;
+    - no violation, console error, page error or external request.
+  - **Team Builder (Guest):** the seven Guest Team Builder suites pass under both modes.
+- **Not verified here:**
+  - **Enforced policy on a Preview deployment: BLOCKED** (gate 6 of §12). It needs `EDENFORGE_REQUEST_CSP=enforce` on a branch Preview build. No Vercel variable was changed.
+  - **Signed-in real Auth flows under the policy:** sign-in redirect, OAuth callback, Cloud Collection, Cloud Team Builder and Team Sharing copy. These need the real-environment run (O2). Mocked sign-in states are covered.
+  - **Real Safari, iOS and assistive technology: NOT RUN.** WebKit-engine Playwright is not Safari.
+- **Rollback:** build with `EDENFORGE_REQUEST_CSP=off`, or revert the one `next.config.ts` rule.
+
+**F-P10A-2 / F44-1 (R1, HIGH): an edge refusal of a retry no longer releases an uncertain command.**
+
+- **Defect at `462f22a`:** F-P10A-2 mapped every body-less 429 to the definite refusal `rate-limited`. Take a command whose first attempt commits but whose response is lost. If its retry is refused at the edge, the client concluded that the command had failed and released the held identity. The next action then minted a new command id. The edge never ran the retry, so the refusal says nothing about the first attempt.
+- **Fix: one rule, no new architecture.**
+  - Every API refusal is JSON `{ error }`. A non-OK response without that body is a **transport refusal**: edge, proxy or network, of any status (`readCommandFailure`, `commands.ts`).
+  - **First attempt:** a transport refusal is the honest answer. The command never ran, so it is refused with `rate-limited` and the user is told to wait a minute.
+  - **Replay of a held identity:** a transport refusal is **uncertain**. The exact identity stays held, with its receipt window, generation and account. The user reads "Too many attempts. Your earlier attempt is still unconfirmed; try again in a minute." The next attempt replays the same command id.
+  - The API's own 429s (`quota-exceeded`, `receipt-capacity`, and `rate-limited` from the resolvers) carry JSON bodies and stay definite. Not every 429 is treated as coming from the edge.
+  - A transport refusal never counts as an expired session.
+- **Paths covered:**
+  - requester commands (`client.ts` `send`, `run`, `retry`, and the reconcile replay, which now throws and keeps the identity instead of returning a refusal);
+  - contributor commands (`contributor-commands.ts`);
+  - the save copy and the saved marker (`save-client.ts`, P9b marker repair included);
+  - the seen marker (`review-client.ts`, which stays in its retry state);
+  - moderation (Hide and Block) goes through the requester command path.
+  - Read paths are unchanged: a read can be repeated and holds no identity.
+- **F42-1..8 semantics are preserved.** The P9a and P9b journeys, which cover them, pass unchanged in both CSP modes.
+- **Before and after (deterministic):**
+
+| Case                                       | Before (`462f22a` logic)                                  | After                                                       |
+| ------------------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------- |
+| Requester Hide, retry refused at the edge  | identity released; a fresh Hide dialog (screenshot below) | identity held; same command replayed; one effect            |
+| Contributor command, retry refused at edge | `rejected`, identity lost                                 | `uncertain`, identity held, rate-limit wording              |
+| Contributor command, first attempt refused | `unexpected`                                              | `rate-limited`, definite                                    |
+| Save copy, retry refused at the edge       | refused, copy identity dropped                            | uncertain, held, rate-limit wording                         |
+| Save copy, first attempt refused           | `refused/unavailable`                                     | refused `rate-limited`: "Nothing was saved. Wait a minute…" |
+| Saved marker, retry / first attempt        | refused / `refused/unavailable`                           | uncertain, held / refused `rate-limited`                    |
+| API's own 429 `quota-exceeded` on a replay | definite                                                  | definite (unchanged)                                        |
+
+- **Evidence:**
+  - Unit: `tests/strategy-requests-f44-1.test.ts`, 8 tests.
+    - Before: 1 pass and 6 fail out of 7 (`.playwright-cli/p10a/r1/f44-1-before.log`).
+    - After: all 8 pass. The eighth test, which checks the response contract, was added afterwards.
+  - Browser (P9a `f441` scenarios):
+    - Before: "edge refusal of a retry" fails. The requester dialog reverts to a fresh Hide (`.playwright-cli/p10a/r1/f44-1-before-requester.png`).
+    - After: both scenarios pass (`.playwright-cli/p9a/screenshots/f44-1-after-requester.png`).
 
 `copy-missing` (P9b) has no client wording and falls back to the generic message. It only arises when a marker is sent without a copy, which the client never does. Recorded, not changed.
 
@@ -123,30 +205,46 @@ The Strategy Requests code was reviewed against the approved contracts (technica
 
 The live state was read with `vercel firewall status` and `vercel firewall rules list`. The MCP firewall read is not authorized for this connection. Firewall enabled, 2 custom rules, Bot Protection off, BotID "Basic", Attack Mode off.
 
-Proposed for P10-C, to be created disabled, reviewed, then enabled and published only with the owner's authorization after RC is live:
+Proposed for P10-C. Both rules are created disabled, reviewed, then enabled and published only with the owner's authorization after RC is live. **R1 change:** the rules are disjoint, so their order cannot make one shadow the other.
 
 ```
-vercel firewall rules add "Strategy Requests API" --no-enable \
-  --condition '{"type":"path","op":"pre","value":"/api/strategy-requests"}' \
-  --action rate_limit --rate-limit-window 60 --rate-limit-requests 120 \
-  --rate-limit-keys ip --rate-limit-algo fixed_window --yes
 vercel firewall rules add "Strategy Requests resolve" --no-enable \
   --condition '{"type":"path","op":"eq","value":"/api/strategy-requests/resolve"}' \
   --condition '{"type":"method","op":"eq","value":"POST"}' \
   --action rate_limit --rate-limit-window 60 --rate-limit-requests 30 \
   --rate-limit-keys ip --rate-limit-algo fixed_window --yes
+vercel firewall rules add "Strategy Requests API" --no-enable \
+  --condition '{"type":"path","op":"pre","value":"/api/strategy-requests"}' \
+  --condition '{"type":"path","op":"eq","neg":true,"value":"/api/strategy-requests/resolve"}' \
+  --action rate_limit --rate-limit-window 60 --rate-limit-requests 120 \
+  --rate-limit-keys ip --rate-limit-algo fixed_window --yes
+# then confirm the list order: the resolver rule above the general rule
+vercel firewall rules list
+vercel firewall rules reorder "Strategy Requests resolve" …   # only if needed
 ```
 
-| Aspect               | Decision                                                                                                                                                                                                                                                                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scope                | The prefix `/api/strategy-requests`, which covers all eight route files. `/r` and `/requests` are page shells; their data comes through the API.                                                                                                                                                                                    |
-| Resolver             | 30 POST per minute per IP: the same shape as the live `Resolve share links` rule, which is already proven on Production. The public page resolves once per load (`staleTime: 0`, no refetch on focus).                                                                                                                              |
-| General limit        | 120 per minute per IP. A requester navigation makes at most 4 reads (overview, unread, proposals, contributors) with a 15 s `staleTime`, plus one command per action, so fast review stays under about 30 per minute. 120 leaves 4× headroom for shared NAT. This is not a product quota.                                           |
-| Failure behaviour    | The edge returns 429 before the function runs: nothing reaches the database and no budget is spent. The public page already shows `rate-limited`; with F-P10A-2 the private client does too.                                                                                                                                        |
-| Database quotas      | Independent layers. The firewall bounds per-IP rate before compute. The database bounds per-account totals that changing IP cannot evade: 5 open and 30 retained requests, 40 active proposals per request, 3 per contributor, 10 request and 20 proposal writes per day, 256 receipts. A rate-limited call consumes none of these. |
-| Verification (P10-C) | On a disposable deployment: request 31 to the resolver and request 121 to the API within one minute return the edge 429. No load test on the live site.                                                                                                                                                                             |
-| Rollback             | `vercel firewall rules disable "<name>"`, then `vercel firewall publish --yes`.                                                                                                                                                                                                                                                     |
-| Write pause          | `Release 2.0 write pause` (deny writes on `/api/`) already covers these routes. Add both paths to the writer list that is tested from outside (P10-B B12).                                                                                                                                                                          |
+| Aspect                           | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope                            | The prefix `/api/strategy-requests` covers all eight route files. `/r` and `/requests` are page shells; their data comes through the API.                                                                                                                                                                                                                                                                                                                                               |
+| Matching and order (R1)          | Custom rules are evaluated in list order. Vercel's documentation does not say whether a request still under a rate limit continues to later rules. The design therefore needs no assumption: the general rule excludes the resolver path with a negated condition (`neg`, a documented condition field), so every request matches exactly one rule. The resolver rule is also placed first. A `GET` to the resolver matches neither rule; the route only accepts `POST` (405).          |
+| Resolver                         | 30 `POST` per minute per IP: the shape of the live `Resolve share links` rule, already proven on Production. The public page resolves once per load (`staleTime: 0`, no refetch on focus).                                                                                                                                                                                                                                                                                              |
+| General limit                    | 120 per minute per IP. A requester navigation makes at most 4 reads (overview, unread, proposals, contributors) with a 15 s `staleTime`, plus one command per action, so fast review stays under about 30 per minute. This is not a product quota.                                                                                                                                                                                                                                      |
+| Shared IPs                       | Households, schools, mobile carriers (CGNAT) and corporate proxies share one IP. 120 per minute is about four very active reviewers behind one address. 30 resolves per minute is 30 people opening a public link in the same minute behind one address; a link posted to a large group behind one NAT could hit it. A refused user sees the rate-limit message and loses nothing (F44-1). If Production shows this, raise the resolver limit; do not key on headers a client controls. |
+| Failure behaviour                | The edge returns a body-less 429 before the function runs: nothing reaches the database and no budget is spent. The public page shows `rate-limited`. The private clients treat a first attempt as `rate-limited` and a replay as still unconfirmed (F44-1, §4).                                                                                                                                                                                                                        |
+| Database quotas                  | Independent layers. The firewall bounds per-IP rate before compute. The database bounds per-account totals that changing IP cannot evade: 5 open and 30 retained requests, 40 active proposals per request, 3 per contributor, 10 request and 20 proposal writes per day, 256 receipts. A rate-limited call consumes none of these.                                                                                                                                                     |
+| Verification (P10-B, disposable) | See the list below the table.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Rollback                         | `vercel firewall rules disable "<name>"`, then `vercel firewall publish --yes`.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Write pause                      | `Release 2.0 write pause` (deny writes on `/api/`) already covers these routes. Add both paths to the writer list that is tested from outside (P10-B B12).                                                                                                                                                                                                                                                                                                                              |
+
+**Verification plan (P10-B, disposable).** Run it on an authorized disposable Vercel project or deployment, never Production. **BLOCKED:** no such deployment is authorized.
+
+1. Create both rules there.
+2. From one IP:
+   - the 31st resolver `POST` within one minute returns the edge 429;
+   - 31 resolver `POST`s leave the general budget untouched, because the 32nd non-resolver request still returns 200, 401 or 503;
+   - the 121st general request returns 429.
+3. Repeat with the rules in the opposite order: the result must be the same.
+4. Do not run a load test against the live site.
 
 **BotID: deferred.** There is no demonstrated benefit:
 
@@ -192,7 +290,20 @@ Nothing could close or delete one request by id without purging the account (tec
 **Tests:**
 
 - `tests/strategy-requests-p10a.test.ts` (unit, **PASS**) covers the target validation.
-- `tests/strategy-requests-takedown.integration.ts` (`pnpm test:strategy-takedown`, real database) covers close semantics, delete with proposals and a block, tombstone and no re-create, other rows byte-identical, unknown id, and the runtime role refused. **BLOCKED:** it needs the same disposable EdenForge-QA branch as P4/P9b. It typechecks and is reviewed, but has not been executed.
+- `tests/strategy-requests-takedown.integration.ts` (`pnpm test:strategy-takedown`, real database). **BLOCKED:** it needs the same disposable EdenForge-QA branch as P4/P9b. It typechecks and has been reviewed, but has **not been executed**.
+- It covers the R1 list:
+  - the runtime role is refused, and the migration owner, through the real command line, is accepted;
+  - a wrong host, a wrong database, an invalid action and an invalid (uppercase) id are refused before any change;
+  - an unknown id is refused;
+  - restore-blocked and fenced installations are refused (fencing is tested last, because it is one-way);
+  - close bumps the revision, stays readable as closed, is idempotent and is reversible by the requester (Reopen);
+  - delete removes the request, proposals, contributors and blocks, and writes the tombstone in the same transaction; it is idempotent and the id cannot be created again;
+  - other requests are byte-identical;
+  - the requester's saved Cloud team (P9b copy) is unchanged after a delete;
+  - the tombstone is in the recovery backup set under the inventory digest;
+  - a takedown racing a requester command, and a delete racing a contribution, give one of the two serial orders, never a mixture.
+- **How the races are made deterministic:** the test holds the exclusive fence lock, starts both operations so that both wait on it (it checks `pg_locks` for two waiters), then releases it.
+- **Not covered by a test:** a full Recovery v4 backup and restore after a takedown is not run here. It is part of the recovery rehearsal (B5).
 
 ## 7. Accessibility and UX
 
@@ -264,47 +375,111 @@ No new thresholds; the measurements are compared with the existing records.
 
 **Builds and states:**
 
-- **R2.0** is live `ca650d3`.
-- **RB** has never been released on its own: P2a (`5d95f58`) was merged into P2b (`e0e150b`) and everything after it. The candidate runtime accepts capabilities 3 and 4 (`src/server/db/capability.ts`) and keeps Strategy Requests absent without the flag, so it satisfies the RB definition of §12. **Owner decision O1:** name the RB SHA. Recommended: the release candidate itself, deployed without the flag, so that one artifact is soaked, rolled back to and audited. `5d95f58` is not recommended, because it lacks every fix since P2b.
-- **RC** is the same SHA with the flag added at gate 6.
-- **S3** is Production today (journal 13, capability 3). **S4** applies `0013`–`0015` (three migrations, where the plan names one). **S4A** follows `strategy-requests activate`.
+- **R2.0** is live at `ca650d3`.
+- **RB has never been released on its own.** P2a (`5d95f58`) was merged into P2b (`e0e150b`) and everything after it. The candidate runtime accepts capabilities 3 and 4 (`src/server/db/capability.ts`) and keeps Strategy Requests absent without the flag, so it satisfies the RB definition of §12. `5d95f58` is not recommended as RB, because it lacks every fix since P2b.
+- **O1, reviewer's recommendation:** RB is the final release candidate, deployed with the flag off, conditional on B1 passing on S3, S4 and S4A. Do not freeze the RB SHA until the P10-A corrections are accepted.
+- **S3** is Production today: 13 journal entries, capability 3.
+- **S4** applies `0013`–`0015`: three migrations, where the plan names one.
+- **S4A** follows `strategy-requests activate`.
 - Recovery code changed after P2b (custody, provenance, `teams.ts`; `git diff e0e150b..HEAD -- src/server/db scripts/recovery.ts`), so every recovery rehearsal must run on the candidate.
 
-| #   | Gate                                                                              | Existing evidence                                                                                                | Missing                                                                                                             | Environment                               | Planned verification                                                                                                                                           |
-| --- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1  | RB × S3/S4/S4A compatibility suites                                               | P2a/P2b matrix; P4 rerun without two historical suites                                                           | rerun on the candidate, plus `team-sharing-foundation` and `-legacy-restore` (need `EDENFORGE_HISTORICAL_CHECKOUT`) | disposable QA branch                      | `test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`, Cloud Teams suites on S3, S4 and S4A with request rows |
-| B2  | R2.0 × S4 fail-closed (not rollback evidence)                                     | `test:historical-p2` pinned at `ae4b76f` + `ca650d3`                                                             | rerun on the final migrations                                                                                       | QA branch + checkouts                     | `pnpm test:historical-p2`                                                                                                                                      |
-| B3  | Migration and activation commands                                                 | `db:migrate`; `scripts/recovery.ts strategy-requests init-custody / activate / cut-issue / rotate-after-restore` | rehearsal on a Production-shaped clone                                                                              | owner-authorized Production clone         | migrate 13 → 16, `db:verify`, `init-custody`, `activate`                                                                                                       |
-| B4  | Recovery v4, pre-activation clone rehearsal                                       | P2b record, S1b area 7                                                                                           | on the candidate                                                                                                    | clone + empty target                      | v3 pair into a not-activated capability-4 target; custody record                                                                                               |
-| B5  | Recovery v4, post-activation clone rehearsal                                      | same                                                                                                             | on the candidate                                                                                                    | same                                      | v4 pair with deleted, withdrawn, replaced, hidden and blocked cases; v3 refused after activation; `--older-cut` + `rotate-after-restore`                       |
-| B6  | Rollback RC → RB → RC with Strategy Requests disabled, on S4 and S4A              | none on the candidate                                                                                            | all                                                                                                                 | Preview or local `next start` + QA branch | RB serves Collection, Cloud Team Builder and Team Sharing end to end with request rows present; request rows byte-identical (§19.4)                            |
-| B7  | Lost keyring variable and rotation drills                                         | §9.4 token proof (P2b)                                                                                           | drill                                                                                                               | Preview + disposable DB                   | variable removed: resolve works, re-copy refused, Replace works; rotation with the old key retained                                                            |
-| B8  | Second copy of the backup key; owner-confirmed keyring copy                       | pending since 2.0 (runbook §12.3)                                                                                | owner action                                                                                                        | owner terminal / password manager         | written confirmation                                                                                                                                           |
-| B9  | Authoritative active-installation custody verification                            | custody code (P2b)                                                                                               | procedure                                                                                                           | Production read + owner                   | verify the current custody copy before activation                                                                                                              |
-| B10 | Safe cut issuance (gate 8)                                                        | `cut-issue`                                                                                                      | operator confirmation                                                                                               | live source only                          | issue → clone → backup and fence the clone → `checkpoint`                                                                                                      |
-| B11 | Managed Auth and release provenance                                               | v0.3.5 / 2.0 smokes; activation reads a clean checkout SHA                                                       | deployed provenance for RC                                                                                          | Production                                | deployed file hashes against the commit (as in 2.0 §11)                                                                                                        |
-| B12 | Writer pause                                                                      | disabled `Release 2.0 write pause` rule                                                                          | add the Strategy Requests paths to the tested writer list                                                           | Production firewall (owner)               | every writer path returns the edge deny; quiet database                                                                                                        |
-| B13 | Post-release recovery checkpoint                                                  | 2.0 post-Sharing checkpoint                                                                                      | v4 checkpoint                                                                                                       | Production clone                          | production-release §2 with v4 tooling                                                                                                                          |
-| B14 | Smoke incl. Collection sharing and failed OAuth callback; CSP enforced in Preview | P6 local; 2.0 smoke lacked both items                                                                            | Preview + Production smoke; F-P10A-1 decision                                                                       | branch Preview with development Auth      | production-release §4 plus Strategy Requests                                                                                                                   |
+**Exact migration journal transition (S3 → S4).** The table is `edenforge_migrations.__drizzle_migrations`. Drizzle stores each entry's `when` as `created_at`.
 
-**Mandatory Production sequence** (unchanged, not executed):
+| Before (S3)                                                                        | Applied in step 3                                                                                                                                                              | After (S4)                                                                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| 13 rows; the last is `0012_team_sharing_recovery_v3`, `created_at` = 1796470000007 | `0013_strategy_requests_foundation` (1796787791141), `0014_strategy_request_delete` (1796800000000), `0015_strategy_contributor_commands` (1796900000000), in one `db:migrate` | 16 rows; the last `created_at` = 1796900000000; `db:verify` reports capability 4, not activated |
 
-1. RB on S3, then soak.
-2. Pre-migration checkpoint.
-3. `0013`–`0015` → S4. From this step on, RB is the rollback target.
-4. RC with the flag off.
-5. B1–B14.
-6. `activate` and enable the flag (S4A).
-7. Post-release checkpoint.
+`activate` (S4A) writes the activation columns of `cloud_team_control_backing`. It adds no journal row.
 
-R2.0 is never a functional rollback target after step 3.
+**RB and RC share one SHA but are separately identifiable deployments.**
 
-## 10. Owner actions and resources for later stages
+- A Vercel deployment is immutable, and its environment is fixed when it is built.
+- **RB** is a Production deployment of the candidate SHA, built while `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` is absent.
+- **RC** is a second deployment of the same SHA, built after the owner adds the variable (value `1`) to Production. It gets a new deployment id.
+- **How to tell them apart from outside, without an account:**
+  - `GET /requests` returns 404 under RB and 200 under RC.
+  - The navigation shows "Requests" only under RC.
+  - The API cannot tell them apart: a disabled flag and an unactivated installation both return the same 503 `strategy-requests-unavailable`, by design.
+- **How to tell them apart from Vercel:** the deployment id, plus the variable's presence in that deployment's environment (`vercel inspect <id>`; values are never printed).
+- **Rollback RC → RB:**
+  1. `vercel promote <RB deployment id>` (instant, with no rebuild): the old deployment keeps its own environment, without the flag.
+  2. Then remove the variable from Production, so that no later build picks it up.
+  3. Verify with `GET /requests` = 404 and the RB deployment id on the Production alias.
+  4. Request rows stay byte-identical (§19.4).
 
-- **O1:** name the RB SHA (recommendation in §9).
-- **O2:** authorize the Cloud Team Builder real-environment run (§3).
-- **O3:** decide the CSP scope for signed-in players (F-P10A-1).
-- **O4:** approve one disposable EdenForge-QA branch for the real-database suites: P3, P4, P9b including its R1 additions, recovery, takedown, the S1b rerun, and the P6 real HTTP rehearsal. Delete it after the run.
-- **O5:** second backup-key copy and keyring copy (B8).
-- **O6:** decide whether moderation keeps sharing the requester's daily budget (P9a note).
-- For P10-C: a Production clone branch, the firewall rules of §5, `EDENFORGE_REQUEST_CSP=enforce` on the Preview build, and real devices for D-S2-1 items 6–7.
+**Gate classification (R1).** Evidence from a synthetic or disposable environment counts as a **rehearsal** only. No Production-only gate is reported as passed from it.
+
+| #    | Gate                                                                  | Class                                         | Environment                               | Existing evidence                                              | Planned verification                                                                                                                                                                                                                                   |
+| ---- | --------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1   | RB × S3/S4/S4A compatibility suites                                   | offline or isolated rehearsal                 | disposable QA branch                      | P2a/P2b matrix; P4 rerun without two historical suites         | `test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`, Cloud Teams suites, plus `team-sharing-foundation` and `-legacy-restore` (`EDENFORGE_HISTORICAL_CHECKOUT`) on S3, S4 and S4A with request rows |
+| B2   | R2.0 × S4 fail-closed (not rollback evidence)                         | rehearsal                                     | QA branch + checkouts                     | `test:historical-p2` at `ae4b76f` + `ca650d3`                  | rerun on the final migrations                                                                                                                                                                                                                          |
+| B3r  | Migration and activation **rehearsal**                                | rehearsal                                     | owner-authorized Production-shaped clone  | `db:migrate`; recovery `init-custody`, `activate`, `cut-issue` | the journal transition above, then `db:verify`, `init-custody`, `activate`                                                                                                                                                                             |
+| B4   | Recovery v4, pre-activation                                           | rehearsal                                     | clone + empty target                      | P2b record, S1b area 7                                         | v3 pair into a capability-4 target that is not activated; custody record                                                                                                                                                                               |
+| B5   | Recovery v4, post-activation                                          | rehearsal                                     | same                                      | same                                                           | v4 pair with deleted, withdrawn, replaced, hidden and blocked cases (and a takedown tombstone); v3 refused after activation; `--older-cut` + `rotate-after-restore`                                                                                    |
+| B6   | Rollback RC → RB → RC, flag off, on S4 and S4A                        | rehearsal                                     | Preview or local `next start` + QA branch | none on the candidate                                          | RB serves Collection, Cloud Team Builder and Team Sharing with request rows present; rows byte-identical (§19.4); `promote` drill as above                                                                                                             |
+| B7   | Lost keyring variable and rotation drills                             | rehearsal                                     | Preview + disposable DB                   | §9.4 token proof (P2b)                                         | variable removed: resolve works, re-copy refused, Replace works; rotation with the old key retained                                                                                                                                                    |
+| B14r | Preview smoke with **CSP enforced**, Collection sharing, failed OAuth | rehearsal                                     | branch Preview with development Auth      | P6 local; local enforce (§4)                                   | `EDENFORGE_REQUEST_CSP=enforce` on a branch-scoped Preview variable                                                                                                                                                                                    |
+| FW   | Firewall rules (§5)                                                   | rehearsal                                     | disposable Vercel project                 | none                                                           | §5 verification                                                                                                                                                                                                                                        |
+| B8   | Second backup-key copy; owner-confirmed keyring copy                  | pre-Production migration                      | owner terminal / password manager         | pending since 2.0 (runbook §12.3)                              | written confirmation by the owner; keys are never pasted into chat or committed                                                                                                                                                                        |
+| B10  | Safe cut issuance and pre-migration checkpoint                        | pre-Production migration                      | live source only                          | `cut-issue`                                                    | issue → clone → backup and fence the clone → `checkpoint`                                                                                                                                                                                              |
+| B12  | Writer pause                                                          | pre-Production migration (used during step 3) | Production firewall (owner)               | disabled `Release 2.0 write pause`                             | Strategy Requests paths added to the writer list; every writer returns the edge deny; quiet database                                                                                                                                                   |
+| B3m  | `db:migrate` 13 → 16, `db:verify`                                     | pre-Production migration (live)               | Production                                | B3r                                                            | the journal transition above                                                                                                                                                                                                                           |
+| B9   | Authoritative active-installation custody verification                | pre-activation                                | Production read + owner                   | custody code (P2b)                                             | verify the current custody copy before activation                                                                                                                                                                                                      |
+| B11  | Managed Auth and RC release provenance                                | pre-activation                                | Production                                | 2.0 §11; activation reads a clean checkout SHA                 | deployed file hashes against the commit; RC deployment id recorded                                                                                                                                                                                     |
+| B15  | `init-custody`, `activate`, RC with the flag                          | release execution                             | Production                                | B3r                                                            | S4A; `GET /requests` 200 on RC                                                                                                                                                                                                                         |
+| B14p | Production smoke                                                      | post-activation verification                  | Production                                | 2.0 smoke lacked sharing and failed OAuth                      | production-release §4 plus Strategy Requests, Collection sharing and failed OAuth callback                                                                                                                                                             |
+| B13  | Post-release recovery checkpoint                                      | post-activation verification                  | Production clone                          | 2.0 post-Sharing checkpoint                                    | production-release §2 with v4 tooling                                                                                                                                                                                                                  |
+| FW-p | Enable the firewall rules                                             | post-activation (P10-C, owner)                | Production firewall                       | FW                                                             | create disabled, review, enable, publish                                                                                                                                                                                                               |
+
+**Mandatory Production sequence.** The order is unchanged from the plan. Nothing here has been executed.
+
+0. **Rehearsals:** B1, B2, B3r, B4–B7, B14r and FW, all on the candidate SHA. Each must pass before step 1.
+1. **RB on S3** (release execution): deploy RB, run the Production smoke without Strategy Requests, then soak.
+2. **Pre-migration:** B8 confirmed, B12 tested, B10 checkpoint.
+3. **B3m:** `0013`–`0015` take the database to S4. From this step on, RB is the rollback target. R2.0 is never a functional rollback target after this step.
+4. **Pre-activation:** B9 and B11.
+5. **Release execution (B15):** `init-custody`, then `activate` (S4A), then deploy RC with the flag.
+6. **Post-activation:** B14p, B13, then the firewall rules (FW-p).
+
+The R0 text ran B1–B14 between steps 4 and 5. That was wrong for B13 (post-release), B12/B10/B8 (they belong before the migration) and the rehearsals (they belong before step 1). The table above replaces it.
+
+## 10. Owner decisions and the environment authorization request
+
+| #   | Decision                                                      | Reviewer's recommendation (R1)                                                                                                                                                             | Status                                         |
+| --- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| O1  | RB SHA                                                        | the final release candidate with the flag off, conditional on B1 (S3/S4/S4A); freeze it only after the P10-A corrections are accepted; RB and RC identifiable and rollback executable (§9) | **open**: owner                                |
+| O2  | Real-environment Cloud Team Builder, sharing and account runs | isolated development Managed Auth in EdenForge-QA with synthetic accounts; no use of the original project's dev database without separate explicit authorization                           | **open**: authorization request below          |
+| O3  | CSP scope                                                     | application-wide, report-only, then enforced                                                                                                                                               | **implemented** (§4); Preview enforcement open |
+| O4  | One disposable EdenForge-QA branch                            | yes                                                                                                                                                                                        | **open**: authorization request below          |
+| O5  | Second backup-key copy and keyring copy (B8)                  | the owner confirms it; never paste keys into chat or commit them                                                                                                                           | **open**: owner                                |
+| O6  | Moderation sharing the requester's daily budget               | preserve the budget contract and record the question; no quota change                                                                                                                      | **recorded**: no change                        |
+
+**Consolidated authorization request (O2 + O4).** Nothing below has been created. One approval covers the whole scope, and nothing outside it.
+
+- **Project:** EdenForge-QA `rapid-dream-09531232` only (free plan, aws-us-east-1, PG17). Never the original EdenForge project, its development endpoints, or Production. **Production is never cloned for P10-A.**
+- **Branch:** one branch, `p10a-disposable-2026-12-11`, from `main` (`br-long-truth-avalzvgj`), which holds no player data.
+- **Data:** synthetic only. It is created by the suites themselves:
+  - the catalog seed from the repository;
+  - synthetic `@example.com` accounts;
+  - the `edenforge_test` database with the harness markers that `scripts/disposable-qa/attest.ts` checks before any suite writes.
+- **Managed Auth:** Neon Auth provisioned on that branch, with email and password sign-up for synthetic accounts (`tests/browser/prepare-sessions.mjs`) and the local origin trusted. If Neon Auth cannot be provisioned on a non-default branch, I stop and report back; I do not use the original project instead.
+- **Env files:** new git-ignored files in the P10-A worktree only, which today holds no `.env` file except `.env.example`. They point only at the new branch's endpoint and Auth URL. Credentials are never printed, logged, screenshotted or committed.
+- **Isolation check before any run:**
+  - the attestation script verifies the host, the database and the marker;
+  - every connection string's host is compared against the new branch's endpoint;
+  - the original project's endpoints are refused.
+- **Runs, in this scope:**
+  - P3, P4, P9b (every section, including the R1 additions F42-2 and F42-3, which have never been executed);
+  - recovery, takedown, real HTTP, and the P6 public rehearsal;
+  - S1b and `measure:storage`;
+  - Cloud Collection, Cloud Team Builder (`cloud-workspace-*`, `run.mjs`), Team Sharing (`team-sharing-flows/states`), account lifecycle and failed OAuth;
+  - the B1 compatibility suites on S3, S4 and S4A.
+- **Cost:** $0 on the free plan. The branch counts toward the 10-branch limit, and compute is suspended when idle.
+- **Clean-up:** delete the branch (which removes its database, roles, endpoint and Auth) and the env files, unless the owner keeps them for P10-B.
+- **Not included; a separate approval if wanted:**
+  - (a) a branch-scoped Preview variable `EDENFORGE_REQUEST_CSP=enforce` on this branch, for B14r;
+  - (b) a disposable Vercel project, to rehearse the firewall rules (FW) without touching the Production project's firewall.
+
+Neither touches Production variables or rules.
+
+For P10-C: the Production clone (B3r), real devices for D-S2-1 items 6–7, and the firewall rules on Production.

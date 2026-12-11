@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
@@ -24,6 +25,12 @@ import {
   type CollectionTransaction,
 } from "../src/server/db/collection.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
+import { mutateTeams } from "../src/server/db/teams.ts";
+import { teamFenceLock } from "../src/server/db/account-lifecycle.ts";
+import {
+  hashRecoveryId,
+  strategyBackupTables,
+} from "../src/server/db/strategy-recovery-data.ts";
 import {
   previewStrategySnapshot,
   resolveStrategyRequest,
@@ -440,6 +447,222 @@ test("P10-A operator takedown on a disposable database", async (t) => {
     },
   );
 
+  // ------------------------------------------------------------ P10-A R1 additions
+  const command = (
+    account: string,
+    operation: Parameters<typeof runStrategyCommand>[2]["operation"],
+  ) =>
+    as(account, (tx) =>
+      runStrategyCommand(
+        tx,
+        account,
+        { generation, commandId: v7(), operation },
+        ring,
+      ),
+    );
+
+  await t.test("close stays reversible by the requester", async () => {
+    const target = await makeRequest(requester);
+    assert.equal(
+      await takedownStrategyRequest(owner.db, target.id, "close"),
+      "closed",
+    );
+    const closed = (await requestRow(target.id))!;
+    await command(requester, {
+      kind: "reopen",
+      requestId: target.id,
+      expectedRevision: Number(closed.revision),
+    });
+    const reopened = (await requestRow(target.id))!;
+    assert.equal(reopened.status, "open");
+    assert.equal(reopened.revision, Number(closed.revision) + 1);
+  });
+
+  await t.test(
+    "delete leaves the requester's saved Cloud team untouched, and recovery carries the tombstone",
+    async () => {
+      const target = await makeRequest(requester);
+      const proposalId = await propose(target);
+      await as(requester, (tx) =>
+        mutateTeams(tx, requester, {
+          generation,
+          commandId: v7(),
+          operation: {
+            kind: "import-proposal",
+            requestId: target.id,
+            proposalId,
+            revision: 1,
+          },
+        }),
+      );
+      const library = async () =>
+        await maintain(
+          sql`select team_id, revision, origin, team from edenforge.teams where user_id=${requester} order by team_id`,
+        );
+      const before = await library();
+      assert.ok(before.length >= 1);
+      assert.equal(
+        await takedownStrategyRequest(owner.db, target.id, "delete"),
+        "deleted",
+      );
+      assert.deepEqual(
+        await library(),
+        before,
+        "the saved team is the requester's own copy",
+      );
+      // The recovery backup set holds the deletions table, keyed by the same digest the inventory reads.
+      assert.ok(
+        (strategyBackupTables as readonly string[]).includes(
+          "strategy_request_deletions",
+        ),
+      );
+      const [row] = await maintain(
+        sql`select request_digest from edenforge.strategy_request_deletions
+          where request_digest=${hashRecoveryId(target.id)}`,
+      );
+      assert.equal(row?.request_digest, hashRecoveryId(target.id));
+    },
+  );
+
+  /**
+   * Deterministic interleaving: a held exclusive fence lock stops the takedown
+   * and the competing command at their first lock; both are queued before it is
+   * released. Whatever order they then take, the result is one of the two
+   * serial orders, never a mixture.
+   */
+  async function raced<T>(
+    first: () => Promise<T>,
+    second: () => Promise<unknown>,
+  ) {
+    let a!: Promise<string>;
+    let b!: Promise<string>;
+    const gate = owner.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${teamFenceLock})`);
+      const waiting = async () =>
+        Number(
+          (
+            await maintain(
+              sql`select count(*)::int as n from pg_locks where locktype='advisory' and not granted`,
+            )
+          )[0].n,
+        );
+      a = refusal(first());
+      b = refusal(second());
+      for (let i = 0; i < 200 && (await waiting()) < 2; i++)
+        await new Promise((r) => setTimeout(r, 50));
+      assert.ok((await waiting()) >= 2, "both are queued behind the gate");
+    });
+    await gate;
+    return Promise.all([a, b]);
+  }
+
+  await t.test(
+    "a takedown and a concurrent requester command serialize",
+    async () => {
+      const target = await makeRequest(requester);
+      const start = Number((await requestRow(target.id))!.revision);
+      const [takedown, owners] = await raced(
+        () => takedownStrategyRequest(owner.db, target.id, "close"),
+        () =>
+          command(requester, {
+            kind: "edit",
+            requestId: target.id,
+            expectedRevision: start,
+            metadata: { title: "Edited", description: "Synthetic." },
+          }),
+      );
+      const end = (await requestRow(target.id))!;
+      assert.equal(takedown, "(succeeded)");
+      assert.equal(end.status, "closed");
+      if (owners === "(succeeded)") {
+        // The edit ran first: the takedown closed the edited request.
+        assert.equal(end.revision, start + 2);
+      } else {
+        // The takedown ran first: the edit's expected revision is behind.
+        assert.equal(owners, "revision-conflict");
+        assert.equal(end.revision, start + 1);
+      }
+    },
+  );
+
+  await t.test(
+    "a delete and a concurrent contribution serialize; nothing is left behind",
+    async () => {
+      const target = await makeRequest(requester);
+      await maintain(
+        sql`delete from edenforge.strategy_write_budget where owner_id=${contributor}`,
+      ).catch(() => undefined);
+      const [takedown, submitted] = await raced(
+        () => takedownStrategyRequest(owner.db, target.id, "delete"),
+        () =>
+          contribute(contributor, {
+            kind: "submit",
+            requestId: target.id,
+            proposalId: v7(),
+            token: target.token,
+            expectedSnapshotVersion: 1,
+            alias: "Alder",
+            content: envelope(forms, "Racing the takedown."),
+          }),
+      );
+      assert.equal(takedown, "(succeeded)");
+      assert.ok(
+        submitted === "(succeeded)" || submitted !== "unexpected",
+        `the contribution either ran first or was refused (${submitted})`,
+      );
+      assert.equal(await requestRow(target.id), undefined);
+      for (const table of [
+        "strategy_proposals",
+        "strategy_request_contributors",
+        "strategy_request_blocks",
+      ])
+        assert.equal(await count(table, target.id), 0, table);
+      assert.ok(await tombstoned(target.id));
+    },
+  );
+
+  await t.test(
+    "the command line: owner accepted, wrong host or database refused, bad input refused before connecting",
+    async () => {
+      const target = await makeRequest(requester);
+      const cli = (...args: string[]) =>
+        spawnSync(
+          process.execPath,
+          [
+            "--conditions=react-server",
+            "scripts/database.ts",
+            "takedown-request",
+            ...args,
+          ],
+          {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              EDENFORGE_MIGRATION_DATABASE_URL: admin.href,
+            },
+          },
+        );
+      const host = admin.hostname;
+      const database = admin.pathname.slice(1);
+      for (const [args, label] of [
+        [[target.id, "close", "elsewhere.neon.tech", database], "host"],
+        [[target.id, "close", host, "edenforge_other"], "database"],
+        [[target.id, "purge", host, database], "action"],
+        [[target.id.toUpperCase(), "close", host, database], "id"],
+      ] as const) {
+        const run = cli(...args);
+        assert.notEqual(run.status, 0, label);
+        assert.doesNotMatch(run.stdout, /takedown: closed/, label);
+      }
+      assert.equal((await requestRow(target.id))!.status, "open");
+      const ok = cli(target.id, "close", host, database);
+      assert.equal(ok.status, 0, ok.stderr);
+      assert.match(ok.stdout, /Strategy Request takedown: closed\./);
+      assert.doesNotMatch(ok.stdout + ok.stderr, /postgres(ql)?:\/\//);
+      assert.equal((await requestRow(target.id))!.status, "closed");
+    },
+  );
+
   await t.test("touches nothing else", async () => {
     assert.deepEqual(await requestRow(kept.id), keptBefore);
     assert.equal(await count("strategy_proposals", kept.id), 1);
@@ -458,4 +681,28 @@ test("P10-A operator takedown on a disposable database", async (t) => {
     );
     assert.ok(await requestRow(kept.id));
   });
+
+  await t.test(
+    "a restore-blocked, then a fenced installation refuses (fencing last: it is one-way)",
+    async () => {
+      await maintain(
+        sql`update edenforge.cloud_team_control set state='restore-blocked'`,
+      );
+      assert.equal(
+        await refusal(takedownStrategyRequest(owner.db, kept.id, "delete")),
+        "takedown-unavailable",
+      );
+      await maintain(
+        sql`update edenforge.cloud_team_control set state='ready'`,
+      );
+      await maintain(
+        sql`update edenforge.cloud_team_control set state='fenced'`,
+      );
+      assert.equal(
+        await refusal(takedownStrategyRequest(owner.db, kept.id, "close")),
+        "takedown-unavailable",
+      );
+      assert.deepEqual(await requestRow(kept.id), keptBefore);
+    },
+  );
 });
