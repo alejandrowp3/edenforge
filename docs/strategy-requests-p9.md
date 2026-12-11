@@ -45,7 +45,7 @@ D-P9-01..03 and the copy operation itself belong to P9b.
 ## Seen markers
 
 A `seen` marker names the revision that was actually presented
-(`seen.ts`, `useSeenMarker` in `review-client.ts`):
+(`seen.ts`, `seen-marker.ts`, `useSeenMarker` in `review-client.ts`):
 
 - only after a read made while the reader is open (never from a cached row);
 - never for a withdrawn proposal, and never for a revision already marked;
@@ -57,11 +57,11 @@ A `seen` marker names the revision that was actually presented
   nothing. The entries live in the account's query cache
   (`strategySeenKey(account, generation)`), so they are dropped with
   everything else when the account changes or signs out
-  (`clearStrategyAccount`). Opening a new generation's store removes the
-  earlier generations' stores, and an answer is applied only while its store
-  and entry are still cached and the account's overview is still in its
-  generation. A late answer from an account or generation that has been
-  replaced records nothing, refreshes nothing and ends no session;
+  (`clearStrategyAccount`). A store exists only for the generation in force
+  (below), and an answer is applied only while its store and entry are still
+  cached and its generation is still the one in force. A late answer from an
+  account or generation that has been replaced records nothing, refreshes
+  nothing and ends no session;
 - a marker whose answer is lost is retried under the same identity while
   `strategy_marker_command` would still replay its receipt (24 hours); after
   that a new identity is safe, because the marker watermark is monotonic;
@@ -76,6 +76,77 @@ A `seen` marker names the revision that was actually presented
 
 After a confirmed marker the proposals, the detail and the overview are read
 again; the unread arithmetic stays the server's.
+
+### The generation in force (F41-6, reopened)
+
+Knowing that the recovery generation changed and having reads coherent enough
+to authorize a new command are different things, known at different moments.
+The first retires an earlier generation's work; only the second authorizes
+anything new. Until this correction a marker's ownership was tied to the
+second: it compared its generation with the cached overview, and its store was
+only removed when the next generation sent a marker of its own. After a
+restore, with a fresh proposals read already answered in G2 but the overview
+still the G1 copy, a late G1 answer still owned its entry — a 401 or 403 ended
+the current session and a success refreshed the G2 screen.
+
+`generation.ts` keeps, per account, the generation its reads have observed:
+
+- every answer of an overview, proposals or contributors read is an
+  observation. A cached copy never is;
+- generations are opaque, so their order comes from the reads. A read sent
+  after a generation was already known, and answered with another, names the
+  later one (the service only moves forward). It becomes the generation in
+  force at once and the earlier one is retired: its marker store is removed,
+  and no store can be made for a generation that is not in force;
+- a read that was already on its way cannot bring a retired generation back by
+  arriving late. If it names a generation never seen, nothing can order the
+  two: no generation is in force — everything is retired and nothing is sent —
+  until a read sent afterwards settles it. Each generation heard of for the
+  first time moves that point forward, so a read sent before it was heard of
+  settles nothing (F43-2); answers naming generations already in contention
+  do not move it;
+- the entry is private to the account and dropped by `clearStrategyAccount`.
+
+Moderation and marker authority (`review-context.ts`) additionally require the
+reads on screen to agree with the generation in force. The observation never
+authorizes anything by itself. Marker windows, deferrals, quotas and the
+watermark rule are unchanged.
+
+Requester commands, moderation included, follow the same rule (F43-1):
+
+- a confirmation pinned to a generation that is no longer in force cannot be
+  confirmed, whatever the overview on screen still says;
+- `send` checks the generation in force at the moment of sending, for a new
+  command, a retry and a replay alike. A retired command is not sent and is
+  never rewritten for the new generation; a held one stays held;
+- an answer that arrives after its generation was retired is not a success of
+  the current state, does not end the session and is not taken as a refusal.
+  The command is kept as unaccounted for under its own identity, and "Reload
+  the current state" then reports it as unattributed without replaying it;
+- a reconciliation whose overview read was answered in a generation that is
+  not in force establishes nothing: the command stays held and the reload can
+  be repeated. The replay itself is checked again just before it is sent.
+
+The generation is asked again after every await and just before a result is
+published (F43-3), because the reads a settlement starts can be the ones that
+observe the change:
+
+- a success, or a refusal that waited for a refresh, acknowledged in G1 is
+  not published once that refresh has established another generation: the
+  command is kept as unaccounted for. The one refusal still published is
+  `stale-generation`: it is the server naming that very change;
+- a reconciliation's replay answer, and the verdict itself after its final
+  refresh, are checked the same way (`generationStanding`). With another
+  generation definitely in force the verdict is `unattributed`, whatever the
+  receipt said; with none in force nothing is concluded and the command stays
+  held until a later read settles it.
+
+A current-generation refusal, including a 401, is handled as before. Exact
+retries and reconciliation inside one generation are unchanged.
+
+The kinds of entry that hold one generation's work are listed in
+`generationScoped`; P9b's held saves can join it instead of keeping a second
+notion of the current generation.
 
 ## Command lifecycle: the commandLanded correction
 
@@ -158,6 +229,8 @@ separate moderation budget or a higher requester ceiling.
 
 ## Evidence
 
+- Unit: `tests/strategy-requests-f41-6.test.ts` (the generation in force and
+  marker ownership, with every answer delivered in a chosen order).
 - Unit: `tests/strategy-requests-p9a.test.ts` (the commandLanded regression
   reproduced against the 6959dcb logic, the R1 premature release reproduced
   against the 4d1bc5d logic, the verdicts against a fake of the SQL contract,

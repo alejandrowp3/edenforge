@@ -21,6 +21,7 @@ import { shortDate } from "./format";
 import { Card, Chip, FieldLabel, StatePill } from "./pieces";
 import { verdictNotice, type Verdict } from "./reconcile";
 import {
+  useObservedGeneration,
   useRequestContributors,
   useRequestProposals,
   useSeenMarker,
@@ -325,6 +326,7 @@ function useModeration(
     fetching: detailFetching,
   } = useStrategyRequestDetail(account, requestId, true);
   const client = useQueryClient();
+  const observedGeneration = useObservedGeneration(account);
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -350,7 +352,10 @@ function useModeration(
     pinned &&
     !held &&
     (detail?.revision !== pinned.operation.expectedRevision ||
-      api.overview?.generation !== pinned.generation)
+      api.overview?.generation !== pinned.generation ||
+      // The generation it was confirmed against is no longer in force, even
+      // if the overview on screen has not caught up (F43-1).
+      observedGeneration !== pinned.generation)
       ? "It changed somewhere else while this was open. Close this, look at the current state, and choose again."
       : undefined;
 
@@ -376,7 +381,7 @@ function useModeration(
   const authorityOf = (
     input: Omit<
       Parameters<typeof authorize>[0],
-      "detailRevision" | "overviewGeneration"
+      "detailRevision" | "overviewGeneration" | "observedGeneration"
     >,
   ) =>
     // The detail and the overview are part of every decision: a failed
@@ -388,6 +393,7 @@ function useModeration(
       fetching: input.fetching || detailFetching || api.fetching,
       detailRevision: detail?.revision,
       overviewGeneration: api.overview?.generation,
+      observedGeneration,
     });
   const confirm = async () => {
     if (!pinned) return;

@@ -506,6 +506,7 @@ test("F41-3: only fresh, coherent reads authorize a moderation", () => {
     fetching: false,
     detailRevision: 5,
     overviewGeneration: generation,
+    observedGeneration: generation,
     others: [ctx, ctx],
   };
   assert.deepEqual(authorize(base), { ready: true, generation, revision: 5 });

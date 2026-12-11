@@ -1,6 +1,11 @@
 "use client";
 
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
@@ -29,6 +34,12 @@ import {
   retryDeadline,
   sameCommandInput,
 } from "./commands";
+import {
+  generationInForce,
+  generationStanding,
+  generationTick,
+  observeGeneration,
+} from "./generation";
 import { reconcileVerdict, verdictNotice, type Verdict } from "./reconcile";
 import {
   reviewCommandResponseSchema,
@@ -174,6 +185,8 @@ const blockedMessage =
 const expiredMessage =
   "This attempt is too old to repeat. Reload to see the current state.";
 const settlingMessage = "Reading the current state from the server…";
+const settleMovedMessage =
+  "EdenForge changed while the current state was being read, so that attempt is still unaccounted for. The change is kept; reload the current state again.";
 const settleFailedMessage =
   "The current state could not be read, so that attempt is still unaccounted for. The change is kept; try again when the connection is back.";
 
@@ -187,6 +200,23 @@ async function fetchOverview(account: string, signal: AbortSignal) {
   });
   if (!response.ok) throw await readFailure(response);
   return overviewSchema.parse(await response.json());
+}
+
+/**
+ * The overview as a cached read. Its answer is also an observation of the
+ * recovery generation (generation.ts), unless the read was cancelled with its
+ * account on the way.
+ */
+async function readOverview(
+  client: QueryClient,
+  account: string,
+  signal: AbortSignal,
+) {
+  const sentAt = generationTick();
+  const overview = await fetchOverview(account, signal);
+  if (!signal.aborted)
+    observeGeneration(client, account, overview.generation, sentAt);
+  return overview;
 }
 
 async function fetchDetail(
@@ -331,7 +361,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
   const gate = useRefusalGate(account ?? "");
   const query = useQuery({
     queryKey: overviewKey,
-    queryFn: ({ signal }) => fetchOverview(account ?? "", signal),
+    queryFn: ({ signal }) => readOverview(client, account ?? "", signal),
     enabled: active && !gate.closed,
     staleTime: 15_000,
     retry: false,
@@ -385,6 +415,37 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       const owner = pending.account;
       if (!inScope(owner))
         return { status: "uncertain", message: uncertainMessage };
+      // A command belongs to the recovery generation it was confirmed in. Once
+      // the account's reads have observed another one — or cannot say which is
+      // in force — it is not sent: not as it is, and never rewritten for the
+      // new generation (F43-1). Nothing is written either, so a held command
+      // stays held under its identity for "Reload the current state".
+      const retired = () =>
+        !generationInForce(client, owner, pending.command.generation);
+      if (retired()) {
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return {
+          status: "rejected",
+          code: "stale-generation",
+          message: strategyMessage("stale-generation"),
+          review: true,
+        };
+      }
+      /**
+       * The answer of a command whose generation was retired while it was on
+       * its way says nothing about the current one: it is neither shown as a
+       * success, nor allowed to end the session, nor taken as a refusal. The
+       * command is kept as unaccounted for, under its own identity.
+       */
+      const obsolete = (): CommandOutcome => {
+        put({
+          phase: "uncertain",
+          message: uncertainMessage,
+          intent: pending.intent,
+          pending,
+        });
+        return { status: "uncertain", message: uncertainMessage };
+      };
       const controller = new AbortController();
       const put = (next: Work) =>
         client.setQueryData<Work>(strategyWorkKey(owner), next);
@@ -406,12 +467,16 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         // it is next read.
         if (!current())
           return { status: "uncertain", message: uncertainMessage };
+        if (retired()) return obsolete();
         // The receipt carries identifiers only. The current state is read back,
         // which also covers a replayed original result.
         await client.cancelQueries({ queryKey: overviewKey, exact: true });
         await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
         if (!current())
           return { status: "uncertain", message: uncertainMessage };
+        // The reads just made may be the ones that observe a new generation:
+        // asked again before the outcome is published (F43-3).
+        if (retired()) return obsolete();
         put({
           phase: "done",
           message: `${pending.description} saved.`,
@@ -421,6 +486,7 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       } catch (error) {
         if (!current())
           return { status: "uncertain", message: uncertainMessage };
+        if (retired()) return obsolete();
         const outcome = classifyOutcome(
           error instanceof StrategyError
             ? { status: error.status, code: error.code }
@@ -442,6 +508,11 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
             });
           if (!current())
             return { status: "uncertain", message: uncertainMessage };
+          // Likewise for a refusal that waited for a read (F43-3) — except the
+          // refusal that says exactly this: `stale-generation` is the server
+          // naming the change the refresh has just observed, and it stays true.
+          if (outcome.code !== "stale-generation" && retired())
+            return obsolete();
           put({
             phase: outcome.review ? "review" : "rejected",
             message,
@@ -598,19 +669,53 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       inScope(owner) &&
       client.getQueryData<Work>(key)?.controller === controller;
     try {
+      const sentAt = generationTick();
       const fresh = await fetchOverview(owner, controller.signal);
       if (!mine()) return { status: "busy" };
+      // An answer from a generation that is not in force — retired by another
+      // read while this one was on its way, or one of several that cannot be
+      // ordered — establishes nothing about the held command. It is neither
+      // shown nor reconciled against; the command stays held.
+      if (!observeGeneration(client, owner, fresh.generation, sentAt)) {
+        client.setQueryData<Work>(key, latest);
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return { status: "failed", message: settleMovedMessage };
+      }
       client.setQueryData<Overview>(strategyOverviewKey(owner), fresh);
+      /**
+       * Whether a verdict reached against `fresh` may still be published
+       * (F43-3): its generation can be retired while the replay is on its way
+       * or by the final refresh. With another generation definitely in force
+       * the receipts read belong to a state that is gone, so nothing ties the
+       * current one to this command: `unattributed`. With none in force
+       * nothing can be concluded, and the command stays held.
+       */
+      const standing = () =>
+        generationStanding(client, owner, fresh.generation);
+      const keep = (): ReconcileOutcome => {
+        client.setQueryData<Work>(key, latest);
+        void client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
+        return { status: "failed", message: settleMovedMessage };
+      };
       // The held identity, replayed with its exact bytes where the receipt
       // contract can still answer. A moved revision alone proves nothing: a
       // hide or a block moves it too.
-      const verdict = await reconcileVerdict(held.command, fresh, {
+      let verdict = await reconcileVerdict(held.command, fresh, {
         readRevision: async (id) =>
           (await fetchDetail(owner, id, controller.signal)).revision,
         replay: async () => {
+          // Checked at the moment of sending: a generation retired since the
+          // overview was read is never replayed into. The server would answer
+          // the same; nothing ties the current state to this command.
+          if (!generationInForce(client, owner, held.command.generation))
+            return { ok: false, code: "stale-generation" };
           try {
             await sendCommand(owner, held, controller.signal);
-            return { ok: true };
+            // Asked again once the answer is here: a receipt from a
+            // generation retired meanwhile settles nothing.
+            return generationInForce(client, owner, held.command.generation)
+              ? { ok: true }
+              : { ok: false, code: "stale-generation" };
           } catch (error) {
             if (error instanceof StrategyError && error.status < 500)
               return { ok: false, code: error.code };
@@ -620,6 +725,8 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
         replayable: canRetryCommand(held.command.commandId),
       });
       if (!mine()) return { status: "busy" };
+      if (standing() === "ambiguous") return keep();
+      if (standing() === "moved") verdict = "unattributed";
       if (verdict === "unconfirmed") {
         // Nothing settles it yet: the identity stays held for an explicit
         // retry of the same bytes, and the screen shows what the server holds.
@@ -629,6 +736,10 @@ export function useStrategyRequests(account: string | null, enabled: boolean) {
       }
       await client.invalidateQueries({ queryKey: strategyPrivateKey(owner) });
       if (!mine()) return { status: "busy" };
+      // Asked once more before the identity is released: the refresh above
+      // may be what observed the change.
+      if (standing() === "ambiguous") return keep();
+      if (standing() === "moved") verdict = "unattributed";
       // Only a read that settled it releases the identity.
       release(key);
       return {
@@ -790,11 +901,12 @@ export function useStrategyRequestDetail(
  * and the two can never disagree. No command state is created here.
  */
 export function useStrategyUnread(account: string | null, enabled: boolean) {
+  const client = useQueryClient();
   const active = enabled && !!account;
   const gate = useRefusalGate(account ?? "");
   const { data, error } = useQuery({
     queryKey: strategyOverviewKey(account ?? ""),
-    queryFn: ({ signal }) => fetchOverview(account ?? "", signal),
+    queryFn: ({ signal }) => readOverview(client, account ?? "", signal),
     enabled: active && !gate.closed,
     staleTime: 15_000,
     retry: false,
