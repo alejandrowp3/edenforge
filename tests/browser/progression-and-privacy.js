@@ -21,10 +21,13 @@ async (page) => {
       await roster.goto(origin);
       await roster.getByRole("radio", {name:"Grid",exact:true}).click();
       const details = () => button(roster,"Details for Aldo · Normal Style").click();
-      const progress = roster.getByRole("dialog",{name:"Aldo",exact:true});
-      const saved = () => context===signedIn
-        ? roster.getByText("Saved to cloud",{exact:true}).filter({visible:true}).waitFor()
-        : progress.waitFor({state:"hidden"});
+      // The detail is a region that stays open after a save and keeps the Collection inert, so close it each time.
+      const progress = roster.getByRole("region",{name:"Aldo, details",exact:true});
+      const saved = async () => {
+        if (context===signedIn) await roster.getByText("Saved to cloud",{exact:true}).filter({visible:true}).waitFor();
+        await progress.locator("[data-stage]").getByRole("button",{name:"My Collection",exact:true}).click();
+        await progress.waitFor({state:"hidden"});
+      };
       await details();
       await progress.locator('[name="rarity"]').fill("5");
       await button(progress,"Save progression").click();
@@ -68,7 +71,8 @@ async (page) => {
     const share = await dialog.getByLabel("Hosted share link").inputValue();
     const visitor = await guest.newPage();
     await visitor.goto(share);
-    await visitor.getByText("Stellar Awakening not shared",{exact:true}).waitFor();
+    // The redesigned shared view states the withheld field twice; only one copy is shown at a given width.
+    await visitor.getByText("Stellar Awakening not shared",{exact:true}).filter({visible:true}).first().waitFor();
     assert(await visitor.getByRole("radio",{name:"Not yet",exact:true}).count()===0,"Withheld awakening filter remains");
     await visitor.getByText("2 companions · 2 forms",{exact:true}).waitFor();
     const search = visitor.getByRole("searchbox",{name:"Search companions"});
