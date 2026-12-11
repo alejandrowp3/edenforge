@@ -452,7 +452,7 @@ test("F42-1: a current-session marker failure is recoverable, and Mark as saved 
   ]);
   const first = await runSave(client, t, { fetcher });
   assert.deepEqual(first.marker, { kind: "uncertain" });
-  const again = await markSave(client, t, { fetcher });
+  const again = await markSave(client, t, { from: first, fetcher });
   assert.deepEqual(again.marker, { kind: "marked" });
   assert.equal(again.copy.kind, "saved");
   assert.equal(copies(calls).length, 1, "Mark as saved sent no copy");
@@ -563,10 +563,13 @@ test("F42-6: an unknown outcome is retried with the exact held command; a new Sa
     ack("existing"),
     markerAck,
   ]);
-  assert.deepEqual((await runSave(client, t, { fetcher })).copy, {
-    kind: "uncertain",
+  const unknown = await runSave(client, t, { fetcher });
+  assert.deepEqual(unknown.copy, { kind: "uncertain" });
+  const retried = await runSave(client, t, {
+    intent: "retry",
+    from: unknown,
+    fetcher,
   });
-  const retried = await runSave(client, t, { intent: "retry", fetcher });
   assert.equal(retried.copy.kind, "saved");
   assert.deepEqual(copies(calls)[0].body, copies(calls)[1].body);
   const renewed = await runSave(client, t, { intent: "save", fetcher });
@@ -690,4 +693,150 @@ test("integration: a receipt stays current in its session and generation, and no
   assert.equal(resultCurrent(client, t, again), true);
   read(client, t.account, uuid());
   assert.equal(resultCurrent(client, t, again), false, "a new generation");
+});
+
+/* Integration review F42-7: a retry is the original attempt or nothing. */
+test("F42-7: unknown G1 outcome, ambiguity, G1 again: the old Try again sends nothing and mints no identity", async () => {
+  const client = new QueryClient();
+  const t = target();
+  const overlapping = generationTick();
+  read(client, t.account, t.generation);
+  const { fetcher, calls } = server(["network", ack("created"), markerAck]);
+  const unknown = await runSave(client, t, { fetcher });
+  assert.deepEqual(unknown.copy, { kind: "uncertain" });
+  observeGeneration(client, t.account, uuid(), overlapping); // ambiguous: the G1 store is removed
+  assert.equal(currentGeneration(client, t.account), null);
+  read(client, t.account, t.generation); // a later read settles G1 again
+  const retried = await runSave(client, t, {
+    intent: "retry",
+    from: unknown,
+    fetcher,
+  });
+  assert.equal(
+    retried.retired,
+    true,
+    "the attempt is gone: a fresh decision is needed",
+  );
+  assert.equal(copies(calls).length, 1, "zero replacement POSTs");
+  // A fresh explicit Save still asks the server and works.
+  const fresh = await runSave(client, t, { intent: "save", fetcher });
+  assert.equal(fresh.copy.kind, "saved");
+  assert.notEqual(
+    copies(calls)[1].body.commandId,
+    copies(calls)[0].body.commandId,
+  );
+});
+
+test("F42-7: after A→B→A the old Try again, confirmation and Mark as saved send nothing", async () => {
+  const client = new QueryClient();
+  const t = target();
+  read(client, t.account, t.generation);
+  const confirmation = "d".repeat(64);
+  const { fetcher, calls } = server([
+    "network",
+    () => json(409, { error: "copy-confirmation", confirmation }),
+    ack("created"),
+    () => json(503, { error: "strategy-requests-unavailable" }),
+  ]);
+  const unknown = await runSave(client, t, { fetcher });
+  clearStrategyAccount(client, t.account);
+  read(client, t.account, t.generation);
+  assert.equal(
+    (await runSave(client, t, { intent: "retry", from: unknown, fetcher }))
+      .retired,
+    true,
+  );
+  assert.equal(copies(calls).length, 1);
+  const asked = await runSave(client, t, { intent: "save", fetcher });
+  assert.equal(asked.copy.kind, "deleted-before");
+  clearStrategyAccount(client, t.account);
+  read(client, t.account, t.generation);
+  assert.equal(
+    (
+      await runSave(client, t, {
+        intent: "confirm",
+        confirmation,
+        from: asked,
+        fetcher,
+      })
+    ).retired,
+    true,
+  );
+  assert.equal(copies(calls).length, 2);
+  const partial = await runSave(client, t, { intent: "save", fetcher });
+  assert.deepEqual(partial.marker, { kind: "uncertain" });
+  clearStrategyAccount(client, t.account);
+  read(client, t.account, t.generation);
+  assert.equal(
+    (await markSave(client, t, { from: partial, fetcher })).retired,
+    true,
+  );
+  assert.equal(markers(calls).length, 1);
+});
+
+test("F42-7: a retained attempt is retried byte-identically", async () => {
+  const client = new QueryClient();
+  const t = target();
+  read(client, t.account, t.generation);
+  const { fetcher, calls } = server(["network", ack("created"), markerAck]);
+  const unknown = await runSave(client, t, { fetcher });
+  const retried = await runSave(client, t, {
+    intent: "retry",
+    from: unknown,
+    fetcher,
+  });
+  assert.equal(retried.copy.kind, "saved");
+  assert.equal(copies(calls).length, 2);
+  assert.equal(
+    JSON.stringify(copies(calls)[0].body),
+    JSON.stringify(copies(calls)[1].body),
+  );
+});
+
+/* Integration review F42-8: the refresh a settlement starts is awaited before anything is published. */
+test("F42-8: a save whose own asynchronous refresh observes G2 is retired, not published", async () => {
+  const client = new QueryClient();
+  const t = target();
+  read(client, t.account, t.generation);
+  const g = gate();
+  const { fetcher } = server([ack("created"), markerAck]);
+  const run = runSave(client, t, {
+    fetcher,
+    // The refresh's reads are answered later, in G2.
+    onSaved: async () => {
+      const sentAt = generationTick();
+      await g.opened;
+      observeGeneration(client, t.account, uuid(), sentAt);
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  g.open();
+  const result = await run;
+  assert.equal(result.retired, true);
+});
+
+test("F42-8: the same for marker repair", async () => {
+  const client = new QueryClient();
+  const t = target();
+  read(client, t.account, t.generation);
+  const { fetcher } = server([
+    ack("created"),
+    () => json(503, { error: "strategy-requests-unavailable" }),
+    markerAck,
+  ]);
+  const partial = await runSave(client, t, { fetcher });
+  assert.deepEqual(partial.marker, { kind: "uncertain" });
+  const g = gate();
+  const repair = markSave(client, t, {
+    from: partial,
+    fetcher,
+    onSaved: async () => {
+      const sentAt = generationTick();
+      await g.opened;
+      observeGeneration(client, t.account, uuid(), sentAt);
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  g.open();
+  assert.equal((await repair).retired, true);
 });

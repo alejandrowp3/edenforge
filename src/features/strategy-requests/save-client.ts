@@ -271,6 +271,12 @@ export type SaveResult = {
    * the reads a settlement starts can themselves observe a new generation.
    */
   store?: SaveStore;
+  /**
+   * The attempt this result came from, in `store`. An action derived from the
+   * result (Try again, a recreation confirmation, Mark as saved) is bound to
+   * both: once either is gone it sends nothing (integration review F42-7).
+   */
+  attempt?: HeldSave;
 };
 
 /** One account's save work in one recovery generation: held commands and runs still on their way. */
@@ -371,8 +377,11 @@ export function runSave(
      */
     intent?: "save" | "confirm" | "retry";
     confirmation?: string;
+    /** For `retry` and `confirm`: the result they answer. Required: without it, or once its store or attempt is gone, nothing is sent. */
+    from?: SaveResult;
     fetcher?: Fetch;
-    onSaved?: () => void;
+    /** The refresh a confirmed save starts. Awaited, and ownership is checked again after it (F42-8). */
+    onSaved?: () => unknown;
   } = {},
 ): Promise<SaveResult> {
   const store = saveStore(client, target);
@@ -380,26 +389,40 @@ export function runSave(
   // sent; the requester reads again and decides in the current generation.
   if (!store) return Promise.resolve({ copy: { kind: "generation-changed" } });
   const slot = saveSlot(target);
+  const intent = options.intent ?? "save";
+  // A retry is the original attempt or nothing; a confirmation answers a
+  // result of this store. A store found again for the same generation (after
+  // ambiguity, or a new session) is a different one, and never mints a
+  // replacement command for an attempt it does not hold (F42-7).
+  const origin = options.from;
+  if (
+    intent !== "save" &&
+    (!origin?.store ||
+      origin.store !== store ||
+      (intent === "retry" &&
+        (!origin.attempt || store.saves.get(slot) !== origin.attempt)))
+  )
+    return Promise.resolve({ copy: { kind: "uncertain" }, retired: true });
   const running = store.running.get(slot);
   if (running) return running;
-  const intent = options.intent ?? "save";
   return track(store, slot, async () => {
-    const held = holdSave(
-      store,
-      target,
-      options.confirmation,
-      intent !== "retry",
-    );
+    const held =
+      intent === "retry" && origin?.attempt
+        ? origin.attempt
+        : holdSave(store, target, options.confirmation, true);
     const owned = () =>
       current(client, target, store) && store.saves.get(slot) === held;
     const copy = await sendCopy(store, held, options.fetcher);
     if (!current(client, target, store)) return { copy, retired: true };
-    if (copy.kind !== "saved") return { copy, store };
+    if (copy.kind !== "saved") return { copy, store, attempt: held };
     if (!owned()) return { copy, retired: true };
     const marker = await sendMarker(store, held, options.fetcher);
     if (!current(client, target, store)) return { copy, marker, retired: true };
-    options.onSaved?.();
-    return { copy, marker, store };
+    // The refresh's own reads may observe a new generation: published only
+    // once they are answered, and only if this work still owns the account.
+    await options.onSaved?.();
+    if (!current(client, target, store)) return { copy, marker, retired: true };
+    return { copy, marker, store, attempt: held };
   });
 }
 
@@ -411,7 +434,12 @@ export function runSave(
 export function markSave(
   client: QueryClient,
   target: SaveTarget,
-  options: { fetcher?: Fetch; onSaved?: () => void } = {},
+  options: {
+    /** The receipt being repaired. Required: its store and attempt must still be the account's (F42-7). */
+    from?: SaveResult;
+    fetcher?: Fetch;
+    onSaved?: () => unknown;
+  } = {},
 ): Promise<SaveResult> {
   const slot = saveSlot(target);
   const store = inForce(client, target)
@@ -420,7 +448,12 @@ export function markSave(
       )
     : undefined;
   const held = store?.saves.get(slot);
-  if (!store || !held?.saved)
+  if (
+    !store ||
+    !held?.saved ||
+    options.from?.store !== store ||
+    options.from.attempt !== held
+  )
     return Promise.resolve({ copy: { kind: "uncertain" }, retired: true });
   const running = store.running.get(slot);
   if (running) return running;
@@ -429,7 +462,8 @@ export function markSave(
     const marker = await sendMarker(store, held, options.fetcher);
     const copy: CopyOutcome = { kind: "saved", ...saved };
     if (!current(client, target, store)) return { copy, marker, retired: true };
-    options.onSaved?.();
-    return { copy, marker, store };
+    await options.onSaved?.();
+    if (!current(client, target, store)) return { copy, marker, retired: true };
+    return { copy, marker, store, attempt: held };
   });
 }

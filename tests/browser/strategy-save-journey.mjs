@@ -1228,8 +1228,7 @@ await run("int", "Integration (shared authority)", async (ctx) => {
   await openSave(page);
   await confirmSave(page);
   check((await outcome(page)) === "created", "integration 8: saved in the current generation");
-  const remembered = await page.evaluate(() => JSON.parse(sessionStorage.getItem("edenforge-team-open") ?? "null")?.teamId ?? null);
-  check(!!remembered && api.library.has(remembered), "integration 8: the current receipt remembers its team");
+  check((await page.evaluate(() => sessionStorage.getItem("edenforge-team-open"))) === null, "integration 8: showing the receipt remembers nothing (F42-8)");
   await observeOnly(ctx, "all");
   await page.getByRole("button", { name: "Open in Team Builder" }).click();
   await until(async () => (await dialog(page).count()) === 0, 5000);
@@ -1251,6 +1250,81 @@ await run("int", "Integration (shared authority)", async (ctx) => {
   await page.locator('[data-save-phase="result"]').waitFor({ timeout: 15000 });
   check([...api.library.values()].filter((t) => t.team.name === "Current generation").length === 1, "integration 9: marker repair created no team");
   await closeDialog(page).catch(() => {});
+});
+
+/* ------------------------------------------------ Integration review F42-8: settlement awaits its own refresh */
+const openTeamStored = (page) => page.evaluate(() => sessionStorage.getItem("edenforge-team-open"));
+await run("f428", "Integration F42-8", async (ctx) => {
+  const { page, api } = ctx;
+  // 1-4. Copy and marker acknowledged in G1; the refresh reads are held; restore to G2; release.
+  const a = api.seed("Lantern Scholar", "Refresh across generations");
+  await openReader(ctx, a);
+  await settle(page);
+  await openSave(page);
+  const held = latch();
+  api.control.holdReads = { kinds: new Set(["overview", "proposals", "contributors"]), promise: held.promise };
+  await confirmSave(page);
+  check(await until(() => a.savedRevision === 1), "F42-8 1: copy and marker acknowledged in G1");
+  await wait(800);
+  api.restore();
+  api.control.holdReads = null;
+  held.open();
+  await until(async () => (await dialog(page).count()) === 0 || (await page.locator("[data-save-outcome]").count()) > 0, 15000);
+  await wait(1500);
+  const shown1 = await page.locator('[data-save-outcome="created"]').count();
+  check(shown1 === 0, `F42-8 4: no obsolete success is published (${shown1})`);
+  check((await openTeamStored(page)) === null, "F42-8 4: no team identifier is remembered");
+  await closeDialog(page).catch(() => {});
+  await settle(page);
+
+  // 5. The same for marker repair.
+  const b = api.seed("Tidecaller", "Repair across generations");
+  await openReader(ctx, b);
+  await settle(page);
+  await openSave(page);
+  api.control.markerFail = { status: 503, code: "strategy-requests-unavailable" };
+  await confirmSave(page);
+  await page.locator('[data-save-phase="result"]').waitFor({ timeout: 20000 });
+  check((await openTeamStored(page)) === null, "F42-8 6: a displayed receipt remembers nothing");
+  const held2 = latch();
+  api.control.holdReads = { kinds: new Set(["overview", "proposals", "contributors"]), promise: held2.promise };
+  await dialog(page).getByRole("button", { name: "Mark as saved" }).click();
+  check(await until(() => b.savedRevision === 1), "F42-8 5: the repair is acknowledged in G2's predecessor");
+  await wait(800);
+  api.restore();
+  api.control.holdReads = null;
+  held2.open();
+  await until(async () => (await dialog(page).count()) === 0 || (await page.locator('[data-save-phase="result"]').count()) > 0, 15000);
+  await wait(1500);
+  check((await dialog(page).count()) === 0, "F42-8 5: no obsolete repair success is published (the receipt is withdrawn)");
+  check((await openTeamStored(page)) === null, "F42-8 5: nothing remembered");
+  await closeDialog(page).catch(() => {});
+  await settle(page);
+
+  // 6-7. A receipt shown, its generation retired, then Stay here: no stale selection for later navigation.
+  const c = api.seed("Quiet One", "Stay here after restore");
+  await openReader(ctx, c);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "F42-8 6: saved in the current generation");
+  await observeOnly(ctx, "all");
+  await dialog(page).getByRole("button", { name: "Stay here" }).click().catch(() => {});
+  await until(async () => (await dialog(page).count()) === 0, 5000);
+  check((await openTeamStored(page)) === null, "F42-8 7: no selection remains after Stay here");
+
+  // 8. A current receipt opens the correct team; 9. same-generation success is intact.
+  const d = api.seed("Ember Ward", "Current receipt");
+  await openReader(ctx, d);
+  await settle(page);
+  await openSave(page);
+  await confirmSave(page);
+  check((await outcome(page)) === "created", "F42-8 9: a same-generation save succeeds");
+  check(await until(() => d.savedRevision === 1), "F42-8 9: and is marked");
+  await page.getByRole("button", { name: "Open in Team Builder" }).click();
+  await page.waitForURL(/\/teams/, { timeout: 20000 });
+  await page.getByText("Current receipt").first().waitFor({ timeout: 20000 });
+  check(true, "F42-8 8: Open in Team Builder opens the saved team");
 });
 
 /* ------------------------------------------------ 8. layouts, themes, keyboard */

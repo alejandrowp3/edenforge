@@ -14,11 +14,7 @@ import {
   copyErrorFallback,
   copyErrorMessages,
 } from "../team-sharing/copy-client";
-import {
-  clearOpenTeam,
-  readOpenTeam,
-  rememberOpenTeam,
-} from "../team-sharing/copy-return";
+import { rememberOpenTeam } from "../team-sharing/copy-return";
 import {
   strategyDetailKey,
   strategyOverviewKey,
@@ -40,23 +36,28 @@ import {
  * proposal revision into their own Cloud teams, and what came of it.
  */
 
-/** Refreshes what the save changed: the account's Cloud teams and the request's reads. */
-const refreshAfterSave = (client: QueryClient, target: SaveTarget) => () => {
-  void client.invalidateQueries({ queryKey: cloudTeamsKey(target.account) });
-  void client.invalidateQueries({
-    queryKey: strategyProposalsKey(
-      target.account,
-      target.requestId,
-      "all",
-    ).slice(0, 4),
-  });
-  void client.invalidateQueries({
-    queryKey: strategyDetailKey(target.account, target.requestId),
-  });
-  void client.invalidateQueries({
-    queryKey: strategyOverviewKey(target.account),
-  });
-};
+/**
+ * Refreshes what the save changed: the account's Cloud teams and the request's
+ * reads. Resolves once those reads are answered, so the save is published only
+ * after them: they may be what observes a new generation (F42-8).
+ */
+const refreshAfterSave = (client: QueryClient, target: SaveTarget) => () =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: cloudTeamsKey(target.account) }),
+    client.invalidateQueries({
+      queryKey: strategyProposalsKey(
+        target.account,
+        target.requestId,
+        "all",
+      ).slice(0, 4),
+    }),
+    client.invalidateQueries({
+      queryKey: strategyDetailKey(target.account, target.requestId),
+    }),
+    client.invalidateQueries({
+      queryKey: strategyOverviewKey(target.account),
+    }),
+  ]);
 
 /** A save of this revision still running in this account and generation, so a reader opened again can join it. */
 export function useRunningSave(target: SaveTarget | null) {
@@ -138,11 +139,8 @@ export function SaveDialog({
       expire();
       return onClose();
     }
-    if (result.copy.kind === "saved")
-      rememberOpenTeam(window.sessionStorage, target.account, {
-        teamId: result.copy.teamId,
-        destination: "cloud",
-      });
+    // Showing a receipt remembers nothing: a team is remembered for Team
+    // Builder only when the requester chooses to open a current receipt.
     setPhase({ kind: "result", result });
   }
 
@@ -156,18 +154,24 @@ export function SaveDialog({
 
   /** `save` and `confirm` are new decisions the server answers afresh; `retry` repeats the held command exactly. */
   function save(intent: "save" | "confirm" | "retry", confirmation?: string) {
+    // Try again and a recreation confirmation answer the result on screen, and
+    // are bound to its attempt; Save is a new decision.
+    const from = phase.kind === "result" ? phase.result : undefined;
     setPhase({ kind: "working" });
     void runSave(client, target, {
       intent,
       confirmation,
+      from,
       onSaved: refreshAfterSave(client, target),
     }).then(settle);
   }
 
   function markAgain(teamId: string, existing: boolean) {
-    setPhase({ kind: "marking", teamId, existing });
     // Only the marker is sent again, for the copy this session confirmed; never a copy.
+    const from = phase.kind === "result" ? phase.result : undefined;
+    setPhase({ kind: "marking", teamId, existing });
     void markSave(client, target, {
+      from,
       onSaved: refreshAfterSave(client, target),
     }).then(settle);
   }
@@ -322,14 +326,8 @@ export function SaveDialog({
                 onClick={() => {
                   // A receipt shown before its generation or session was
                   // retired no longer describes the current state: nothing is
-                  // remembered or opened, and the team this dialog remembered
-                  // when it was shown is forgotten; the proposal is read again.
+                  // remembered or opened; the proposal is read again instead.
                   if (!resultCurrent(client, target, phase.result)) {
-                    if (
-                      readOpenTeam(window.sessionStorage, target.account)
-                        ?.teamId === saved.teamId
-                    )
-                      clearOpenTeam(window.sessionStorage);
                     onClose();
                     onRead();
                     return;
