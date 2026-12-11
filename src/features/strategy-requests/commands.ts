@@ -29,8 +29,12 @@ const reviewAgain: ReadonlySet<string> = new Set(reviewAgainCodes);
 export type Outcome =
   /** The server answered. The identity is spent either way. */
   | { kind: "rejected"; code: string; review: boolean }
-  /** It may or may not have run. The identity is kept so a retry replays it. */
-  | { kind: "uncertain" };
+  /**
+   * It may or may not have run. The identity is kept so a retry replays it.
+   * `refused` names a transport refusal of this attempt (F44-1): it answers
+   * this attempt only, never an earlier one under the same identity.
+   */
+  | { kind: "uncertain"; refused?: string };
 
 /**
  * Only an answer from the server proves anything. A 5xx, a timeout and a
@@ -38,9 +42,16 @@ export type Outcome =
  * retried under its own identity rather than reissued as a new one.
  */
 export function classifyOutcome(
-  result: { status: number; code: string } | null,
+  result: { status: number; code: string; transport?: boolean } | null,
+  /** The identity was sent before without a known outcome. */
+  replay = false,
 ): Outcome {
   if (!result) return { kind: "uncertain" };
+  // A refusal the API did not write (the edge firewall, a proxy) proves only
+  // that this attempt did not reach the service. On a first attempt that is a
+  // definite "not done"; on a replay the earlier attempt is still unknown.
+  if (result.transport && replay)
+    return { kind: "uncertain", refused: result.code };
   if (result.status >= 500 && !reviewAgain.has(result.code))
     return { kind: "uncertain" };
   return {
@@ -57,6 +68,28 @@ export function classifyOutcome(
  */
 export const failureCode = (error: string | undefined, status: number) =>
   error ?? (status === 429 ? "rate-limited" : "unexpected");
+
+/**
+ * A failed answer, decoded under the API's response contract: every refusal
+ * the service writes is JSON with an `error` code. Anything else did not come
+ * from the service (F44-1): a transport refusal, whatever its status.
+ */
+export function readCommandFailure(payload: unknown, status: number) {
+  const error =
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error: unknown }).error === "string"
+      ? (payload as { error: string }).error
+      : undefined;
+  return { code: failureCode(error, status), transport: error === undefined };
+}
+
+/** What to tell the owner of an identity still held after a refused retry. */
+export const heldRefusalMessage = (code: string) =>
+  code === "rate-limited"
+    ? "Too many attempts. Your earlier attempt is still unconfirmed; try again in a minute."
+    : "EdenForge couldn’t reach the server. Your earlier attempt is still unconfirmed; try again shortly.";
 
 /** The moment `edenforge.strategy_request_command` stops accepting a retry. */
 export const retryDeadline = (commandId: string) =>

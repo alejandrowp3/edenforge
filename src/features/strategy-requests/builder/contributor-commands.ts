@@ -2,6 +2,7 @@ import { newStrategyCommandId } from "../api.ts";
 import {
   canRetryCommand,
   classifyOutcome,
+  heldRefusalMessage,
   sameCommandInput,
 } from "../commands.ts";
 import type { ContributorCommand } from "../contributor-api.ts";
@@ -60,16 +61,20 @@ export class ContributorError extends Error {
   readonly code: string;
   readonly status: number;
   readonly detail: { currentVersion?: number; currentRevision?: number };
+  /** Not written by the service (an edge or proxy refusal): see `readCommandFailure`. */
+  readonly transport: boolean;
   constructor(
     code: string,
     status: number,
     detail: ContributorError["detail"] = {},
+    transport = false,
   ) {
     super(code);
     this.name = "ContributorError";
     this.code = code;
     this.status = status;
     this.detail = detail;
+    this.transport = transport;
   }
 }
 
@@ -266,6 +271,7 @@ export function contributorCommands({
       owned &&
       error instanceof ContributorError &&
       error.status === 401 &&
+      !error.transport &&
       inSession(account)
     )
       expire();
@@ -274,6 +280,8 @@ export function contributorCommands({
   async function send(
     pending: Pending,
     controller: AbortController,
+    /** This identity was sent before and its outcome is still unknown. */
+    replay = false,
   ): Promise<Outcome> {
     const op = pending.command.operation;
     store.set(key, {
@@ -307,8 +315,13 @@ export function contributorCommands({
         return { status: "uncertain", message: uncertainMessage };
       const outcome = classifyOutcome(
         error instanceof ContributorError
-          ? { status: error.status, code: error.code }
+          ? {
+              status: error.status,
+              code: error.code,
+              transport: error.transport,
+            }
           : null,
+        replay,
       );
       if (outcome.kind === "rejected") {
         sessionEnded(error, true);
@@ -321,7 +334,12 @@ export function contributorCommands({
         };
       }
       store.set(key, { phase: "uncertain", intent: pending.intent, pending });
-      return { status: "uncertain", message: uncertainMessage };
+      return {
+        status: "uncertain",
+        message: outcome.refused
+          ? heldRefusalMessage(outcome.refused)
+          : uncertainMessage,
+      };
     }
   }
 
@@ -407,7 +425,7 @@ export function contributorCommands({
           detail: {},
         };
       }
-      return send(held, controller);
+      return send(held, controller, true);
     }
     return send(
       {
@@ -452,7 +470,7 @@ export function contributorCommands({
         message: expiredMessage,
         detail: {},
       };
-    return send(latest.pending, new AbortController());
+    return send(latest.pending, new AbortController(), true);
   }
 
   /**

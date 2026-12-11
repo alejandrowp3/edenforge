@@ -12,7 +12,11 @@ import {
 import { z } from "zod";
 import { useAccountSession } from "../../account/account";
 import { accountHeader } from "../../collection/cloud-model";
-import { canRetryCommand, retryDeadline } from "../commands";
+import {
+  canRetryCommand,
+  readCommandFailure,
+  retryDeadline,
+} from "../commands";
 import {
   contributionSnapshotSchema,
   contributionsSchema,
@@ -41,9 +45,11 @@ const failureBody = z.object({
 });
 
 async function readFailure(response: Response) {
-  const parsed = failureBody.safeParse(await response.json().catch(() => null));
+  const payload: unknown = await response.json().catch(() => null);
+  const parsed = failureBody.safeParse(payload);
+  const failure = readCommandFailure(payload, response.status);
   return new ContributorError(
-    parsed.data?.error ?? "unexpected",
+    failure.code,
     response.status,
     {
       ...(parsed.data?.currentVersion
@@ -53,6 +59,7 @@ async function readFailure(response: Response) {
         ? { currentRevision: parsed.data.currentRevision }
         : {}),
     },
+    failure.transport,
   );
 }
 
