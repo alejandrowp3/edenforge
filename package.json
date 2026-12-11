@@ -19,6 +19,7 @@
     "db:seed": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts seed",
     "db:verify": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/verify-database.ts",
     "db:purge-account": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts purge-account",
+    "db:takedown-request": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts takedown-request",
     "test:db": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/database.integration.ts",
     "test:cloud-api": "node --test tests/cloud-api.integration.ts",
     "test:sharing-api": "node --conditions=react-server --test tests/sharing-api.integration.ts",
@@ -54,6 +55,7 @@
     "test:historical-p2": "node --conditions=react-server --env-file-if-exists=.env.historical-p2.local scripts/historical-p2/run.ts",
     "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts",
     "test:strategy-p9b": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p9b.integration.ts",
+    "test:strategy-takedown": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-takedown.integration.ts",
     "test:strategy-p7": "node tests/browser/run-strategy-contribution.mjs"
   },
   "dependencies": {

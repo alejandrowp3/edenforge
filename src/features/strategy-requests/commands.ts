@@ -50,6 +50,14 @@ export function classifyOutcome(
   };
 }
 
+/**
+ * The code of a failed answer. An edge rate limit (Vercel firewall) answers 429
+ * before the function runs, without the JSON body the API writes: that is the
+ * transport refusal `rate-limited`, not an unexpected failure (P10-A F-P10A-2).
+ */
+export const failureCode = (error: string | undefined, status: number) =>
+  error ?? (status === 429 ? "rate-limited" : "unexpected");
+
 /** The moment `edenforge.strategy_request_command` stops accepting a retry. */
 export const retryDeadline = (commandId: string) =>
   strategyCommandTime(commandId) + strategyCommandWindowMs;

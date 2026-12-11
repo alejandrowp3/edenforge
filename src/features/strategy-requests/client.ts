@@ -31,6 +31,7 @@ import type { previewSchema } from "./api";
 import {
   canRetryCommand,
   classifyOutcome,
+  failureCode,
   retryDeadline,
   sameCommandInput,
 } from "./commands";
@@ -111,7 +112,10 @@ const errorBody = z.object({ error: z.string() });
 export async function readFailure(response: Response) {
   const payload: unknown = await response.json().catch(() => null);
   const parsed = errorBody.safeParse(payload);
-  return new StrategyError(parsed.data?.error ?? "unexpected", response.status);
+  return new StrategyError(
+    failureCode(parsed.data?.error, response.status),
+    response.status,
+  );
 }
 
 export type CommandOutcome =
