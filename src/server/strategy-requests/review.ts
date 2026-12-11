@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { CollectionTransaction } from "../db/collection.ts";
@@ -7,6 +8,7 @@ import type {
   ReviewCommand,
 } from "../../features/strategy-requests/review-api.ts";
 import { limits } from "../../features/strategy-requests/limits.ts";
+import { proposalOriginParts } from "../../features/strategy-requests/save.ts";
 import {
   commandFailure,
   fail,
@@ -125,6 +127,37 @@ export async function strategyRequestContributors(
 }
 
 /**
+ * The saved marker names a revision this account copied (P9b): a copy of it in the account's Cloud teams, or the
+ * tombstone its deletion left. Both rows carry the revision's origin and are readable only by their own account
+ * (RLS), and one statement reads them, so a copy deleted meanwhile is still found by its tombstone. A marker never
+ * needs the team to still exist: a deleted copy was still a copy.
+ */
+async function copied(
+  tx: CollectionTransaction,
+  account: string,
+  operation: { requestId: string; proposalId: string; revision: number },
+) {
+  const origin = createHash("sha256")
+    .update(
+      JSON.stringify(
+        proposalOriginParts(
+          operation.requestId,
+          operation.proposalId,
+          operation.revision,
+        ),
+      ),
+    )
+    .digest("hex");
+  const [row] = (
+    await tx.execute(
+      sql`select exists(select 1 from edenforge.teams where user_id=${account} and origin=${origin})
+          or exists(select 1 from edenforge.team_deletions where user_id=${account} and origin=${origin}) as copied`,
+    )
+  ).rows;
+  return row?.copied === true;
+}
+
+/**
  * Run one requester moderation or marker command.
  *
  * Hiding, restoring, blocking and unblocking go through the merged
@@ -146,6 +179,8 @@ export async function runReviewCommand(
   const operation = command.operation;
   const requestId = operation.requestId;
 
+  if (operation.kind === "save" && !(await copied(tx, account, operation)))
+    return fail("copy-missing", 409);
   if (operation.kind === "seen" || operation.kind === "save") {
     let result: Record<string, unknown>;
     try {
@@ -200,5 +235,53 @@ export async function runReviewCommand(
     revision: Number(result.revision),
     snapshotVersion: Number(result.snapshotVersion),
     linkGeneration: Number(result.linkGeneration),
+  };
+}
+
+/**
+ * The one proposal a Save to my teams copy may be made from (P9b).
+ *
+ * Read inside the copy's own transaction, after the team command's recovery
+ * fence, account lock and library lock, as a single statement: what it returns
+ * is the proposal as committed when the copy is decided, never what a client
+ * read earlier. Ownership comes from the session's account (`strategy_actor`),
+ * and the request and proposal must belong together.
+ *
+ * Hiding and blocking are enforced by the database's own row policy, which only
+ * shows a requester a proposal that is neither hidden nor of a blocked identity;
+ * excluding a proposal written by the requester's own account keeps the
+ * policy's author branch from ever applying, and the block is checked again
+ * explicitly. A row that does not come back is reported the same way whether it
+ * is missing, another account's, hidden, blocked or of another request, so
+ * nothing about a proposal leaks to anyone who may not copy it.
+ */
+export async function savableProposal(
+  tx: CollectionTransaction,
+  account: string,
+  requestId: string,
+  proposalId: string,
+) {
+  const generation = await strategyState(tx, account);
+  const [row] = (
+    await tx.execute(
+      sql`select p.content, p.revision, p.state
+        from edenforge.strategy_proposals p
+        join edenforge.strategy_requests r on r.id=p.request_id
+        where p.id=${proposalId}::uuid and p.request_id=${requestId}::uuid
+          and r.owner_id=(select edenforge.strategy_actor())
+          and p.contributor_id<>r.owner_id
+          and not exists (select 1 from edenforge.strategy_request_blocks b
+            where (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id))`,
+    )
+  ).rows;
+  return {
+    generation,
+    proposal: row
+      ? {
+          content: row.content as unknown,
+          revision: Number(row.revision),
+          state: String(row.state),
+        }
+      : null,
   };
 }

@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, ChevronRight, Eye, EyeOff, Undo2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Save,
+  Undo2,
+} from "lucide-react";
+import { useAccountSession } from "../account/account";
+import { SaveDialog, type SaveSubject } from "./save-dialog";
+import type { SaveTarget } from "./save-client";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -662,13 +673,21 @@ export function ProposalReview({
   requestId,
   proposalId,
   onBack,
+  cloudTeams = false,
 }: {
   api: Api;
   account: string;
   requestId: string;
   proposalId: string;
   onBack: () => void;
+  /** Cloud teams are switched on for this deployment, so Save to my teams can be offered (P9b). */
+  cloudTeams?: boolean;
 }) {
+  const { session } = useAccountSession();
+  // The revision the requester decided to save, and what the dialog says about
+  // it, captured when the dialog opens: a later read that moves on never
+  // changes what the open dialog saves or describes.
+  const [saving, setSaving] = useState<SaveSubject | null>(null);
   const all = useRequestProposals(account, requestId, "all");
   const hidden = useRequestProposals(account, requestId, "hidden");
   const roster = useRequestContributors(account, requestId);
@@ -719,7 +738,7 @@ export function ProposalReview({
     fetching: all.fetching || hidden.fetching,
     others: [...all.contexts, ...hidden.contexts],
   });
-  const canModerate = authority.ready && mod.idle;
+  const canModerate = authority.ready && mod.idle && saving === null;
   const generation = authority.ready ? authority.generation : undefined;
   const shown = authority.ready ? found?.proposal : undefined;
   useEffect(() => {
@@ -733,6 +752,26 @@ export function ProposalReview({
     (alias) => alias !== proposal?.alias,
   );
   const envelope = proposal ? envelopeOf(proposal.content) : null;
+  // Save to my teams (P9b): Cloud teams only, never a hidden proposal or one of
+  // a blocked contributor, and only the revision a coherent, fresh read shows.
+  const liveTarget: SaveTarget | null =
+    authority.ready && proposal
+      ? {
+          account,
+          generation: authority.generation,
+          requestId,
+          proposalId: proposal.proposalId,
+          revision: proposal.revision,
+        }
+      : null;
+  const savable =
+    cloudTeams &&
+    session.state === "signed-in" &&
+    session.cloud &&
+    !!proposal &&
+    !proposal.hidden &&
+    !proposal.blocked &&
+    !!envelope;
   const status = mod.detail?.status;
   const unavailable =
     all.status === "unavailable" || hidden.status === "unavailable";
@@ -932,10 +971,47 @@ export function ProposalReview({
             >
               {proposal.blocked ? "Unblock" : "Block"}
             </Button>
+            {savable && (
+              <Button
+                variant="primary"
+                disabled={!canModerate}
+                data-save={
+                  proposal.savedRevision === proposal.revision
+                    ? "again"
+                    : "save"
+                }
+                icon={<Save size={16} strokeWidth={1.9} aria-hidden="true" />}
+                onClick={() =>
+                  liveTarget &&
+                  envelope &&
+                  setSaving({
+                    target: liveTarget,
+                    teamName: envelope.team.name,
+                    guidanceSteps:
+                      envelope.guidance?.phases.reduce(
+                        (n, phase) => n + phase.steps.length,
+                        0,
+                      ) ?? 0,
+                    videos: envelope.videos?.length ?? 0,
+                  })
+                }
+              >
+                {proposal.savedRevision === proposal.revision
+                  ? "Save again"
+                  : "Save to my teams"}
+              </Button>
+            )}
           </div>
         </div>
       </div>
       {mod.dialog}
+      {saving && (
+        <SaveDialog
+          subject={saving}
+          onClose={() => setSaving(null)}
+          onRead={mod.refresh}
+        />
+      )}
     </ReaderShell>
   );
 }

@@ -70,3 +70,11 @@ export function clearStrategyAccount(client: QueryClient, account: string) {
   void client.cancelQueries({ queryKey: key });
   client.removeQueries({ queryKey: key });
 }
+/**
+ * Save to my teams (P9b): the copy and marker commands of this account, in one
+ * recovery generation, whose outcome is not settled yet, so a retry repeats the
+ * same command. Never persisted. Registered in `generationScoped`
+ * (`generation.ts`), so an observed change of generation retires it.
+ */
+export const strategySaveKey = (account: string, generation: string) =>
+  [...strategyPrivateKey(account), "save-work", generation] as const;

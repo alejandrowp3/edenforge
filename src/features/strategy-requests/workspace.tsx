@@ -130,16 +130,22 @@ function Section({
  * unmounts it outright: no reviewed snapshot, held link, open dialog or
  * half-filled form can carry over into the next account's session.
  */
-export function RequestsWorkspace() {
+export function RequestsWorkspace({
+  cloudTeams = false,
+}: {
+  /** Cloud teams are switched on for this deployment (P9b Save to my teams). */
+  cloudTeams?: boolean;
+}) {
   const { session } = useAccountSession();
   return (
     <Workspace
       key={session.state === "signed-in" ? session.account.id : "signed-out"}
+      cloudTeams={cloudTeams}
     />
   );
 }
 
-function Workspace() {
+function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const base = usePathname();
@@ -255,6 +261,7 @@ function Workspace() {
         account={account}
         requestId={openId}
         proposalId={reviewId}
+        cloudTeams={cloudTeams}
         onBack={() => show(openId)}
       />
     );
