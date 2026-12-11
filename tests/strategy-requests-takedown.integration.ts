@@ -606,9 +606,12 @@ test("P10-A operator takedown on a disposable database", async (t) => {
           }),
       );
       assert.equal(takedown, "(succeeded)");
+      // The only two serial orders the contract allows: the submit ran first
+      // (and the delete then removed it with everything else), or the delete ran
+      // first and the submit found no request (`strategy_contributor_command`).
       assert.ok(
-        submitted === "(succeeded)" || submitted !== "unexpected",
-        `the contribution either ran first or was refused (${submitted})`,
+        ["(succeeded)", "request-unavailable"].includes(submitted),
+        `the contribution ran before the delete or found no request (${submitted})`,
       );
       assert.equal(await requestRow(target.id), undefined);
       for (const table of [

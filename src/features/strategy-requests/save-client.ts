@@ -3,7 +3,7 @@ import { z } from "zod";
 import { accountHeader } from "../collection/cloud-model.ts";
 import type { TeamCommand } from "../team-builder/cloud-contract.ts";
 import { newStrategyCommandId } from "./api.ts";
-import { readCommandFailure } from "./commands.ts";
+import { edgeRefusal, readCommandFailure } from "./commands.ts";
 import { generationInForce } from "./generation.ts";
 import { strategySaveKey } from "./keys.ts";
 
@@ -183,11 +183,12 @@ export async function sendCopy(
     return { kind: "saved", ...held.saved };
   }
   if (response.status >= 500) return { kind: "uncertain" };
-  // Not the service's answer (the edge firewall, a proxy): this attempt never
-  // ran. On a retry the earlier attempt is still unknown, so it stays held.
+  // Not the service's answer. Only the edge rate limit proves a first attempt
+  // never ran (F44-3); anything else, or a refused retry, leaves it held.
   const failure = readCommandFailure(payload, response.status);
   if (failure.transport) {
     if (replay) return { kind: "uncertain", refused: failure.code };
+    if (!edgeRefusal(failure)) return { kind: "uncertain" };
     drop();
     return { kind: "refused", code: failure.code };
   }
@@ -268,6 +269,7 @@ export async function sendMarker(
   const failure = readCommandFailure(payload, response.status);
   if (failure.transport && replay)
     return { kind: "uncertain", refused: failure.code };
+  if (failure.transport && !edgeRefusal(failure)) return { kind: "uncertain" };
   if (failure.transport) {
     held.marker = undefined;
     return { kind: "refused", code: failure.code };

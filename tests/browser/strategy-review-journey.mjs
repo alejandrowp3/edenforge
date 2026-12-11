@@ -327,6 +327,8 @@ function service(owner) {
     const [status, json] = run();
     // "after-commit": it ran, but the answer was lost.
     if (fail === "after-commit") return route.fulfill({ status: 502, body: "Bad gateway" });
+    // "commit-408": it ran, and an intermediary answered a body-less 408 (F44-3): not the service's answer.
+    if (fail === "commit-408") return route.fulfill({ status: 408, body: "" });
     return route.fulfill({ status, json });
   }
   function seed(handle, alias, name, over = {}) {
@@ -412,7 +414,7 @@ const finish = async (ctx, label) => {
   // P10-A: every document carries the CSP, so every flow of this journey runs under it.
   check(ctx.problems.violations.length === 0, `${label}: CSP violations ${JSON.stringify(ctx.problems.violations).slice(0, 300)}`);
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
-  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|409|404|429|ERR_FAILED/.test(l));
+  const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|408|409|404|429|ERR_FAILED/.test(l));
   check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
   check(ctx.log.external.length === 0, `${label}: external requests ${ctx.log.external.join(",")}`);
   await ctx.context.close();
@@ -630,6 +632,29 @@ await run("f441", "F44-1 edge refusal of a first attempt", async (ctx) => {
   await page.getByText("Too many attempts. Try again in a minute.").first().waitFor({ timeout: 20000 });
   check(!(await page.getByText("The outcome of your last attempt is unknown").count()), "F44-1: a refused first attempt is not reported as unknown");
   check(api.proposals.get(p.proposalId).hidden !== true && api.request.revision === 1, "F44-1: nothing ran");
+});
+
+await run("f443", "F44-3 ambiguous first-attempt answer", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  // The service applied the hide; a body-less 408 came back instead of its answer.
+  api.control.failNext = "commit-408";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("The outcome of your last attempt is unknown").waitFor({ timeout: 20000 });
+  check(!(await page.getByText(/Something went wrong|Too many attempts/).count()), "F44-3: an ambiguous 408 is not reported as a refusal");
+  check((await confirmButton(page).innerText()) === "Retry the same attempt", "F44-3: the same attempt is offered");
+  // A second ambiguous answer does not mint a new identity either.
+  api.control.failNext = "commit-408";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("The outcome of your last attempt is unknown").waitFor({ timeout: 20000 });
+  await confirmButton(page).click();
+  await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 });
+  const sent = api.log.moderation;
+  check(sent.length === 3 && sent.every((x) => x === sent[0]), `F44-3: every attempt carried the one identity (${sent.length})`);
+  check(api.request.revision === 2, `F44-3: the hide landed once (revision ${api.request.revision})`);
 });
 
 /* ------------------------------------------------ 6. block and unblock across proposals and aliases; hide survives unblock */

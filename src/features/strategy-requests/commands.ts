@@ -47,11 +47,16 @@ export function classifyOutcome(
   replay = false,
 ): Outcome {
   if (!result) return { kind: "uncertain" };
-  // A refusal the API did not write (the edge firewall, a proxy) proves only
-  // that this attempt did not reach the service. On a first attempt that is a
-  // definite "not done"; on a replay the earlier attempt is still unknown.
-  if (result.transport && replay)
-    return { kind: "uncertain", refused: result.code };
+  // An answer the API did not write (the edge firewall, a proxy, a timeout).
+  // Only the known pre-service edge refusal answers a first attempt (F44-3):
+  // anything else, and any refusal of a replay, leaves the outcome unknown.
+  if (result.transport) {
+    if (!replay && edgeRefusal(result))
+      return { kind: "rejected", code: result.code, review: false };
+    return replay
+      ? { kind: "uncertain", refused: result.code }
+      : { kind: "uncertain" };
+  }
   if (result.status >= 500 && !reviewAgain.has(result.code))
     return { kind: "uncertain" };
   return {
@@ -72,7 +77,8 @@ export const failureCode = (error: string | undefined, status: number) =>
 /**
  * A failed answer, decoded under the API's response contract: every refusal
  * the service writes is JSON with an `error` code. Anything else did not come
- * from the service (F44-1): a transport refusal, whatever its status.
+ * from the service (F44-1). Whether it settles anything is `edgeRefusal`'s
+ * question, not this one's (F44-3).
  */
 export function readCommandFailure(payload: unknown, status: number) {
   const error =
@@ -84,6 +90,17 @@ export function readCommandFailure(payload: unknown, status: number) {
       : undefined;
   return { code: failureCode(error, status), transport: error === undefined };
 }
+
+/**
+ * The one answer the service did not write that still settles a first attempt:
+ * the edge rate limit, a 429 without the API's JSON body, which the firewall
+ * sends before any function runs (F44-3). Every other body-less or malformed
+ * answer — a 408, a proxy's page, a broken body — proves nothing about whether
+ * the command ran. This is the documented firewall contract; it is simulated
+ * in tests until the P10-B deployment rehearsal confirms the live response.
+ */
+export const edgeRefusal = (failure: { code: string; transport?: boolean }) =>
+  failure.transport === true && failure.code === "rate-limited";
 
 /** What to tell the owner of an identity still held after a refused retry. */
 export const heldRefusalMessage = (code: string) =>
