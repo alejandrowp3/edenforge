@@ -236,7 +236,7 @@ export function SaveDialog({
                         .filter(Boolean)
                         .join(" and ")}. `
                     : "Combat guidance and video references, when there are any. "}
-                  Open the proposal any time to read them.
+                  Readable in the proposal while it is still available to you.
                 </p>
               </div>
             </div>
