@@ -399,6 +399,8 @@ async function start({ width = 1280, height = 900, account = "owner-a", cloud = 
 
 const finish = async (ctx, label) => {
   await ctx.problems.collect();
+  // P10-A: every document carries the CSP, so every flow of this journey runs under it.
+  check(ctx.problems.violations.length === 0, `${label}: CSP violations ${JSON.stringify(ctx.problems.violations).slice(0, 300)}`);
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
   const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|409|404|429|ERR_FAILED/.test(l));
   check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);

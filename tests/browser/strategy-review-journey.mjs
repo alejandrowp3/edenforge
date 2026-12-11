@@ -317,6 +317,8 @@ function service(owner) {
     }
     // "drop": the connection failed before the server ran anything.
     if (fail === "drop") return route.abort("failed");
+    // "edge429": the Vercel firewall refused the request before the function ran: no API body (F44-1).
+    if (fail === "edge429") return route.fulfill({ status: 429, body: "" });
     // "late": the connection failed, but the request is still on its way and commits later.
     if (fail === "late") {
       setTimeout(run, control.lateMs);
@@ -407,6 +409,8 @@ async function start({ width = 1280, height = 900, account = "owner-a", api } = 
 
 const finish = async (ctx, label) => {
   await ctx.problems.collect();
+  // P10-A: every document carries the CSP, so every flow of this journey runs under it.
+  check(ctx.problems.violations.length === 0, `${label}: CSP violations ${JSON.stringify(ctx.problems.violations).slice(0, 300)}`);
   check(ctx.problems.pageErrors.length === 0, `${label}: page errors ${ctx.problems.pageErrors.join("|").slice(0, 300)}`);
   const unexpected = ctx.problems.console.filter((l) => !/502|503|Bad Gateway|401|403|409|404|429|ERR_FAILED/.test(l));
   check(unexpected.length === 0, `${label}: console errors ${unexpected.join("|").slice(0, 300)}`);
@@ -590,6 +594,42 @@ await run("hide", "P9a 5 hide", async (ctx) => {
   await page.getByRole("button", { name: "Request", exact: true }).click();
   await page.locator(`[data-proposal-row="${p.proposalId}"]`).waitFor();
   check(true, "5: restored proposal is back in All");
+});
+
+/* ------------------------------------------------ PR 44 F44-1: an edge refusal of the retry never releases the unknown attempt */
+await run("f441", "F44-1 edge refusal of a retry", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  api.control.failNext = "after-commit";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText("The outcome of your last attempt is unknown").waitFor({ timeout: 20000 });
+  // The retry is refused at the edge: it never reached the service.
+  api.control.failNext = "edge429";
+  await confirmButton(page).click();
+  await page.getByRole("dialog").getByText(/Too many attempts\. Your earlier attempt is still unconfirmed/).waitFor({ timeout: 20000 });
+  await page.screenshot({ path: path.join(shots, "f44-1-after-requester.png") });
+  check((await confirmButton(page).innerText()) === "Retry the same attempt", "F44-1: after an edge 429 the same attempt is still offered");
+  check(api.request.revision === 2, `F44-1: the edge refusal ran nothing (revision ${api.request.revision})`);
+  await confirmButton(page).click();
+  await page.getByText("Proposal hidden.").waitFor({ timeout: 20000 });
+  const sent = api.log.moderation;
+  check(sent.length >= 2 && sent.every((x) => x === sent[0]), `F44-1: every attempt carried the one identity (${sent.length})`);
+  check(api.request.revision === 2, `F44-1: the change landed once (revision ${api.request.revision})`);
+});
+await run("f441", "F44-1 edge refusal of a first attempt", async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Shieldwall opener");
+  await openReader(ctx, p);
+  await settle(page);
+  await moderate(page, "hide");
+  api.control.failNext = "edge429";
+  await confirmButton(page).click();
+  await page.getByText("Too many attempts. Try again in a minute.").first().waitFor({ timeout: 20000 });
+  check(!(await page.getByText("The outcome of your last attempt is unknown").count()), "F44-1: a refused first attempt is not reported as unknown");
+  check(api.proposals.get(p.proposalId).hidden !== true && api.request.revision === 1, "F44-1: nothing ran");
 });
 
 /* ------------------------------------------------ 6. block and unblock across proposals and aliases; hide survives unblock */
@@ -780,6 +820,88 @@ await run("reader", "P9a 15 reader", async (ctx) => {
   const src = await page.locator("[data-contribution-videos] iframe").getAttribute("src");
   check(src?.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), `15: Play loads the privacy-enhanced player (${src})`);
   check((await page.locator("h1").count()) === 1 && (await page.locator("h1").innerText()) === "Guided team", "15: one page heading names the team");
+});
+
+/* ------------------------------------------------ P10-A F-P10A-1: the signed-in reader's player under the document CSP */
+const cspMode = process.env.EDENFORGE_REQUEST_CSP === "enforce" ? "enforce" : "report-only";
+await run("csp", `F-P10A-1 document CSP (${cspMode})`, async (ctx) => {
+  const { page, api } = ctx;
+  const p = api.seed(undefined, "Night Owl", "Guided team", {
+    guidance: { phases: [{ title: "Opening", steps: [{ text: "Shield first", turn: 1 }] }] },
+    videos: [{ id: "dQw4w9WgXcQ", note: "Watch the break", start: 30 }],
+  });
+  const header = cspMode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
+  const other = cspMode === "enforce" ? "content-security-policy-report-only" : "content-security-policy";
+  // Every document is served with the one policy, in the mode this build was made with.
+  const policies = [];
+  for (const path of ["/", "/requests", "/teams", "/r", "/s", "/t"]) {
+    const h = (await ctx.context.request.get(origin + path)).headers();
+    policies.push(h[header]);
+    check(!!h[header] && !h[other], `csp: ${path} is served with the ${cspMode} policy`);
+  }
+  check(new Set(policies).size === 1 && /frame-src https:\/\/www\.youtube-nocookie\.com(;|$)/.test(policies[0]) && !/unsafe-eval/.test(policies[0]), "csp: one policy everywhere, one frame origin, no unsafe-eval");
+  // Enter by a full load of the start page, then reach the reader only by client transitions.
+  await page.goto(`${origin}/`);
+  await page.waitForLoadState("load");
+  await page.evaluate(() => (window.__doc = "start"));
+  await page.getByRole("link", { name: "Requests" }).first().click();
+  await page.waitForURL(/\/requests/);
+  await page.getByText(api.request.title).first().click();
+  await page.locator(`[data-proposal-row="${p.proposalId}"]`).click();
+  await page.locator(`[data-proposal-reader="${p.proposalId}"]`).waitFor({ timeout: 30000 });
+  check((await page.evaluate(() => window.__doc)) === "start", "csp: the reader was reached by client transitions in the start document");
+  await page.locator("[data-contribution-guidance]").waitFor();
+  check(ctx.log.youtube.length === 0 && (await page.locator("iframe").count()) === 0, "csp: nothing is requested from YouTube before Play");
+  await page.locator("[data-contribution-videos]").getByRole("button", { name: /Play/ }).first().click();
+  await page.locator("[data-contribution-videos] iframe").waitFor({ timeout: 15000 });
+  await page.waitForTimeout(500);
+  check(ctx.log.youtube.length === 1 && ctx.log.youtube[0].startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), `csp: Play loads only the approved player (${ctx.log.youtube.join(",")})`);
+  const after = await ctx.problems.collect();
+  check(after.length === 0, `csp: no violation in the reader, including after Play (${JSON.stringify(after)})`);
+  // zod still validates under the policy: a parse ran (the reader rendered) and the compiler stayed off.
+  check((await (async () => {
+      // A page script in a later task: Playwright evaluates with eval allowed, and a
+      // script appended synchronously inside page.evaluate would inherit that.
+      await page.evaluate(() => {
+        delete window.__eval;
+        setTimeout(() => {
+          const s = document.createElement("script");
+          s.textContent = 'try { new Function("return 1"); window.__eval = "allowed"; } catch { window.__eval = "blocked"; }';
+          document.head.appendChild(s);
+          s.remove();
+        }, 0);
+      });
+      await page.waitForFunction(() => window.__eval);
+      return page.evaluate(() => window.__eval);
+    })()) === (cspMode === "enforce" ? "blocked" : "allowed"), "csp: eval from a page script is refused only when enforced");
+  // Negative control in this document: another frame origin and another connection are refused (or reported).
+  const control = await page.evaluate(async () => {
+    const seen = [];
+    const listener = (e) => seen.push(e.effectiveDirective + ":" + e.disposition);
+    document.addEventListener("securitypolicyviolation", listener);
+    const f = document.createElement("iframe");
+    f.src = "https://example.invalid/blocked";
+    document.body.appendChild(f);
+    try {
+      await fetch("https://example.invalid/x", { mode: "no-cors" });
+    } catch {}
+    await new Promise((r) => setTimeout(r, 400));
+    f.remove();
+    document.removeEventListener("securitypolicyviolation", listener);
+    window.__violations = [];
+    return seen;
+  });
+  const want = cspMode === "enforce" ? "enforce" : "report";
+  check(control.some((v) => v === "frame-src:" + want) && control.some((v) => v === "connect-src:" + want), `csp: a foreign frame and connection are ${want === "enforce" ? "blocked" : "reported"} in /requests (${control.join(",")})`);
+  ctx.problems.violations.length = 0;
+  ctx.log.external.length = 0;
+  // Leaving the reader by a client transition removes the player.
+  await page.getByRole("link", { name: "Team Builder" }).first().click();
+  await page.waitForURL(/\/teams/);
+  check((await page.locator("iframe").count()) === 0, "csp: no player survives leaving the reader");
+  check((await page.evaluate(() => window.__doc)) === "start", "csp: still the same document");
+  // The negative control is meant to fail: its own console lines are not the page's.
+  ctx.problems.console = ctx.problems.console.filter((l) => !/example\.invalid|ERR_BLOCKED_BY_CLIENT|Content Security Policy|Refused to/i.test(l));
 });
 
 /* ------------------------------------------------ R1 F41-1. no premature release; no-op receipts; generation first */

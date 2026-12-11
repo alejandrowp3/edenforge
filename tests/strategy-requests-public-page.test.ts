@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import config from "../next.config.ts";
 import {
+  documentCspSource,
   requestCsp,
   requestCspHeader,
   requestCspMode,
@@ -466,7 +467,7 @@ test("report-only comes first, enforcement is explicit, and unknown values never
   assert.equal(requestCspHeader({ EDENFORGE_REQUEST_CSP: "off" }), null);
 });
 
-test("the policy is attached to /r only; /s and /t keep exactly their two protections", async () => {
+test("one policy for every document (P10-A); /s, /t and /r keep exactly their two protections", async () => {
   const rules = await config.headers!();
   const bySource = new Map(
     rules.map((r) => [r.source, r.headers.map((h) => `${h.key}: ${h.value}`)]),
@@ -477,18 +478,33 @@ test("the policy is attached to /r only; /s and /t keep exactly their two protec
   ];
   assert.deepEqual(bySource.get("/s"), base);
   assert.deepEqual(bySource.get("/t"), base);
-  const r = bySource.get("/r")!;
-  assert.deepEqual(r.slice(0, 2), base);
-  assert.equal(r.length, 3);
-  assert.ok(
-    r[2].startsWith("Content-Security-Policy-Report-Only: default-src 'self'"),
+  assert.deepEqual(bySource.get("/r"), base);
+  const documents = bySource.get(documentCspSource)!;
+  assert.deepEqual(documents, [
+    `Content-Security-Policy-Report-Only: ${requestCsp({})}`,
+  ]);
+  assert.equal(rules.length, 4, "no other rule exists");
+  // The document rule covers every page and no API route or build file.
+  const matcher = new RegExp(
+    "^/" + documentCspSource.slice("/:path".length) + "$",
   );
-  assert.equal(
-    rules.length,
-    3,
-    "no other route is touched, and no catch-all rule exists",
-  );
-  for (const rule of rules) assert.ok(["/s", "/t", "/r"].includes(rule.source));
+  for (const page of [
+    "/",
+    "/requests",
+    "/teams",
+    "/r",
+    "/s",
+    "/t",
+    "/auth/complete",
+    "/local-catalog/x.webp",
+  ])
+    assert.ok(matcher.test(page), page);
+  for (const other of [
+    "/api/strategy-requests/resolve",
+    "/api/teams",
+    "/_next/static/chunks/a.js",
+  ])
+    assert.ok(!matcher.test(other), other);
 });
 
 /* ------------------------------------------------------------------ source guards */
@@ -803,10 +819,8 @@ test("the instrumentation hook decides zod's mode before any schema exists, and 
     "./features/strategy-requests/session-marker",
   ]);
   assert.ok(!/^import /m.test(marker), "the marker module has no imports");
-  assert.match(
-    hook,
-    /location\.pathname === "\/r"\) config\(\{ jitless: true \}\)/,
-  );
+  // Every document carries the policy, so every document turns the compiler off.
+  assert.match(hook, /^config\(\{ jitless: true \}\);$/m);
   assert.match(hook, /get\("auth"\) !== "complete"/);
   assert.match(hook, /clearRequestReturn\(sessionStore\(\)\)/);
 });
