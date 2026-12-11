@@ -27,6 +27,14 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   t.after(async () => {
     await Promise.all([runtime.close(), admin.close()]);
   });
+  // Capability 4 asks operator statements to name the procedure they belong to.
+  const maintain = (statement: ReturnType<typeof sql>) =>
+    admin.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+      );
+      await tx.execute(statement);
+    });
 
   const [acl] = (
     await runtime.db.execute(sql`
@@ -275,7 +283,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
   });
   const expiredToken = randomBytes(24).toString("base64url");
   const digest = createHash("sha256").update(expiredToken).digest("hex");
-  await admin.db.execute(sql`
+  await maintain(sql`
     insert into edenforge.collection_shares (user_id, token_digest, snapshot, privacy, revision, created_at, expires_at)
     values (${a.id}, ${digest}, ${JSON.stringify(expected)}::jsonb, ${JSON.stringify(all)}::jsonb, 1,
             now() - interval '2 days', now() - interval '1 day')
@@ -339,7 +347,7 @@ test("hosted snapshots enforce ownership, privacy, revision, expiry, revocation 
     });
   }
 
-  await admin.db.execute(sql`
+  await maintain(sql`
     insert into edenforge.collection_shares (user_id, token_digest, snapshot, privacy, revision, created_at, expires_at)
     select ${b.id}, encode(sha256(convert_to(${randomUUID()} || n::text, 'UTF8')), 'hex'),
            ${JSON.stringify(expected)}::jsonb, ${JSON.stringify(all)}::jsonb, 1,

@@ -117,7 +117,7 @@ test("P10-A operator takedown on a disposable database", async (t) => {
   process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = admin.href;
   process.env.EDENFORGE_TEST_DATABASE_URL = player.href;
   process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT = "1";
-  const owner = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL");
+  const owner = openDatabase("EDENFORGE_TEST_MIGRATION_DATABASE_URL", 4); // the race gate, maintain() and the takedown each hold one
   const runtime = openDatabase("EDENFORGE_TEST_DATABASE_URL", 24);
   t.after(async () => {
     process.env.EDENFORGE_TEST_MIGRATION_DATABASE_URL = ownerUrl.href;
@@ -430,7 +430,7 @@ test("P10-A operator takedown on a disposable database", async (t) => {
                   operation: {
                     kind: "create",
                     requestId: target.id,
-                    metadata: { title: "Again", description: "" },
+                    metadata: { title: "Again", description: "Synthetic." },
                     disclosure: preview.disclosure,
                     snapshot: preview.snapshot,
                     expiresAt: preview.expiresAt,
