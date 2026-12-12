@@ -1,0 +1,172 @@
+{
+ "fixture": {
+  "requests": 30,
+  "proposalsOnMeasuredRequest": 40
+ },
+ "floor: select 1 (bare)": {
+  "n": 100,
+  "p50": 98.2,
+  "p95": 102.4,
+  "p99": 104.5,
+  "max": 105.9,
+  "mean": 96.4,
+  "statements": [
+   0
+  ],
+  "serverMsPerOp": 0.01,
+  "serverCallsPerOp": 1
+ },
+ "floor: empty session": {
+  "n": 100,
+  "p50": 483.5,
+  "p95": 500.4,
+  "p99": 518.3,
+  "max": 532.1,
+  "mean": 484.6,
+  "statements": [
+   0
+  ],
+  "serverMsPerOp": 0.12,
+  "serverCallsPerOp": 5
+ },
+ "resolver: known link": {
+  "n": 100,
+  "p50": 878.9,
+  "p95": 898.4,
+  "p99": 899.9,
+  "max": 1145.3,
+  "mean": 877.2,
+  "statements": [
+   4
+  ],
+  "serverMsPerOp": 0.76,
+  "serverCallsPerOp": 9
+ },
+ "resolver: unknown link": {
+  "n": 100,
+  "p50": 892.1,
+  "p95": 1018.4,
+  "p99": 1419.3,
+  "max": 1514.4,
+  "mean": 908.9,
+  "statements": [
+   4
+  ],
+  "serverMsPerOp": 0.7,
+  "serverCallsPerOp": 9
+ },
+ "requester overview (30)": {
+  "n": 100,
+  "p50": 1157.5,
+  "p95": 1192.6,
+  "p99": 1197.7,
+  "max": 1199.2,
+  "mean": 1156.7,
+  "statements": [
+   7
+  ],
+  "serverMsPerOp": 1.22,
+  "serverCallsPerOp": 12
+ },
+ "requester detail": {
+  "n": 100,
+  "p50": 1179.4,
+  "p95": 1199.2,
+  "p99": 1205.7,
+  "max": 1217.5,
+  "mean": 1175.6,
+  "statements": [
+   7
+  ],
+  "serverMsPerOp": 1.13,
+  "serverCallsPerOp": 12
+ },
+ "proposal list (40)": {
+  "n": 100,
+  "p50": 1278,
+  "p95": 1368.6,
+  "p99": 1378,
+  "max": 1379.2,
+  "mean": 1289.9,
+  "statements": [
+   8
+  ],
+  "serverMsPerOp": 1.76,
+  "serverCallsPerOp": 13
+ },
+ "contributor: my contributions": {
+  "n": 100,
+  "p50": 1181.7,
+  "p95": 1221.8,
+  "p99": 1266.6,
+  "max": 1313.8,
+  "mean": 1185.9,
+  "statements": [
+   7
+  ],
+  "serverMsPerOp": 1.68,
+  "serverCallsPerOp": 12
+ },
+ "contributor write: revise": {
+  "n": 100,
+  "p50": 1374.8,
+  "p95": 1406.2,
+  "p99": 1459,
+  "max": 1901.3,
+  "mean": 1382,
+  "statements": [
+   6
+  ],
+  "serverMsPerOp": 1.4,
+  "serverCallsPerOp": 14
+ },
+ "marker: seen": {
+  "n": 100,
+  "p50": 1170.9,
+  "p95": 1198.9,
+  "p99": 1208.8,
+  "max": 1407.4,
+  "mean": 1169.5,
+  "statements": [
+   7
+  ],
+  "serverMsPerOp": 1.25,
+  "serverCallsPerOp": 12
+ },
+ "copy to my teams: new copy": {
+  "n": 36,
+  "p50": 2857.9,
+  "p95": 2964.2,
+  "p99": 2970.9,
+  "max": 2970.9,
+  "mean": 2865.8,
+  "statements": [
+   24
+  ],
+  "serverMsPerOp": 1.81,
+  "serverCallsPerOp": 29
+ },
+ "copy to my teams: existing copy": {
+  "n": 100,
+  "p50": 1876,
+  "p95": 1967.1,
+  "p99": 2149.4,
+  "max": 2325.6,
+  "mean": 1886.9,
+  "statements": [
+   14
+  ],
+  "serverMsPerOp": 0.84,
+  "serverCallsPerOp": 19
+ },
+ "environment": {
+  "candidate": "dfae6f9666aebea42b94fa847067286cc2fb134b",
+  "compute": "ep-sweet-king-avta5mlc",
+  "region": "c-11.us-east-1.aws",
+  "client": "win32 v24.22.1",
+  "runtimePool": "pooled (runtime role)",
+  "warmupDiscarded": 10,
+  "samples": 100,
+  "measuredAt": "2026-12-12T02:45:59.474Z"
+ }
+}

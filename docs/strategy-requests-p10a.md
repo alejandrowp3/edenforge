@@ -789,3 +789,28 @@ A create that committed replays its original result byte-for-byte once a valid k
 - **Recovery readiness.** Before any rehearsal backup, run the read-only preflight (`.playwright-cli/p10b/tools/recovery-preflight.ts`): it runs the product's own backup in its read-only transaction and discards the result. N1's `edenforge_test` passes it.
 - **Guest and Cloud builds.** `tests/browser/serve.mjs` always sets `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1` (PR #45). `team-builder-cloud-ownership` and `team-builder-signed-in-synthetic` need a build with development Auth but **without** that flag; build one separately (Auth variables only, then `next start`). They pass there.
 - **`team-sharing-states`** needs `playwright-cli -s=<session> state-load .playwright-cli/remediation-A.json` in the opener session before `run-code`, as its header says.
+
+### Candidate database performance (§8, P10-B)
+
+`pnpm measure:p10b:db <out.json>` (`scripts/measurements/p10b/db-latency.ts`) measures the current service on the current schema: a disposable, activated database on N1 (us-east-1), the runtime role through the pooler, from a Windows client in another region. It shares no code with S1b, whose baseline guard is unchanged. It records; it sets no threshold, and none was set after measuring.
+
+Fixture: one requester at the retained maximum (30 requests), the measured request at the per-request cap (40 active proposals). 100 samples per operation after 10 discarded (36 for a new copy: one per proposal). Candidate `dfae6f9`. Results: `docs/measurements/strategy-requests-p10b/db-latency.json`.
+
+| Operation                       | End to end p50 / p95 / p99 (ms) | Statements issued | Server time per op (ms) |
+| ------------------------------- | ------------------------------- | ----------------- | ----------------------- |
+| bare `select 1`                 | 98 / 102 / 105                  | —                 | 0.01                    |
+| empty session (floor)           | 484 / 500 / 518                 | 0                 | 0.12                    |
+| resolver, known link            | 879 / 898 / 900                 | 4                 | 0.76                    |
+| resolver, unknown link          | 892 / 1,018 / 1,419             | 4                 | 0.70                    |
+| requester overview (30)         | 1,158 / 1,193 / 1,198           | 7                 | 1.22                    |
+| requester detail                | 1,179 / 1,199 / 1,206           | 7                 | 1.13                    |
+| proposal list (40)              | 1,278 / 1,369 / 1,378           | 8                 | 1.76                    |
+| contributor: my contributions   | 1,182 / 1,222 / 1,267           | 7                 | 1.68                    |
+| contributor write: revise       | 1,375 / 1,406 / 1,459           | 6                 | 1.40                    |
+| marker: seen                    | 1,171 / 1,199 / 1,209           | 7                 | 1.25                    |
+| copy to my teams: new copy      | 2,858 / 2,964 / 2,971           | 24                | 1.81                    |
+| copy to my teams: existing copy | 1,876 / 1,967 / 2,149           | 14                | 0.84                    |
+
+Server time comes from `pg_stat_statements` in the disposable database: every statement the runtime role ran, session statements included, divided by the samples. It stays under 2 ms for every operation. End-to-end time is almost entirely round trips: about 98 ms each from this client, times the session's five statements plus the operation's own. From a Vercel function in the database's region each round trip is a few milliseconds, so these end-to-end figures are an upper bound, not a Production latency. The new copy issues the most statements (24): its cost is round trips, not database work.
+
+Still unmeasured: write concurrency with 20+ simultaneous contributors, table growth at 1,000 and 10,000 requests, and account deletion and recovery cost at the retained maximum.
