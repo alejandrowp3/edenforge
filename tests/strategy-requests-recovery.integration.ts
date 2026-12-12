@@ -18,7 +18,7 @@ import {
   withCollectionSession,
   type CollectionTransaction,
 } from "../src/server/db/collection.ts";
-import { proposalOrigin } from "../src/server/db/teams.ts";
+import { mutateTeams, proposalOrigin } from "../src/server/db/teams.ts";
 import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   activateStrategyRequests,
@@ -319,6 +319,37 @@ test(
         proposalId: proposals[0],
         revision: 2,
       });
+      // P10-B: a real Save to my teams leaves a Cloud Team receipt whose result carries `copy`; the cut must
+      // accept it (the capture used to refuse it as an unrecognized key).
+      await source.admin.transaction(async (tx) => {
+        await tx.execute(
+          sql`set local edenforge.maintenance_capability = 'strategy-requests-v4'`,
+        );
+        await tx.execute(
+          sql`update edenforge.cloud_team_control set state='ready' where state='disabled'`,
+        );
+      });
+      const development = process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT;
+      process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT = "1";
+      try {
+        const saved = await as(source.runtime, requester, (tx) =>
+          mutateTeams(tx, requester, {
+            generation: source.generation,
+            commandId: uuid7(),
+            operation: {
+              kind: "import-proposal",
+              requestId: kept,
+              proposalId: proposals[0],
+              revision: 2,
+            },
+          }),
+        );
+        assert.equal(saved.copy, "created");
+      } finally {
+        if (development === undefined)
+          delete process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT;
+        else process.env.EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT = development;
+      }
       // Since P9b (F42-3) the saved marker needs evidence of this account's copy; a tombstone is that evidence,
       // and it travels through the cut and the restore with the rest of the account's teams.
       await source.admin.transaction(async (tx) => {
