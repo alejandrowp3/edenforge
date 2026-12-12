@@ -91,6 +91,29 @@ Replacing it retires the old token and keeps the request, its proposals and its
 identity. A request whose key version has left the keyring still resolves for
 visitors; the owner is told to replace it rather than handed a wrong one.
 
+### Keyring configuration (P10-B, F-P10B-02)
+
+`EDENFORGE_TEAM_SHARE_KEYRING` is read only after the capability gate, and only
+by the operations that derive or verify key material: the owner's link, preview,
+and the `create`, `refresh` (first execution) and `replace` commands.
+
+| Keyring                                        | Behavior                                                                                                                                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| complete                                       | everything works                                                                                                                                                                             |
+| rotated, old version retained                  | existing links re-copy unchanged; new requests and replaced links use the current version                                                                                                    |
+| historical version removed, valid current kept | existing links still resolve through their stored digests; re-copy answers 409 `link-unavailable` and detail reports `keyVersionAvailable: false`; Replace works with the current key        |
+| whole keyring absent or invalid                | link, preview, create, first-execution refresh and replace answer 503 `strategy-requests-unavailable`, writing nothing; detail, resolve, edit, close, reopen, extend and delete keep working |
+| any, on S3 or an unactivated S4                | every operation answers 503 `strategy-requests-unavailable`: the gate runs first                                                                                                             |
+
+Removing an old historical key while a valid current key remains differs from losing the keyring: Replace needs a valid current key, so it works in the first case and answers 503 in the second.
+
+The response never says why the keyring is unusable. Nothing is repaired: no
+fallback key is made, no missing version is regenerated and no stored digest is
+changed. A committed command replays its original result once a valid keyring is
+back; while it is missing, a retry that needs key material is refused, not
+re-executed. Before P10-B the keyring was parsed eagerly, so an absent or
+invalid variable answered 500 `unexpected` even on S3.
+
 ## Evidence
 
 | Suite                         | Covers                                                                                                                                                                                    |

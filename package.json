@@ -45,6 +45,7 @@
     "measure:s1b:receipts": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area4-receipts.ts",
     "measure:s1b:storage": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area5-storage.ts",
     "measure:s1b:recovery": "node --conditions=react-server --env-file-if-exists=.env.s1b.local scripts/measurements/s1b/area7-recovery.ts",
+    "measure:p10b:db": "node --conditions=react-server --env-file-if-exists=.env.p4.local scripts/measurements/p10b/db-latency.ts",
     "test:strategy-p3": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test tests/strategy-requests-p3.integration.ts",
     "test:strategy-recovery": "node --conditions=react-server --env-file-if-exists=.env.p3.local --test --test-timeout=300000 tests/strategy-requests-recovery.integration.ts",
     "test:strategy-p5-rehearsal": "node --conditions=react-server --env-file-if-exists=.env.p5-lab.local --test --test-timeout=600000 tests/strategy-requests-p5.rehearsal.ts",
@@ -56,6 +57,7 @@
     "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts",
     "test:strategy-p9b": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p9b.integration.ts",
     "test:strategy-takedown": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-takedown.integration.ts",
+    "test:strategy-keyring": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-keyring.integration.ts",
     "test:strategy-p7": "node tests/browser/run-strategy-contribution.mjs"
   },
   "dependencies": {

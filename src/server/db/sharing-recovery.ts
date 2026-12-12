@@ -234,8 +234,11 @@ const teamResult = z
       )
       .optional(),
     deleted: z.uuid().optional(),
+    // Save to my teams (P9b) records whether the copy was new or already held.
+    copy: z.enum(["created", "existing"]).optional(),
   })
-  .refine((r) => Boolean(r.teams) !== Boolean(r.deleted));
+  .refine((r) => Boolean(r.teams) !== Boolean(r.deleted))
+  .refine((r) => !r.copy || Boolean(r.teams));
 const teamReceiptRow = z.strictObject({
   user_id: owner,
   command_id: z.uuidv7(),

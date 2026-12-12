@@ -411,45 +411,50 @@ No new thresholds; the measurements are compared with the existing records.
 - **RB** is a Production deployment of the candidate SHA, built while `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` is absent.
 - **RC** is a second deployment of the same SHA, built after the owner adds the variable (value `1`) to Production. It gets a new deployment id.
 - **How to tell them apart from outside, without an account:**
-  - `GET /requests` returns 404 under RB and 200 under RC.
+  - `GET /requests` returns **HTTP 200 under both**. Under RB the page renders the not-found content with `noindex, nofollow`, not the Requests workspace: the async `(codex)` layout streams the document before `notFound()` runs, so the status is already 200 (P10-B F-P10B-01; corrected from "404 under RB"). Do not change middleware, the Proxy, layouts or the gate to force a 404.
   - The navigation shows "Requests" only under RC.
   - The API cannot tell them apart: a disabled flag and an unactivated installation both return the same 503 `strategy-requests-unavailable`, by design.
 - **How to tell them apart from Vercel:** the deployment id, plus the variable's presence in that deployment's environment (`vercel inspect <id>`; values are never printed).
 - **Rollback RC → RB:**
   1. `vercel promote <RB deployment id>` (instant, with no rebuild): the old deployment keeps its own environment, without the flag.
   2. Then remove the variable from Production, so that no later build picks it up.
-  3. Verify with `GET /requests` = 404 and the RB deployment id on the Production alias.
+  3. Verify RB (F-P10B-01):
+     - the Production alias points at the exact RB deployment id, and that deployment's environment has no `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` (`vercel inspect`; values never printed);
+     - "Requests" is absent from the navigation;
+     - `GET /requests` shows the not-found content, not the Requests workspace, with `<meta name="robots" content="noindex, nofollow">` (its status is 200 by design);
+     - `/api/strategy-requests` and `/api/strategy-requests/resolve` answer 503 `strategy-requests-unavailable`;
+     - Collection, Cloud Team Builder and Team Sharing work normally.
   4. Request rows stay byte-identical (§19.4).
 
 **Gate classification (R1).** Evidence from a synthetic or disposable environment counts as a **rehearsal** only. No Production-only gate is reported as passed from it.
 
-| #    | Gate                                                                  | Class                                         | Environment                               | Existing evidence                                              | Planned verification                                                                                                                                                                                                                                                                  |
-| ---- | --------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1   | RB × S3/S4/S4A compatibility suites                                   | offline or isolated rehearsal                 | disposable QA branch                      | P2a/P2b matrix; P4 rerun without two historical suites         | `test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`, Cloud Teams suites, plus `team-sharing-foundation` and `-legacy-restore` (`EDENFORGE_HISTORICAL_CHECKOUT`) on S3, S4 and S4A with request rows                                |
-| B2   | R2.0 × S4 fail-closed (not rollback evidence)                         | rehearsal                                     | QA branch + checkouts                     | `test:historical-p2` at `ae4b76f` + `ca650d3`                  | rerun on the final migrations                                                                                                                                                                                                                                                         |
-| B3r  | Migration, custody and activation **rehearsal**                       | rehearsal                                     | owner-authorized Production-shaped clone  | `db:migrate`; recovery `init-custody`, `activate`, `cut-issue` | in the live order: `init-custody` on the S3 clone (proves whether it runs before the migration; the tests only exercise it on the current schema), custody copy verified, the journal transition above, `db:verify`, `activate`, the advanced custody copy verified, then `cut-issue` |
-| B4   | Recovery v4, pre-activation                                           | rehearsal                                     | clone + empty target                      | P2b record, S1b area 7                                         | v3 pair into a capability-4 target that is not activated; custody record                                                                                                                                                                                                              |
-| B5   | Recovery v4, post-activation                                          | rehearsal                                     | same                                      | same                                                           | v4 pair with deleted, withdrawn, replaced, hidden and blocked cases (and a takedown tombstone); v3 refused after activation; `--older-cut` + `rotate-after-restore`                                                                                                                   |
-| B6   | Rollback RC → RB → RC, flag off, on S4 and S4A                        | rehearsal                                     | Preview or local `next start` + QA branch | none on the candidate                                          | RB serves Collection, Cloud Team Builder and Team Sharing with request rows present; rows byte-identical (§19.4); `promote` drill as above                                                                                                                                            |
-| B7   | Lost keyring variable and rotation drills                             | rehearsal                                     | Preview + disposable DB                   | §9.4 token proof (P2b)                                         | variable removed: resolve works, re-copy refused, Replace works; rotation with the old key retained                                                                                                                                                                                   |
-| B14r | Preview smoke with **CSP enforced**, Collection sharing, failed OAuth | rehearsal                                     | branch Preview with development Auth      | P6 local; local enforce (§4)                                   | `EDENFORGE_REQUEST_CSP=enforce` on a branch-scoped Preview variable                                                                                                                                                                                                                   |
-| FW   | Combined resolver rule (§5), isolated                                 | rehearsal                                     | disposable Vercel project                 | none                                                           | **done in R4** (§13): OR matching, shared counter, 429 contract, rollback. Open: no DB-quota spend, on a rehearsal with a real database                                                                                                                                               |
-| B8   | Second backup-key copy; owner-confirmed keyring copy                  | pre-Production migration                      | owner terminal / password manager         | pending since 2.0 (runbook §12.3)                              | written confirmation by the owner; keys are never pasted into chat or committed                                                                                                                                                                                                       |
-| B10  | Pre-migration checkpoint                                              | pre-Production migration                      | live source only                          | backup + `checkpoint`                                          | backup and fence a clone → `checkpoint` of that v3 pair. `cut-issue` needs the capability-4 schema (`issueSharingCut`), so the first issued cut comes after B3m                                                                                                                       |
-| B12  | Writer pause                                                          | pre-Production migration (used during step 3) | Production firewall (owner)               | disabled `Release 2.0 write pause`                             | Strategy Requests paths added to the writer list; every writer returns the edge deny; quiet database                                                                                                                                                                                  |
-| B3m  | `db:migrate` 13 → 16, `db:verify`                                     | pre-Production migration (live)               | Production                                | B3r                                                            | the journal transition above                                                                                                                                                                                                                                                          |
-| B9   | Authoritative custody verification                                    | pre-activation, and again after `activate`    | Production read + owner                   | custody code (P2b)                                             | verify the independently held current custody copy after `init-custody` and before `activate`; verify the advanced copy after `activate` and before the flag is enabled (`docs/strategy-requests-recovery.md`)                                                                        |
-| B11  | Managed Auth and RC release provenance                                | pre-activation                                | Production                                | 2.0 §11; activation reads a clean checkout SHA                 | deployed file hashes against the commit; RC deployment id recorded                                                                                                                                                                                                                    |
-| FW-p | Prepare, verify and enable the combined rule on Production            | pre-exposure (P10-C, owner)                   | Production firewall                       | FW                                                             | update `Resolve share links` with the added OR group as a draft, review the diff (Group 1 unchanged), publish, verify both resolvers with a single legitimate request each; no rate-limit experiment against Production. Rollback: Group 1 only                                       |
-| B15  | `activate`, then RC with the flag                                     | release execution                             | Production                                | B3r                                                            | S4A; advanced custody copy verified (B9); then RC in the approved staged order; `GET /requests` 200 on RC                                                                                                                                                                             |
-| B14p | Production smoke                                                      | post-activation verification                  | Production                                | 2.0 smoke lacked sharing and failed OAuth                      | production-release §4 plus Strategy Requests, Collection sharing and failed OAuth callback                                                                                                                                                                                            |
-| B13  | Post-release recovery checkpoint                                      | post-activation verification                  | Production clone                          | 2.0 post-Sharing checkpoint                                    | production-release §2 with v4 tooling                                                                                                                                                                                                                                                 |
+| #    | Gate                                                                  | Class                                         | Environment                               | Existing evidence                                                      | Planned verification                                                                                                                                                                                                                                                                                                                                |
+| ---- | --------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1   | RB × S3/S4/S4A compatibility suites                                   | offline or isolated rehearsal                 | disposable QA branch                      | P2a/P2b matrix; P4 rerun without two historical suites                 | `test:db`, `test:cloud-api`, `test:sharing-api`, `test:deletion`, `test:sharing-copy`, `test:recovery`, Cloud Teams suites, plus `team-sharing-foundation` and `-legacy-restore` (`EDENFORGE_HISTORICAL_CHECKOUT`) on S3, S4 and S4A with request rows                                                                                              |
+| B2   | R2.0 × S4 fail-closed (not rollback evidence)                         | rehearsal                                     | QA branch + checkouts                     | `test:historical-p2` at `ae4b76f` + `ca650d3`                          | rerun on the final migrations                                                                                                                                                                                                                                                                                                                       |
+| B3r  | Migration, custody and activation **rehearsal**                       | rehearsal                                     | owner-authorized Production-shaped clone  | `db:migrate`; recovery `init-custody`, `activate`, `cut-issue`         | in the live order: `init-custody` on S3 (**demonstrated through the CLI on S3**, P10-B Phase 3, candidate `23e2034`), custody copy verified, the journal transition above, `db:verify`, `activate`, the advanced custody copy verified, then `cut-issue`                                                                                            |
+| B4   | Recovery v4, pre-activation                                           | rehearsal                                     | clone + empty target                      | P2b record, S1b area 7                                                 | v3 pair into a capability-4 target that is not activated; custody record                                                                                                                                                                                                                                                                            |
+| B5   | Recovery v4, post-activation                                          | rehearsal                                     | same                                      | same                                                                   | v4 pair with deleted, withdrawn, replaced, hidden and blocked cases (and a takedown tombstone); v3 refused after activation; `--older-cut` + `rotate-after-restore`. Expired requests: not directly exercised (P10-B Phase 3)                                                                                                                       |
+| B6   | Rollback RC → RB → RC, flag off, on S4 and S4A                        | rehearsal                                     | Preview or local `next start` + QA branch | none on the candidate                                                  | RB serves Collection, Cloud Team Builder and Team Sharing with request rows present; rows byte-identical (§19.4); `promote` drill as above                                                                                                                                                                                                          |
+| B7   | Lost keyring variable and rotation drills                             | rehearsal                                     | Preview + disposable DB                   | §9.4 token proof (P2b)                                                 | variable removed: resolve works, re-copy refused, Replace works; rotation with the old key retained                                                                                                                                                                                                                                                 |
+| B14r | Preview smoke with **CSP enforced**, Collection sharing, failed OAuth | rehearsal                                     | branch Preview with development Auth      | P6 local; local enforce (§4)                                           | `EDENFORGE_REQUEST_CSP=enforce` on a branch-scoped Preview variable                                                                                                                                                                                                                                                                                 |
+| FW   | Combined resolver rule (§5), isolated                                 | rehearsal                                     | disposable Vercel project                 | none                                                                   | **done in R4** (§13): OR matching, shared counter, 429 contract, rollback. Open: no DB-quota spend, on a rehearsal with a real database                                                                                                                                                                                                             |
+| B8   | Second backup-key copy; owner-confirmed keyring copy                  | pre-Production migration                      | owner terminal / password manager         | pending since 2.0 (runbook §12.3)                                      | written confirmation by the owner; keys are never pasted into chat or committed                                                                                                                                                                                                                                                                     |
+| B10  | Pre-migration checkpoint                                              | pre-Production migration                      | live source only                          | `backup` + `fence-ledger` of a quiet clone → v3 pair (no `checkpoint`) | backup and fence a quiet clone → the v3 pair. `checkpoint` refuses it by design ("Only an activated v4 cut can become a checkpoint"; P10-B F-P10B-07): a v3 pair is bound to the custody source instead and restores only before `activate`. `cut-issue` needs the capability-4 schema (`issueSharingCut`), so the first issued cut comes after B3m |
+| B12  | Writer pause                                                          | pre-Production migration (used during step 3) | Production firewall (owner)               | disabled `Release 2.0 write pause`                                     | Strategy Requests paths added to the writer list; every writer returns the edge deny; quiet database                                                                                                                                                                                                                                                |
+| B3m  | `db:migrate` 13 → 16, `db:verify`                                     | pre-Production migration (live)               | Production                                | B3r                                                                    | the journal transition above                                                                                                                                                                                                                                                                                                                        |
+| B9   | Authoritative custody verification                                    | pre-activation, and again after `activate`    | Production read + owner                   | custody code (P2b)                                                     | verify the independently held current custody copy after `init-custody` and before `activate`; verify the advanced copy after `activate` and before the flag is enabled (`docs/strategy-requests-recovery.md`)                                                                                                                                      |
+| B11  | Managed Auth and RC release provenance                                | pre-activation                                | Production                                | 2.0 §11; activation reads a clean checkout SHA                         | deployed file hashes against the commit; RC deployment id recorded                                                                                                                                                                                                                                                                                  |
+| FW-p | Prepare, verify and enable the combined rule on Production            | pre-exposure (P10-C, owner)                   | Production firewall                       | FW                                                                     | update `Resolve share links` with the added OR group as a draft, review the diff (Group 1 unchanged), publish, verify both resolvers with a single legitimate request each; no rate-limit experiment against Production. Rollback: Group 1 only                                                                                                     |
+| B15  | `activate`, then RC with the flag                                     | release execution                             | Production                                | B3r                                                                    | S4A; advanced custody copy verified (B9); then RC in the approved staged order; `GET /requests` 200 on RC                                                                                                                                                                                                                                           |
+| B14p | Production smoke                                                      | post-activation verification                  | Production                                | 2.0 smoke lacked sharing and failed OAuth                              | production-release §4 plus Strategy Requests, Collection sharing and failed OAuth callback                                                                                                                                                                                                                                                          |
+| B13  | Post-release recovery checkpoint                                      | post-activation verification                  | Production clone                          | 2.0 post-Sharing checkpoint                                            | production-release §2 with v4 tooling                                                                                                                                                                                                                                                                                                               |
 
 **Mandatory Production sequence (R2 correction).** Nothing here has been executed. Every live step needs the owner's explicit authorization at the time; a rehearsal of an operation never stands in for its live execution.
 
 0. **Rehearsals (isolated):** B1, B2, B3r, B4–B7, B14r and FW, all on the candidate SHA. Each must pass before step 1.
 1. **RB on S3** (release execution): deploy RB, run the Production smoke without Strategy Requests, then soak.
-2. **Pre-migration:** B8 confirmed by the owner; `init-custody` live, only if B3r proved it runs on S3 (otherwise it moves to step 4, before `activate`); B12 writer pause tested; B10 pre-migration checkpoint (a v3 pair).
+2. **Pre-migration:** B8 confirmed by the owner; `init-custody` live (B3r proved it runs on S3 through the CLI, P10-B Phase 3); B12 writer pause tested; B10 pre-migration v3 pair (backup and `fence-ledger` of a quiet clone; no `checkpoint` for v3).
 3. **B3m:** `0013`–`0015` take the database to S4. From this step on, RB is the rollback target. R2.0 is never a functional rollback target after this step.
 4. **Pre-activation and pre-exposure:**
    - `init-custody`, if it did not run in step 2; then B9: verify the independently held custody copy;
@@ -723,3 +728,260 @@ Sanitized evidence: `comb-*.json`, `rehearsal-combined-rule.json` and `prod-reso
 - B1 on S3, S4 and S4A and the historical legs; B3r with `init-custody` on S3; B8, B11, B12 and B14r; the RB SHA (O1) and the backup-key copy (O5).
 - Candidate DB performance (§8).
 - FW-p on Production only with the owner's authorization, before exposure.
+
+## 14. P10-B: rehearsal findings and corrections (2026-12-11)
+
+Isolated rehearsals only, on the owner-authorized L1 (local worktrees) and N1 (EdenForge-QA branch `p10b-matrix-2026-12-11`, compute `ep-sweet-king-avta5mlc`). Synthetic data only. Production, its firewall and every feature flag are untouched. None of this is a Production gate.
+
+Phase 1 (candidate `cba8fdc`) is in `.playwright-cli/p10b/phase1-report.md` with its evidence. The owner accepted it provisionally; it is not repeated here.
+
+### F-P10B-01: rollback verification
+
+Under RB, `GET /requests` answers HTTP 200 with the not-found content and `noindex, nofollow`, not 404. The async `(codex)` layout streams the document before `notFound()` runs (`src/app/(codex)/requests/page.tsx`). §9 is corrected: RB is identified by its deployment id and flag configuration, the absence of "Requests" in the navigation, the not-found content with `noindex`, 503 `strategy-requests-unavailable` from the API, and Collection, Cloud Team Builder and Team Sharing working normally. Middleware, the Proxy, the layouts and the gate are unchanged.
+
+### F-P10B-02: keyring handling (B7)
+
+**Defect, reproduced on `cba8fdc`.** `strategyRequestDetail`, `strategyRequestLink`, `previewStrategySnapshot` and `runStrategyCommand` parsed the keyring as a default parameter, before the capability gate. With `EDENFORGE_TEAM_SHARE_KEYRING` absent or invalid:
+
+- over HTTP on S4A (RC build of `cba8fdc`, N1): detail, link (even for an unknown id) and preview answered **500 `unexpected`**;
+- in-process on S3 and an unactivated S4: the same four operations failed with an unmapped `team-share-keyring-invalid` (500) instead of 503 `strategy-requests-unavailable`.
+
+**Correction** (`dfae6f9`, `src/server/strategy-requests/service.ts` only). The keyring is read after the gate, and only by the operations that use key material. Absent or invalid configuration answers 503 `strategy-requests-unavailable` without saying why. The contract is in `docs/strategy-requests-api.md` ("Keyring configuration"). No fallback key, no regenerated version, no change to stored digests or to parsing; no other error is converted.
+
+**Regressions:** `pnpm test:strategy-keyring` (disposable databases on N1, real migrations): 5/13 on `cba8fdc`, **13/13** on `dfae6f9`.
+
+| Keyring                                                    | Owner operations                                                                                                                                          | Public link                        |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| complete                                                   | all work                                                                                                                                                  | resolves                           |
+| rotated (1 kept, 2 current)                                | re-copy returns the same link; new requests use version 2                                                                                                 | resolves                           |
+| historical version 1 removed, valid current version 2 kept | re-copy 409 `link-unavailable`, `keyVersionAvailable: false`; Replace works and the new link resolves                                                     | old resolves; replaced one 404     |
+| whole keyring absent or invalid (no valid current key)     | link, preview, create and replace 503 `strategy-requests-unavailable` with nothing written; detail and edit work; unknown and foreign ids keep 404 parity | resolves through its stored digest |
+| any, on S3 or unactivated S4                               | every operation 503 `strategy-requests-unavailable`                                                                                                       | —                                  |
+
+Removing an old historical key while a valid current key remains is not the same as losing the keyring: Replace needs a valid current key, so it works in the first case and is refused in the second. A create that committed replays its original result byte-for-byte once a valid keyring is back; while it is missing, the retry is refused, not re-executed.
+
+**B7 over HTTP** (RC build of `dfae6f9` on N1's S4A, one synthetic account across restarts with each keyring; `.playwright-cli/p10b/b7/`): the table above holds end to end. On `cba8fdc` the same run answered 500 for detail, link and preview.
+
+**Team Sharing (inspected, unchanged).** `previewCloudTeam` also parses the keyring eagerly, and `mutateTeamShare` lazily; an unusable keyring answers 500 `unexpected` there. This is R2.0 behavior, unchanged since `667117a` and in Production today with a valid keyring, so it is recorded, not changed: it is not a P10 release blocker. Shared-team links resolve by digest and need no key.
+
+### Phase 1 test hygiene
+
+- **A1, historical compute.** `tests/cloud-teams-recovery.integration.ts` at `2c00177` asserts the original project's Development endpoint, which rehearsals may not use. The run used an untracked copy with one literal changed:
+
+  ```diff
+  -    assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+  +    assert.ok(owner.hostname.startsWith("ep-sweet-king-avta5mlc."));
+  ```
+
+- **A2, capability-aware fixtures (S3 only).** The candidate's `account-deletion`, `cloud-teams` and `sharing-api` suites are written for capability 4: their fixtures use the maintenance label `strategy-requests-v4`, and they purge through the legacy `purgeAccount`, which is fenced on S3 since `0012` (R2.0's own `test:deletion` fails the same way on S3). The S3 run used untracked copies that change only those calls; every assertion is unchanged:
+
+  ```diff
+  +import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
+  -        sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+  +        sql`set local edenforge.maintenance_capability='team-sharing-v3'`,
+  -    await purgeAccount(admin.db, victim);
+  +    await purgeTeamSharingAccount(admin.db, victim);
+  ```
+
+  Full diffs: `.playwright-cli/p10b/b1-s3/*-s3-adaptation.diff` and `b1-hist/cloud-teams-recovery-adaptation.diff`.
+
+- **Fixtures that leave invalid receipt data.** `tests/cloud-teams.integration.ts` deliberately writes non-UUIDv7 receipts (line 335) and removes a receipt without its counter (line 391), and leaves those synthetic accounts behind. A later backup of that database then fails, correctly. Never run it against a database that will be a recovery source; use a throwaway database, or purge only those synthetic accounts with `db:purge-account`. Backup validation is not weakened.
+- **Recovery readiness.** Before any rehearsal backup, run the read-only preflight (`.playwright-cli/p10b/tools/recovery-preflight.ts`): it runs the product's own backup in its read-only transaction and discards the result. N1's `edenforge_test` passes it.
+- **Guest and Cloud builds.** `tests/browser/serve.mjs` always sets `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1` (PR #45). `team-builder-cloud-ownership` and `team-builder-signed-in-synthetic` need a build with development Auth but **without** that flag; build one separately (Auth variables only, then `next start`). They pass there.
+- **`team-sharing-states`** needs `playwright-cli -s=<session> state-load .playwright-cli/remediation-A.json` in the opener session before `run-code`, as its header says.
+
+### Candidate database performance (§8, P10-B)
+
+`pnpm measure:p10b:db <out.json>` (`scripts/measurements/p10b/db-latency.ts`) measures the current service on the current schema: a disposable, activated database on N1 (us-east-1), the runtime role through the pooler, from a Windows client in another region. It shares no code with S1b, whose baseline guard is unchanged. It records; it sets no threshold, and none was set after measuring.
+
+Fixture: one requester at the retained maximum (30 requests), the measured request at the per-request cap (40 active proposals). 100 samples per operation after 10 discarded (36 for a new copy: one per proposal). Candidate `dfae6f9`. Results: `docs/measurements/strategy-requests-p10b/db-latency.json`.
+
+| Operation                       | End to end p50 / p95 / p99 (ms) | Statements issued | Server time per op (ms) |
+| ------------------------------- | ------------------------------- | ----------------- | ----------------------- |
+| bare `select 1`                 | 98 / 102 / 105                  | —                 | 0.01                    |
+| empty session (floor)           | 484 / 500 / 518                 | 0                 | 0.12                    |
+| resolver, known link            | 879 / 898 / 900                 | 4                 | 0.76                    |
+| resolver, unknown link          | 892 / 1,018 / 1,419             | 4                 | 0.70                    |
+| requester overview (30)         | 1,158 / 1,193 / 1,198           | 7                 | 1.22                    |
+| requester detail                | 1,179 / 1,199 / 1,206           | 7                 | 1.13                    |
+| proposal list (40)              | 1,278 / 1,369 / 1,378           | 8                 | 1.76                    |
+| contributor: my contributions   | 1,182 / 1,222 / 1,267           | 7                 | 1.68                    |
+| contributor write: revise       | 1,375 / 1,406 / 1,459           | 6                 | 1.40                    |
+| marker: seen                    | 1,171 / 1,199 / 1,209           | 7                 | 1.25                    |
+| copy to my teams: new copy      | 2,858 / 2,964 / 2,971           | 24                | 1.81                    |
+| copy to my teams: existing copy | 1,876 / 1,967 / 2,149           | 14                | 0.84                    |
+
+Server time comes from `pg_stat_statements` in the disposable database: every statement the runtime role ran, session statements included, divided by the samples. It stays under 2 ms for every operation. End-to-end time is almost entirely round trips: about 98 ms each from this client, times the session's five statements plus the operation's own. From a Vercel function in the database's region each round trip is a few milliseconds, so these end-to-end figures are an upper bound, not a Production latency. The new copy issues the most statements (24): its cost is round trips, not database work.
+
+Still unmeasured: write concurrency with 20+ simultaneous contributors, table growth at 1,000 and 10,000 requests, and account deletion and recovery cost at the retained maximum.
+
+### Phase 3: recovery rehearsals B3r, B4, B5 and focused B7 (2026-12-12)
+
+These are isolated rehearsals on N1 (EdenForge-QA `rapid-dream-09531232`, branch `p10b-matrix-2026-12-11`, compute `ep-sweet-king-avta5mlc`). All data is synthetic. They are not Production gates.
+
+Every operator procedure ran through the shipped CLIs as child processes:
+
+- `scripts/database.ts`: `migrate`, `seed`, `purge-account`, `takedown-request`;
+- `scripts/recovery.ts`: `init-custody`, `activate`, `cut-issue`, `backup`, `fence-ledger`, `checkpoint`, `restore`, `rotate-after-restore`;
+- `scripts/verify-database.ts`.
+
+Player and Strategy data came from the product's service functions under the runtime role. Fixture setup is labelled as such in the log: database creation, quiet `TEMPLATE` clones, and setting Cloud Teams `ready` as in Production.
+
+**Topology (seven new databases on the same compute; `edenforge_test` untouched).**
+
+| Database                           | Purpose                                                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `edenforge_p10b_rec_source`        | Designated synthetic active installation. R2.0 (`ca650d3`) migrate and seed to S3, then the candidate migrate to S4 and `activate`. It is the only database that was issued cut identities. |
+| `edenforge_p10b_rec_clone_v3`      | Quiet clone at S3. v3 backup and `fence-ledger` (now fenced).                                                                                                                               |
+| `edenforge_p10b_rec_target_b4`     | New, empty, candidate-migrated, unactivated capability 4. Received the B4 v3 restore. It was then captured and fenced as the pre-activation v4 artifact.                                    |
+| `edenforge_p10b_rec_clone_v4a`/`b` | Quiet clones after cut 1 and cut 2. v4 backup and `fence-ledger` (now fenced).                                                                                                              |
+| `edenforge_p10b_rec_target_latest` | New, empty. Received the refusal cases, then the cut 2 restore.                                                                                                                             |
+| `edenforge_p10b_rec_target_older`  | New, empty. Received the refusal without `--older-cut`, the cut 1 restore and `rotate-after-restore`.                                                                                       |
+
+**Isolation.**
+
+- The protocol binds an artifact to direct host plus database, `source_id`, generation and (v4) activation, cut identity and inventory. It compares the endpoint between backup and ledger, never against the target. A target is identified by its own `source_id` and must be empty and `disabled`/`restore-blocked`.
+- Separate databases on one compute therefore meet every identity and endpoint check. No gate required a distinct endpoint. **Accepted:** these same-compute recovery rehearsals (quiet `TEMPLATE` clones).
+- **Not executed:** a genuine Neon branch clone (copy-on-write, different host) as the quiet source for B10/B13. It needs no code path beyond the one exercised, but the clone procedure itself (branch creation and its connection strings) remains a separate rehearsal.
+
+**F-P10B-06 (fixed, release-blocking for recovery).**
+
+- **Defect:** a real Save to my teams (`mutateTeams` `import-proposal`, P9b) writes `copy: "created" | "existing"` into the Cloud Team receipt. The backup's strict receipt schema refused it (`Unrecognized key: "copy"`), so every backup of an activated installation failed while such a receipt was retained.
+- **Why it went undetected:** the v4 recovery suite created its saved copy as a fixture (a tombstone), never through the command.
+- **Fix:** `sharing-recovery.ts` `teamResult` accepts the optional `copy` enum, only alongside `teams`. Receipts still restore empty.
+- **Regression:** the v4 recovery suite now saves a real copy before the cut. It failed before the fix and passes after it.
+
+**F-P10B-07 (documentation).** `checkpoint` refuses a v3 pair by design. The B10 row and step 2 above are corrected. A v3 pair restores against the custody source only while custody records no activation.
+
+**Results.**
+
+| Gate | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B3r  | **Passed (rehearsal).** `init-custody` ran on S3 through the CLI and left the control row unchanged. An independent custody copy was verified byte-identical. `cut-issue` on S3 is refused (needs capability 4), and so is `checkpoint` of the v3 pair. The candidate `migrate` took the journal from 13 to 16 rows, with the first 13 unchanged and `1796787791141`, `1796800000000`, `1796900000000` added. `verify-database` passed. Capability 4/4 and player tables were byte-identical across the migration. Strategy Requests stayed unavailable before activation. `activate` from the clean candidate checkout recorded custody first (release `23e2034`), and the advanced copy was verified. Cuts were issued only against the source; fenced captures refuse `cut-issue`.                                                                                                                                                                                                                                                                                  |
+| B4   | **Passed (rehearsal).** Refused, and the target left empty: missing artifact, tampered artifact (authentication failure), wrong target identity, the source as target. The v3 pair restored into the new empty capability-4 target: `disabled`, generation changed, lineage equal to the custody source, still unactivated. Collection, Cloud Teams, Team Sharing and account tombstones were byte-identical. Receipts and the eight Strategy tables were empty. Old-generation Cloud Team and Team Sharing commands are refused (`stale-generation`). New ones work after the operator reopens. A kept Team Sharing link resolves. Strategy Requests stayed unavailable. A second restore into the now-populated target is refused.                                                                                                                                                                                                                                                                                                                                   |
+| B5   | **Passed (rehearsal), latest cut.** Expired-request recovery was **not directly exercised** (see below). Dataset: active, closed and replaced requests; 2 owner deletions; 2 operator takedowns; a withdrawn, a hidden and a blocked contributor's proposal; a seen and saved proposal; a saved Cloud copy; budget rows. Refused on a new empty target: the v3 pair after activation, the pre-activation v4 pair, a mismatched pair (backup A with ledger B), another installation's custody (wrong lineage), a foreign artifact, and `--older-cut` on the latest cut. Cut 2 then restored with all player and Strategy tables byte-identical to the capture. After the restore: receipts empty; deleted and taken-down links 404 with tombstones kept; the withdrawn proposal stays withdrawn; replaced links stay invalid while current links re-derive identically and resolve; hidden, blocked and saved states survive; a spent daily budget still refuses (`quota-exceeded`); old-generation Strategy, contributor and team commands are refused; features work. |
+| B5   | **Passed (rehearsal), older cut.** Cut 1 without `--older-cut` is refused. With it, the target is `restore-blocked` with rotation pending, and Strategy reads and resolves answer unavailable. `rotate-after-restore` is refused without a keyring and runs with the synthetic one; a second rotation is refused. After it, pre-rotation links 404 and a newly derived link resolves. **Limitation (shown):** a request deleted after cut 1 is back (open), and a proposal withdrawn after cut 1 is active again. An exact-cut restore cannot reconstruct changes made after its cut. Those must be reapplied from the operations record.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| B7   | **Passed (rehearsal), focused.** On the restored target without a keyring: a first-execution refresh and a replace are refused (`strategy-requests-unavailable`), leaving rows, receipts and budget counters unchanged. The same refresh succeeds once the keyring is back, and its receipt then replays without a keyring. Close, reopen, extend, delete and a close replay work without key material.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+**Observations (by design, no change):**
+
+- `strategy_enabled()` accepts `ready` and `disabled`, so a restored, still `disabled` installation already resolves Strategy links (Cloud Teams writes stay paused). `restore-blocked` and `fenced` refuse.
+- The daily write budget (10 per kind) is part of the restored state and counts moderation commands. The rehearsal hit it twice and moved the remaining steps to other synthetic accounts.
+- **Expired-request recovery: not directly exercised, not claimed as passed.** Expired requests could not be produced: the expiry guard refuses a past expiry on a live installation, and the minimum window is 7 days. A restore carries `expires_at` unchanged, so derived expiry follows the clock.
+
+### Phase 4: deployed rehearsal (2026-12-12)
+
+Owner-authorized, isolated, synthetic. Candidate deployed: `13aac67` (activation provenance `23e2034`; recovery correction `6dfc632`; the synthetic activation record was not changed). Production, its firewall, its database and the original project were not touched.
+
+**Resources.**
+
+- **Vercel:** disposable project `edenforge-p10b-rehearsal` (Hobby; no Git connection), deployed from `git archive 13aac67` (tar sha256 `554c06c0…`). The files `.vercelignore` excludes were removed from the upload directory, together with `.vercelignore` itself, because the CLI drops the negated `public/data/characters.v1.json` (§2.0 runbook note; first deployment failed on it).
+- **Deployments (3 of 6):** one failed build; RB `dpl_Mwxi4cMa1eDVf4Z6msubCxg1BDkY` (flag unset); RC `dpl_H6Dq2pf3gF7241JrKeyvhzEapqxE` (`EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1` as `--build-env` and `--env`).
+- **Configuration:** eight project-scoped production variables (runtime-role URL of `edenforge_p10b_rec_source`, N1 Managed Auth, keyring, `EDENFORGE_REQUEST_CSP=enforce`). One rate-limit rule, one N1 trusted domain.
+- **Neon:** one child branch of N1 with one compute, for the capture. No other database, branch or project. Cost: none (Hobby, Neon free plan; no plan change).
+
+**Access.** Deployment URLs are protected (302, Standard Protection). Hobby cannot protect the production alias. It was public, under the authorized conditions, for the length of the rehearsal. At the end the project was **paused** (alias 503).
+
+**B14r on the deployed RC: passed, 67/67.**
+
+- **Environment:** Chromium 159 headless, desktop viewport, Windows host. This is not a real device or assistive-technology check.
+- **UI:** navigation and direct loads.
+- **Same-origin calls:** the mutating flows used the requests the client makes, sent from inside the page with the real session cookie.
+- **Passed:**
+  - Managed Auth: accounts A and B;
+  - Collection sharing: link created (201), page renders for a visitor;
+  - Cloud Team Builder;
+  - Team Sharing: publish, `/t` direct load, B copies;
+  - failed OAuth callback: `/auth/complete` → `/?auth=error` with its message;
+  - Request: preview, create with a video, link on the deployed origin;
+  - public `/r` resolution from the real database;
+  - B's contribution; hide, restore and seen;
+  - Save to my teams: `created`;
+  - account switch: the other account sees none of A's teams;
+  - sign-out: 401 afterwards;
+  - client transitions `/` → `/requests` → `/teams` → `/`;
+  - enforced CSP: no report-only header, no `vercel.live`, `frame-src` is youtube-nocookie only, no violations;
+  - no YouTube request or frame before Play; Play creates `youtube-nocookie.com/embed/…?start=75` with the designed sandbox.
+- **Script corrections:** two expectations in the first run were wrong in the script, not in the app: share create answers 201, and the message uses a typographic apostrophe. Both were corrected against the deployed page.
+
+**Latency (no thresholds).**
+
+- **Method:** 15 samples per route with curl, a fresh TLS connection each time, from Colombia to the edge (`gru1`), function in `iad1`, database N1 `us-east-1` (pooler).
+- **Measure:** "after TLS" ≈ edge + function + database. Second series, p50 / p95, in ms:
+
+  | Route                                            | After TLS p50 / p95 (ms) |
+  | ------------------------------------------------ | ------------------------ |
+  | Resolver                                         | 141 / 267                |
+  | Requester overview                               | 176 / 274                |
+  | Proposal list                                    | 182 / 216                |
+  | Save to my teams, existing copy                  | 203 / 580                |
+  | Save to my teams, new copy (first series, n = 2) | 279                      |
+  | Static asset (edge only)                         | 92 / 225                 |
+
+- **Network:** the client's TLS handshake added 140–390 ms. The first series ran 2–3× slower end to end because of client network variance.
+- **Cold vs warm:** a cold start could not be isolated (Fluid Compute reuses instances). The first call per route was within the warm range.
+- **Database time:** not separable on the deployment. The database cost of these operations is the §8 P10-B measurement.
+
+**FW: passed** (rule `Resolve share links`: POST `/api/shares/resolve` OR POST `/api/strategy-requests/resolve`, 30 / 60 s, key `ip`, fixed window).
+
+- **Limit:** in one isolated window, 15 + 15 requests reached the app. Then both paths answered 429, 5 + 5 in the burst and 10 + 10 afterwards.
+- **No app invocation:** Vercel function logs for the window hold exactly the 30 allowed requests and none of the 30 denied.
+- **No database work:** the 23-table fingerprint and control row were identical before and after the denied requests. `xact_commit` rose only by the fingerprint's own baseline. `pg_stat_statements` was not installed (no schema change).
+- **Contract:** `429`, `x-vercel-mitigated: deny`, `cache-control: private, no-store, max-age=0`, JSON `{"error":{"code":"429","message":"Too Many Requests","id":…}}`, no `Retry-After`.
+- **Unrelated routes, at the limit:** `/`, `/requests`, `/r`, GET on both resolvers (405), POST `/api/team-shares/resolve`, `/api/account`. None was limited.
+- **Rollback:** the rule was edited to Group 1 only and published inside the same window. Strategy resolves reached the app 6.5 s later while shares stayed 429. The combined rule was then restored and verified (31st Strategy resolve 429).
+
+**B6: passed** (RC → RB → RC on the alias).
+
+- **Rollback:** `vercel rollback` to RB, which was the immediately previous production deployment; no deployment was created in between.
+- **Under RB:**
+  - alias → `dpl_Mwxi…`;
+  - no Requests in the rendered navigation;
+  - `/requests` 200 with the not-found content and `noindex, nofollow` (F-P10B-01);
+  - overview and resolver 503;
+  - Collection, its share link, Cloud Team Builder and the Team Sharing link work.
+- **Return:** `vercel promote` RC.
+  - alias → `dpl_H6Dq…`;
+  - the same request link resolves and the overview lists it;
+  - `autoAssignCustomDomains` is back to `true` (updated by `system`). Its value during the rollback was not captured.
+- **Data:** the 23-table fingerprint and control row were byte-identical under RC, RB and RC again.
+
+**Genuine Neon capture: passed.**
+
+1. **Writers stopped:** the Vercel project was paused.
+2. **Source quiet and valid:** fingerprint identical across 30 s; no other active backend; `ready`, capability 4, unfenced, cut 2.
+3. **Custody confirmed** (source matches).
+4. **`cut-issue`:** cut 3. Only the control row changed.
+5. **Child branch:** `br-steep-pine-av6wvr8a` with endpoint `ep-super-boat-avdns6zx`, created from N1 after the cut.
+   - A distinct endpoint and timeline (same system identifier).
+   - Same `source_id` and generation, cut 3.
+   - 23 tables byte-identical to the parent at the cut.
+6. **Capture:** `backup` and `fence-ledger` on the clone (now `fenced`).
+   - `cut-issue` on the clone is refused ("Only an open recovery source can be issued a cut identity").
+   - `checkpoint`: "Cut 3 is the latest verified checkpoint". Custody checkpoints went from 2 to 3.
+   - Independent custody copy 5 verified byte-identical.
+7. **Parent:** `ready` and unfenced. It is unchanged since the cut, and differs from before the cut only in `cut_sequence`.
+8. **Clone compute:** suspended. No application serves the clone.
+
+The Phase 3 restore evidence covers restoring such a pair.
+
+**Phase 4 gate status (rehearsal only; evidence `13aac67` plus this commit).**
+
+| Gate                      | Status                                  |
+| ------------------------- | --------------------------------------- |
+| B14r                      | **Passed**                              |
+| FW                        | **Passed**, including no database spend |
+| B6                        | **Passed**                              |
+| B10/B13 capture procedure | **Passed** on a genuine branch clone    |
+| Latency                   | Sampled                                 |
+
+Still owner-dependent:
+
+- backup-key and keyring copies (B8);
+- real-device and assistive-technology checks;
+- live custody (B9);
+- writer pause (B12);
+- release provenance (B11);
+- live firewall (FW-p);
+- migration and activation (B3m, B15);
+- post-release checkpoint (B13).
