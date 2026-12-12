@@ -868,3 +868,120 @@ Player and Strategy data came from the product's service functions under the run
 - `strategy_enabled()` accepts `ready` and `disabled`, so a restored, still `disabled` installation already resolves Strategy links (Cloud Teams writes stay paused). `restore-blocked` and `fenced` refuse.
 - The daily write budget (10 per kind) is part of the restored state and counts moderation commands. The rehearsal hit it twice and moved the remaining steps to other synthetic accounts.
 - **Expired-request recovery: not directly exercised, not claimed as passed.** Expired requests could not be produced: the expiry guard refuses a past expiry on a live installation, and the minimum window is 7 days. A restore carries `expires_at` unchanged, so derived expiry follows the clock.
+
+### Phase 4: deployed rehearsal (2026-12-12)
+
+Owner-authorized, isolated, synthetic. Candidate deployed: `13aac67` (activation provenance `23e2034`; recovery correction `6dfc632`; the synthetic activation record was not changed). Production, its firewall, its database and the original project were not touched.
+
+**Resources.**
+
+- **Vercel:** disposable project `edenforge-p10b-rehearsal` (Hobby; no Git connection), deployed from `git archive 13aac67` (tar sha256 `554c06c0…`). The files `.vercelignore` excludes were removed from the upload directory, together with `.vercelignore` itself, because the CLI drops the negated `public/data/characters.v1.json` (§2.0 runbook note; first deployment failed on it).
+- **Deployments (3 of 6):** one failed build; RB `dpl_Mwxi4cMa1eDVf4Z6msubCxg1BDkY` (flag unset); RC `dpl_H6Dq2pf3gF7241JrKeyvhzEapqxE` (`EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1` as `--build-env` and `--env`).
+- **Configuration:** eight project-scoped production variables (runtime-role URL of `edenforge_p10b_rec_source`, N1 Managed Auth, keyring, `EDENFORGE_REQUEST_CSP=enforce`). One rate-limit rule, one N1 trusted domain.
+- **Neon:** one child branch of N1 with one compute, for the capture. No other database, branch or project. Cost: none (Hobby, Neon free plan; no plan change).
+
+**Access.** Deployment URLs are protected (302, Standard Protection). Hobby cannot protect the production alias. It was public, under the authorized conditions, for the length of the rehearsal. At the end the project was **paused** (alias 503).
+
+**B14r on the deployed RC: passed, 67/67.**
+
+- **Environment:** Chromium 159 headless, desktop viewport, Windows host. This is not a real device or assistive-technology check.
+- **UI:** navigation and direct loads.
+- **Same-origin calls:** the mutating flows used the requests the client makes, sent from inside the page with the real session cookie.
+- **Passed:**
+  - Managed Auth: accounts A and B;
+  - Collection sharing: link created (201), page renders for a visitor;
+  - Cloud Team Builder;
+  - Team Sharing: publish, `/t` direct load, B copies;
+  - failed OAuth callback: `/auth/complete` → `/?auth=error` with its message;
+  - Request: preview, create with a video, link on the deployed origin;
+  - public `/r` resolution from the real database;
+  - B's contribution; hide, restore and seen;
+  - Save to my teams: `created`;
+  - account switch: the other account sees none of A's teams;
+  - sign-out: 401 afterwards;
+  - client transitions `/` → `/requests` → `/teams` → `/`;
+  - enforced CSP: no report-only header, no `vercel.live`, `frame-src` is youtube-nocookie only, no violations;
+  - no YouTube request or frame before Play; Play creates `youtube-nocookie.com/embed/…?start=75` with the designed sandbox.
+- **Script corrections:** two expectations in the first run were wrong in the script, not in the app: share create answers 201, and the message uses a typographic apostrophe. Both were corrected against the deployed page.
+
+**Latency (no thresholds).**
+
+- **Method:** 15 samples per route with curl, a fresh TLS connection each time, from Colombia to the edge (`gru1`), function in `iad1`, database N1 `us-east-1` (pooler).
+- **Measure:** "after TLS" ≈ edge + function + database. Second series, p50 / p95, in ms:
+
+  | Route                                            | After TLS p50 / p95 (ms) |
+  | ------------------------------------------------ | ------------------------ |
+  | Resolver                                         | 141 / 267                |
+  | Requester overview                               | 176 / 274                |
+  | Proposal list                                    | 182 / 216                |
+  | Save to my teams, existing copy                  | 203 / 580                |
+  | Save to my teams, new copy (first series, n = 2) | 279                      |
+  | Static asset (edge only)                         | 92 / 225                 |
+
+- **Network:** the client's TLS handshake added 140–390 ms. The first series ran 2–3× slower end to end because of client network variance.
+- **Cold vs warm:** a cold start could not be isolated (Fluid Compute reuses instances). The first call per route was within the warm range.
+- **Database time:** not separable on the deployment. The database cost of these operations is the §8 P10-B measurement.
+
+**FW: passed** (rule `Resolve share links`: POST `/api/shares/resolve` OR POST `/api/strategy-requests/resolve`, 30 / 60 s, key `ip`, fixed window).
+
+- **Limit:** in one isolated window, 15 + 15 requests reached the app. Then both paths answered 429, 5 + 5 in the burst and 10 + 10 afterwards.
+- **No app invocation:** Vercel function logs for the window hold exactly the 30 allowed requests and none of the 30 denied.
+- **No database work:** the 23-table fingerprint and control row were identical before and after the denied requests. `xact_commit` rose only by the fingerprint's own baseline. `pg_stat_statements` was not installed (no schema change).
+- **Contract:** `429`, `x-vercel-mitigated: deny`, `cache-control: private, no-store, max-age=0`, JSON `{"error":{"code":"429","message":"Too Many Requests","id":…}}`, no `Retry-After`.
+- **Unrelated routes, at the limit:** `/`, `/requests`, `/r`, GET on both resolvers (405), POST `/api/team-shares/resolve`, `/api/account`. None was limited.
+- **Rollback:** the rule was edited to Group 1 only and published inside the same window. Strategy resolves reached the app 6.5 s later while shares stayed 429. The combined rule was then restored and verified (31st Strategy resolve 429).
+
+**B6: passed** (RC → RB → RC on the alias).
+
+- **Rollback:** `vercel rollback` to RB, which was the immediately previous production deployment; no deployment was created in between.
+- **Under RB:**
+  - alias → `dpl_Mwxi…`;
+  - no Requests in the rendered navigation;
+  - `/requests` 200 with the not-found content and `noindex, nofollow` (F-P10B-01);
+  - overview and resolver 503;
+  - Collection, its share link, Cloud Team Builder and the Team Sharing link work.
+- **Return:** `vercel promote` RC.
+  - alias → `dpl_H6Dq…`;
+  - the same request link resolves and the overview lists it;
+  - `autoAssignCustomDomains` is back to `true` (updated by `system`). Its value during the rollback was not captured.
+- **Data:** the 23-table fingerprint and control row were byte-identical under RC, RB and RC again.
+
+**Genuine Neon capture: passed.**
+
+1. **Writers stopped:** the Vercel project was paused.
+2. **Source quiet and valid:** fingerprint identical across 30 s; no other active backend; `ready`, capability 4, unfenced, cut 2.
+3. **Custody confirmed** (source matches).
+4. **`cut-issue`:** cut 3. Only the control row changed.
+5. **Child branch:** `br-steep-pine-av6wvr8a` with endpoint `ep-super-boat-avdns6zx`, created from N1 after the cut.
+   - A distinct endpoint and timeline (same system identifier).
+   - Same `source_id` and generation, cut 3.
+   - 23 tables byte-identical to the parent at the cut.
+6. **Capture:** `backup` and `fence-ledger` on the clone (now `fenced`).
+   - `cut-issue` on the clone is refused ("Only an open recovery source can be issued a cut identity").
+   - `checkpoint`: "Cut 3 is the latest verified checkpoint". Custody checkpoints went from 2 to 3.
+   - Independent custody copy 5 verified byte-identical.
+7. **Parent:** `ready` and unfenced. It is unchanged since the cut, and differs from before the cut only in `cut_sequence`.
+8. **Clone compute:** suspended. No application serves the clone.
+
+The Phase 3 restore evidence covers restoring such a pair.
+
+**Phase 4 gate status (rehearsal only; evidence `13aac67` plus this commit).**
+
+| Gate                      | Status                                  |
+| ------------------------- | --------------------------------------- |
+| B14r                      | **Passed**                              |
+| FW                        | **Passed**, including no database spend |
+| B6                        | **Passed**                              |
+| B10/B13 capture procedure | **Passed** on a genuine branch clone    |
+| Latency                   | Sampled                                 |
+
+Still owner-dependent:
+
+- backup-key and keyring copies (B8);
+- real-device and assistive-technology checks;
+- live custody (B9);
+- writer pause (B12);
+- release provenance (B11);
+- live firewall (FW-p);
+- migration and activation (B3m, B15);
+- post-release checkpoint (B13).
