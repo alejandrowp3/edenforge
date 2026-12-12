@@ -97,13 +97,15 @@ visitors; the owner is told to replace it rather than handed a wrong one.
 by the operations that derive or verify key material: the owner's link, preview,
 and the `create`, `refresh` (first execution) and `replace` commands.
 
-| Keyring                         | Behavior                                                                                                                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| complete                        | everything works                                                                                                                                                                             |
-| rotated, old version retained   | existing links re-copy unchanged; new requests and replaced links use the current version                                                                                                    |
-| an old version removed          | existing links still resolve through their stored digests; re-copy answers 409 `link-unavailable` and detail reports `keyVersionAvailable: false`; Replace works with the current key        |
-| absent or invalid               | link, preview, create, first-execution refresh and replace answer 503 `strategy-requests-unavailable`, writing nothing; detail, resolve, edit, close, reopen, extend and delete keep working |
-| any, on S3 or an unactivated S4 | every operation answers 503 `strategy-requests-unavailable`: the gate runs first                                                                                                             |
+| Keyring                                        | Behavior                                                                                                                                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| complete                                       | everything works                                                                                                                                                                             |
+| rotated, old version retained                  | existing links re-copy unchanged; new requests and replaced links use the current version                                                                                                    |
+| historical version removed, valid current kept | existing links still resolve through their stored digests; re-copy answers 409 `link-unavailable` and detail reports `keyVersionAvailable: false`; Replace works with the current key        |
+| whole keyring absent or invalid                | link, preview, create, first-execution refresh and replace answer 503 `strategy-requests-unavailable`, writing nothing; detail, resolve, edit, close, reopen, extend and delete keep working |
+| any, on S3 or an unactivated S4                | every operation answers 503 `strategy-requests-unavailable`: the gate runs first                                                                                                             |
+
+Removing an old historical key while a valid current key remains differs from losing the keyring: Replace needs a valid current key, so it works in the first case and answers 503 in the second.
 
 The response never says why the keyring is unusable. Nothing is repaired: no
 fallback key is made, no missing version is regenerated and no stored digest is
