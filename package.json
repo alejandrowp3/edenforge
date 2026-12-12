@@ -56,6 +56,7 @@
     "test:strategy-p4": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p4.integration.ts",
     "test:strategy-p9b": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-p9b.integration.ts",
     "test:strategy-takedown": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-takedown.integration.ts",
+    "test:strategy-keyring": "node --conditions=react-server --env-file-if-exists=.env.p4.local --test --test-timeout=900000 tests/strategy-requests-keyring.integration.ts",
     "test:strategy-p7": "node tests/browser/run-strategy-contribution.mjs"
   },
   "dependencies": {

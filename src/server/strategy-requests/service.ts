@@ -51,8 +51,23 @@ export const fail = (
 ): never => {
   throw new StrategyFailure(code, status, detail);
 };
-const ringFromEnvironment = () =>
-  parseKeyring(process.env.EDENFORGE_TEAM_SHARE_KEYRING ?? "");
+/**
+ * The keyring, read only once the capability gate has passed and only by the
+ * operations that derive or verify key material.
+ *
+ * An absent or invalid EDENFORGE_TEAM_SHARE_KEYRING is a deployment fault, not
+ * a refusal of this request: it answers "strategy-requests-unavailable" and
+ * never reveals why. It is never repaired here: no fallback key is made and no
+ * missing version is regenerated.
+ */
+function keyring(ring: Keyring | undefined): Keyring {
+  if (ring) return ring;
+  try {
+    return parseKeyring(process.env.EDENFORGE_TEAM_SHARE_KEYRING ?? "");
+  } catch {
+    return fail("strategy-requests-unavailable", 503);
+  }
+}
 
 /**
  * The database raises bare domain codes. Anything it does not name is an
@@ -291,7 +306,7 @@ export async function strategyRequestDetail(
   tx: CollectionTransaction,
   account: string,
   requestId: string,
-  ring: Keyring = ringFromEnvironment(),
+  ring?: Keyring,
 ) {
   await strategyState(tx, account);
   const row = await ownedRequest(tx, account, requestId);
@@ -310,7 +325,15 @@ export async function strategyRequestDetail(
     ),
     // A link whose key version has left the keyring still resolves for visitors
     // but can no longer be re-derived, so the owner is offered Replace instead.
-    keyVersionAvailable: ring.keys.has(Number(row.key_version)),
+    // Without a usable keyring no version can be re-derived, so the answer is
+    // simply false; reading the request needs no key material.
+    keyVersionAvailable: (() => {
+      try {
+        return keyring(ring).keys.has(Number(row.key_version));
+      } catch {
+        return false;
+      }
+    })(),
   };
 }
 
@@ -325,10 +348,11 @@ export async function strategyRequestLink(
   account: string,
   requestId: string,
   origin: string,
-  ring: Keyring = ringFromEnvironment(),
+  ring?: Keyring,
 ) {
   await strategyState(tx, account);
   const row = await ownedRequest(tx, account, requestId);
+  const keys = keyring(ring);
   try {
     return {
       requestId: z.uuid().parse(row.id),
@@ -336,7 +360,7 @@ export async function strategyRequestLink(
       url: strategyRequestUrl(
         origin,
         deriveRequestToken(
-          ring,
+          keys,
           Number(row.key_version),
           account,
           String(row.id),
@@ -372,7 +396,7 @@ export async function previewStrategySnapshot(
   tx: CollectionTransaction,
   account: string,
   input: PreviewInput,
-  ring: Keyring = ringFromEnvironment(),
+  ring?: Keyring,
 ) {
   const generation = await strategyState(tx, account);
   const disclosure = disclosureSchema.parse(input.disclosure);
@@ -435,7 +459,7 @@ export async function previewStrategySnapshot(
     disclosure,
     expiresAt,
     review: requestReview(
-      ring,
+      keyring(ring),
       generation,
       account,
       input.requestId,
@@ -528,10 +552,13 @@ export async function runStrategyCommand(
   tx: CollectionTransaction,
   account: string,
   command: StrategyCommand,
-  ring: Keyring = ringFromEnvironment(),
+  ring?: Keyring,
 ) {
   const generation = await strategyState(tx, account);
   if (command.generation !== generation) return fail("stale-generation", 409);
+  // Only create, refresh and replace touch key material; the other commands
+  // run without a keyring.
+  const keys = () => keyring(ring);
   const replay = await hasReceipt(tx, account, command.commandId);
   const operation = command.operation;
   const requestId = operation.requestId;
@@ -541,12 +568,13 @@ export async function runStrategyCommand(
   switch (operation.kind) {
     case "create": {
       const metadata = requestMetadataSchema.parse(operation.metadata);
+      const current = keys();
       const snapshot = replay
         ? operation.snapshot
-        : reviewedSnapshot(ring, generation, account, operation, 1);
+        : reviewedSnapshot(current, generation, account, operation, 1);
       const token = deriveRequestToken(
-        ring,
-        ring.current,
+        current,
+        current.current,
         account,
         requestId,
         1,
@@ -557,7 +585,7 @@ export async function runStrategyCommand(
         constraints: metadata.constraints ?? [],
         videos: metadata.videos ?? [],
         expiresAt: operation.expiresAt,
-        keyVersion: ring.current,
+        keyVersion: current.current,
         linkNamespace: operation.linkNamespace,
         tokenDigest: requestTokenDigest(token),
         snapshot,
@@ -569,7 +597,7 @@ export async function runStrategyCommand(
       const snapshot = replay
         ? operation.snapshot
         : reviewedSnapshot(
-            ring,
+            keys(),
             generation,
             account,
             operation,
@@ -616,15 +644,16 @@ export async function runStrategyCommand(
       // refuses the command outright when the two no longer agree. The
       // namespace is fixed for the life of the request, so reading it is safe.
       const row = await readOwnedRequest(tx, account, requestId);
+      const current = row ? keys() : null;
       input = {
         expectedLinkGeneration: operation.expectedLinkGeneration,
-        ...(row
+        ...(row && current
           ? {
-              keyVersion: ring.current,
+              keyVersion: current.current,
               tokenDigest: requestTokenDigest(
                 deriveRequestToken(
-                  ring,
-                  ring.current,
+                  current,
+                  current.current,
                   account,
                   requestId,
                   operation.expectedLinkGeneration + 1,
