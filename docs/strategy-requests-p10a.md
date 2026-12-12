@@ -411,14 +411,19 @@ No new thresholds; the measurements are compared with the existing records.
 - **RB** is a Production deployment of the candidate SHA, built while `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` is absent.
 - **RC** is a second deployment of the same SHA, built after the owner adds the variable (value `1`) to Production. It gets a new deployment id.
 - **How to tell them apart from outside, without an account:**
-  - `GET /requests` returns 404 under RB and 200 under RC.
+  - `GET /requests` returns **HTTP 200 under both**. Under RB the page renders the not-found content with `noindex, nofollow`, not the Requests workspace: the async `(codex)` layout streams the document before `notFound()` runs, so the status is already 200 (P10-B F-P10B-01; corrected from "404 under RB"). Do not change middleware, the Proxy, layouts or the gate to force a 404.
   - The navigation shows "Requests" only under RC.
   - The API cannot tell them apart: a disabled flag and an unactivated installation both return the same 503 `strategy-requests-unavailable`, by design.
 - **How to tell them apart from Vercel:** the deployment id, plus the variable's presence in that deployment's environment (`vercel inspect <id>`; values are never printed).
 - **Rollback RC → RB:**
   1. `vercel promote <RB deployment id>` (instant, with no rebuild): the old deployment keeps its own environment, without the flag.
   2. Then remove the variable from Production, so that no later build picks it up.
-  3. Verify with `GET /requests` = 404 and the RB deployment id on the Production alias.
+  3. Verify RB (F-P10B-01):
+     - the Production alias points at the exact RB deployment id, and that deployment's environment has no `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` (`vercel inspect`; values never printed);
+     - "Requests" is absent from the navigation;
+     - `GET /requests` shows the not-found content, not the Requests workspace, with `<meta name="robots" content="noindex, nofollow">` (its status is 200 by design);
+     - `/api/strategy-requests` and `/api/strategy-requests/resolve` answer 503 `strategy-requests-unavailable`;
+     - Collection, Cloud Team Builder and Team Sharing work normally.
   4. Request rows stay byte-identical (§19.4).
 
 **Gate classification (R1).** Evidence from a synthetic or disposable environment counts as a **rehearsal** only. No Production-only gate is reported as passed from it.
@@ -723,3 +728,64 @@ Sanitized evidence: `comb-*.json`, `rehearsal-combined-rule.json` and `prod-reso
 - B1 on S3, S4 and S4A and the historical legs; B3r with `init-custody` on S3; B8, B11, B12 and B14r; the RB SHA (O1) and the backup-key copy (O5).
 - Candidate DB performance (§8).
 - FW-p on Production only with the owner's authorization, before exposure.
+
+## 14. P10-B: rehearsal findings and corrections (2026-12-11)
+
+Isolated rehearsals only, on the owner-authorized L1 (local worktrees) and N1 (EdenForge-QA branch `p10b-matrix-2026-12-11`, compute `ep-sweet-king-avta5mlc`). Synthetic data only. Production, its firewall and every feature flag are untouched. None of this is a Production gate.
+
+Phase 1 (candidate `cba8fdc`) is in `.playwright-cli/p10b/phase1-report.md` with its evidence. The owner accepted it provisionally; it is not repeated here.
+
+### F-P10B-01: rollback verification
+
+Under RB, `GET /requests` answers HTTP 200 with the not-found content and `noindex, nofollow`, not 404. The async `(codex)` layout streams the document before `notFound()` runs (`src/app/(codex)/requests/page.tsx`). §9 is corrected: RB is identified by its deployment id and flag configuration, the absence of "Requests" in the navigation, the not-found content with `noindex`, 503 `strategy-requests-unavailable` from the API, and Collection, Cloud Team Builder and Team Sharing working normally. Middleware, the Proxy, the layouts and the gate are unchanged.
+
+### F-P10B-02: keyring handling (B7)
+
+**Defect, reproduced on `cba8fdc`.** `strategyRequestDetail`, `strategyRequestLink`, `previewStrategySnapshot` and `runStrategyCommand` parsed the keyring as a default parameter, before the capability gate. With `EDENFORGE_TEAM_SHARE_KEYRING` absent or invalid:
+
+- over HTTP on S4A (RC build of `cba8fdc`, N1): detail, link (even for an unknown id) and preview answered **500 `unexpected`**;
+- in-process on S3 and an unactivated S4: the same four operations failed with an unmapped `team-share-keyring-invalid` (500) instead of 503 `strategy-requests-unavailable`.
+
+**Correction** (`dfae6f9`, `src/server/strategy-requests/service.ts` only). The keyring is read after the gate, and only by the operations that use key material. Absent or invalid configuration answers 503 `strategy-requests-unavailable` without saying why. The contract is in `docs/strategy-requests-api.md` ("Keyring configuration"). No fallback key, no regenerated version, no change to stored digests or to parsing; no other error is converted.
+
+**Regressions:** `pnpm test:strategy-keyring` (disposable databases on N1, real migrations): 5/13 on `cba8fdc`, **13/13** on `dfae6f9`.
+
+| Keyring                       | Owner operations                                                                                                                                          | Public link                        |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| complete                      | all work                                                                                                                                                  | resolves                           |
+| rotated (1 kept, 2 current)   | re-copy returns the same link; new requests use version 2                                                                                                 | resolves                           |
+| version 1 removed (2 current) | re-copy 409 `link-unavailable`, `keyVersionAvailable: false`; Replace works and the new link resolves                                                     | old resolves; replaced one 404     |
+| absent or invalid             | link, preview, create and replace 503 `strategy-requests-unavailable` with nothing written; detail and edit work; unknown and foreign ids keep 404 parity | resolves through its stored digest |
+| any, on S3 or unactivated S4  | every operation 503 `strategy-requests-unavailable`                                                                                                       | —                                  |
+
+A create that committed replays its original result byte-for-byte once a valid keyring is back; while it is missing, the retry is refused, not re-executed.
+
+**B7 over HTTP** (RC build of `dfae6f9` on N1's S4A, one synthetic account across restarts with each keyring; `.playwright-cli/p10b/b7/`): the table above holds end to end. On `cba8fdc` the same run answered 500 for detail, link and preview.
+
+**Team Sharing (inspected, unchanged).** `previewCloudTeam` also parses the keyring eagerly, and `mutateTeamShare` lazily; an unusable keyring answers 500 `unexpected` there. This is R2.0 behavior, unchanged since `667117a` and in Production today with a valid keyring, so it is recorded, not changed: it is not a P10 release blocker. Shared-team links resolve by digest and need no key.
+
+### Phase 1 test hygiene
+
+- **A1, historical compute.** `tests/cloud-teams-recovery.integration.ts` at `2c00177` asserts the original project's Development endpoint, which rehearsals may not use. The run used an untracked copy with one literal changed:
+
+  ```diff
+  -    assert.ok(owner.hostname.startsWith("ep-round-water-bbcg0p0g."));
+  +    assert.ok(owner.hostname.startsWith("ep-sweet-king-avta5mlc."));
+  ```
+
+- **A2, capability-aware fixtures (S3 only).** The candidate's `account-deletion`, `cloud-teams` and `sharing-api` suites are written for capability 4: their fixtures use the maintenance label `strategy-requests-v4`, and they purge through the legacy `purgeAccount`, which is fenced on S3 since `0012` (R2.0's own `test:deletion` fails the same way on S3). The S3 run used untracked copies that change only those calls; every assertion is unchanged:
+
+  ```diff
+  +import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
+  -        sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+  +        sql`set local edenforge.maintenance_capability='team-sharing-v3'`,
+  -    await purgeAccount(admin.db, victim);
+  +    await purgeTeamSharingAccount(admin.db, victim);
+  ```
+
+  Full diffs: `.playwright-cli/p10b/b1-s3/*-s3-adaptation.diff` and `b1-hist/cloud-teams-recovery-adaptation.diff`.
+
+- **Fixtures that leave invalid receipt data.** `tests/cloud-teams.integration.ts` deliberately writes non-UUIDv7 receipts (line 335) and removes a receipt without its counter (line 391), and leaves those synthetic accounts behind. A later backup of that database then fails, correctly. Never run it against a database that will be a recovery source; use a throwaway database, or purge only those synthetic accounts with `db:purge-account`. Backup validation is not weakened.
+- **Recovery readiness.** Before any rehearsal backup, run the read-only preflight (`.playwright-cli/p10b/tools/recovery-preflight.ts`): it runs the product's own backup in its read-only transaction and discards the result. N1's `edenforge_test` passes it.
+- **Guest and Cloud builds.** `tests/browser/serve.mjs` always sets `EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1` (PR #45). `team-builder-cloud-ownership` and `team-builder-signed-in-synthetic` need a build with development Auth but **without** that flag; build one separately (Auth variables only, then `next start`). They pass there.
+- **`team-sharing-states`** needs `playwright-cli -s=<session> state-load .playwright-cli/remediation-A.json` in the opener session before `run-code`, as its header says.
