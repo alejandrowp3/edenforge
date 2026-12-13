@@ -4,7 +4,7 @@
   "reviewDate": "2026-12-04",
   "baseline": "5e2e53e3f97ac05933905349206b07b5bf67fcbf",
   "characters": {
-    "digest": "sha256-c0d4a8b417ffcae6",
+    "digest": "sha256-56574c1ce4423c02",
     "additions": [
       {
         "id": "asellus",
@@ -79,30 +79,88 @@
     ],
     "corrections": [
       {
-        "id": "lovely",
-        "sources": [
-          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De"
-        ]
-      }
-    ],
-    "unresolved": [
-      {
         "id": "laclair",
-        "reason": "Class-specific global Stellar eligibility unverified.",
+        "field": "stellar",
+        "value": true,
+        "checked": "2026-12-13",
         "sources": [
-          "https://steamcommunity.com/app/1252600/announcements/?l=english"
+          "https://news-ap.another-eden.games/asset/notice_v2/view/874?language=en",
+          "https://news-ap.another-eden.games/asset/notice_v2/view/204?language=en",
+          "https://news-ap.another-eden.games/asset/notice_v2/view/305?language=en"
         ],
-        "field": "stellar"
+        "excerpts": [
+          {
+            "source": "https://news-ap.another-eden.games/asset/notice_v2/view/874?language=en",
+            "published": "2026-10-22",
+            "text": "Stellar Awakening Characters: Laclair (Minstrel)"
+          },
+          {
+            "source": "https://news-ap.another-eden.games/asset/notice_v2/view/204?language=en",
+            "text": "Laclair Another Style (Blanc Meneur)"
+          }
+        ],
+        "note": "Version 3.17.50. Official notices name the Normal Style \"Laclair (<class>)\" and the Another Style \"Laclair Another Style (Blanc Meneur)\", so Minstrel identifies the Normal Style. The same notice separately adds a Weapon Tempering weapon; that is not the evidence used."
       },
       {
         "id": "zeviro",
-        "reason": "Class-specific global Stellar eligibility unverified.",
+        "field": "stellar",
+        "value": true,
+        "checked": "2026-12-13",
         "sources": [
-          "https://steamcommunity.com/app/1252600/announcements/?l=english"
+          "https://news-ap.another-eden.games/asset/notice_v2/view/891?language=en",
+          "https://news-ap.another-eden.games/asset/notice_v2/view/305?language=en"
         ],
-        "field": "stellar"
+        "excerpts": [
+          {
+            "source": "https://news-ap.another-eden.games/asset/notice_v2/view/891?language=en",
+            "published": "2026-11-19",
+            "text": "Stellar Awakening Characters: Zeviro (Demon Reaper)"
+          },
+          {
+            "source": "https://news-ap.another-eden.games/asset/notice_v2/view/305?language=en",
+            "text": "Zeviro Another Style (Soul Keeper)"
+          }
+        ],
+        "note": "Version 3.17.70. Demon Reaper is the Normal Style class; the Another Style is Soul Keeper. Weapon Tempering in the same notice is not the evidence used."
+      },
+      {
+        "id": "vares",
+        "field": "name",
+        "value": "Azure Retainer",
+        "checked": "2026-12-13",
+        "sources": [
+          "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1809869180018576",
+          "https://news-ap.another-eden.games/asset/notice_v2/view/668?language=en"
+        ],
+        "excerpts": [
+          {
+            "source": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1809869180018576",
+            "published": "2025-09-04",
+            "text": "Ver 3.12.60 Ally Encounter: Azure Retainer"
+          }
+        ],
+        "note": "Official Global text uses only \"Azure Retainer\". \"Vares\" is kept as a search alias that the app does not display for this style. IDs unchanged."
+      },
+      {
+        "id": "lovely",
+        "field": "stellar",
+        "value": true,
+        "checked": "2026-12-13",
+        "sources": [
+          "https://www.gamespress.com/ja-JP/Another-Eden-The-Cat-Beyond-Time-and-Space-Releases-Version-3180-on-De",
+          "https://news-ap.another-eden.games/asset/notice_v2/view/899?language=en"
+        ],
+        "excerpts": [
+          {
+            "source": "https://news-ap.another-eden.games/asset/notice_v2/view/899?language=en",
+            "published": "2026-12-03",
+            "text": "Stellar Awakening Characters: Lovely (Lovely Chef)"
+          }
+        ],
+        "note": "Version 3.18.0. Recorded with the previous review; excerpt added in this review."
       }
-    ]
+    ],
+    "unresolved": []
   },
   "sidekicks": {
     "digest": "sha256-b135c7ea4ae1298893b1389e6a9208c46292f032b4980c5e561f30af2a0a51d5",

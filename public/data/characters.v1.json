@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "sha256-c0d4a8b417ffcae6",
+  "version": "sha256-56574c1ce4423c02",
   "scope": "demo",
   "provenance": [
     "https://en.another-eden.jp/",
@@ -2826,6 +2826,7 @@
       "armor": "ring",
       "lightShadow": "light",
       "personalities": ["Bow", "Avenger", "Water"],
+      "stellar": true,
       "rarities": [4, 5],
       "portrait": {
         "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/laclair/rank5",
@@ -6261,8 +6262,8 @@
     {
       "id": "vares",
       "identityId": "vares",
-      "name": "Vares",
-      "alias": "Azure Retainer",
+      "name": "Azure Retainer",
+      "alias": "Vares",
       "sourceId": "vares",
       "style": "NS",
       "elements": ["shade"],
@@ -6783,6 +6784,7 @@
       "armor": "necklace",
       "lightShadow": "shadow",
       "personalities": ["Beast", "Ax", "Hood", "Water"],
+      "stellar": true,
       "rarities": [4, 5],
       "portrait": {
         "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/zeviro/rank5",

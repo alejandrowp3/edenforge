@@ -8,6 +8,30 @@ import { publicPath, readJson, versionCatalog } from "./catalog-lib.ts";
 
 const sources = z.array(z.url({ protocol: /^https?$/ })).min(1);
 const evidence = z.strictObject({ id: stableId, sources });
+// Hosts of official Global announcements: in-game notices, the official site, Steam and the publisher's press releases.
+const officialHosts = new Set([
+  "news-ap.another-eden.games",
+  "en.another-eden.jp",
+  "store.steampowered.com",
+  "steamcommunity.com",
+  "steamstore-a.akamaihd.net",
+  "www.gamespress.com",
+]);
+const excerpt = z.strictObject({
+  source: z.url({ protocol: /^https$/ }),
+  published: z.iso.date().optional(),
+  text: z.string().trim().min(1).max(200),
+});
+const correction = z.union([
+  evidence,
+  evidence.extend({
+    field: z.enum(["stellar", "name"]),
+    value: z.union([z.literal(true), z.string().trim().min(1)]),
+    checked: z.iso.date(),
+    excerpts: z.array(excerpt).min(1),
+    note: z.string().min(1),
+  }),
+]);
 const unresolved = evidence.extend({
   reason: z.string().min(1),
   field: z.enum(["form", "stellar"]),
@@ -21,7 +45,7 @@ const manifest = z
     characters: z.strictObject({
       digest: z.string().regex(/^sha256-[a-f0-9]{16}$/),
       additions: z.array(evidence),
-      corrections: z.array(evidence),
+      corrections: z.array(correction),
       unresolved: z.array(unresolved),
     }),
     sidekicks: z.strictObject({
@@ -122,8 +146,53 @@ for (const old of previous.forms) {
 }
 assert.deepEqual(
   actualCorrections.sort(),
-  manifest.characters.corrections.map(({ id }) => id).sort(),
+  [...new Set(manifest.characters.corrections.map(({ id }) => id))].sort(),
 );
+// A changed Stellar eligibility or display name needs field evidence quoted from an official Global source.
+const fieldEvidence = new Map<string, z.infer<typeof correction>>();
+for (const entry of manifest.characters.corrections) {
+  if (!("field" in entry)) continue;
+  const key = entry.field + ":" + entry.id;
+  assert.ok(!fieldEvidence.has(key), "Duplicate field evidence: " + key);
+  fieldEvidence.set(key, entry);
+  for (const { source } of entry.excerpts) {
+    assert.ok(
+      entry.sources.includes(source),
+      "Excerpt source not listed: " + key,
+    );
+    assert.ok(
+      officialHosts.has(new URL(source).hostname),
+      "Excerpt is not from an official Global source: " + key,
+    );
+  }
+  if (entry.field === "stellar")
+    assert.ok(
+      entry.excerpts.some(
+        ({ source, text }) =>
+          text.startsWith("Stellar Awakening Characters:") &&
+          new URL(source).hostname === "news-ap.another-eden.games",
+      ),
+      "Stellar evidence must quote the official notice's Stellar Awakening line: " +
+        key,
+    );
+  const form = byId.get(entry.id);
+  assert.ok(form, "Field evidence for a missing form: " + key);
+  if (entry.field === "stellar") assert.equal(form.stellar, entry.value, key);
+  else assert.equal(form.name, entry.value, key);
+}
+for (const old of previous.forms) {
+  const current = byId.get(old.id)!;
+  if (current.stellar === true && old.stellar !== true)
+    assert.ok(
+      fieldEvidence.has("stellar:" + old.id),
+      "Stellar eligibility added without official evidence: " + old.id,
+    );
+  if (current.name !== old.name)
+    assert.ok(
+      fieldEvidence.has("name:" + old.id),
+      "Display name changed without official evidence: " + old.id,
+    );
+}
 const additions = catalog.forms.filter(({ id }) => !oldById.has(id));
 assert.deepEqual(
   additions.map(({ id }) => id).sort(),
