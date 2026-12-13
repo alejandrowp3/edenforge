@@ -117,7 +117,7 @@ Older community checklists were shared as pictures. An image also sidesteps ever
 - Content: a grid of owned forms (optionally all forms with unowned ones dimmed), style and rarity markers, Stellar Awakening marker, a footer with "EdenForge", the catalog review date and the unofficial-fan-project line.
 - Size: 332 tiles at 96 px in 12 columns is about 1,150 × 2,700 px, comfortably inside canvas limits. The grid must be laid out from the count, since the roster grows.
 - Output: `canvas.toBlob` to PNG, offered through the Web Share API where it exists and as a download elsewhere. The existing link stays; the image is an addition, and the screen keeps a text alternative.
-- First version without portraits: crest and name tiles are original art and need no rights decision. Portraits depend on decision D3. They are also served from another origin, so drawing them needs cross-origin headers on the Blob store, otherwise the canvas cannot be exported. **Not yet verified** whether those headers are set.
+- First version without portraits: crest and name tiles are original art and need no rights decision. Portraits: the owner keeps the existing artwork (D3), with redistribution rights still unresolved. They are also served from another origin, so drawing them needs cross-origin headers on the Blob store, otherwise the canvas cannot be exported. **Not yet verified** whether those headers are set.
 
 ### A factual Character Build: first increment
 

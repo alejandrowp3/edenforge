@@ -1,5 +1,7 @@
 # Independent review of PR 51: dispositions
 
+Status: the documentation was accepted by the second independent review (on HEAD `9e80475`). That review did not resolve the source-reuse permissions, and this document does not claim it did.
+
 Review: "GD1–GD3 Research Review and First Catalog Correction", on HEAD `8485ce6`. Dispositions in this revision, 2026-12-13.
 
 | Finding              | Disposition                                                                                                                                                                                                                                                                                                           | Where                                                          |
@@ -29,6 +31,7 @@ The 173 negative Stellar values stay unresolved. Absence from an announcement is
 
 ## Owner decisions still open
 
-- D3 portraits, D4 sending the maintainers message, D6 any resumption of assistant access, D7 licensing route.
+- D3 is decided: the owner keeps the existing artwork. Redistribution rights remain unresolved.
+- D4 sending the maintainers message, D6 any resumption of assistant access, D7 licensing route.
 - Whether to keep commit `8485ce6` in history as is (recommended: yes, with the notice) or take a separately reviewed destructive step.
 - Whether to run the optional parity seed for GD1-A's three metadata rows after release.

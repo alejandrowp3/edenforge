@@ -11,7 +11,7 @@ A small, independent increment: one static page and one footer link. Proposal on
 | Values       | Game version, review dates and coverage numbers read from `data/catalog-manifest.v1.json` and the catalog at build time, so the page cannot drift from the data. |
 | Components   | Existing design-system typography, links and tables only.                                                                                                        |
 | Tests        | One unit test that the page's facts come from the manifest; one browser check at 390 × 844 and desktop for headings, links and keyboard focus.                   |
-| Not in scope | Portrait removal (D3) and any data licence change (D7) are separate decisions; the page states whatever is true at release.                                      |
+| Not in scope | Artwork changes (D3: the owner keeps the existing artwork) and any data licence change (D7). The page states whatever is true at release.                        |
 
 Every sentence below must be true on the day it ships. If a bracketed fact cannot be filled truthfully, the sentence is removed, not softened.
 
@@ -49,9 +49,7 @@ AI tools are not used as a source of game facts.
 
 ### Character artwork
 
-[If D3 is applied, recommended:] EdenForge does not show game artwork. The character crests are original designs.
-
-[If portraits are still shown:] Character portraits are game artwork owned by the game's rights holders. EdenForge obtained them from the Another Tier fan database (`https://anothertier.com/`). Permission to redistribute them has not been obtained from the rights holders. If you are a rights holder and want them removed, [contact].
+[Owner decision D3: the existing artwork is kept, so this wording applies.] Character portraits are game artwork owned by the game's rights holders. EdenForge obtained them from the Another Tier fan database (`https://anothertier.com/`). Permission to redistribute them has not been obtained from the rights holders. If you are a rights holder and want them removed, [contact].
 
 ### EdenForge's own design
 

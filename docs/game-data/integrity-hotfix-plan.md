@@ -41,7 +41,7 @@ Every change also updates `data/catalog-manifest.v1.json`. `scripts/verify-catal
 
 - Missing forms (decision D2): 18 Normal Styles of identities EdenForge already has, 12 low-rarity characters, 23 3★-only characters. Six unreleased placeholders are never added.
 - Class names: a new catalog field; needed for the first Character Build increment.
-- Portrait decision (D3) and the Sources and Credits page (`sources-and-credits-proposal.md`).
+- Portrait credit wording (D3 decided: artwork kept, rights unresolved) and the Sources and Credits page (`sources-and-credits-proposal.md`).
 - Guest link version 2 and roster image export (`artwork-and-ux-audit.md`).
 - Factual Character Build, catalog freshness display, player-submitted corrections (`artwork-and-ux-audit.md`, Part C).
 
@@ -111,7 +111,7 @@ Status after the independent review of PR 51 (2026-12-13): the reviewer asked to
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | The EN wiki is a potentially valuable factual reference, subject to access and reuse conditions.                                                                                                                                                                                |
 | D2  | EdenForge should eventually cover all released playable Global forms, including low-rarity ones. Do not add the 53 yet; any total such as 385 forms is provisional and must not be published as the Global roster.                                                              |
-| D3  | Recommend disabling unauthorised portraits until redistribution rights are clarified. No Production change in this task.                                                                                                                                                        |
+| D3  | **Owner decision (2026-12-13): keep the existing artwork.** The redistribution-rights question stays open: no permission from the rights holders has been obtained. Credits must say so and must not imply permission. No artwork change in this work.                          |
 | D4  | Prepare the contact with the maintainers; the owner sends it.                                                                                                                                                                                                                   |
 | D5  | HF1 has independent technical acceptance.                                                                                                                                                                                                                                       |
 | D6  | Assistant-driven access to the EN wiki is suspended until explicit permission. The owner may read it personally. No other browser, user agent, mirror, cache or proxy; no Cargo queries; nothing scheduled. A content licence is not permission for a restricted access method. |
