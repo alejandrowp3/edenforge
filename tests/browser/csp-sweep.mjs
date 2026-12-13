@@ -1,4 +1,6 @@
 // Usage: node tests/browser/csp-sweep.mjs <origin> <report-only|enforce>
+// For a build with artwork on, set NEXT_PUBLIC_ARTWORK_BASE_URL as the build did: only that origin is let through, and
+// portraits must load under the policy.
 // P10-A F-P10A-1: every EdenForge document carries one Content-Security-Policy. This sweep opens every document route
 // of a production build as a Guest, moves between them by full loads and by client transitions, uses the theme switch,
 // the failed sign-in return and the Character Build preview, and records every CSP violation, console error, page
@@ -21,6 +23,8 @@ const check = (ok, label) => {
   if (!ok) console.log(`FAIL ${label}`);
 };
 
+const artworkBase = process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;
+const artwork = artworkBase ? new URL(artworkBase).origin : null;
 const browser = await chromium.launch({ headless: true });
 const header = mode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
 
@@ -32,6 +36,7 @@ for (const [width, height, theme] of [
   const external = [];
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url());
+    if (url.origin === artwork) return route.continue();
     if (url.origin === origin || url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     external.push(url.href);
     return route.abort("blockedbyclient");
@@ -58,6 +63,15 @@ for (const [width, height, theme] of [
     // A hash-only change (/r to /r#r=…) stays in the same document: no new response.
     if (response) check(!!response.headers()[header], `${tag}: ${route} is served with the ${mode} policy`);
     check((await page.locator("main, [role=main], h1").count()) > 0, `${tag}: ${route} rendered`);
+    await take();
+  }
+  if (artwork) {
+    await page.goto(origin + "/");
+    await page.waitForLoadState("networkidle").catch(() => {});
+    const loaded = await page
+      .waitForFunction((o) => [...document.images].some((i) => i.src.startsWith(o) && i.complete && i.naturalWidth > 0), artwork, { timeout: 20000 })
+      .then(() => true, () => false);
+    check(loaded, `${tag}: portraits load from the artwork origin under the policy`);
     await take();
   }
   // The failed sign-in return (the callback route answers with this redirect when the account cannot be verified).

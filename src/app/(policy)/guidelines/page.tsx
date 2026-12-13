@@ -108,8 +108,8 @@ export default function GuidelinesPage() {
           <Link href="/contact">Contact</Link>. Shared pages have a{" "}
           <strong>Report or contact</strong> link at the bottom that takes you
           there with a reference for that page, so you do not need to copy the
-          link. Reports go to the owner privately; please do not post them in
-          public.
+          link. Send reports to the owner by private Reddit message, as described
+          there; please do not post them in public.
         </p>
       </PolicySection>
     </PolicyPage>
