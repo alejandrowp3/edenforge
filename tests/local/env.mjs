@@ -5,12 +5,12 @@ export const hosts = {
   direct: "db.local-test.neon.tech",
   pooled: "db-pooler.local-test.neon.tech",
 };
-export const port = 55432;
-export const url = (user, host, database) =>
-  `postgresql://${user}:local-only@${host}/${database}?sslmode=require`;
+// The port is the one Docker assigned to this run's container, and travels in the URL.
+export const url = (user, host, port, database) =>
+  `postgresql://${user}:local-only@${host}:${port}/${database}?sslmode=require`;
 
 /** Everything that could point a test somewhere real is removed, then replaced with local values. */
-export function localEnv(base = process.env) {
+export function localEnv(base, port) {
   const env = Object.fromEntries(
     Object.entries(base).filter(
       ([key]) => !/^(EDENFORGE_|NEON_|NEXT_PUBLIC_|DATABASE_|POSTGRES|PG|VERCEL)/i.test(key),
@@ -18,9 +18,9 @@ export function localEnv(base = process.env) {
   );
   return {
     ...env,
-    EDENFORGE_TEST_DATABASE_URL: url("edenforge_runtime", hosts.pooled, "edenforge_test"),
-    EDENFORGE_TEST_MIGRATION_DATABASE_URL: url("neondb_owner", hosts.direct, "edenforge_test"),
-    EDENFORGE_RECOVERY_TEST_DATABASE_URL: url("neondb_owner", hosts.direct, "edenforge_recovery"),
+    EDENFORGE_TEST_DATABASE_URL: url("edenforge_runtime", hosts.pooled, port, "edenforge_test"),
+    EDENFORGE_TEST_MIGRATION_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_test"),
+    EDENFORGE_RECOVERY_TEST_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_recovery"),
     EDENFORGE_RECOVERY_TEST_CONFIRM: "disposable",
     // cloud-teams.integration.ts names the compute it may write to; locally that is the placeholder's first label.
     EDENFORGE_P2_DISPOSABLE_COMPUTE: "db",

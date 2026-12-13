@@ -1,14 +1,13 @@
 // Stands in for @neondatabase/serverless in local test runs: the standard `pg` pool, pointed at 127.0.0.1. It refuses
 // every address except the local placeholder, so a test run cannot reach a real database even by mistake.
 import pg from "pg";
-import { hosts, port } from "./env.mjs";
+import { hosts } from "./env.mjs";
 
 function local(connectionString) {
   const target = new URL(connectionString);
-  if (target.hostname !== hosts.direct && target.hostname !== hosts.pooled)
-    throw new Error("Local tests only connect to the local placeholder host.");
+  if ((target.hostname !== hosts.direct && target.hostname !== hosts.pooled) || !target.port)
+    throw new Error("Local tests only connect to the local placeholder host and this run's port.");
   target.hostname = "127.0.0.1";
-  target.port = String(port);
   target.search = "";
   return target.href;
 }

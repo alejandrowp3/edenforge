@@ -5,8 +5,10 @@ pnpm test:local                                      # every verified suite
 pnpm test:local tests/cloud-teams.integration.ts     # one suite
 ```
 
-Needs Docker. Each suite gets a fresh PostgreSQL 17 on `127.0.0.1:55432`, migrated and seeded, which is removed
-afterwards. Nothing reaches Neon: database variables from your shell are discarded, the stand-in driver accepts only
+Needs Docker on this machine (a remote Docker context is refused). Each suite gets a fresh PostgreSQL 17 on a
+loopback port, migrated and seeded, which is removed afterwards. Each run has its own Compose project, so several
+can run at once. A run that is killed outright cannot clean up: `docker compose ls` shows what it left, and
+`docker compose -p <name> -f tests/local/compose.yaml down --volumes` removes it. Nothing reaches Neon: database variables from your shell are discarded, the stand-in driver accepts only
 the placeholder host, and production connection checks are unchanged.
 
 ## Not local yet
