@@ -2,15 +2,30 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { hostedPrefix } from "../src/features/collection/hosted-share.ts";
+import { requestFragment } from "../src/features/strategy-requests/api.ts";
+import { teamShareFragment } from "../src/features/team-sharing/api.ts";
 import {
   contactEmail,
-  linkTokenOf,
   readReference,
-  reportKind,
+  reportHref,
   reportReference,
+  reportTarget,
+  type ReferenceState,
 } from "../src/features/policy/contact.ts";
 
 const token = "Ab3_-".repeat(6) + "Zz";
+const other = "Zz9_-".repeat(6) + "Ab";
+const sha = (value: string) => createHash("sha256").update(value).digest("hex");
+const ready = async (pathname: string, hash: string) => {
+  const target = reportTarget(pathname, hash)!;
+  const state: ReferenceState = {
+    key: target.key,
+    status: "ready",
+    reference: await reportReference(target),
+  };
+  return { target, state };
+};
 
 test("no contact address is published unless the owner configured a valid one", () => {
   assert.equal(contactEmail(undefined), null);
@@ -26,32 +41,88 @@ test("no contact address is published unless the owner configured a valid one", 
   }
 });
 
-test("a report reference is the stored digest of the link token and never the token", async () => {
+test("each hosted link kind yields the digest the server stores, read with that feature's own fragment", async () => {
   assert.equal(token.length, 32);
-  const reference = await reportReference("team", token);
-  const digest = createHash("sha256").update(token).digest("hex");
-  assert.equal(reference, `team-${digest}`);
-  assert.ok(!reference.includes(token));
-  assert.equal(readReference(`#ref=${reference}`), reference);
+  for (const [pathname, fragment, kind] of [
+    ["/s", hostedPrefix, "collection"],
+    ["/t", teamShareFragment, "team"],
+    ["/r", requestFragment, "request"],
+  ] as const) {
+    const target = reportTarget(pathname, fragment + token);
+    assert.deepEqual(target, { kind, token, key: `${kind}:${token}` });
+    const reference = await reportReference(target!);
+    assert.equal(reference, `${kind}-${sha(token)}`);
+    assert.ok(!reference.includes(token));
+    assert.deepEqual(readReference(`#ref=${reference}`), {
+      status: "ready",
+      reference,
+    });
+  }
 });
 
-test("only the three shared pages and their hosted tokens produce a reference", () => {
-  assert.equal(reportKind("/s"), "collection");
-  assert.equal(reportKind("/t"), "team");
-  assert.equal(reportKind("/r"), "request");
-  assert.equal(reportKind("/teams"), null);
-  assert.equal(linkTokenOf(`#s=${token}`), token);
-  assert.equal(linkTokenOf(`#r=${token}`), token);
-  assert.equal(linkTokenOf(`#collection=1.${token}`), null);
-  assert.equal(linkTokenOf(`#s=${token}x`), null);
-  assert.equal(linkTokenOf(""), null);
+test("malformed fragments, guest snapshots and other pages have no report target", () => {
+  for (const [pathname, hash] of [
+    ["/s", ""],
+    ["/s", "#roster"],
+    ["/s", `#collection=1.${token}`],
+    ["/s", `#s=${token}x`],
+    ["/s", `#s=${token.slice(1)}`],
+    ["/s", `#s=${token.slice(0, 31)}!`],
+    ["/s", `#r=${token}`],
+    ["/t", `#r=${token}`],
+    ["/t", `#S=${token}`],
+    ["/r", `#s=${token}`],
+    ["/r", `#r=${token}&x=1`],
+    ["/", `#s=${token}`],
+    ["/teams", `#s=${token}`],
+    ["/contact", `#s=${token}`],
+  ])
+    assert.equal(reportTarget(pathname, hash), null, `${pathname}${hash}`);
+});
+
+test("a reference is only ever used for the link it was computed for", async () => {
+  const a = await ready("/t", teamShareFragment + token);
+  const b = reportTarget("/t", teamShareFragment + other)!;
+  assert.equal(
+    reportHref(a.target, a.state),
+    `/contact#ref=team-${sha(token)}`,
+  );
+  // The token changed: the previous link's reference is not shown while the new digest is pending.
+  assert.equal(reportHref(b, a.state), "/contact");
+  // Same token on another page is another link.
+  assert.equal(
+    reportHref(reportTarget("/s", hostedPrefix + token), a.state),
+    "/contact",
+  );
+  // The route left the shared page.
+  assert.equal(reportHref(reportTarget("/teams", ""), a.state), "/contact");
+  // A late completion for the old link, stored after the new one, still cannot label the new link.
+  const late: ReferenceState = { ...a.state };
+  assert.equal(reportHref(b, late), "/contact");
+  const settled = await ready("/t", teamShareFragment + other);
+  assert.equal(reportHref(b, settled.state), `/contact#ref=team-${sha(other)}`);
+});
+
+test("a failed digest is reported as unavailable, never as a reference", () => {
+  const target = reportTarget("/r", requestFragment + token)!;
+  assert.equal(
+    reportHref(target, { key: target.key, status: "failed" }),
+    "/contact#ref=unavailable",
+  );
+  assert.deepEqual(readReference("#ref=unavailable"), {
+    status: "unavailable",
+  });
 });
 
 test("the contact page accepts only a well-formed reference", () => {
   const hex = "a".repeat(64);
-  assert.equal(readReference(`#ref=request-${hex}`), `request-${hex}`);
+  assert.deepEqual(readReference(`#ref=request-${hex}`), {
+    status: "ready",
+    reference: `request-${hex}`,
+  });
   assert.equal(readReference(`#ref=other-${hex}`), null);
   assert.equal(readReference(`#ref=team-${hex.slice(1)}`), null);
   assert.equal(readReference(`#ref=team-${hex}<script>`), null);
   assert.equal(readReference(`#s=${token}`), null);
+  assert.equal(readReference(""), null);
 });

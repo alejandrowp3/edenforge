@@ -12,16 +12,17 @@ export default function PrivacyPage() {
   return (
     <PolicyPage
       title="Privacy notice"
-      lead="EdenForge is a free fan-made companion for Another Eden, run by one person as a public beta. This page says what the site stores, where, and what other people can see. It describes how the site works today, not promises about the future."
+      lead="EdenForge is a free fan-made companion for Another Eden, run by one person as a public beta. This page describes in plain words what the site stores, where, and what other people can see, as it works today. It is not a legal compliance statement and makes no promises about the future."
     >
       <PolicySection id="guest" title="Using EdenForge as a guest">
         <p>
           Without signing in, your collection, your teams, your view settings
           and your theme are saved in <strong>this browser only</strong>, in its
-          local storage. They are not sent to EdenForge. Clearing the
-          browser&rsquo;s site data removes them, and nobody can restore them
-          for you, so use <strong>Export</strong> in Collection and{" "}
-          <strong>Back up</strong> in Team Builder if they matter to you.
+          local storage. EdenForge receives them only if you later sign in and
+          choose to import or publish them. Clearing the browser&rsquo;s site
+          data removes them, and nobody can restore them for you, so use{" "}
+          <strong>Export</strong> in Collection and <strong>Back up</strong> in
+          Team Builder if they matter to you.
         </p>
         <p>
           A guest can create a collection snapshot link. That link contains the
@@ -41,12 +42,16 @@ export default function PrivacyPage() {
         <ul>
           <li>
             EdenForge reads your account ID, name and email to show you who is
-            signed in. Its own tables store <strong>only the account ID</strong>
-            ; your name, email and picture are not copied into them.
+            signed in. Its own database tables store{" "}
+            <strong>only the account ID</strong>; your name, email and picture
+            are not copied into them.
           </li>
           <li>
-            Staying signed in uses cookies that are necessary for that purpose.
-            There are no advertising or analytics cookies.
+            Staying signed in uses cookies set for that purpose; one of them
+            holds your session details, including name and email, for a short
+            time. EdenForge sets no advertising or analytics cookies. Google and
+            Neon Auth may set their own cookies on their own sites while you
+            sign in.
           </li>
           <li>
             Signing out ends the session in this browser. It does not delete
@@ -72,8 +77,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             Short technical records that make saving reliable: records of recent
-            commands, kept for up to seven days so a retry is not applied twice,
-            and daily counters that enforce usage limits.
+            commands, valid for up to about seven days so a retry is not applied
+            twice and cleared after that when the feature is next used, and
+            daily counters that enforce usage limits.
           </li>
         </ul>
         <p>
@@ -133,12 +139,14 @@ export default function PrivacyPage() {
       <PolicySection id="providers" title="Who processes the data">
         <ul>
           <li>
-            <strong>Vercel</strong> hosts the site and the character artwork
-            and, like any host, handles your IP address and request details to
-            deliver pages and limit abuse.
+            <strong>Vercel</strong> hosts the site and the character artwork.
+            Like any host it receives your IP address and request details, uses
+            them to deliver pages and limit abuse, and keeps its own operational
+            logs.
           </li>
           <li>
-            <strong>Neon</strong> hosts the database and the sign-in service.
+            <strong>Neon</strong> hosts the database and the sign-in service,
+            and keeps its own operational records.
           </li>
           <li>
             <strong>Google</strong> signs you in, and provides YouTube when you
@@ -146,10 +154,12 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          EdenForge itself uses your IP address only in memory, briefly, to
-          limit how fast shared links can be opened. It does not store it, and
-          it does not run analytics, advertising or tracking. Its own error logs
-          record a fixed event name and nothing about you.
+          Each of them handles that information under its own policies and
+          retention periods, which EdenForge does not control. EdenForge&rsquo;s
+          own code uses your IP address only in memory, briefly, to limit how
+          fast shared links can be opened; it does not write it to its database
+          or to the messages it logs. EdenForge has added no analytics,
+          advertising or tracking tools.
         </p>
       </PolicySection>
 
@@ -190,20 +200,22 @@ export default function PrivacyPage() {
           </li>
           <li>
             You can export your collection as a file, and back up teams saved in
-            the browser. There is no export yet for Cloud teams, requests or
-            proposals; you can ask for a copy through{" "}
-            <Link href="/contact">Contact</Link>.
+            the browser. There is no export for Cloud teams, requests or
+            proposals, and no established procedure for providing a copy of
+            them; you can ask through <Link href="/contact">Contact</Link> and
+            the owner will say what is possible.
           </li>
           <li>
             <strong>
               There is no &ldquo;delete my account&rdquo; button yet.
             </strong>{" "}
             To delete your account, ask through{" "}
-            <Link href="/contact">Contact</Link>. The owner first confirms
-            privately that the account is yours, then removes your Cloud data
-            and your sign-in record by hand. A one-way fingerprint of the
-            account ID is kept so that an old session cannot bring the data
-            back. This is a manual process without a fixed turnaround.
+            <Link href="/contact">Contact</Link>. Once the owner is satisfied
+            the request comes from the account&rsquo;s holder, your Cloud data
+            and your sign-in record are removed by hand. A one-way fingerprint
+            of the account ID is kept so that an old session cannot bring the
+            data back. This is a manual process without a fixed turnaround, and
+            copies can remain in backups for a while, as described above.
           </li>
           <li>
             Copies other people saved, files you exported and guest snapshot

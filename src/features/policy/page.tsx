@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Shown on every policy page. Change it whenever the wording of any of them changes. */
-export const policyUpdated = "12 December 2026";
+export const policyUpdated = "13 December 2026";
 
 export function PolicyPage({
   title,

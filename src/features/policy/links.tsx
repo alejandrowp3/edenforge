@@ -7,6 +7,10 @@ export const policyPages = [
   { href: "/contact", label: "Contact" },
 ] as const;
 
+/** Text links with the touch target the public pages are audited for: 44px below `lg`, 36px above. */
+export const policyLink =
+  "inline-flex min-h-11 items-center rounded-sm px-1.5 underline-offset-2 hover:text-text hover:underline lg:min-h-9";
+
 /** Navigation between the policy pages themselves. The shell and shared pages use `PolicyFooter`. */
 export function PolicyLinks({ className }: { className?: string }) {
   return (
@@ -18,11 +22,7 @@ export function PolicyLinks({ className }: { className?: string }) {
       )}
     >
       {policyPages.map((page) => (
-        <Link
-          key={page.href}
-          href={page.href}
-          className="rounded-sm px-1.5 py-1.5 underline-offset-2 hover:text-text hover:underline"
-        >
+        <Link key={page.href} href={page.href} className={policyLink}>
           {page.label}
         </Link>
       ))}

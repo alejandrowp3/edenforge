@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { hostedPrefix, shareToken } from "../collection/hosted-share.ts";
+import { readRequestToken } from "../strategy-requests/api.ts";
+import { readShareToken } from "../team-sharing/api.ts";
 
-/** The public issue tracker: the channel the operations documents already name for requests to the owner. */
+/** The public issue tracker. Everything written there is public: bugs and suggestions only. */
 export const issueTracker = "https://github.com/alejandrowp3/edenforge/issues";
 
 /**
- * The owner's contact address, once the owner has set one. There is deliberately no default: until
- * `EDENFORGE_CONTACT_EMAIL` holds a valid address the pages offer the issue tracker only and print no address.
+ * The owner's private contact address, once the owner has set one. There is deliberately no default: until
+ * `EDENFORGE_CONTACT_EMAIL` holds a valid address the pages print no address and say no private channel exists.
  */
 export function contactEmail(
   value: string | undefined = process.env.EDENFORGE_CONTACT_EMAIL,
@@ -16,45 +19,78 @@ export function contactEmail(
 
 export const reportKinds = ["collection", "team", "request"] as const;
 export type ReportKind = (typeof reportKinds)[number];
+export type ReportTarget = { kind: ReportKind; token: string; key: string };
 
-const linkToken = /^#[sr]=([A-Za-z0-9_-]{32})$/;
-const reference = /^#ref=(collection|team|request)-([a-f0-9]{64})$/;
-
-/** The public page a path belongs to, or null anywhere else. */
-export function reportKind(pathname: string): ReportKind | null {
-  return pathname === "/s"
-    ? "collection"
-    : pathname === "/t"
-      ? "team"
-      : pathname === "/r"
-        ? "request"
-        : null;
-}
-
-/** The link token in a shared page's fragment. Guest snapshot links carry data instead and have none. */
-export function linkTokenOf(hash: string): string | null {
-  return linkToken.exec(hash)?.[1] ?? null;
+/**
+ * The hosted link a location points at, read with each feature's own fragment parser so the grammar cannot
+ * drift from the pages themselves. Guest snapshot links carry data instead of a token and have no target.
+ */
+export function reportTarget(
+  pathname: string,
+  hash: string,
+): ReportTarget | null {
+  const kind: ReportKind | null =
+    pathname === "/s"
+      ? "collection"
+      : pathname === "/t"
+        ? "team"
+        : pathname === "/r"
+          ? "request"
+          : null;
+  if (!kind) return null;
+  const token =
+    kind === "team"
+      ? readShareToken(hash)
+      : kind === "request"
+        ? readRequestToken(hash)
+        : hash.startsWith(hostedPrefix) &&
+            shareToken.test(hash.slice(hostedPrefix.length))
+          ? hash.slice(hostedPrefix.length)
+          : null;
+  return token ? { kind, token, key: `${kind}:${token}` } : null;
 }
 
 /**
  * A report reference is the SHA-256 of the link token: enough for the owner to find the link, useless for
- * opening it. It is computed in the browser, so the token itself never leaves the reader's device.
+ * opening it. It is computed in the browser, so reporting sends the token nowhere.
  */
-export async function reportReference(
-  kind: ReportKind,
-  token: string,
-): Promise<string> {
+export async function reportReference(target: ReportTarget): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(token),
+    new TextEncoder().encode(target.token),
   );
   const hex = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-  return `${kind}-${hex}`;
+  return `${target.kind}-${hex}`;
 }
 
-export function readReference(hash: string): string | null {
+/** What the footer knows about one target. `key` ties the answer to the link it was computed for. */
+export type ReferenceState =
+  | { key: string; status: "ready"; reference: string }
+  | { key: string; status: "failed" };
+
+/** Where the report link leads. A reference computed for any other link is never used. */
+export function reportHref(
+  target: ReportTarget | null,
+  state: ReferenceState | null,
+): string {
+  if (!target || state?.key !== target.key) return "/contact";
+  return state.status === "ready"
+    ? `/contact#ref=${state.reference}`
+    : `/contact#ref=${unavailableReference}`;
+}
+
+export const unavailableReference = "unavailable";
+const reference = /^#ref=(collection|team|request)-([a-f0-9]{64})$/;
+
+export type ReadReference =
+  { status: "ready"; reference: string } | { status: "unavailable" } | null;
+
+export function readReference(hash: string): ReadReference {
+  if (hash === `#ref=${unavailableReference}`) return { status: "unavailable" };
   const match = reference.exec(hash);
-  return match ? `${match[1]}-${match[2]}` : null;
+  return match
+    ? { status: "ready", reference: `${match[1]}-${match[2]}` }
+    : null;
 }

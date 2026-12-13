@@ -107,8 +107,9 @@ export default function GuidelinesPage() {
           If you see something that breaks these rules, go to{" "}
           <Link href="/contact">Contact</Link>. Shared pages have a{" "}
           <strong>Report or contact</strong> link at the bottom that takes you
-          there with a reference for that page, so you do not need to copy or
-          post the link.
+          there with a reference for that page, so you do not need to copy the
+          link. Reports go to the owner privately; please do not post them in
+          public.
         </p>
       </PolicySection>
     </PolicyPage>

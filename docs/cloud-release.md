@@ -13,11 +13,21 @@ Vercel documents one fixed-window rate-limit rule per Hobby project with IP and 
 
 ## Account deletion
 
-Users can open a GitHub issue asking for a private account-deletion contact. They should leave email addresses, account IDs and credentials out of the public issue. The operator verifies account control over the private channel, then identifies the exact Auth user ID and verifies that the direct database and Auth branch match.
+Users ask through the private address on `/contact` (see Contact address below). The public issue tracker is for bugs and suggestions only and is never used for account requests. There is no fixed identity-verification procedure yet: the operator has to be satisfied, by email, that the request comes from the account's holder, then identifies the exact Auth user ID and verifies that the direct database and Auth branch match.
 
 1. Run `pnpm db:purge-account <auth-user-id> <direct-database-host> <database-name>` with the migration owner. The transaction fences new application requests, removes the account's shares, collection and revision, and leaves a one-way digest of the account ID to block stale sessions.
 2. Run `neon neon-auth user delete <auth-user-id> --project-id <project-id> --branch <branch-id>` under the operator's scoped Neon CLI login. This provider step is separate from the application transaction. If it fails, the fence remains active and rerunning the application purge is safe. Use [Neon's managed user deletion](https://neon.com/docs/cli/neon-auth#user-delete) to finish the identity step. An already absent identity satisfies it after verification.
 3. Verify that old hosted links return the generic unavailable response and existing sessions cannot access private endpoints. Previously downloaded exports, legacy self-contained links, guest copies and visitor copies remain outside the operator's control. Encrypted backups and Neon restore history can still contain older rows until their retention expires. Protect restores while replaying the deletion ledger. After each deletion or link revocation of concern, run `pnpm db:ledger` and store the new ledger with the backups.
+
+## Contact address
+
+The policy pages (`/privacy`, `/guidelines`, `/contact`) publish no address by default. Until the owner sets one, `/contact` says that no private channel exists, so reports about content, privacy questions and deletion requests have nowhere to go. Do this before A0 is released to Production:
+
+1. Create a dedicated support mailbox that the owner reads. Do not use a personal address.
+2. In the Vercel project, add `EDENFORGE_CONTACT_EMAIL` for the Production environment with that address as its value (and for Preview if previews should show it). It is not a secret; it is printed on a public page.
+3. Redeploy. `/contact` is a static page, so the value is read at build time and a change needs a new deployment.
+4. Open `/contact` on the deployment and confirm the address appears as a mail link under "Private email" and that the "not available yet" sentence is gone. A value that is not a valid address is ignored and the page stays in the "not available yet" state.
+5. Set the same page (`/privacy`) as the privacy policy link on the Google OAuth consent screen.
 
 ## Development regressions
 
