@@ -29,14 +29,14 @@ playwright-cli -s=edenforge close
 
 ## Infrastructure and testing cost
 
-These rules are mandatory.
+These rules are mandatory for every development agent and session.
 
 - Local-first testing is mandatory.
 - Use PostgreSQL 17 in Docker for ordinary database integration tests.
 - Use remote Neon only when the behavior being tested genuinely depends on Neon infrastructure or managed authentication.
 - Production exists to serve players.
 - Production testing is limited to explicitly authorized, minimal release smoke tests.
-- No autonomous creation of Neon projects, branches, databases, snapshots or synthetic cloud accounts.
+- No autonomous creation of Neon projects, branches, remote databases, snapshots or synthetic cloud accounts.
 - No paid upgrades without owner authorization.
 - Before an authorized remote test, document its scope, necessity, expected storage, network transfer, compute consumption and cleanup plan.
 - Verify cleanup after every remote test.
