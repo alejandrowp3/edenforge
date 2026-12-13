@@ -248,6 +248,8 @@ Every statement in this series falls into one of four classes. Nothing in the fo
 
 **Recovery was not experimentally verified.** No restore, rollback, reconciliation or capability-5 migration has been run on any database. Everything said about them is design. F-ADMIN-01 stays open for that reason.
 
+Two later review conditions qualify sections 5 and 6 of this document. **F48-01:** the claim in section 6 that the read-only dashboard is "feasible and safe at capability 4" holds only if the compatibility and authority conditions in the A1-R plan, section 12, are demonstrated; an unchanged capability number is not evidence. **F48-02:** section 5 must be read with the three states defined in the recovery proposal, section 6; the held restore does not prevent the loss of an action committed after the last independent export.
+
 The experiment used the QA branch's owner role. Whether Production's owner role has the same attributes is unknown until the catalog query in the A1-R plan (section 8) is authorized and run.
 
 ## 13. Owner decisions and accepted contract additions (2026-12-13)

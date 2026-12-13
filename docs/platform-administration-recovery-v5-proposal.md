@@ -2,7 +2,7 @@
 
 Status: 2026-12-13. Planning only. No experiment, migration or database access. **Recovery has not been experimentally verified**: nothing in this document has been run, and no branch may be provisioned or rehearsal started before separate authorization (section 4). F-ADMIN-01 remains **open** until the rehearsal in section 3 has been run and independently reviewed. Owner decision R1 adopts capability 5 and recovery v5 as the preferred architecture, conditional on that evidence.
 
-Base: `platform-administration-experiments.md` section 5. This document restates the contract as testable requirements and proposes one bounded rehearsal.
+Read section 6 first: it defines the three states an administrative action can be in (committed, independently preserved, reconciled) and what no mechanism here can guarantee. Base: `platform-administration-experiments.md` section 5. This document restates the contract as testable requirements and proposes one bounded rehearsal.
 
 ## 1. Recovery contract (requirements)
 
@@ -22,7 +22,7 @@ Stated limits, not to be worded away:
 
 - Custody is as current as the copy presented. A correctly signed but stale custody file makes an older state look latest (`docs/strategy-requests-recovery.md:21`). v5 inherits this; the sequence mark does not fix it.
 - A provider-level restore (Neon history or branch) bypasses the application's restore command entirely and returns the database, including capability, state flags and administrators, as of that moment. The held state does not apply to it. The runbook must treat a provider restore as an older cut: isolate, reconcile against custody, then expose.
-- The interval between an action committing and its export is unprotected by construction.
+- The interval between an action committing and its export is unprotected by construction. The held restore does not change that (section 6).
 
 ## 2. Sequence of work (no dates; each step returns for review)
 
@@ -86,3 +86,39 @@ Nothing below is authorized yet. The request, when the owner is ready to conside
 1. Authorize the rehearsal as proposed in section 4, once the prototype code has been reviewed.
 2. Confirm the operating rule "export after each moderation session" and who holds custody.
 3. Accept or reject the stated limits in section 1 as residual risk.
+
+## 6. What "recorded" means: three states of an administrative action (F48-02)
+
+Review condition, accepted. The contract in section 1 uses these three states and never treats one as another.
+
+| State                               | Meaning                                                                                                                                            | What it survives                                                                               | What it does not survive                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1. **Committed**                    | The transaction that applied the action and wrote its audit row has committed in the live database                                                 | An application crash, a redeploy, a rollback to the bridge build                               | Loss of the database, or any restore to a point before the commit                                    |
+| 2. **Independently preserved**      | The action is inside a signed export or a verified cut that is held outside the database, **and** custody's mark has been advanced to its sequence | Loss or restore of the database, provided the artifact and a current custody file both survive | Loss of the artifact; a custody file older than the action (the action is then invisible, see below) |
+| 3. **Reconciled after restoration** | On a restored installation, state has been brought up to custody's mark and the hold has been cleared by the reconcile command                     | —                                                                                              | It covers only actions that reached state 2                                                          |
+
+What each mechanism does and does not establish:
+
+- **A signature proves who produced an artifact. It does not prove freshness or completeness.** A correctly signed export can be old, and can be the newest one available without being the newest one made.
+- **Freshness comes only from custody's mark**, and custody is as current as the copy presented. A stale but correctly signed custody file makes an older state look latest. v5 inherits this from v4.
+- **Completeness is only ever "up to sequence N".** Nothing can show that no action exists after N.
+- **The held restore does not remove the gap between states 1 and 2.** It guarantees one thing: a restored installation does not open until it has reached the highest sequence custody knows. An action that was committed but never preserved is unknown to custody; the installation will reconcile and open without it, correctly by its own rules. That action is lost. The hold makes losses up to custody's mark impossible to overlook; it does nothing for losses beyond it.
+
+### Ways to shorten the gap, without a new external service
+
+| Option                                                                                                                                         | Gap between commit and preservation                                                                                   | Operational burden                        | Risk it adds                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Export after each moderation session, by CLI on the trusted machine                                                                         | The session, plus however long until the owner is at that machine. Actions are taken in a browser, possibly elsewhere | One command per session; depends on habit | None new. A forgotten export is silent unless the interface shows it                                                                                                                                                                                    |
+| B. Scheduled export from the trusted machine                                                                                                   | The interval, while the machine is on                                                                                 | Low once set up                           | The migration-owner credential and the signing key sit on a machine running unattended jobs. A wider exposure than today                                                                                                                                |
+| C. Synchronous write to a second store inside the admin action                                                                                 | None                                                                                                                  | —                                         | Needs a store outside the database, which is a new service; and every admin action then fails when that store is down. **Ruled out** by the constraint                                                                                                  |
+| D. Provider history as a first resort                                                                                                          | None for commit capture: every commit is in the provider's log at once                                                | None                                      | Not independent: same provider and account. Short window (about six hours on the current plan). A provider restore returns outdated authority and is not held (section 1, stated limits). It is a convenience, not preservation in the sense of state 2 |
+| E. A receipt the owner keeps: after each action the interface shows sequence, action, target and time, to be pasted into the operations record | None for the record; it is not machine-verifiable                                                                     | A few seconds per action                  | It cannot be reconciled automatically. It is what makes the documented exit, re-entering actions by hand, possible at all                                                                                                                               |
+
+Assessment, as a proposal for the owner:
+
+- With one owner acting as the only administrator and a small beta, administrative actions are expected to be few. The exposure of option A is therefore a handful of actions, each of which E allows the owner to re-enter. That is a cost in effort and delay, not an unbounded loss, **provided E is actually kept**.
+- Recommended: **A as the rule, E as its safety net, and the interface showing the number and age of unexported actions** so a missed export is visible. D is noted as a quicker route back when the database is damaged but the provider is intact; it must not be counted as preservation.
+- B is not recommended while the credential and key would have to live in an unattended job.
+- If volume or the number of administrators grows, this choice should be reopened before then, not after a loss.
+
+This remains conditional on prototype review and a separately authorized disposable rehearsal (section 4). Rehearsal case R-10 exists to demonstrate the loss, not to show protection from it.

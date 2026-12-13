@@ -1,12 +1,13 @@
 # EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
 
-Status: 2026-12-13 (handoff finalized for independent review; query hardened and its fields explained). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+Status: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
 
 ## 1. Scope
 
 A signed-in owner opens `/admin` and sees aggregate counts. That is all.
 
-- Capability stays 4. Recovery stays v4. The player runtime role `edenforge_runtime`, its grants and every existing function are unchanged.
+- Capability stays 4 and recovery stays v4, **provided the compatibility conditions in section 12 are demonstrated**. An unchanged capability number is not evidence of compatibility.
+- To be shown, not assumed: the player runtime role `edenforge_runtime`, its grants and every existing function stay exactly as they are.
 - No mutation endpoint, no sanction, no link or content restriction, no account list, no content, no email or name, no unrestricted SQL, no analytics infrastructure, no per-user activity tracking.
 
 ## 2. Security boundaries
@@ -113,9 +114,9 @@ Compatibility with existing tooling, to assert in tests rather than assume:
 - `db:verify` is extended: the new role's attributes and grants, PUBLIC execute absent, forced RLS on `administrators`, runtime grants byte-identical to before.
 - Capability-5 work later adopts `administrators` unchanged and keeps it out of the cut (experiments, section 5).
 
-## 8. Production catalog prerequisite — query for approval
+## 8. Production catalog prerequisite — query and observed result
 
-**Not executed.** Not run against Production or any other database by this session; syntax is unverified until the owner runs it. To be run once by the owner, as the migration owner on the Production direct endpoint, after separate authorization.
+**Executed once, with the owner's approval, on 2026-12-13.** The result is at the end of this section. Before that, its syntax was checked on the empty `main` branch of the QA project, also in a read-only transaction.
 
 It reads only system catalogs (`pg_roles`, `pg_auth_members`, `pg_namespace`, `pg_class`, `pg_attribute`) and privilege-inquiry functions. It reads no row of any `edenforge` or `neon_auth` table, no account record, credential, session or player content, and not `pg_authid`.
 
@@ -181,6 +182,32 @@ It returns one row of booleans, role names, one count and one type name. If the 
 
 Expected for A1-R to proceed as planned (the QA values, experiment S0 and E1.2): `rolsuper` false, `rolbypassrls` true, `rolcreaterole` true, `edenforge_tables_not_owned` 0, the four `auth_*` privilege columns true, `auth_user_id_type` `uuid`, `admin_role_exists` false.
 
+### Observed result (Production, 2026-12-13)
+
+How it was run: through the Neon connector, as the database owner role on the Production branch's read-write compute and database named in `docs/release-2.0-runbook.md`, inside one transaction whose first statement was `SET TRANSACTION READ ONLY`; the transaction reported `transaction_read_only = on`. Nothing was written. No table of `edenforge` or `neon_auth` was read. The connector does not show whether it reached the compute through its direct or its pooled host.
+
+| Field                                             | Production                                                 | QA (experiment)                                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `same_login`                                      | true                                                       | true                                                                                              |
+| `rolsuper`                                        | false                                                      | false                                                                                             |
+| `rolbypassrls`                                    | **true**                                                   | true                                                                                              |
+| `rolcreaterole`                                   | true                                                       | true                                                                                              |
+| `rolcreatedb`, `rolreplication`                   | true, true                                                 | true, true                                                                                        |
+| `rolinherit`, `rolcanlogin`                       | true, true                                                 | true, true                                                                                        |
+| `member_of`                                       | the provider's superuser group **and `edenforge_runtime`** | the provider's superuser group (checked on the empty `main` branch, where no runtime role exists) |
+| `edenforge_schema_owner`                          | the owner role                                             | —                                                                                                 |
+| `edenforge_tables_not_owned`                      | 0                                                          | —                                                                                                 |
+| `auth_schema_owner`                               | `neon_auth` (provider-managed)                             | same                                                                                              |
+| `auth_schema_usage`, `auth_user_select`           | true, true                                                 | true, true                                                                                        |
+| `auth_user_id_select`, `auth_user_created_select` | true, true                                                 | true, true                                                                                        |
+| `auth_user_id_type`                               | `uuid`                                                     | `uuid`                                                                                            |
+| `admin_role_exists`                               | false                                                      | false                                                                                             |
+| `server_version`                                  | 17.12                                                      | 17.12                                                                                             |
+
+What this establishes: the Production owner role has the attributes the plan depends on, the same as in the experiment. What it does not establish: anything about behaviour. No function was created or called on Production.
+
+One thing to carry into the design: **the owner role is a member of `edenforge_runtime`.** PostgreSQL 16 and later make the creating role a member of each role it creates, with the admin option. The same will happen for `edenforge_admin`. This does not give either login role anything, since membership runs from owner to created role and not the reverse, and `db:verify` already asserts the runtime role has no memberships. But two consequences need a test rather than an assumption: `admin_actor()` must compare `session_user`, never role membership, because the owner would pass a membership test; and the catalog assertions for the new role must expect the owner as a member and nobody else.
+
 If `rolbypassrls` is false, owner-owned SECURITY DEFINER aggregates over forced-RLS player tables would silently count zero rows; the plan then changes (explicit aggregate policies for the definer, or counts from the owner CLI only) and returns for review before any migration.
 
 ## 9. Tests and review boundary
@@ -195,7 +222,7 @@ Optional stopgap, unchanged from the experiments document: an operator CLI print
 
 ## 10. Claude Design handoff — A1-R
 
-Final for independent review. Standalone: it can be sent without the rest of this document. Synthetic data only. Do not implement.
+The prompt to paste into Claude Design, asking for three visual directions, is `platform-administration-a1r-design-prompt.md`. This section is the specification it was derived from. Final for independent review. Standalone: it can be sent without the rest of this document. Synthetic data only. Do not implement.
 
 **Hard rules.** No real numbers, names, emails or account ids. No metric that implies activity (active users, sessions, visits, retention, traffic). No control that changes anything.
 
@@ -227,7 +254,42 @@ Final for independent review. Standalone: it can be sent without the rest of thi
 
 ## 11. Open decisions
 
-1. Approve running the section 8 query on Production (owner runs it).
+1. Done: the section 8 query was approved and run; result in section 8.
 2. Whether the not-signed-in state shows a sign-in prompt or also a 404.
 3. Whether to build the S0 CLI stopgap first.
 4. Whether administrator grants should carry an expiry to bound stale authority after a provider-level restore.
+
+## 12. Compatibility and authority conditions (F48-01)
+
+Review condition on this plan, accepted. **Keeping the capability number at 4 does not by itself make the migration compatible.** The capability check protects against runtimes and tools that do not know a capability; it says nothing about an additive migration that every existing component must tolerate. Each item below is a condition for implementation acceptance. None has been demonstrated. "Read" means read in source at `872cf04`; it is a reason to expect a result, not the result.
+
+| #   | Must be demonstrated                                                                                                                                                                                                                                                                                                                                  | What is known today                                                                                                                                                                                                                    | How to demonstrate                                                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Migration journal.** The new migration is the next journal entry; the deployed player build, `db:migrate`, `db:verify` and the recovery tools accept a database whose journal is one entry longer than they were built with                                                                                                                         | Read: several tools and tests read the journal (`scripts/verify-database.ts`, the recovery and rollback integration tests, the disposable guards). Whether any of them pins the exact entry count or last tag has **not** been checked | Run each against a disposable database with the migration applied, using the current `main` build of the tool                                                    |
+| 2   | **`db:verify`.** The existing script still passes unchanged, and the extended script asserts the new objects                                                                                                                                                                                                                                          | Read: it checks a fixed list of tables and functions, the runtime role's attributes and that the runtime role has no memberships. It does not appear to fail on an unknown table, role or function. Unconfirmed                        | Run the unmodified script, then the extended one                                                                                                                 |
+| 3   | **Backup and empty-target check.** A v4 backup of the migrated database succeeds; a restore into a freshly migrated target passes the empty-target check and leaves `administrators` empty                                                                                                                                                            | Read: the table lists are hard-coded and unknown tables are skipped (`sharing-recovery.ts:45-52, 792-804`). A new _role_ and new _functions_ in the target are not covered by anything read so far                                     | Backup, restore and compare on disposable databases                                                                                                              |
+| 4   | **Runtime compatibility.** The existing player deployment, unchanged, behaves identically against the migrated database                                                                                                                                                                                                                               | Expected, because nothing it calls changes. Not shown                                                                                                                                                                                  | The existing integration suites and browser checks against the migrated disposable database, with the current `main` build                                       |
+| 5   | **Rollback.** Rolling the deployment back to the current player build leaves a working installation and no reachable admin surface                                                                                                                                                                                                                    | Read: older builds have no `/admin` route. The admin role and its connection variable would remain configured                                                                                                                          | Deploy-rollback rehearsal on a Preview against a disposable database; confirm the admin variable can be removed without a redeploy of the player build mattering |
+| 6   | **Account purge.** `db:purge-account` still completes and verifies, and removes the account's `administrators` row                                                                                                                                                                                                                                    | Read: purge uses fixed table lists (`account-lifecycle.ts`, `team-sharing/purge.ts`). The new table is in none of them until this increment adds it                                                                                    | Purge an administrator account and a non-administrator account; assert both outcomes                                                                             |
+| 7   | **Runtime grants unchanged.** `edenforge_runtime` has exactly the privileges it has today, including through PUBLIC                                                                                                                                                                                                                                   | Functions are executable by PUBLIC by default, so one missed `REVOKE` would grant the runtime role an admin function                                                                                                                   | Catalog comparison before and after the migration, role by role and function by function                                                                         |
+| 8   | **No accidental restoration of authority.** No migration, seed, restore step, environment variable or first-sign-in rule creates an administrator                                                                                                                                                                                                     | By design. Application-level and provider-level restores differ; see below                                                                                                                                                             | Assert an empty table after every restore path that is rehearsed; inspect the migration                                                                          |
+| 9   | **Authority follows account deletion.** `admin_actor()` refuses an actor whose digest is in `edenforge.account_deletions`, even if a live `administrators` row exists                                                                                                                                                                                 | Proposed here; not in the experiment. The player path already performs the equivalent check in `withCollectionSession`                                                                                                                 | Grant, purge without removing the row (simulated), call: refused                                                                                                 |
+| 10  | **Denial in recovery and maintenance states.** `admin_actor()` refuses unless the control row reports capability 4 and state `ready`. In `disabled`, `fenced` and `restore-blocked` every admin function is refused, and in a held or fenced installation the dashboard is unavailable rather than showing counts from a database that is not serving | Proposed here; not in the experiment, whose functions did not read the control row                                                                                                                                                     | One call per state on a disposable database                                                                                                                      |
+
+Additions to section 3 that follow from rows 9 and 10: `admin_actor()` requires, in this order, the session user, READ COMMITTED, the control row at capability 4 and state `ready`, the transaction-local actor, a live `administrators` row, and no deletion record for that actor. The read is of `edenforge.account_deletions` by the definer; the guarded `deleted_accounts` view is for the runtime role only and is not used or worked around.
+
+### Two kinds of restore, which must not be confused
+
+|                             | Application-level v4 restore                                                                             | Provider-level point-in-time recovery                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| What it is                  | The repository's restore command writes a verified v4 artifact into a freshly migrated, empty target     | Neon history or a branch restored to a moment: the whole database as it was                                |
+| `administrators` afterwards | **Empty.** The table is outside the cut                                                                  | **As of that moment.** A since-revoked administrator is live again                                         |
+| Deletion records afterwards | Restored, and the deletion ledger is replayed                                                            | As of that moment: an account deleted later is no longer recorded as deleted                               |
+| Control state afterwards    | `disabled` or `restore-blocked`, so condition 10 refuses administration until the installation is opened | Whatever it was, typically `ready`: nothing holds the installation                                         |
+| Classification              | Absence of authority. Safe                                                                               | Restoration of outdated authority. Not safe by construction; handled only by the runbook step in section 7 |
+
+Conditions 8 to 10 close the first column. Nothing in the database can close the second, because a provider restore also restores whatever the database would check against.
+
+### Still a proposal
+
+The mechanism that binds the actor to one transaction (section 3) has not been tested anywhere. The experiment showed only that a session-level setting is honoured on a pooled connection, which is why a binding is needed. It is a condition of acceptance like the ten above.

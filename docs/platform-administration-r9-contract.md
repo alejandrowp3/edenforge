@@ -93,4 +93,28 @@ Bulk revocation, revoking by account, any restore or un-revoke, Strategy Request
 
 1. Decided: no `--from-link`; references and share ids only.
 2. Decided: an expired link may be revoked while its record exists.
-3. Still open: A `/r` equivalent of the report reference: `db:takedown-request` takes a request id, which a reporter cannot see. Mapping a reference to a request id needs a small migration-owner lookup; proposed as a follow-up, not part of R9.
+3. Specified in section 10: the lookup from a Strategy Request report reference to a request id.
+
+## 10. Strategy Request lookup by report reference (specification)
+
+`db:takedown-request` takes a request id, which a reporter never sees. The shared page gives them a report reference instead (`request-<64 hex>`). This lookup connects the two. It is specified here and is not part of the revocation command.
+
+```
+pnpm db:find-request <report-reference> <direct-host> <database>
+```
+
+| Property    | Contract                                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Who         | Migration owner, direct host, trusted machine, the same host-and-database confirmation as the other operator commands. No web route, no runtime-role path, no grant, no migration                            |
+| Input       | `request-<64 lowercase hex>` or the bare 64 hex. A `collection-` or `team-` reference, a UUID, a URL, a token or a prefix is refused before a connection opens                                               |
+| Transaction | One, `READ ONLY`, READ COMMITTED. It cannot write, so it needs no fence, account lock or maintenance capability and it is safe in every control state                                                        |
+| Query       | One equality match on `strategy_requests.token_digest`, which is the SHA-256 of the request token (`strategy-requests/crypto.ts:30-34`). At most one row. No list, no pattern, no join to content            |
+| Output      | One line: the request id and its status (open, closed, expired). **Nothing else**: no owner or account digest, title, description, constraints, videos, snapshot, proposal or token digest                   |
+| Not found   | Its own outcome with a non-zero exit code. A deleted request, a mistyped reference and a reference made before the owner replaced the link all look the same. The command says so rather than guessing which |
+| Then        | The operator passes the id to `db:takedown-request <id> <close\|delete>`, unchanged. The lookup takes no action on the request                                                                               |
+
+To verify at implementation, not assumed here:
+
+- Whether a link replacement keeps the previous digest anywhere. Replacement rotates the digest (`0015:553-558`); if the old one is not retained, a reference captured before the replacement returns not found, and the report then needs another route (the reporter reopens the current link, if they still can).
+- That the status shown matches what the takedown command will find a moment later; the lookup holds no lock, so the two are separate reads and the takedown remains authoritative.
+- Output discipline: assert that stdout and stderr contain no digest and nothing beyond the id and status.
