@@ -130,10 +130,10 @@ export function ProgressRecord({
         <dt>Stellar eligibility</dt>
         <dd>
           {form.stellar === true
-            ? "Available"
+            ? "Listed as eligible"
             : form.stellar === false
-              ? "Unavailable"
-              : "Not verified yet"}
+              ? "Listed as not eligible"
+              : "Not listed yet"}
         </dd>
         {form.portrait && (
           <>
@@ -215,7 +215,7 @@ export function ProgressRecord({
                   <option value="true">
                     {form.stellar === true
                       ? "Awakened"
-                      : "Awakened (recorded, not confirmed)"}
+                      : "Awakened (recorded, not listed)"}
                   </option>
                 )}
               </select>
@@ -244,7 +244,7 @@ export function ProgressRecord({
                     ? "Awakened (player-reported)"
                     : form.stellar === false
                       ? "Awakened (player-reported; the catalog lists none)"
-                      : "Awakened (player-reported; eligibility not confirmed)"
+                      : "Awakened (player-reported; eligibility not listed)"
                   : progress.stellar === false
                     ? "Not awakened (player-reported)"
                     : absent("stellar")}

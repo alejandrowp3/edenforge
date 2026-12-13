@@ -74,24 +74,28 @@ export default function CreditsPage() {
         </ul>
       </PolicySection>
 
-      <PolicySection id="accuracy" title="What is confirmed and what is not">
+      <PolicySection id="accuracy" title="What the catalog lists and what has been checked">
         <ul>
           <li>
-            <strong>Stellar Awakening</strong> can be recorded on{" "}
-            {facts.stellarOffered} forms. {facts.stellarQuoted} of them have the
-            official announcement quoted in the catalog records; the rest come
-            from earlier catalog work and have not been checked again one by one.
+            <strong>Stellar Awakening:</strong> the catalog lists{" "}
+            {facts.stellarOffered} Stellar-eligible forms.{" "}
+            {facts.stellarQuoted} of them have an official announcement quoted in
+            the current evidence records. The other entries come from earlier
+            catalog work and have not been individually reverified.
           </li>
           <li>
-            For {facts.stellarUnknown} forms, Stellar Awakening is{" "}
-            <strong>not confirmed</strong>. That means unknown, not unavailable.
+            For {facts.stellarUnknown} forms, no eligibility is{" "}
+            <strong>listed yet</strong>. That means unknown, not unavailable.
           </li>
           <li>
             Star ranks, elements, weapons, armour and personality tags can be
             missing, partial or wrong. They have not all been verified.
           </li>
         </ul>
-        <p>Check the game itself before spending resources on a character.</p>
+        <p>
+          The catalog is still under review. Check the game itself before
+          spending resources on a character.
+        </p>
       </PolicySection>
 
       <PolicySection id="official" title="Official sources">
@@ -110,9 +114,12 @@ export default function CreditsPage() {
           <a href="https://anothereden.wiki/" rel="noreferrer">
             Another Eden Wiki
           </a>
-          , written by its community contributors, was also consulted during
-          research to find gaps and mistakes. The catalog does not include a
-          dataset copied from it.
+          , written by its community contributors, was consulted during
+          research to find discrepancies in the catalog, including by
+          assistant-driven reading and queries. Automated and assistant-driven
+          access has been suspended pending clarification of what the wiki
+          allows. EdenForge claims no permission or endorsement from the wiki,
+          and no data licence has been agreed.
         </p>
         <p>
           AI assistants helped build EdenForge and gather research. What an AI
