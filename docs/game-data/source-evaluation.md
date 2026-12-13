@@ -59,7 +59,30 @@ Everything sent to the wiki on 2026-12-13 in the second pass, all from the owner
 | 22    | `action=query&prop=revisions\|info` for three titles                                                                                                | 3                         |
 | 23    | `robots.txt` (three times)                                                                                                                          |                           |
 
-The wiki rows were compared with the catalog inside the browser tab and then deleted from it. Only the difference report and the small samples below left the browser. Nothing was written to the repository except `catalog-discrepancies.json`. No recurring or scheduled query exists.
+The wiki rows were compared with the catalog inside the browser tab and then deleted from it. Only the difference report and the small samples below left the browser. No recurring or scheduled query exists.
+
+## Publication of the research register (F51-01)
+
+Commit `8485ce6` published two research files in this public repository and Draft PR: `docs/game-data/catalog-discrepancies.json` (normalised differences for 315 forms plus 59 unmatched source entries) and `docs/game-data/stellar-discrepancies.json` (the wiki's Stellar Awakening value for 179 forms, as form-ID lists).
+
+Assessment (**Inferred**; a careful reading, not legal advice):
+
+- Each value is a fact. Together they are a systematic extraction of several columns of the wiki's Cargo tables across most of the roster: Stellar Awakening for 179 forms, rarity ranges, elements, armor, Light/Shadow and per-form personality counts, plus attributes of 59 further entries. That is plausibly a **substantial part of the wiki's compilation**. Normalising the values to EdenForge's format does not by itself take the file outside whatever compilation or database right exists.
+- The files named the wiki, CC BY-SA 4.0 and a licence link. They did not credit the contributors, did not say the files themselves were offered under CC BY-SA 4.0, and the repository has no licence statement for them. So the attribution and ShareAlike conditions were **not clearly met**.
+- Separately, the material was obtained by an assistant-driven method that the wiki's `robots.txt` asks such agents not to use. A content licence does not cure that.
+- Whether reuse at this scale is acceptable is therefore uncertain until the maintainers answer.
+
+Action taken in this revision:
+
+1. Both files are removed from the branch in a normal commit. They will not reach `main`.
+2. Both are kept unchanged in the ignored local folder `research/game-data/` of the research worktree, as the private working register.
+3. The published documents keep only conclusions, counts, methodology and citations, plus a handful of named examples.
+4. Git history is not rewritten. The files remain readable in commit `8485ce6` and in the PR's history. For that history, this notice applies: _the two files in commit 8485ce6 contain data adapted from the Another Eden Wiki (https://anothereden.wiki/), © its contributors, licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). EdenForge changed it by normalising values and matching them to EdenForge form IDs. Those files are available under CC BY-SA 4.0._ This states the attribution and licence the material carries; it does not claim that their publication was authorised.
+5. Anything further, such as rewriting history or deleting the PR, would be a separate, destructive owner decision. It is not proposed here: removing a public commit does not retract copies already made.
+
+The sample rows in "GD3" below are one short row per table, field values only, kept to document the schema. They are attributed here: _Sample rows from the Another Eden Wiki Cargo tables, © Another Eden Wiki contributors, CC BY-SA 4.0._ They are well short of a substantial part.
+
+No further substantial source-derived data is to be published until D4, D6 and D7 are settled.
 
 ## Current Global version
 
@@ -69,7 +92,16 @@ The wiki rows were compared with the catalog inside the browser tab and then del
 - Steam announcement of 2026-12-03, "Ver 3.18.0 Symphony: SaGa of the Shrouded Spire", `https://store.steampowered.com/news/app/1252600/view/668383840418398259`. No later announcement exists.
 - App Store lookup: version 3.18.0, released 2026-12-03. Google Play: version 3.18.0, page dated 2026-11-28 (the store build was uploaded before the in-game release date).
 
-So `reviewedThrough: "3.18.0"` in the manifest names the current Global version. The first pass's caveat is resolved. Global and Japan are on the same version number at the moment; that is an observation for this date, not a rule.
+So the current Global version is 3.18.0. Four separate facts must not be merged (F51-03):
+
+| Fact                              | Value                                                                                                                                                                                                                                                                  | Status                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Current Global game version       | 3.18.0 (2026-12-03)                                                                                                                                                                                                                                                    | **Source**, official, three channels                 |
+| Catalog review date               | `reviewDate` 2026-12-04 in the manifest                                                                                                                                                                                                                                | **Code**; a date work happened, not a coverage claim |
+| Coverage actually verified        | 332 forms in the catalog. Stellar Awakening confirmed per form from official notices only for the forms listed with evidence in the manifest. At least 59 forms seen in a community source are missing, including the SaGa trio. Any total such as 385 is provisional. | Partial                                              |
+| Field-level evidence and unknowns | Recorded per correction in the manifest; 173 Stellar values and most rarity, element and personality values are unverified                                                                                                                                             | Partial                                              |
+
+`reviewedThrough: "3.18.0"` in the manifest names the game version the review looked at. It is **not** evidence that the catalog is complete or correct for 3.18.0. Global and Japan are on the same version number at the moment; that is an observation for this date, not a rule.
 
 Japanese version, for comparison only (**Source**, `https://anothereden.game-info.wiki/`, front page last edited 2026-12-09): current Ver 3.18.0 dated 2026-12-03; upcoming 3.18.10 around 2026-12-17 and 3.18.20 around 2026-12-31. A Japanese version number is not proof of the Global version.
 
@@ -113,7 +145,7 @@ The only source where structured access was confirmed. All **Source**, 2026-12-1
 | Badges                                              | no table                    | No Cargo table is named for badges. They may be inside `InventoryItems` (2,402 rows) or exist only as pages. **Unverified.**                                                                                                                            |                                                                                                                                                          |                                                                                           |
 | `Enemies`, `Encounters`                             | 3,418 × 25, 471 × 9         | not read                                                                                                                                                                                                                                                |                                                                                                                                                          | Boss data                                                                                 |
 
-Sample responses, one row each, trimmed to the fields that matter (long text fields left out):
+Sample responses, one row each, trimmed to the fields that matter (long text fields left out). © Another Eden Wiki contributors, CC BY-SA 4.0; see the attribution above.
 
 ```json
 {"table":"Characters","row":{"_pageName":"Polka","Id":"101460231","Name":"Polka","Style":"1","IsAlter":"0","IsAwaken":"1","MinRarity":"5","MaxRarity":"5","WeaponType":"Sword","AccessoryType":"Bangle","StatBoostType":"Light","Element":"Fire","ReleaseDate":"2026-12-03","Unreleased":"0"}}

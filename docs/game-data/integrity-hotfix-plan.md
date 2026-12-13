@@ -1,6 +1,6 @@
 # Integrity hotfix, catalog pipeline and roadmap
 
-Proposal only. Nothing here is implemented. Evidence is in `catalog-integrity-audit.md`, `catalog-discrepancies.json`, `artwork-and-ux-audit.md` and `source-evaluation.md`. Section 1 is being implemented separately in Draft PR 49; it is kept here for reference and not changed by this research.
+Proposal only. Nothing here is implemented. Evidence is in `catalog-integrity-audit.md`, `artwork-and-ux-audit.md` and `source-evaluation.md`; the per-form register is local only. Section 1 (HF1) was implemented separately and has independent technical acceptance; it is kept here for reference and not changed by this research.
 
 ## 1. Immediate hotfix (no catalog data change)
 
@@ -23,17 +23,17 @@ Server-side validation of Stellar records is deliberately **not** in the hotfix:
 
 Updated after the second research pass. Each item can ship on its own.
 
-| #   | Change                                                                                                 | Evidence status                                                                        | Depends on                                                |
-| --- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| C1a | Stellar Awakening `true` for `laclair`, `zeviro`                                                       | EN wiki and official Global notices per exact form; Japanese wiki agrees               | Nothing beyond D1                                         |
-| C1b | Stellar Awakening `true` for `mazrika-as`                                                              | EN wiki; official notice lists its Stellar skills; Japanese wiki agrees                | D1                                                        |
-| C1c | Stellar Awakening `false` for 173 forms                                                                | EN wiki Cargo rows only                                                                | D1, D6 (a page-level spot check of a sample by the owner) |
-| C1d | `asellus`, `gustave`, `polka`                                                                          | EN wiki only. The official 3.18.0 notice names them only as Symphony story characters. | Stay absent until checked.                                |
-| C2  | Rarity ranges for 56 forms; rarity for the four 2026-12-03 forms; armor and Light/Shadow where missing | EN wiki Cargo rows                                                                     | D1                                                        |
-| C3  | Sidekicks: six missing entries, rarity and owner for all, "Lord Ukulele", Choco note                   | EN wiki table; Hazama and Mare also official                                           | D1. Iridian is **not** split (see the audit).             |
-| C4  | `vares`: display "Azure Retainer", keep "Vares" as alias                                               | Official Global notices use only "Azure Retainer"                                      | Owner wording decision                                    |
-| C5  | `necoco-ac` name, six substantive element differences, `strawboy`                                      | EN wiki rows disagree with the catalog                                                 | A page check each; low priority                           |
-| C6  | Personalities: 840 missing tags on 285 forms                                                           | EN wiki Cargo rows                                                                     | D1, D7 (this one is close to copying a table)             |
+| #   | Change                                                                                                 | Evidence status                                                                                                                                                               | Depends on                                                |
+| --- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| C1a | Stellar Awakening `true` for `laclair`, `zeviro`                                                       | Official Global notices per exact form, with the Normal Style class mapping confirmed from older official notices. In progress as the GD1-A Draft PR.                         | Nothing beyond D1                                         |
+| C1b | Stellar Awakening `true` for `mazrika-as`                                                              | EN wiki; official notice lists its Stellar skills; Japanese wiki agrees                                                                                                       | D1                                                        |
+| C1c | Stellar Awakening `false` for 173 forms                                                                | EN wiki Cargo rows only                                                                                                                                                       | D1, D6 (a page-level spot check of a sample by the owner) |
+| C1d | `asellus`, `gustave`, `polka`                                                                          | Playable on Global: confirmed by the publisher press release, the official SaGa site and the Google Play event. Exact characteristics and Stellar Awakening: not established. | Stay absent; no true or false from these sources.         |
+| C2  | Rarity ranges for 56 forms; rarity for the four 2026-12-03 forms; armor and Light/Shadow where missing | EN wiki Cargo rows                                                                                                                                                            | D1                                                        |
+| C3  | Sidekicks: six missing entries, rarity and owner for all, "Lord Ukulele", Choco note                   | EN wiki table; Hazama and Mare also official                                                                                                                                  | D1. Iridian is **not** split (see the audit).             |
+| C4  | `vares`: display "Azure Retainer", keep "Vares" as alias                                               | Official Global notices use only "Azure Retainer"                                                                                                                             | Owner wording decision                                    |
+| C5  | `necoco-ac` name, six substantive element differences, `strawboy`                                      | EN wiki rows disagree with the catalog                                                                                                                                        | A page check each; low priority                           |
+| C6  | Personalities: 840 missing tags on 285 forms                                                           | EN wiki Cargo rows                                                                                                                                                            | D1, D7 (this one is close to copying a table)             |
 
 Every change also updates `data/catalog-manifest.v1.json`. `scripts/verify-catalog.ts` currently forbids an absent value becoming `false` and pins `laclair`/`zeviro` as unresolved, so C1 must change those rules in the same PR.
 
@@ -65,7 +65,11 @@ Recommended: **operator-run, local, human-reviewed.** No runtime dependency on a
 3. **Diff.** Compare with the current catalog and with the previous snapshot. Report, per form: changed fields with old and new value and the page's revision id; rows with no binding (new releases); bindings whose page vanished; conflicts with a value that has `official` or `client` evidence (those are never overwritten, only flagged). The report also lists rows whose page revision changed although no modelled field did, so a reviewer can spot template changes.
 4. **Review.** A person goes through the report and marks each change accepted or rejected. A new release, a Stellar change and any name change also need an official Global notice or a client observation before acceptance. Rejected changes are remembered so the next run does not raise them again unless the source changes.
 5. **Apply.** A second local command writes only accepted changes into the catalog source, adds evidence entries to the manifest, then runs `pnpm catalog:update --public` and `pnpm catalog:verify`. The result goes through a normal PR with the report attached.
-6. **Rollback.** Every catalog change is a normal commit, so the rollback is a revert PR. Because the verify script refuses removed forms and changed IDs, a rollback can only narrow or revert values, never orphan stored player data. The snapshot of the previous run stays available locally to show what changed.
+6. **Rollback.** Every catalog change is a normal commit, rolled back by a revert PR, but what a revert does depends on the change:
+   - **Value corrections** (Stellar, rarity, names): reverting restores the old value. Stored player records are untouched either way, because the app never rewrites progression from the catalog.
+   - **Additions are different.** Once a new form ID is published, players can own it, share it, put it in teams and strategy snapshots. Reverting the addition would turn those records into "outside this catalog" references, and `verify-catalog.ts` would refuse the revert anyway because it rejects removed forms. A published ID is therefore permanent. If an added form turns out to be wrong, keep the ID and mark it, for example as not released or as a historical entry, instead of deleting it.
+   - So before any addition ships: decide the ID with the same care as the frozen Guest-link dictionary, review it once more, and prefer shipping additions in small batches.
+   - The snapshot of the previous run stays available locally to show what changed.
 
 Safety rules carried by the design:
 
@@ -101,6 +105,21 @@ Conflict rule: official Global > Global client observation > EN wiki > JP source
 
 ## 6. Owner decisions required
 
+Status after the independent review of PR 51 (2026-12-13): the reviewer asked to proceed on the basis below for the next increment. These are still the owner's decisions; nothing here claims the owner has confirmed them.
+
+| #   | Direction for this increment                                                                                                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The EN wiki is a potentially valuable factual reference, subject to access and reuse conditions.                                                                                                                                                                                |
+| D2  | EdenForge should eventually cover all released playable Global forms, including low-rarity ones. Do not add the 53 yet; any total such as 385 forms is provisional and must not be published as the Global roster.                                                              |
+| D3  | Recommend disabling unauthorised portraits until redistribution rights are clarified. No Production change in this task.                                                                                                                                                        |
+| D4  | Prepare the contact with the maintainers; the owner sends it.                                                                                                                                                                                                                   |
+| D5  | HF1 has independent technical acceptance.                                                                                                                                                                                                                                       |
+| D6  | Assistant-driven access to the EN wiki is suspended until explicit permission. The owner may read it personally. No other browser, user agent, mirror, cache or proxy; no Cargo queries; nothing scheduled. A content licence is not permission for a restricted access method. |
+| D7  | Prefer a separately identified, appropriately licensed dataset if wiki-derived material is incorporated. Do not finalise the route before applicability and permissions are confirmed.                                                                                          |
+| D8  | Show "Azure Retainer", keep the internal IDs, respect spoiler boundaries.                                                                                                                                                                                                       |
+
+The original questions:
+
 | #   | Decision                                                                                                                                                                                                                            |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Accept the Another Eden Wiki (EN, CC BY-SA 4.0) as evidence for roster, rarity and Stellar eligibility, with attribution in the app?                                                                                                |
@@ -115,14 +134,15 @@ Conflict rule: official Global > Global client observation > EN wiki > JP source
 ## 7. Roadmap
 
 1. Hotfix H1–H6 (Draft PR 49).
-2. **Next catalog increment, proposed: C1a + C4.** Set `stellar: true` on `laclair` and `zeviro` and fix the `vares` display name. Three forms, all backed by official Global notices naming the exact form, so the review needs no wiki access. It also removes the two pinned "unresolved" entries from `verify-catalog.ts`, which is the change the rest of C1 needs. Small enough to review in one sitting.
-3. C1b, C2, C3 with evidence, plus `reviewedThrough` and review dates shown in the app.
-4. C1c (the 173 `false` values) once D6 is settled and a sample has been checked page by page.
-5. Sources and Credits page; portrait decision applied.
-6. Missing forms per D2, starting with the 18 Normal Styles of existing identities (no new identities, no new portraits needed for the crest fallback).
-7. Pipeline, if D4 is agreed.
-8. Guest link v2; roster image export.
-9. Character Build, starting from the character-sheet increment.
+2. **GD1-A (in progress as its own Draft PR): C1a + C4.** `stellar: true` on `laclair` and `zeviro` and the `vares` display name, each with official evidence excerpts in the manifest. `verify-catalog.ts` replaces the two "unresolved" pins with positive checks: any Stellar eligibility added or display name changed must carry an excerpt from an official Global source.
+3. UX1, compact Guest links: moved earlier because the measured gain is large. Specification in `ux1-compact-guest-links.md`.
+4. C1b, C2, C3 with evidence, plus `reviewedThrough` and review dates shown in the app.
+5. C1c (the 173 `false` values) only with evidence that covers each form. A sample check is not proof for the remaining rows, and absence of a positive mention is not evidence of ineligibility.
+6. Sources and Credits page; portrait decision applied.
+7. Missing forms per D2, starting with the 18 Normal Styles of existing identities (no new identities, no new portraits needed for the crest fallback).
+8. Pipeline, if D4 and D6 allow it.
+9. Roster image export.
+10. Character Build, starting from the character-sheet increment.
 
 ## 8. Remaining gaps
 
@@ -130,8 +150,10 @@ This research is not complete. Open items, by area:
 
 **Characters**
 
-- Per-page checks of the six Stellar Awakening forms on the EN wiki were not done in the second pass (D6). `asellus`, `gustave`, `polka` have no official confirmation of Stellar Awakening, and the official 3.18.0 notice does not list them as encounter characters. Whether they are ownable forms on Global needs a client observation or a later notice.
-- The 173 `false` values rest on Cargo rows only; no page was spot-checked.
+- `asellus`, `gustave`, `polka`: playable on Global (official), but their exact characteristics and Stellar Awakening are not established by any official source, and the SaGa Symphony end date was not read.
+- `mazrika-as`: Stellar Awakening is implied by the official notice (Stellar skills listed) but not stated in one sentence.
+- Per-page checks on the EN wiki: suspended (D6); the owner may do them personally.
+- The 173 `false` values rest on Cargo rows only and stay unresolved. A sample check would not prove the remaining rows.
 - Global display names for `necoco-ac` ("Necoco" against "Nekoko") and for Vares in the in-game roster: not observed in the client.
 - Strawboy: one form or five on Global.
 - The six substantive element differences: not checked on pages.
