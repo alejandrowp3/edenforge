@@ -87,18 +87,20 @@ test("a reference is only ever used for the link it was computed for", async () 
     reportHref(a.target, a.state),
     `/contact#ref=team-${sha(token)}`,
   );
-  // The token changed: the previous link's reference is not shown while the new digest is pending.
-  assert.equal(reportHref(b, a.state), "/contact");
+  // The token changed: while the new digest is pending the link has no address at all, so neither a click,
+  // a modified click nor "open in new tab" can reach Contact with the old reference or with none.
+  assert.equal(reportHref(b, a.state), null);
+  assert.equal(reportHref(b, null), null);
   // Same token on another page is another link.
   assert.equal(
     reportHref(reportTarget("/s", hostedPrefix + token), a.state),
-    "/contact",
+    null,
   );
   // The route left the shared page.
   assert.equal(reportHref(reportTarget("/teams", ""), a.state), "/contact");
   // A late completion for the old link, stored after the new one, still cannot label the new link.
   const late: ReferenceState = { ...a.state };
-  assert.equal(reportHref(b, late), "/contact");
+  assert.equal(reportHref(b, late), null);
   const settled = await ready("/t", teamShareFragment + other);
   assert.equal(reportHref(b, settled.state), `/contact#ref=team-${sha(other)}`);
 });

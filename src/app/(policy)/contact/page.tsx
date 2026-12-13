@@ -55,8 +55,9 @@ export default function ContactPage() {
         </p>
         <p>
           Creating a reference sends nothing: it is calculated in your browser
-          from the link. Opening a shared page is different, since any shared
-          link has to send its key to EdenForge to load. A guest snapshot link
+          from the link. Opening a hosted shared link is different: your browser
+          sends the link&rsquo;s key to EdenForge so the page can load. A guest
+          snapshot link is read entirely in your browser and sends nothing; it
           has no reference, because EdenForge does not store it and cannot take
           it down.
         </p>

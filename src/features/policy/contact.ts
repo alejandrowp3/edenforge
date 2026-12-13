@@ -70,12 +70,17 @@ export type ReferenceState =
   | { key: string; status: "ready"; reference: string }
   | { key: string; status: "failed" };
 
-/** Where the report link leads. A reference computed for any other link is never used. */
+/**
+ * Where the report link leads, or null while the reference for the current link is still being computed.
+ * A reference computed for any other link is never used. While it is null the link has no address at all, so
+ * a click, a modified click or "open in new tab" cannot lead to Contact without the reference it promises.
+ */
 export function reportHref(
   target: ReportTarget | null,
   state: ReferenceState | null,
-): string {
-  if (!target || state?.key !== target.key) return "/contact";
+): string | null {
+  if (!target) return "/contact";
+  if (state?.key !== target.key) return null;
   return state.status === "ready"
     ? `/contact#ref=${state.reference}`
     : `/contact#ref=${unavailableReference}`;

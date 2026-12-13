@@ -85,6 +85,7 @@ async function open({ width = 1280, height = 900, theme = "light", digest, clipb
 // The shell renders the row twice (sidebar and mobile); only one is displayed at a given width.
 const shown = (page) => page.locator(`${reportLink}:visible`).first();
 const href = (page) => page.getAttribute(reportLink, "href");
+const pendingLink = 'nav[aria-label="Policies"] a[data-report="pending"]:visible';
 const overflow = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const close = async (ctx, name) => {
@@ -101,7 +102,7 @@ for (const kind of ["collection", "team", "request"]) {
   const expected = `${kind}-${sha(A)}`;
   await page.goto(link(kind, A));
   await page.waitForSelector(`${reportLink}:has-text("Report or contact")`);
-  await page.waitForFunction((s) => document.querySelector(s)?.getAttribute("href") !== "/contact", reportLink);
+  await page.waitForFunction((s) => document.querySelector(s)?.getAttribute("href")?.includes("#ref="), reportLink);
   record(`${kind}: report link`, await href(ctx.page), `/contact#ref=${expected}`);
   const carriers = ctx.sent.filter((r) => r.url.includes(A) || r.body.includes(A));
   record(`${kind}: requests carrying the raw token`, carriers.map((r) => new URL(r.url).pathname), [kinds[kind].api]);
@@ -171,7 +172,7 @@ for (const [name, url] of [
 
   let ctx = await open();
   await ctx.page.goto(link("team", A));
-  await ctx.page.waitForFunction((s) => document.querySelector(s)?.getAttribute("href") !== "/contact", reportLink);
+  await ctx.page.waitForFunction((s) => document.querySelector(s)?.getAttribute("href")?.includes("#ref="), reportLink);
   let seen = await trace(ctx.page, { hash: `#s=${B}` });
   record("transition (hashchange): previous reference shown for the new link", seen.includes(refA), false);
   record("transition (hashchange): final link", seen.at(-1), refB);
@@ -197,12 +198,21 @@ for (const [name, url] of [
 {
   const ctx = await open({ digest: { delays: [1500] } });
   await ctx.page.goto(link("request", A));
-  await ctx.page.waitForSelector(`${reportLink}:has-text("Report or contact")`);
-  record("pending: link before the digest finishes", await href(ctx.page), "/contact");
-  await shown(ctx.page).click();
-  await ctx.page.waitForURL(/\/contact/);
-  await ctx.page.waitForTimeout(300);
-  record("pending: where the click lands", new URL(ctx.page.url()).hash, `#ref=request-${sha(A)}`);
+  await ctx.page.waitForSelector(pendingLink);
+  const pending = ctx.page.locator(pendingLink).first();
+  record("pending: the link has no address", await pending.getAttribute("href"), null);
+  record("pending: announced as an unavailable link", [await pending.getAttribute("role"), await pending.getAttribute("aria-disabled")], ["link", "true"]);
+  const pages = ctx.context.pages().length;
+  await pending.click({ force: true });
+  await pending.click({ force: true, modifiers: ["ControlOrMeta"] }).catch(() => {});
+  await pending.click({ force: true, button: "middle" }).catch(() => {});
+  // The reader leaves for another page before the digest finishes; nothing may pull them to Contact later.
+  await ctx.page.goto(`${origin}/privacy`);
+  await ctx.page.waitForTimeout(2200);
+  record("pending: clicks, modified clicks and middle clicks open nothing", [new URL(ctx.page.url()).pathname, ctx.context.pages().length - pages], ["/privacy", 0]);
+  await ctx.page.goto(link("request", A));
+  await ctx.page.waitForFunction((s) => document.querySelector(s)?.getAttribute("href"), reportLink);
+  record("pending: once computed, the address carries the reference", await href(ctx.page), `/contact#ref=request-${sha(A)}`);
   await close(ctx, "pending");
 }
 

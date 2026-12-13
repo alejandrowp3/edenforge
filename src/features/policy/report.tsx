@@ -52,7 +52,6 @@ export function PolicyFooter({ className }: { className?: string }) {
       current = false;
     };
   }, [target]);
-  const settled = target && state?.key === target.key;
   return (
     <nav
       aria-label="Policies"
@@ -62,49 +61,33 @@ export function PolicyFooter({ className }: { className?: string }) {
       )}
     >
       {policyPages.map((page) => {
-        const contact = page.href === "/contact";
-        return (
+        if (page.href !== "/contact" || !target)
+          return (
+            <a key={page.href} href={page.href} className={policyLink}>
+              {page.label}
+            </a>
+          );
+        const href = reportHref(target, state);
+        // Until the reference for this exact link exists the link has no address: it cannot be followed,
+        // opened in another tab or copied without the reference, and no navigation is started later on.
+        return href ? (
           <a
             key={page.href}
-            href={contact ? reportHref(target, state) : page.href}
-            data-report={
-              contact && target
-                ? settled
-                  ? state.status
-                  : "pending"
-                : undefined
-            }
-            onClick={
-              contact && target && !settled
-                ? (event) => {
-                    // Activated before the digest finished: finish it for this link, then go. The reader
-                    // never lands on Contact without the reference they asked for.
-                    if (event.metaKey || event.ctrlKey || event.shiftKey)
-                      return;
-                    event.preventDefault();
-                    reportReference(target).then(
-                      (reference) =>
-                        window.location.assign(
-                          reportHref(target, {
-                            key: target.key,
-                            status: "ready",
-                            reference,
-                          }),
-                        ),
-                      () =>
-                        window.location.assign(
-                          reportHref(target, {
-                            key: target.key,
-                            status: "failed",
-                          }),
-                        ),
-                    );
-                  }
-                : undefined
-            }
+            href={href}
+            data-report={state?.status}
             className={policyLink}
           >
-            {contact && target ? "Report or contact" : page.label}
+            Report or contact
+          </a>
+        ) : (
+          <a
+            key={page.href}
+            role="link"
+            aria-disabled="true"
+            data-report="pending"
+            className={cn(policyLink, "cursor-default opacity-60")}
+          >
+            Report or contact
           </a>
         );
       })}
