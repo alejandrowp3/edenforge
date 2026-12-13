@@ -1,0 +1,233 @@
+# EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
+
+Status: 2026-12-13 (handoff finalized for independent review; query hardened and its fields explained). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+
+## 1. Scope
+
+A signed-in owner opens `/admin` and sees aggregate counts. That is all.
+
+- Capability stays 4. Recovery stays v4. The player runtime role `edenforge_runtime`, its grants and every existing function are unchanged.
+- No mutation endpoint, no sanction, no link or content restriction, no account list, no content, no email or name, no unrestricted SQL, no analytics infrastructure, no per-user activity tracking.
+
+## 2. Security boundaries
+
+Two separate boundaries. Neither substitutes for the other.
+
+| Boundary                    | What it establishes                                                                                                                                              | Evidence                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Database authorization      | Only role `edenforge_admin` can execute the admin functions; authority is a live `administrators` row checked inside every call; results are bounded aggregates. | Observed in the accepted experiment (E2.1 to E2.13, E2.22, F3).                                           |
+| Application-server identity | The actor id placed in the transaction is the account of a session freshly verified with the provider on this request.                                           | **Not yet built or tested.** Needs implementation and independent security review (F-ADMIN-02 remainder). |
+
+Anyone holding the admin connection string can claim the administrator's id. The role limits that holder to the admin function set, which in A1-R is read-only counts.
+
+## 3. Database objects (one additive migration at capability 4)
+
+| Object                                | Definition                                                                                                                                                                                                                                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Role `edenforge_admin`                | `LOGIN NOINHERIT`, no memberships, no table privileges anywhere. `USAGE` on schema `edenforge`; `EXECUTE` on `admin_overview()` only. Password set by the owner out of band, never in the migration.                                                                                           |
+| Table `edenforge.administrators`      | `account_id text`, `granted_at`, `revoked_at`; one live row per account. RLS enabled and forced, no policy, `REVOKE ALL` from PUBLIC, `edenforge_runtime` and `edenforge_admin`. `recovery_write_guard` trigger like every other table.                                                        |
+| Function `edenforge.admin_actor()`    | Private (no grant to any login role). Returns the actor or raises `admin-unavailable`. Requires all of: `session_user = 'edenforge_admin'`; `transaction_isolation = 'read committed'`; a transaction-local actor (below); a row in `administrators` for that actor with `revoked_at IS NULL`. |
+| Function `edenforge.admin_overview()` | `STABLE SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, fully qualified names, `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE TO edenforge_admin`. Calls `admin_actor()` first, then returns one `jsonb` document of counts (section 6). No arguments.                                       |
+
+Accepted contract additions, applied:
+
+- **READ COMMITTED** is required by `admin_actor()`. Under REPEATABLE READ a transaction opened before a revoke kept its authority (E2.22); with the requirement it was refused from its first statement (F3).
+- **Transaction-local actor, enforced rather than assumed.** A session-level setting was honoured on a pooled connection (E2.12). Proposed mechanism, _to be proven at implementation, not observed in the experiment_: the server sets `set_config('edenforge.admin_actor', <account id> || ':' || pg_current_xact_id()::text, true)` and `admin_actor()` refuses unless the suffix equals the current transaction id. A value left at session level by anything else carries another transaction's id and is refused. The setting name is distinct from the player path's `edenforge.user_id`.
+- **Fresh authority in every privileged transaction.** `admin_actor()` runs inside every function call; nothing caches authority in the connection, the pool or the process.
+- **No assumption that password rotation ends connections.** It does not (E2.24, F2c). The emergency order is: revoke the row; then `NOLOGIN` plus terminate the role's backends; then reset the password. The pooler may keep refusing the role for an unmeasured period after login is re-enabled (experiments, finding 4).
+
+### Concurrency: revocation racing an administrative call
+
+Stated without overstating:
+
+- A revoke takes effect at the next statement of any READ COMMITTED transaction and at the first statement of any later transaction, on pooled and direct connections already open (E2.22, F3).
+- **It does not abort a statement that has already passed the authority check and is executing.** In A1-R that statement is a read-only aggregate, which returns once.
+- For the later mutation increments this must be a designed property, not an accident. Proposed contract: every admin function takes a shared advisory lock on one "admin authority" key for its transaction; the CLI revoke takes the same key exclusive before updating the row. Then a revoke waits for transactions already authorized to finish, and returns only when none is running; every transaction that starts afterwards is refused. A mutation authorized before the revoke still commits. That is the stated limit, and the audit row (capability 5) is how it is seen afterwards. Not needed for A1-R; listed so A1-R's function shape does not preclude it.
+
+## 4. Administrator bootstrap (CLI only)
+
+`pnpm db:admin <grant|revoke|list> [account-id] <direct-host> <database>`, migration owner, trusted machine, the same host-and-database confirmation as `purge-account`.
+
+- No web path creates, promotes or removes an administrator. `edenforge_admin` cannot read or write `administrators` (E2.7).
+- `grant` refuses an account whose digest is in the deletion tombstones. `revoke` sets `revoked_at`. `list` prints account ids and times only.
+- The account id is the Neon Auth user id the owner reads from their own signed-in session (`/api/auth/session`). Email is never an authorization input.
+- Account purge must delete the account's `administrators` row; a catalog test fails if a table with an account column is missing from the purge lists.
+
+## 5. Application
+
+| Piece              | Plan                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connection         | New variable `EDENFORGE_ADMIN_DATABASE_URL`: pooled host, `sslmode=require`, `.neon.tech`, user exactly `edenforge_admin`. `openDatabase` gets the same strict validation it applies to the runtime user (`connection.ts:26-31`) and refuses the runtime variable carrying the admin user and the reverse. |
+| Server-only module | `src/server/admin/overview.ts` with `import "server-only"`. One function: verify, open, `BEGIN` (default READ COMMITTED), set the transaction-local actor, `select edenforge.admin_overview()`, commit, close. Strict zod parse of the result.                                                             |
+| Identity           | `verifiedAccount()` (`src/server/auth.ts:46`): provider check with the cookie cache disabled, on every request. No admin flag in a cookie, token, header or client state.                                                                                                                                  |
+| Route              | `src/app/admin/layout.tsx` and `page.tsx`: a separate route and layout outside the `(codex)` group, not a tab in the player navigation, no `AppShell`. Server-rendered on each request (`dynamic = "force-dynamic"`), `Cache-Control: private, no-store`, `robots: noindex`.                               |
+| Gate               | Feature variable absent or admin URL absent: 404. Not signed in: sign-in prompt. Signed in and the database answers `admin-unavailable`: the same 404 as an unknown route. Database unreachable: an error state that says nothing changed.                                                                 |
+| Surface            | One GET document. No API route, no server action, no form. Refresh is a page reload, so there is no state-changing request to forge.                                                                                                                                                                       |
+| Rollback           | An older deployment has no `/admin` route; the database objects are inert.                                                                                                                                                                                                                                 |
+
+## 6. Initial metrics
+
+The first dashboard is for a beta that is already live, so it shows, in this order: registered users; new registrations today; registration history for 7 and 30 days; Cloud collection adoption; Cloud teams; published links; Strategy Requests by status; proposals. All come from rows that already exist. Nothing here needs new instrumentation or tracking.
+
+Every tile shows its definition, source and the time the query ran. Counts are whole-table aggregates; none is per account.
+
+| Metric                           | Definition                                                                            | Source                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Registered users                 | Rows in the provider's user table. Accounts created by any route, minus deleted ones. | `count(*)` over `neon_auth."user"`, inside `admin_overview()` only |
+| New registrations today          | `createdAt` on the current UTC day                                                    | same                                                               |
+| Registrations, 7 and 30 days     | Count per UTC day for the last 30 days (at most 30 buckets), summed for 7 and 30      | same; names only `id` and `createdAt`                              |
+| Accounts using Cloud collections | Accounts with a collection revision row                                               | `collection_revisions`                                             |
+| Saved Cloud teams                | Rows; and accounts with at least one                                                  | `teams`                                                            |
+| Collection Sharing links         | Active, revoked, expired                                                              | `collection_shares`                                                |
+| Team Sharing links               | Active, revoked, expired                                                              | `team_shares`                                                      |
+| Strategy Requests                | By status (open, closed, expired)                                                     | `strategy_requests`                                                |
+| Proposals                        | Total and by state                                                                    | `strategy_proposals`                                               |
+| Active public links              | Active collection links + active team links + open requests                           | derived from the three above                                       |
+| Database size                    | `pg_database_size(current_database())`                                                | catalog function                                                   |
+| Provider quotas                  | Not available to the application                                                      | Links to the Neon and Vercel consoles                              |
+
+Rules:
+
+- "Registered users" is never labelled "active users". There is no activity data.
+- No historical traffic, DAU, WAU or retention is shown or implied. Before a registration existed there is no bucket, not a zero invented for it.
+- Registration counts come only from the bounded function over the provider table (experiments, R3). `admin_overview()` never selects email, name, session, account, verification or key columns, and never writes to `neon_auth`.
+- An aggregate that cannot be computed returns `null` with a reason and the tile shows "Unavailable", never 0.
+
+## 7. Recovery and restoration
+
+A1-R adds one piece of state, `administrators`, and it is deliberately **outside** the v4 cut.
+
+| Situation                                                                     | What happens                                                                                                                                                                                                                                                     | Classification                                                   |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| v4 restore into a fresh migrated target                                       | The table exists and is empty (unknown tables are skipped on backup and restore). Every admin call raises `admin-unavailable`; `/admin` is a 404 for everyone.                                                                                                   | **Absence of administrative permissions.** Safe and expected.    |
+| Regaining access after that                                                   | The owner runs `db:admin grant` by hand after accepting the restored installation. **Nothing regrants automatically**: no migration, seed, restore step, environment variable or first-sign-in rule creates an administrator.                                    | Explicit owner act                                               |
+| Provider-level restore (Neon history or a branch restored to a point in time) | The whole database returns as it was, **including `administrators` rows as of that moment**. An administrator revoked after that moment is live again.                                                                                                           | **Restoration of outdated authority.** Not safe by construction. |
+| Mitigation for the second case                                                | Runbook step before any restored branch receives traffic: `db:admin list`, compare with the operations record, revoke anything not currently intended, and rotate the `edenforge_admin` password for that branch. In A1-R the exposure is aggregate counts only. | Procedural; stated as such                                       |
+
+These two cases must not be conflated in the runbook or the UI: "administration unavailable" after a v4 restore is the system working; an administrator who reappears after a provider restore is a fault to correct before exposure.
+
+Compatibility with existing tooling, to assert in tests rather than assume:
+
+- Backup strict row schemas reject unknown **columns** on known tables; A1-R adds none.
+- The empty-target check and backup lists are hard-coded and do not see the new table.
+- `db:verify` is extended: the new role's attributes and grants, PUBLIC execute absent, forced RLS on `administrators`, runtime grants byte-identical to before.
+- Capability-5 work later adopts `administrators` unchanged and keeps it out of the cut (experiments, section 5).
+
+## 8. Production catalog prerequisite — query for approval
+
+**Not executed.** Not run against Production or any other database by this session; syntax is unverified until the owner runs it. To be run once by the owner, as the migration owner on the Production direct endpoint, after separate authorization.
+
+It reads only system catalogs (`pg_roles`, `pg_auth_members`, `pg_namespace`, `pg_class`, `pg_attribute`) and privilege-inquiry functions. It reads no row of any `edenforge` or `neon_auth` table, no account record, credential, session or player content, and not `pg_authid`.
+
+```sql
+select
+  current_user                                                       as role_name,
+  session_user = current_user                                        as same_login,
+  r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
+  r.rolinherit, r.rolcanlogin, r.rolreplication,
+  (select coalesce(array_agg(g.rolname order by g.rolname), '{}')
+     from pg_auth_members m
+     join pg_roles g on g.oid = m.roleid
+    where m.member = r.oid)                                          as member_of,
+  (select pg_get_userbyid(n.nspowner) from pg_namespace n
+    where n.nspname = 'edenforge')                                   as edenforge_schema_owner,
+  (select count(*) from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'edenforge' and c.relkind = 'r'
+      and c.relowner <> r.oid)                                       as edenforge_tables_not_owned,
+  (select pg_get_userbyid(n.nspowner) from pg_namespace n
+    where n.nspname = 'neon_auth')                                   as auth_schema_owner,
+  has_schema_privilege(current_user,
+    (select n.oid from pg_namespace n where n.nspname = 'neon_auth'),
+    'USAGE')                                                         as auth_schema_usage,
+  has_table_privilege(current_user,
+    to_regclass('neon_auth."user"'), 'SELECT')                       as auth_user_select,
+  has_column_privilege(current_user,
+    to_regclass('neon_auth."user"'), 'id', 'SELECT')                 as auth_user_id_select,
+  has_column_privilege(current_user,
+    to_regclass('neon_auth."user"'), 'createdAt', 'SELECT')          as auth_user_created_select,
+  (select format_type(a.atttypid, a.atttypmod) from pg_attribute a
+    where a.attrelid = to_regclass('neon_auth."user"')
+      and a.attname = 'id' and not a.attisdropped)                   as auth_user_id_type,
+  exists (select 1 from pg_roles where rolname = 'edenforge_admin')  as admin_role_exists,
+  current_setting('server_version')                                  as server_version
+from pg_roles r
+where r.rolname = current_user;
+```
+
+Every field, and why it is asked:
+
+| Field                                             | What it reads                                         | Why the plan needs it                                                                                                                    |
+| ------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `role_name`                                       | The role the query runs as                            | Confirms it ran as the migration owner, not the runtime role                                                                             |
+| `same_login`                                      | Whether the login role equals the current role        | The existing operator commands refuse `SET ROLE`; the admin functions will be owned by this role                                         |
+| `rolsuper`                                        | Superuser flag                                        | Expected false on Neon. If true, definer functions would carry far more power than the plan assumes                                      |
+| `rolbypassrls`                                    | Whether the role bypasses row security                | **The deciding field.** The count functions run as this role over tables with forced RLS; without bypass they would silently return zero |
+| `rolcreaterole`                                   | Whether it can create roles                           | Needed to create `edenforge_admin` in the migration                                                                                      |
+| `rolcreatedb`, `rolreplication`                   | Database-creation and replication flags               | Recorded so the definer's power is fully known; no part of the plan uses them                                                            |
+| `rolinherit`, `rolcanlogin`                       | Inheritance and login flags                           | Shows whether privileges could arrive through group roles                                                                                |
+| `member_of`                                       | Names of roles this role belongs to                   | Any membership (for example a provider group role) changes what a definer function can reach                                             |
+| `edenforge_schema_owner`                          | Owner name of schema `edenforge`                      | The role must own the schema to add the table and functions                                                                              |
+| `edenforge_tables_not_owned`                      | A count of `edenforge` tables owned by someone else   | Expected 0. Ownership governs grants and who may attach triggers and policies                                                            |
+| `auth_schema_owner`                               | Owner name of schema `neon_auth`                      | In QA this was a provider-managed role, not the database owner; confirms the same arrangement                                            |
+| `auth_schema_usage`                               | Whether the role may use schema `neon_auth`           | Required for the registered-user count                                                                                                   |
+| `auth_user_select`                                | Whether it may select from the provider's user table  | Same                                                                                                                                     |
+| `auth_user_id_select`, `auth_user_created_select` | Column privileges on `id` and `createdAt`             | The only two columns the count function will name                                                                                        |
+| `auth_user_id_type`                               | Data type name of `id`                                | `uuid` in QA; EdenForge stores account ids as text, so the function needs a cast                                                         |
+| `admin_role_exists`                               | Whether a role named `edenforge_admin` already exists | The migration must not collide with or silently adopt an existing role                                                                   |
+| `server_version`                                  | PostgreSQL version                                    | `pg_current_xact_id()` and the privilege functions used later depend on it                                                               |
+
+It returns one row of booleans, role names, one count and one type name. If the `neon_auth` schema or its user table is absent, the corresponding fields are null rather than an error, except the two column checks, which raise if the table exists without those columns; that error is itself the answer.
+
+Expected for A1-R to proceed as planned (the QA values, experiment S0 and E1.2): `rolsuper` false, `rolbypassrls` true, `rolcreaterole` true, `edenforge_tables_not_owned` 0, the four `auth_*` privilege columns true, `auth_user_id_type` `uuid`, `admin_role_exists` false.
+
+If `rolbypassrls` is false, owner-owned SECURITY DEFINER aggregates over forced-RLS player tables would silently count zero rows; the plan then changes (explicit aggregate policies for the definer, or counts from the owner CLI only) and returns for review before any migration.
+
+## 9. Tests and review boundary
+
+- Catalog: role attributes, grants, PUBLIC execute absent, definer settings, forced RLS, runtime grants unchanged.
+- Database, disposable only: runtime denied; admin role denied on every table and every non-admin function; no actor, non-admin actor, session-level actor, stale-transaction actor, REPEATABLE READ all refused; revoke on an open pooled connection refused at next statement; empty `administrators` refuses everything.
+- Application: wrong account, expired session, provider unavailable, missing variable, admin URL with the wrong user, result that fails the schema. Response body contains no id, digest, email or token.
+- Recovery: backup and restore on a disposable database with the migration applied; assert the table is empty afterwards and `/admin` is 404; assert no step regrants.
+- Review: independent security review of role, functions, gate and the identity boundary before the migration reaches Production.
+
+Optional stopgap, unchanged from the experiments document: an operator CLI printing the same counts as migration owner ("S0"), no schema and no web surface.
+
+## 10. Claude Design handoff — A1-R
+
+Final for independent review. Standalone: it can be sent without the rest of this document. Synthetic data only. Do not implement.
+
+**Hard rules.** No real numbers, names, emails or account ids. No metric that implies activity (active users, sessions, visits, retention, traffic). No control that changes anything.
+
+**Product.** A private, read-only overview for the single owner of EdenForge, a fan-made Another Eden companion. It shows a handful of aggregate counts. It is not a moderation tool and has no actions.
+
+**Identity.** EdenForge Design System 2.0, "The Traveller's Codex": parchment (light) and night-navy (dark) surfaces, gold as hairline and ornament only, teal for positive state. Marcellus for headings and large figures (one weight, never bold or italic), Source Sans 3 for everything else. Use only the existing semantic tokens (`src/styles/edenforge.tokens.json`, `docs/design-system.md`): surfaces `canvas`, `sunken`, `surface`, `raised`; text `text`, `text-2`, `text-3`; lines `border`; accent `gold-ink`; type steps `eyebrow`, `h1`, `h2`, `body`, `small`. No new colour, radius, shadow or font. Existing components (`Button`, `InlineNotice`, `Badge`, `SegmentedControl`, `ProgressBar`, native `dialog`). Quieter than the player app: no elemental stages, no artwork, no particles.
+
+**Screens and states to design**
+
+1. _Admin navigation._ A separate shell from the player app: "Administration" context label, the signed-in account's display name, one destination ("Overview") with room for five later ones shown as not yet available, theme control, "Back to EdenForge". Sidebar from 1024 px; compact top bar below.
+2. _Dashboard overview._ Groups: Accounts (registered, new today, 7 days, 30 days, using Cloud collections), Content (Cloud teams, accounts with teams), Public links (collection, team: active, revoked, expired; active public links total), Strategy Requests (open, closed, expired; proposals), Infrastructure (database size; links out to the Neon and Vercel consoles).
+3. _Registration chart._ New registrations per UTC day, last 30 days, with a 7-day and 30-day toggle. One series. Days before the first registration are absent, not zero. Accessible table alternative. No "active users", no traffic, no trend claims.
+4. _Metric definitions._ Each tile exposes its definition and source in plain words (inline or a disclosure), e.g. "Registered users: accounts that exist with the sign-in provider. Not a measure of activity."
+5. _Freshness._ "As of 14:02 UTC" on the page and a Refresh control that reloads. No live updating.
+6. _Unavailable data._ A tile whose value could not be computed shows "Unavailable" with a reason, visually distinct from 0.
+7. _Empty._ A new installation: zeros and an empty chart with a sentence, not an illustration.
+8. _Loading._ Skeleton tiles, no spinners over content, reduced-motion safe.
+9. _Error._ The overview could not be loaded; nothing was changed; Retry.
+10. _Unauthorized._ Not signed in: sign-in prompt. Signed in without administrator authority: the standard not-found page, identical to any unknown address (design that page if none exists).
+11. _Administration unavailable._ Shown to no one in the browser (it is a 404), but include a short operator-facing note in the spec: after a restore the administrators list is empty until the owner regrants from the command line.
+
+**Layouts.** 390 px, 768 px, 1280 px and 1600 px; light and dark for each. Tiles reflow from one column to a grid; the chart keeps a readable minimum height; nothing scrolls horizontally at 390 px.
+
+**Accessibility.** Keyboard reachable in reading order, visible focus, no colour-only meaning, numbers in tabular figures, status announced on refresh, reduced motion respected.
+
+**Synthetic data for the mock.** Registered 1,284; today 17; 7 days 212; 30 days 1,031; Cloud collections 866; Cloud teams 2,140 across 512 accounts; collection links 301 active, 44 revoked, 97 expired; team links 188 active, 21 revoked, 36 expired; requests 64 open, 119 closed, 208 expired; proposals 733; database 41 MB. One variant with "Registrations: Unavailable".
+
+**Out of scope for this handoff.** Users, content, links, reports, controls, audit, sanctions, any button that changes anything.
+
+## 11. Open decisions
+
+1. Approve running the section 8 query on Production (owner runs it).
+2. Whether the not-signed-in state shows a sign-in prompt or also a 404.
+3. Whether to build the S0 CLI stopgap first.
+4. Whether administrator grants should carry an expiry to bound stale authority after a provider-level restore.
