@@ -3,7 +3,12 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { normalizeMirror, versionCatalog } from "../scripts/catalog-lib.ts";
 import { catalogSchema } from "../src/features/catalog/schema.ts";
-import { identityLookup } from "../src/features/collection/identities.ts";
+import {
+  formLabel,
+  groupIdentities,
+  identityLookup,
+} from "../src/features/collection/identities.ts";
+import { awakeningStats } from "../src/features/collection/stats.ts";
 import {
   emptyCollection,
   exportCollection,
@@ -69,8 +74,10 @@ test("catalog additions group new forms without changing saved collection keys",
   assert.equal(identityFor("erina-as"), "erina");
   assert.equal(identityFor("erina"), "erina");
   const byId = new Map(catalog.forms.map((form) => [form.id, form]));
-  assert.equal(byId.get("lovely")?.stellar, true);
-  for (const id of ["lovely-as", "laclair", "zeviro"]) {
+  // Stellar eligibility is per form: these Normal Styles are confirmed by official notices, their other styles are not.
+  for (const id of ["lovely", "laclair", "zeviro"])
+    assert.equal(byId.get(id)?.stellar, true);
+  for (const id of ["lovely-as", "laclair-as", "zeviro-as", "mazrika-as"]) {
     assert.ok(byId.has(id));
     assert.equal(byId.get(id)?.stellar, undefined);
   }
@@ -295,4 +302,45 @@ test("a realistic snapshot stays compact and decoding never writes to personal s
     /large/i,
   );
   await assert.rejects(() => decodeShare(sharePrefix + "invalid"), /damaged/i);
+});
+
+test("official catalog corrections keep stored progress and links intact", async () => {
+  const catalog = catalogSchema.parse(
+    JSON.parse(await readFile("public/data/characters.v1.json", "utf8")),
+  );
+  const byId = new Map(catalog.forms.map((form) => [form.id, form]));
+
+  // The public name is the one Global announcements use; the ID, identity and Normal Style stay as they were.
+  const vares = byId.get("vares")!;
+  assert.deepEqual(
+    [vares.id, vares.identityId, vares.style, vares.name],
+    ["vares", "vares", "NS", "Azure Retainer"],
+  );
+  assert.equal(
+    formLabel(vares, "Normal Style"),
+    "Azure Retainer · Normal Style",
+  );
+  assert.equal(
+    groupIdentities(catalog.forms).find(({ id }) => id === "vares")?.name,
+    "Azure Retainer",
+  );
+
+  // Records made before the correction, including one on a form whose eligibility is still unknown, survive as stored.
+  const before = {
+    forms: {
+      laclair: { owned: true, stellar: true, rarity: 5 as const },
+      zeviro: { owned: true },
+      vares: { owned: true, stellar: true },
+      "zeviro-as": { owned: true, stellar: true },
+      "retired-form": { owned: true, stellar: false },
+    },
+    points: { vares: 12, laclair: 0 },
+  };
+  const stats = awakeningStats(catalog.forms, before);
+  assert.equal(stats.awakenedVerified, 2);
+  assert.equal(stats.awakenedUnconfirmed, 1);
+  assert.equal(stats.awakenedTotal, 3);
+  assert.deepEqual(readCollection(exportCollection(before)), before);
+  const link = await encodeShare(before, "https://example.com/");
+  assert.deepEqual(await decodeShare(new URL(link).hash), before);
 });
