@@ -9,8 +9,9 @@ export const issueTracker = "https://github.com/alejandrowp3/edenforge/issues";
  * The owner's own Reddit account: the one private channel for reports, privacy questions and account requests
  * during the public beta. A dedicated email address may replace it later.
  */
-export const ownerReddit: string = "";
+export const ownerReddit: string = "Intrepid-Address-709";
 export const ownerRedditUrl = `https://www.reddit.com/user/${ownerReddit}/`;
+export const ownerRedditMessageUrl = `https://www.reddit.com/message/compose/?to=${ownerReddit}`;
 
 export const reportKinds = ["collection", "team", "request"] as const;
 export type ReportKind = (typeof reportKinds)[number];

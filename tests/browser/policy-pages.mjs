@@ -296,8 +296,9 @@ for (const [name, url] of [
       /does not show that you own an EdenForge account/.test(text),
       /Never send a password, session cookie or sign-in code/.test(text),
       !!main.querySelector('[data-contact="limitation"]'),
+      main.querySelector('a[href^="https://www.reddit.com/message/compose/?to="]')?.href.split("to=")[1] === reddit[0]?.textContent.slice(2),
     ];
-  }), [true, 0, true, true, true, true, true]);
+  }), [true, 0, true, true, true, true, true, true]);
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Credits" }).click();
   await page.waitForURL(/\/credits$/);
   record("navigation: Credits", await page.textContent("h1"), "Sources and credits");

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   issueTracker,
   ownerReddit,
+  ownerRedditMessageUrl,
   ownerRedditUrl,
 } from "../../../features/policy/contact";
 import { PolicyPage, PolicySection } from "../../../features/policy/page";
@@ -30,7 +31,11 @@ export default function ContactPage() {
           <li>
             <strong>Private Reddit message</strong> to {reddit}, the owner&rsquo;s
             account, for reports about content, privacy questions and account
-            requests. General feedback about EdenForge is welcome there too.
+            requests. General feedback about EdenForge is welcome there too.{" "}
+            <a href={ownerRedditMessageUrl} rel="noreferrer">
+              Send a message on Reddit
+            </a>
+            ; Reddit may deliver it as a chat.
           </li>
           <li>
             <strong>Public issue tracker</strong>, for bugs and suggestions

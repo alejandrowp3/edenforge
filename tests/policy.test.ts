@@ -7,6 +7,7 @@ import { requestFragment } from "../src/features/strategy-requests/api.ts";
 import { teamShareFragment } from "../src/features/team-sharing/api.ts";
 import {
   ownerReddit,
+  ownerRedditMessageUrl,
   ownerRedditUrl,
   readReference,
   reportHref,
@@ -31,6 +32,7 @@ const ready = async (pathname: string, hash: string) => {
 test("the private channel is a real Reddit username and no email address is published", () => {
   assert.match(ownerReddit, /^[A-Za-z0-9_-]{3,20}$/);
   assert.equal(ownerRedditUrl, `https://www.reddit.com/user/${ownerReddit}/`);
+  assert.equal(new URL(ownerRedditMessageUrl).searchParams.get("to"), ownerReddit);
   for (const file of ["privacy", "guidelines", "contact", "credits"]) {
     const source = readFileSync(
       new URL(`../src/app/(policy)/${file}/page.tsx`, import.meta.url),

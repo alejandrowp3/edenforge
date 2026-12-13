@@ -23,8 +23,8 @@ Users ask by private Reddit message to the owner (see Contact channel below). Th
 
 During the public beta the only private channel is a Reddit message to the owner's own account, set in `src/features/policy/contact.ts` (`ownerReddit`) and printed on `/contact` and `/credits`. The public issue tracker is for bugs and suggestions only. No subreddit is a support service. A dedicated email address and a Discord community may be added later.
 
-1. The owner checks that the account accepts messages or chat requests from people it does not know, and reads them.
-2. After deployment, open `/contact` and confirm the account link opens the owner's profile.
+1. Reddit delivers these as chats. The owner checks that the account accepts chat requests from people it does not know, and looks for them.
+2. After deployment, open `/contact` and confirm that the profile link opens the owner's profile and the message link addresses that account.
 3. Set `/privacy` as the privacy policy link on the Google OAuth consent screen, if it is not set already.
 
 ## Development regressions
