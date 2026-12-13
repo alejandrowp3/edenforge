@@ -19,6 +19,7 @@ import { AccountTrigger, useAccountSession } from "../features/account/account";
 import { useStrategyUnread } from "../features/strategy-requests/client";
 import { TeamCatalogReference } from "../features/preview/team-route";
 import { cn } from "../lib/cn";
+import { PolicyFooter } from "../features/policy/report";
 import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
 import { NavIcon, PathIcon } from "./icons";
@@ -472,6 +473,7 @@ export function AppShell({
                 {hostedOnly ? "Read-only snapshot" : storageLabel}
               </span>
             )}
+            <PolicyFooter className="-mx-0.5 -mt-1" />
           </div>
         </aside>
 
@@ -543,6 +545,7 @@ export function AppShell({
                 {children}
               </TeamCatalogReference.Provider>
             )}
+            <PolicyFooter className="justify-center px-4 pb-5 pt-2 lg:hidden" />
           </main>
 
           <nav

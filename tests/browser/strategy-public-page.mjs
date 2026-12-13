@@ -282,7 +282,8 @@ for (const width of widths)
       return { interactive: Boolean(interactive), name, ring, visible: el?.matches(":focus-visible") ?? false };
     });
   const forward = [];
-  for (let i = 0; i < 8; i++) {
+  // Eleven stops: the three policy links sit between the last content control and the entry action.
+  for (let i = 0; i < 11; i++) {
     await page.keyboard.press("Tab");
     forward.push(await stop());
   }
