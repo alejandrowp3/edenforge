@@ -70,6 +70,38 @@ Neon's six-hour history and branches are short-term recovery, not a backup. For 
 
 The application backup does **not** include managed Auth identities or the catalog. Identities live in Neon Auth and are recovered through Neon (branch restore or the provider). After restoring data into a different branch, point the application and Auth at consistent branches and replay the current ledger.
 
+## Operator link revocation and request lookup
+
+Two operator commands, run as the migration owner on the direct host. Neither has a web route, a grant or a migration.
+
+```
+pnpm db:revoke-link <collection|team> <share-id | report-reference> <direct-host> <database>
+pnpm db:find-request <report-reference> <direct-host> <database>
+```
+
+**Revoking one Collection or Team link** without purging its owner's account:
+
+1. The link is named by its share id or by the report reference the Contact page shows (`team-…`, `collection-…`). The command never accepts a link or a token: anything else is refused before it connects, and the refusal does not repeat the argument. That does not undo a mistake: a pasted link is already in shell history and may have been visible in the process list, so treat it as disclosed to that machine and clear it from history.
+2. The command identifies the link in a read-only transaction and shows its share id, state (active or expired), creation and expiry times and a 12-character account mark, then explains what revocation does. No transaction or lock is held while it waits.
+3. Type the share id shown to confirm. Anything else, an empty line or end of input cancels, and nothing changes.
+4. The revocation runs in a new transaction with the same locks as the account purge (recovery fence, the owner's account, the team link). It checks that the share id still names the same link, with the same owner and token digest, and refuses with `link-changed` otherwise, so a reference cannot end up revoking a different link. It sets the revocation and changes nothing else: other links, the account, teams, collections and copies other players already saved stay as they are. An expired link is revoked too while its record exists. Revocation is irreversible.
+5. It prints one line to keep in the private operations record, with the reason. Then take a checkpoint.
+
+| Exit | Meaning                                                                                                                                             |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | revoked, or already revoked (the original time is kept and shown; no confirmation is asked)                                                         |
+| 1    | refused: invalid argument, wrong host or database, wrong role, isolation, installation state, or `link-changed`                                     |
+| 2    | not found. A pruned link, a purged account's link and a mistyped id or reference look the same. This is not evidence that such a link never existed |
+| 3    | cancelled at the confirmation                                                                                                                       |
+
+The output never contains a token, a complete token digest, an account id or any content. The account mark is the first 12 characters of the account digest: it is pseudonymous, not anonymous, because it is stable for the account and can be compared against a known account. Keep it, and the record line, in the private operations record only.
+
+It runs only while the installation is `ready` or `disabled`; it is refused in `restore-blocked` and `fenced`.
+
+**Reapplying revocations after a restore.** v4 gives no durable record of operator actions: a revocation made after the restored cut is not in it, and the link is live again in the restored installation (both resolvers already serve links in `disabled`). Before the restored installation is exposed, and after `rotate-after-restore` when an older cut was restored, rerun `db:revoke-link` for every revocation in the operations record made after that cut, by share id, with the same typed confirmation. There is no bulk or unconfirmed mode. A revocation that was never recorded cannot be reapplied; R9 does not close that gap. The rehearsal `pnpm test:operator-revoke-recovery` demonstrates both the gap and the reapplication on disposable databases.
+
+**Finding a Strategy Request by report reference.** `db:find-request` takes `request-…` (or the bare digest) and prints the request id and its status (open, closed or expired), in one read-only transaction, in any installation state. Exit 0 found, 1 refused, 2 not found. A deleted request, a replaced link and a mistyped reference all read as not found: a replaced link's earlier reference is not kept. It changes nothing and is not authority to act; a takedown remains a separate decision with `pnpm db:takedown-request <request-id> <close|delete>`.
+
 Keep a fresh ledger: export one after every account deletion (on the 2.0 schema, take a new clone checkpoint instead). A deletion or revocation that happened after the newest stored ledger is not known to a disaster restore, so repeat it by hand from the operator log. Never expose a restored database before the restore command succeeds. Links created after the backup are lost by design.
 
 Keep keys and files out of Git, Vercel and chat, with a documented retention period. The same ledger replay applies to a Neon branch restored from history.
