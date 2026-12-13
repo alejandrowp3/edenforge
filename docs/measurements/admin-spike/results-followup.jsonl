@@ -1,0 +1,5 @@
+{"id":"F1","what":"owner reads neon_auth.user id + createdAt","observed":{"ok":true,"rows":[{"n":2,"with_created":2,"id_type":"uuid"}]}}
+{"id":"F2a","what":"direct connection with current password runs a query","observed":{"ok":true,"rows":[{"one":1}]}}
+{"id":"F2b","what":"after rotation: NEW direct connection with the old password, query","observed":{"ok":false,"code":"28P01","message":"password authentication failed for user 'edenforge_admin'"}}
+{"id":"F2c","what":"after rotation: the direct connection opened before rotation, query","observed":{"ok":true,"rows":[{"one":1}]}}
+{"id":"F3","what":"hardened actor (READ COMMITTED required): transactions opened before the revoke","observed":{"read_committed":{"before_revoke":true,"after_revoke":{"ok":false,"code":"42501","message":"admin-unavailable"}},"repeatable_read":{"before_revoke":{"ok":false,"code":"42501","message":"admin-unavailable"},"after_revoke":{"ok":false,"code":"25P02","message":"current transaction is aborted, commands ignored until end of transaction block"}}}}

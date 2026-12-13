@@ -1,0 +1,66 @@
+{"id":"S0","what":"owner identity and attributes","observed":{"cu":"neondb_owner","rolsuper":false,"rolbypassrls":true,"rolcreaterole":true,"migrations":"16"}}
+{"id":"E1.1","what":"owner reads user id + createdAt (count)","observed":{"ok":false,"code":"42883","message":"function min(uuid) does not exist"}}
+{"id":"E1.2","what":"privileges of owner on neon_auth tables (catalog)","observed":[{"relname":"account","sel":true,"ins":true,"upd":true,"del":true},{"relname":"invitation","sel":true,"ins":true,"upd":true,"del":true},{"relname":"jwks","sel":true,"ins":true,"upd":true,"del":true},{"relname":"member","sel":true,"ins":true,"upd":true,"del":true},{"relname":"organization","sel":true,"ins":true,"upd":true,"del":true},{"relname":"project_config","sel":true,"ins":true,"upd":true,"del":true},{"relname":"session","sel":true,"ins":true,"upd":true,"del":true},{"relname":"user","sel":true,"ins":true,"upd":true,"del":true},{"relname":"verification","sel":true,"ins":true,"upd":true,"del":true}]}
+{"id":"E1.3","what":"owner grants schema usage + column-limited select to x_auth_reader","observed":["granted","granted"]}
+{"id":"E1.4","what":"x_auth_reader: select id, createdAt","observed":{"ok":true,"rows":[{"n":2}]}}
+{"id":"E1.5","what":"x_auth_reader denied: user.email","observed":{"ok":false,"code":"42501","message":"permission denied for table user"}}
+{"id":"E1.5","what":"x_auth_reader denied: user.name","observed":{"ok":false,"code":"42501","message":"permission denied for table user"}}
+{"id":"E1.5","what":"x_auth_reader denied: user.*","observed":{"ok":false,"code":"42501","message":"permission denied for table user"}}
+{"id":"E1.5","what":"x_auth_reader denied: session","observed":{"ok":false,"code":"42501","message":"permission denied for table session"}}
+{"id":"E1.5","what":"x_auth_reader denied: account","observed":{"ok":false,"code":"42501","message":"permission denied for table account"}}
+{"id":"E1.5","what":"x_auth_reader denied: jwks","observed":{"ok":false,"code":"42501","message":"permission denied for table jwks"}}
+{"id":"E1.5","what":"x_auth_reader denied: verification","observed":{"ok":false,"code":"42501","message":"permission denied for table verification"}}
+{"id":"E1.5","what":"x_auth_reader denied: project_config","observed":{"ok":false,"code":"42501","message":"permission denied for table project_config"}}
+{"id":"E1.5","what":"x_auth_reader denied: update user","observed":{"ok":false,"code":"42501","message":"permission denied for table user"}}
+{"id":"E1.6","what":"edenforge_runtime direct read of neon_auth.user","observed":{"ok":false,"code":"42501","message":"permission denied for schema neon_auth"}}
+{"id":"E1.7","what":"edenforge_admin direct read of neon_auth.user (no grant)","observed":{"ok":false,"code":"42501","message":"permission denied for schema neon_auth"}}
+{"id":"E1.8","what":"edenforge_admin via bounded function admin_overview()","observed":{"ok":true,"rows":[{"o":{"teams":0,"requests":0,"proposals":0,"registered":2,"team_links":0,"cloud_accounts":0,"collection_links":0,"registered_by_day":{"2026-12-13":2}}}]}}
+{"id":"E1.9","what":"admin_accounts(1000): columns and row cap","observed":{"ok":true,"columns":["id","registered_at"],"rows":2}}
+{"id":"E2.1","what":"catalog: admin function hardening","observed":[{"proname":"admin_accounts","prosecdef":true,"proconfig":"{\"search_path=pg_catalog, pg_temp\"}","owner":"neondb_owner","acl":"{neondb_owner=X/neondb_owner,edenforge_admin=X/neondb_owner}"},{"proname":"admin_actor","prosecdef":true,"proconfig":"{\"search_path=pg_catalog, pg_temp\"}","owner":"neondb_owner","acl":"{neondb_owner=X/neondb_owner}"},{"proname":"admin_overview","prosecdef":true,"proconfig":"{\"search_path=pg_catalog, pg_temp\"}","owner":"neondb_owner","acl":"{neondb_owner=X/neondb_owner,edenforge_admin=X/neondb_owner}"},{"proname":"admin_sanction","prosecdef":true,"proconfig":"{\"search_path=pg_catalog, pg_temp\"}","owner":"neondb_owner","acl":"{neondb_owner=X/neondb_owner,edenforge_admin=X/neondb_owner}"}]}
+{"id":"E2.2","what":"catalog: who may execute each admin function","observed":[{"proname":"admin_accounts","runtime":false,"admin":true,"probe":false,"public":false},{"proname":"admin_actor","runtime":false,"admin":false,"probe":false,"public":false},{"proname":"admin_overview","runtime":false,"admin":true,"probe":false,"public":false},{"proname":"admin_sanction","runtime":false,"admin":true,"probe":false,"public":false}]}
+{"id":"E2.3","what":"catalog: edenforge_admin table privileges anywhere in edenforge/neon_auth (expect none)","observed":[]}
+{"id":"E2.4","what":"catalog: non-admin edenforge functions edenforge_admin may execute (expect none)","observed":[{"proname":"keep_source_fenced"},{"proname":"legacy_account_guard"},{"proname":"recovery_write_guard"}]}
+{"id":"E2.5","what":"catalog: edenforge_runtime privileges on admin tables (expect none)","observed":[]}
+{"id":"E2.6","what":"runtime executes admin_overview with admin id set","observed":{"ok":false,"code":"42501","message":"permission denied for function admin_overview"}}
+{"id":"E2.6","what":"runtime executes admin_sanction","observed":{"ok":false,"code":"42501","message":"permission denied for function admin_sanction"}}
+{"id":"E2.6","what":"runtime executes admin_actor","observed":{"ok":false,"code":"42501","message":"permission denied for function admin_actor"}}
+{"id":"E2.6","what":"runtime reads administrators","observed":{"ok":false,"code":"42501","message":"permission denied for table administrators"}}
+{"id":"E2.6","what":"runtime inserts administrators","observed":{"ok":false,"code":"42501","message":"permission denied for table administrators"}}
+{"id":"E2.6","what":"runtime reads admin_actions","observed":{"ok":false,"code":"42501","message":"permission denied for table admin_actions"}}
+{"id":"E2.6","what":"runtime reads account_sanctions","observed":{"ok":false,"code":"42501","message":"permission denied for table account_sanctions"}}
+{"id":"E2.7","what":"admin role reads administrators","observed":{"ok":false,"code":"42501","message":"permission denied for table administrators"}}
+{"id":"E2.7","what":"admin role inserts administrators (self-promotion)","observed":{"ok":false,"code":"42501","message":"permission denied for table administrators"}}
+{"id":"E2.7","what":"admin role updates administrators","observed":{"ok":false,"code":"42501","message":"permission denied for table administrators"}}
+{"id":"E2.7","what":"admin role reads admin_actions","observed":{"ok":false,"code":"42501","message":"permission denied for table admin_actions"}}
+{"id":"E2.7","what":"admin role deletes admin_actions","observed":{"ok":false,"code":"42501","message":"permission denied for table admin_actions"}}
+{"id":"E2.7","what":"admin role writes account_sanctions directly","observed":{"ok":false,"code":"42501","message":"permission denied for table account_sanctions"}}
+{"id":"E2.7","what":"admin role executes admin_actor directly","observed":{"ok":false,"code":"42501","message":"permission denied for function admin_actor"}}
+{"id":"E2.7","what":"admin role reads collection_forms","observed":{"ok":false,"code":"42501","message":"permission denied for table collection_forms"}}
+{"id":"E2.7","what":"admin role reads teams","observed":{"ok":false,"code":"42501","message":"permission denied for table teams"}}
+{"id":"E2.7","what":"admin role reads team_shares","observed":{"ok":false,"code":"42501","message":"permission denied for table team_shares"}}
+{"id":"E2.7","what":"admin role reads collection_shares","observed":{"ok":false,"code":"42501","message":"permission denied for table collection_shares"}}
+{"id":"E2.7","what":"admin role reads strategy_requests","observed":{"ok":false,"code":"42501","message":"permission denied for table strategy_requests"}}
+{"id":"E2.7","what":"admin role reads strategy_proposals","observed":{"ok":false,"code":"42501","message":"permission denied for table strategy_proposals"}}
+{"id":"E2.7","what":"admin role reads account_deletions","observed":{"ok":false,"code":"42501","message":"permission denied for table account_deletions"}}
+{"id":"E2.7","what":"admin role calls resolve_team_share","observed":{"ok":false,"code":"42501","message":"permission denied for function resolve_team_share"}}
+{"id":"E2.7","what":"admin role creates table in edenforge","observed":{"ok":false,"code":"42501","message":"permission denied for schema edenforge"}}
+{"id":"E2.8","what":"PUBLIC-only role (schema usage granted) executes admin_overview","observed":{"ok":false,"code":"42501","message":"permission denied for function admin_overview"}}
+{"id":"E2.9","what":"admin role, no actor set","observed":{"ok":false,"code":"42501","message":"admin-unavailable"}}
+{"id":"E2.10","what":"admin role, actor = non-administrator account","observed":{"ok":false,"code":"42501","message":"admin-unavailable"}}
+{"id":"E2.11","what":"admin role, actor = unknown id","observed":{"ok":false,"code":"42501","message":"admin-unavailable"}}
+{"id":"E2.12","what":"admin role, actor set at SESSION level outside a transaction then call (pooler transaction mode)","observed":{"set":true,"call":{"ok":true,"rows":[{"worked":true}]}}}
+{"id":"E2.13","what":"search_path shadowing attempt: temp table named administrators + search_path=pg_temp","observed":["ok","ok","ok",{"ok":false,"code":"42501","message":"admin-unavailable"}]}
+{"id":"E2.14","what":"sanction command (first execution)","observed":{"ok":true,"rows":[{"o":{"kind":"suspended","target":"78b35651-ec24-49e3-ac5c-4fef148e82a2","appliedAt":"2026-12-13T03:35:49.17755+00:00"}}]}}
+{"id":"E2.15","what":"owner view after first execution","observed":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}
+{"id":"E2.16","what":"exact replay returns stored outcome","observed":{"identical":true,"after":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}}
+{"id":"E2.17","what":"same command id, different content","observed":{"result":{"ok":false,"code":"P0001","message":"command-conflict"},"after":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}}
+{"id":"E2.18","what":"atomicity: state write succeeds, audit insert violates a constraint","observed":{"result":{"ok":false,"code":"23514","message":"new row for relation \"admin_actions\" violates check constraint \"admin_actions_target_check\""},"sanction_row_for_target":0,"after":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}}
+{"id":"E2.19","what":"atomicity: caller rolls back after a successful call","observed":{"call_ok":true,"after":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}}
+{"id":"E2.20","what":"administrator cannot be sanctioned","observed":{"ok":false,"code":"P0001","message":"target-is-administrator"}}
+{"id":"E2.21","what":"before revoke: pooled and direct connections authorised","observed":{"pooled":true,"direct":true}}
+{"id":"E2.22","what":"after CLI-style row revoke, SAME already-open connections","observed":{"pooled_next_transaction":{"ok":false,"code":"42501","message":"admin-unavailable"},"direct_next_transaction":{"ok":false,"code":"42501","message":"admin-unavailable"},"read_committed_tx_open_before_revoke":{"before":true,"next_statement":{"ok":false,"code":"42501","message":"admin-unavailable"}},"repeatable_read_tx_open_before_revoke":{"before":true,"next_statement_read":{"ok":true,"rows":[{"w":true}]},"next_statement_write":{"ok":true,"rows":[{"o":{"kind":"banned","target":"78b35651-ec24-49e3-ac5c-4fef148e82a2","appliedAt":"2026-12-13T03:35:55.617423+00:00"}}]}}}}
+{"id":"E2.23","what":"state after revoke attempts","observed":{"sanctions":[{"kind":"suspended","account":"78b35651-ec24-49e3-ac5c-4fef148e82a2"}],"audit_rows":1}}
+{"id":"E2.24","what":"after password change: existing connections","observed":{"pooled_existing":{"ok":true,"rows":[{"w":true}]},"direct_existing":{"ok":true,"rows":[{"w":true}]},"new_connection_old_password_pooled":{"connected":true,"query":{"ok":false,"code":"28P01","message":"password authentication failed for user 'edenforge_admin'"}},"new_connection_old_password_direct":{"connected":true}}}
+{"id":"E2.25","what":"owner sees edenforge_admin backends","observed":[{"backends":4}]}
+{"id":"E2.26","what":"owner sets NOLOGIN then terminates edenforge_admin backends","observed":{"nologin":{"ok":true,"rows":[]},"terminate":{"ok":true,"rows":[{"terminated":4}]}}}
+{"id":"E2.27","what":"after NOLOGIN + terminate: existing connections","observed":{"pooled_existing":{"ok":false,"message":"role \"edenforge_admin\" is not permitted to log in"},"direct_existing":{"ok":false,"message":"Client has encountered a connection error and is not queryable"},"new_connection_new_password":{"connected":true,"query":{"ok":false,"code":"08P01","message":"SASL authentication failed"}}}}
