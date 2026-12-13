@@ -4,6 +4,7 @@ import { cn } from "../../lib/cn";
 export const policyPages = [
   { href: "/privacy", label: "Privacy" },
   { href: "/guidelines", label: "Guidelines" },
+  { href: "/credits", label: "Credits" },
   { href: "/contact", label: "Contact" },
 ] as const;
 
