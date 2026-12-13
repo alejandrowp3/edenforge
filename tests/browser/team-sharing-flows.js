@@ -84,7 +84,7 @@ async (opener) => {
     ok(text.includes("Buff on turn 1 <b>not markup</b>."), "notes are plain text")
     ok(await visitor.locator("main b").count() === 0, "no markup interpreted")
     ok(text.includes("Historical reference “kira-es-2024” · not in the current catalog"), "historical reference labelled")
-    ok(text.includes("User-defined · Event style · not in catalog"), "user-defined sidekick labelled")
+    ok(text.includes("Custom name · Event style · not in catalog"), "user-defined sidekick labelled")
     ok(!/Owned|Not recorded|rarity|Light\/Shadow/.test(text.replace("Light/Shadow", "")), "no ownership or progression on the public page")
     const html = await visitor.content()
     for (const hidden of ["team-device-publish", "lib-1", '"a1"']) ok(!html.includes(hidden), "internal id absent from public page: " + hidden)
