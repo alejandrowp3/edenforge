@@ -7,10 +7,20 @@ import { hasSharingRecovery } from "../src/server/db/sharing-recovery.ts";
 import { purgeTeamSharingAccount } from "../src/server/team-sharing/purge.ts";
 import { takedownStrategyRequest } from "../src/server/strategy-requests/takedown.ts";
 import { parseTakedownTarget } from "../src/server/strategy-requests/takedown-target.ts";
-import { revokeSharedLink } from "../src/server/sharing/operator-revoke.ts";
+import { createInterface } from "node:readline";
 import {
+  inspectSharedLink,
+  revokeSharedLink,
+} from "../src/server/sharing/operator-revoke.ts";
+import { findStrategyRequest } from "../src/server/strategy-requests/find-request.ts";
+import {
+  confirmsTarget,
+  findRecord,
+  parseRequestReference,
   parseRevokeTarget,
+  revokePrompt,
   revokeRecord,
+  type RevokeTarget,
 } from "../src/server/sharing/revoke-target.ts";
 
 const action = process.argv[2];
@@ -19,10 +29,11 @@ if (
   action !== "seed" &&
   action !== "purge-account" &&
   action !== "takedown-request" &&
-  action !== "revoke-link"
+  action !== "revoke-link" &&
+  action !== "find-request"
 )
   throw new Error(
-    "Choose migrate, seed, purge-account, takedown-request or revoke-link.",
+    "Choose migrate, seed, purge-account, takedown-request, revoke-link or find-request.",
   );
 // takedown-request <request-id> <close|delete> <direct-host> <database>:
 // validated before any connection, so a typo never reaches the database.
@@ -30,12 +41,45 @@ const takedown =
   action === "takedown-request"
     ? parseTakedownTarget(process.argv[3], process.argv[4])
     : null;
-// revoke-link <collection|team> <share-id | report-reference> <direct-host> <database>:
-// also validated before any connection. It accepts no token and no link.
-const revoke =
-  action === "revoke-link"
-    ? parseRevokeTarget(process.argv[3], process.argv[4])
-    : null;
+// Exit codes of the two R9 operator commands (docs/cloud-release.md): 0 done, 1 refused or failed,
+// 2 not found, 3 cancelled at the confirmation.
+const exit = { refused: 1, notFound: 2, cancelled: 3 } as const;
+// revoke-link <collection|team> <share-id | report-reference> <direct-host> <database>
+// find-request <report-reference> <direct-host> <database>
+// Both are validated before any connection and accept no token and no link. A refusal never repeats the
+// argument; it cannot remove one already recorded by the shell.
+let revoke: RevokeTarget | null = null;
+let find: string | null = null;
+try {
+  if (action === "revoke-link")
+    revoke = parseRevokeTarget(process.argv[3], process.argv[4]);
+  if (action === "find-request") find = parseRequestReference(process.argv[3]);
+} catch (error) {
+  console.error(
+    `${action === "find-request" ? "Request lookup" : "Link revocation"} refused: ${error instanceof Error ? error.message : "invalid-argument"}`,
+  );
+  process.exit(exit.refused);
+}
+/** The direct host and database the operator named must be the ones the connection would reach. */
+function confirmDatabase(host: unknown, name: unknown) {
+  const database = new URL(process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "");
+  if (
+    host !== database.hostname ||
+    name !== decodeURIComponent(database.pathname.slice(1))
+  )
+    throw new Error("Supply the direct host and database name.");
+}
+/** One line of operator input, or null at end of input. No transaction or lock is held while waiting. */
+async function readAnswer(prompt: string): Promise<string | null> {
+  process.stderr.write(prompt);
+  const lines = createInterface({ input: process.stdin, terminal: false });
+  try {
+    for await (const line of lines) return line;
+    return null;
+  } finally {
+    lines.close();
+  }
+}
 try {
   const connection = openDatabase("EDENFORGE_MIGRATION_DATABASE_URL");
   try {
@@ -81,25 +125,62 @@ try {
       // The id is the operator's own input; no request content is printed.
       console.log(`Strategy Request takedown: ${outcome}.`);
     } else if (revoke) {
-      const database = new URL(
-        process.env.EDENFORGE_MIGRATION_DATABASE_URL ?? "",
-      );
-      if (
-        process.argv[5] !== database.hostname ||
-        process.argv[6] !== decodeURIComponent(database.pathname.slice(1))
-      )
-        throw new Error("Supply the direct host and database name.");
-      const result = await revokeSharedLink(connection.db, revoke);
-      // One fixed line for the operations record: no token, digest, account id or content.
-      console.log(revokeRecord(revoke.feature, result, new Date()));
+      confirmDatabase(process.argv[5], process.argv[6]);
+      // Step 1: identify the link. The READ ONLY transaction has ended before the operator is asked.
+      const inspected = await inspectSharedLink(connection.db, revoke);
+      if (!inspected) {
+        // stdout carries only the record line; explanations go to stderr.
+        console.log(
+          revokeRecord(revoke.feature, { outcome: "not-found" }, new Date()),
+        );
+        console.error(
+          "No such link. Nothing was changed. A pruned link, a purged account's link and a mistyped id or reference look the same; this is not evidence that no such link ever existed.",
+        );
+        process.exitCode = exit.notFound;
+      } else if (inspected.summary.state === "revoked") {
+        console.log(
+          revokeRecord(
+            revoke.feature,
+            {
+              outcome: "already-revoked",
+              shareId: inspected.summary.shareId,
+              revokedAt: inspected.summary.revokedAt!,
+              accountMark: inspected.summary.accountMark,
+            },
+            new Date(),
+          ),
+        );
+        console.error("Already revoked. Nothing was changed.");
+      } else {
+        // Step 2: the operator confirms by typing the share id shown.
+        const answer = await readAnswer(
+          revokePrompt(revoke.feature, inspected.summary),
+        );
+        process.stderr.write("\n");
+        if (!confirmsTarget(answer, inspected.summary)) {
+          console.error("Cancelled. Nothing was changed.");
+          process.exitCode = exit.cancelled;
+        } else {
+          // Step 3: revalidate the same link under the purge's locks and revoke it.
+          const result = await revokeSharedLink(connection.db, inspected);
+          console.log(revokeRecord(revoke.feature, result, new Date()));
+          console.error(
+            "Add this line and the reason to the private operations record, then take a checkpoint: a restore from an earlier cut brings the link back until this command is run again from that record.",
+          );
+        }
+      }
+    } else if (find) {
+      confirmDatabase(process.argv[4], process.argv[5]);
+      const result = await findStrategyRequest(connection.db, find);
+      console.log(findRecord(result, new Date()));
       if (result.outcome === "not-found") {
         console.error(
-          "No such link. Nothing was revoked. A pruned or purged link and a mistyped reference look the same.",
+          "No request has this reference. A deleted request, a replaced link and a mistyped reference look the same.",
         );
-        process.exitCode = 1;
+        process.exitCode = exit.notFound;
       } else
-        console.log(
-          "Revocation is irreversible. Add this line and the reason to the operations record, then take a checkpoint: a restore from an earlier cut brings the link back until this command is run again.",
+        console.error(
+          "Nothing was changed. A takedown is a separate decision: pnpm db:takedown-request.",
         );
     } else {
       console.log(await seedCatalog(connection.db));
@@ -112,6 +193,15 @@ try {
   // takedown's own fixed refusals are shown as they are.
   const message = error instanceof Error ? error.message : "";
   if (
+    action === "find-request" &&
+    [
+      "find-unavailable",
+      "invalid-reference",
+      "Supply the direct host and database name.",
+    ].includes(message)
+  )
+    console.error(`Request lookup refused: ${message}`);
+  else if (
     action === "revoke-link" &&
     [
       "link-changed",
