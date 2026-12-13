@@ -55,8 +55,8 @@ export function ProgressRecord({
     ? titleCase(form.lightShadow) + " points"
     : "Light / Shadow points";
   const editable = onSave && progress?.owned;
-  // Unknown eligibility stays editable; only catalog-verified unavailability hides the control.
-  const canRecordStellar = form.stellar !== false || progress?.stellar === true;
+  // Only confirmed eligibility can be recorded. An existing record stays editable so it can be cleared.
+  const canRecordStellar = form.stellar === true || progress?.stellar === true;
   const touched = useRef(new Set<string>());
   const absent = (field: keyof SharePrivacy) =>
     !shared || sharedPrivacy?.[field] === true
@@ -132,8 +132,8 @@ export function ProgressRecord({
           {form.stellar === true
             ? "Available"
             : form.stellar === false
-              ? "Unavailable according to this catalog"
-              : "Not verified in this catalog"}
+              ? "Unavailable"
+              : "Not verified yet"}
         </dd>
         {form.portrait && (
           <>
@@ -211,7 +211,13 @@ export function ProgressRecord({
               >
                 <option value="">Unrecorded</option>
                 <option value="false">Not awakened</option>
-                <option value="true">Awakened</option>
+                {(form.stellar === true || progress?.stellar === true) && (
+                  <option value="true">
+                    {form.stellar === true
+                      ? "Awakened"
+                      : "Awakened (recorded by you, not confirmed)"}
+                  </option>
+                )}
               </select>
             </label>
           )}
@@ -529,6 +535,12 @@ export function ShareDialog({
         those characters. Anyone with this guest snapshot link can open it.
         Guest links cannot be revoked.
       </p>
+      {!confirmedOnly && (
+        <p className="font-sans text-[15px] leading-normal text-text-2">
+          A guest link holds your whole collection, so it can be long. Sign in
+          to share a short link that you can revoke.
+        </p>
+      )}
       {confirmedOnly && (
         <p className="text-sm text-text-2">
           The snapshot includes changes already saved to cloud.

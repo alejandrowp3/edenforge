@@ -369,8 +369,8 @@ export function SidekickConsole({
         bare={bare}
       >
         <p className="mt-1 font-sans text-[13px] text-text-2">
-          {sidekickStatus(reference)}. The candidate list is incomplete; current
-          recruitability and assignment rules are not verified.
+          {sidekickStatus(reference)}. This list is incomplete, and EdenForge
+          does not check whether you have recruited a Sidekick.
         </p>
       </ConsoleHeader>
 
@@ -388,8 +388,8 @@ export function SidekickConsole({
           <Search size={17} aria-hidden="true" />
           <input
             type="search"
-            aria-label="Search Sidekick candidates"
-            placeholder="Search candidates"
+            aria-label="Search Sidekicks"
+            placeholder="Search Sidekicks"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-sans text-[15px] text-text outline-none placeholder:text-text-3 [&::-webkit-search-cancel-button]:hidden"
@@ -430,7 +430,7 @@ export function SidekickConsole({
         </ul>
         {candidates.length === 0 && (
           <p className="font-sans text-[13.5px] text-text-2">
-            No candidate matches. Use a team-local reference below.
+            No Sidekick matches. Type a custom name below.
           </p>
         )}
       </section>
@@ -456,11 +456,11 @@ export function SidekickConsole({
           id={`${id}-custom`}
           className="font-sans text-[13.5px] font-semibold"
         >
-          Team-local reference
+          Custom name
         </h4>
         <p className="font-sans text-[12.5px] text-text-2">
-          A name you type. It exists only in this team, is shown as User-defined
-          and never counts as a verified record.
+          A name you type. It exists only in this team and is shown as a custom
+          name.
         </p>
         <input
           aria-label="Sidekick name"

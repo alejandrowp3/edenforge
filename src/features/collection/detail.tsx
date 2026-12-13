@@ -124,7 +124,8 @@ export function CharacterDetail({
   const key = elementKey(element);
   const alter = form.style.startsWith("AC");
   const name = alter && form.alias ? form.alias : form.name;
-  const noSa = availability === "unavailable" && !awakened;
+  const noSa = availability !== "available" && !awakened;
+  const unverified = availability === "unknown";
 
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
@@ -470,18 +471,22 @@ export function CharacterDetail({
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-serif text-[19px]">
                     {noSa
-                      ? "No Stellar Awakening"
+                      ? unverified
+                        ? "Stellar Awakening not verified"
+                        : "No Stellar Awakening"
                       : awakened
                         ? "Stellar Awakened"
-                        : availability === "unknown"
-                          ? "Stellar Awakening · unconfirmed"
-                          : "Not awakened"}
+                        : "Not awakened"}
                   </span>
                   <span className="font-sans text-[13px] text-text-2">
                     {noSa
-                      ? "The catalog confirms this form has none."
+                      ? unverified
+                        ? "Not confirmed for this form yet, so it can't be recorded."
+                        : "The catalog confirms this form has none."
                       : awakened
-                        ? "Recorded. Tap to clear."
+                        ? availability === "available"
+                          ? "Recorded. Tap to clear."
+                          : "Recorded by you, not confirmed. Tap to clear."
                         : "Recording it also records ownership."}
                   </span>
                 </span>

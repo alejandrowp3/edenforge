@@ -104,7 +104,7 @@ export function buildTeamView(
       name,
       detail:
         reference.kind === "user-defined"
-          ? `User-defined${reference.style ? ` · ${reference.style}` : ""} · not in catalog`
+          ? `Custom name${reference.style ? ` · ${reference.style}` : ""} · not in catalog`
           : sidekickStatus(reference),
     };
   };

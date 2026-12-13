@@ -319,21 +319,16 @@ export function CollectionScreen({
     const ratio = (identity: Identity) =>
       identity.forms.filter((form) => collection.forms[form.id]?.owned).length /
       identity.forms.length;
-    const first = (identity: Identity) =>
-      Math.min(...identity.forms.map((form) => catalogIndex.get(form.id) ?? 0));
     if (filters.sort === "least")
       return [...list].sort(
         (a, b) => ratio(a) - ratio(b) || a.name.localeCompare(b.name, "en"),
       );
-    if (filters.sort === "catalog")
-      return [...list].sort((a, b) => first(a) - first(b));
     return list;
   }, [
     identities,
     visibleByIdentity,
     filters.sort,
     collection.forms,
-    catalogIndex,
   ]);
   useGridFlip(
     `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,

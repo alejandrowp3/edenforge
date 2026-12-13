@@ -1,4 +1,5 @@
 import type { Form } from "../catalog/schema.ts";
+import { sidekickById } from "./sidekicks.ts";
 import {
   positions,
   sidekickPositions,
@@ -97,7 +98,17 @@ export function formationIssues(
     }
   }
 
-  if (team.sidekicks.sub) {
+  // A Main with a Sub is the documented setup. A Sub on its own, or two styles of one Sidekick, is not verified.
+  const { main, sub } = team.sidekicks;
+  const identity = (reference: typeof main) =>
+    reference?.kind === "catalog"
+      ? sidekickById.get(reference.formId)?.identityId
+      : undefined;
+  if (
+    sub &&
+    (!main ||
+      (identity(main) !== undefined && identity(main) === identity(sub)))
+  ) {
     issues.push({ kind: "warning", code: "sidekick-assignment-unverified" });
   }
   return issues;

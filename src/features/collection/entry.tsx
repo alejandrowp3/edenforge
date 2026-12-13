@@ -30,11 +30,30 @@ import { Credits } from "./dialogs";
 import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
 import { Button, buttonClass } from "../../components/ui/button";
-import { BuildPreview } from "../preview/previews";
+import dynamic from "next/dynamic";
+import { guardEdit } from "./edits";
 import { useAccountSession } from "../account/account";
 import { useCloudCollection } from "./cloud-query";
 import { CloudMigrationDialog, useGuestMigration } from "./cloud-migration";
 import { InlineNotice } from "../../components/ui/feedback";
+
+// Character Build is an unfinished prototype with sample data. It exists in development only.
+const BuildPreview =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() =>
+        import("../preview/previews").then((module) => module.BuildPreview),
+      )
+    : null;
+
+/** Form IDs the catalog confirms as eligible for Stellar Awakening. */
+function useStellarEligible(catalog: Catalog) {
+  return useMemo(() => {
+    const ids = new Set(
+      catalog.forms.filter((form) => form.stellar === true).map((f) => f.id),
+    );
+    return (id: string) => ids.has(id);
+  }, [catalog.forms]);
+}
 
 export type Screen = "collection" | "shared" | "team" | "build";
 
@@ -202,6 +221,7 @@ function CloudCollection({
 }) {
   const cloud = useCloudCollection(account, expire);
   const migration = useGuestMigration(account);
+  const eligible = useStellarEligible(catalog);
   const [includeAwakenings, setIncludeAwakenings] = useState(true);
   const status = !cloud.online
     ? "Offline — cloud changes unavailable"
@@ -266,7 +286,8 @@ function CloudCollection({
 
   const { collection, confirmed } = cloud.data;
   if (screen === "team") return null;
-  if (screen === "build") return <BuildPreview catalog={catalog} />;
+  if (screen === "build" && BuildPreview)
+    return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (
       <CollectionScreen
@@ -330,11 +351,23 @@ function CloudCollection({
         onIncludeAwakenings={setIncludeAwakenings}
         onPreviewShared={() => onScreen("shared")}
         toggle={(id) => cloud.edit({ kind: "toggle", id })}
-        awaken={(id, awakened) => cloud.edit({ kind: "awaken", id, awakened })}
+        awaken={(id, awakened) => {
+          const edit = guardEdit(
+            collection,
+            { kind: "awaken", id, awakened },
+            eligible,
+          );
+          return edit ? cloud.edit(edit) : null;
+        }}
         markOwned={(ids) => cloud.edit({ kind: "bulk", ids })}
-        update={(id, identityId, patch, points) =>
-          cloud.edit({ kind: "details", id, identityId, patch, points })
-        }
+        update={(id, identityId, patch, points) => {
+          const edit = guardEdit(
+            collection,
+            { kind: "details", id, identityId, patch, points },
+            eligible,
+          );
+          return edit ? cloud.edit(edit) : null;
+        }}
         undo={cloud.undo}
         replace={async (incoming, revision) =>
           (await cloud.enqueue(
@@ -408,6 +441,7 @@ function PersonalCollection({
   onSaveIssue: (issue: boolean) => void;
 }) {
   const [store] = useState(createCollectionStore);
+  const eligible = useStellarEligible(catalog);
   const [includeAwakenings, setIncludeAwakenings] = useState(true);
   const status = useStore(store, (state) => state.status);
   const issue = useStore(store, (state) => state.issue);
@@ -451,7 +485,8 @@ function PersonalCollection({
       />
     );
   if (screen === "team") return null;
-  if (screen === "build") return <BuildPreview catalog={catalog} />;
+  if (screen === "build" && BuildPreview)
+    return <BuildPreview catalog={catalog} />;
   if (screen === "shared")
     return (
       <CollectionScreen
@@ -469,10 +504,23 @@ function PersonalCollection({
       issue={issue}
       recoveryRequired={status === "protected"}
       toggle={toggle}
-      awaken={awaken}
+      awaken={(id, awakened) =>
+        guardEdit(collection, { kind: "awaken", id, awakened }, eligible)
+          ? awaken(id, awakened)
+          : null
+      }
       markOwned={markOwned}
       undo={undo}
-      update={update}
+      update={(id, identityId, patch, points) => {
+        const edit = guardEdit(
+          collection,
+          { kind: "details", id, identityId, patch, points },
+          eligible,
+        );
+        return edit?.kind === "details"
+          ? update(id, identityId, edit.patch, points)
+          : null;
+      }}
       replace={replace}
       includeAwakenings={includeAwakenings}
       onIncludeAwakenings={setIncludeAwakenings}

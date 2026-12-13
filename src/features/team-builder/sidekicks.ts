@@ -42,16 +42,14 @@ export function sidekickName(reference: SidekickReference | null) {
     : candidate.name;
 }
 
-/** Factual status line. Candidate entries never claim recruitability or current availability. */
+/** Status line. Listed entries never claim recruitability or current availability. */
 export function sidekickStatus(reference: SidekickReference | null) {
   if (!reference) return "Not set";
-  if (reference.kind === "user-defined") return "User-defined · team-local";
+  if (reference.kind === "user-defined") return "Custom name · this team only";
   const candidate = sidekickById.get(reference.formId);
-  if (!candidate) return "Not in this candidate list";
+  if (!candidate) return "Not in the Sidekick list";
   if (candidate.availability === "historical") return "Historical";
-  return candidate.ownerObservation
-    ? "Candidate · seen in owner screenshots"
-    : "Candidate";
+  return "Sidekick";
 }
 
 export const sameSidekick = (

@@ -74,7 +74,11 @@ for (const [width, height, theme] of [
     const target = page.locator("a:visible, button:visible").filter({ hasText: name }).first();
     if (!(await target.count())) {
       // Requests is in the navigation only when Strategy Requests is switched on for the build.
-      check(String(name) === String(/^Requests/), `${tag}: navigation item ${name} is reachable`);
+      // Character Build is a development-only prototype and is absent from production builds.
+      check(
+        [String(/^Requests/), String(/^(Character Build|Build)/)].includes(String(name)),
+        `${tag}: navigation item ${name} is reachable`,
+      );
       continue;
     }
     await target.click();

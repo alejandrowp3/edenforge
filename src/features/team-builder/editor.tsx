@@ -1250,11 +1250,11 @@ function describeIssue(
     case "user-defined-sidekick":
       return `The ${sidekickLabels[issue.position]} is a user-defined reference kept only in this team.`;
     case "sidekick-assignment-unverified":
-      return "Sub Sidekick assignment rules are not verified.";
+      return "This Sidekick setup is not verified: a Sub without a Main, or two styles of one Sidekick together.";
     case "character-form":
       return `${positionLabels[issue.position]} refers to ${issue.formId}, which is not in this catalog version. Replace or remove it.`;
     case "sidekick-form":
-      return `The ${sidekickLabels[issue.position]} refers to ${issue.formId}, which is not in the candidate list.`;
+      return `The ${sidekickLabels[issue.position]} refers to ${issue.formId}, which is not in the Sidekick list.`;
     default:
       return "Review this team.";
   }

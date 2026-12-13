@@ -100,7 +100,7 @@ test("sidekicks are labelled by origin and unknown catalog references stay legib
   assert.equal(sidekicks[1].name, "Winter Lantern");
   assert.equal(
     sidekicks[1].detail,
-    "User-defined · Event style · not in catalog",
+    "Custom name · Event style · not in catalog",
   );
   assert.equal(sidekicks[1].initial, "W");
 });

@@ -12,7 +12,7 @@ import { Button } from "../../components/ui/button";
 import { FilterChip, SegmentedControl } from "../../components/ui/fields";
 
 export type Ownership = "all" | "owned" | "missing";
-export type Sort = "name" | "least" | "catalog";
+export type Sort = "name" | "least";
 export type Awakening = "any" | "awakened" | "open";
 export type Alignment = "any" | "light" | "shadow";
 
@@ -106,11 +106,11 @@ export function matchesForm(
     !styleKeys(form).some((key) => filters.styles.includes(key))
   )
     return false;
-  // "Not yet" excludes verified-unavailable forms; unconfirmed eligibility is still a form the player can record.
+  // "Not yet" lists only forms the catalog confirms as eligible and the player has not awakened.
   if (filters.awakening === "awakened" && !state.awakened) return false;
   if (
     filters.awakening === "open" &&
-    (form.stellar === false ||
+    (form.stellar !== true ||
       (state.shared ? state.awakened !== false : state.awakened))
   )
     return false;
@@ -248,8 +248,7 @@ export function FilterPanelBody({
         onChange={(sort) => onChange({ sort })}
         options={[
           { value: "name", label: "Name" },
-          { value: "least", label: "Least complete" },
-          { value: "catalog", label: "Catalog order" },
+          { value: "least", label: "Missing first" },
         ]}
       />
       {density && onDensity && (

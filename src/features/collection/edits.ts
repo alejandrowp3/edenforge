@@ -17,6 +17,25 @@ export type ProgressPatch = {
   points?: Record<string, number | undefined>;
 };
 
+/**
+ * Refuse a new Stellar Awakening record on a form the catalog does not confirm as eligible.
+ * A record the player already has is left alone and can still be cleared.
+ */
+export function guardEdit(
+  collection: Collection,
+  edit: ProgressEdit,
+  eligible: (id: string) => boolean,
+): ProgressEdit | null {
+  if (edit.kind !== "awaken" && edit.kind !== "details") return edit;
+  const recorded = progressFor(collection, edit.id)?.stellar === true;
+  if (recorded || eligible(edit.id)) return edit;
+  if (edit.kind === "awaken") return edit.awakened ? null : edit;
+  if (edit.patch.stellar !== true) return edit;
+  const patch = { ...edit.patch };
+  delete patch.stellar;
+  return { ...edit, patch };
+}
+
 export function planEdit(
   collection: Collection,
   edit: ProgressEdit,

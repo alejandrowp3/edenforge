@@ -173,7 +173,7 @@ export function CompletionSummary({
                 </div>
                 {awakening.awakenedUnconfirmed > 0 && (
                   <span className="font-sans text-[12px] text-text-3">
-                    +{awakening.awakenedUnconfirmed} unconfirmed
+                    +{awakening.awakenedUnconfirmed} not confirmed
                   </span>
                 )}
                 <span className="sr-only">
@@ -265,7 +265,7 @@ export function CompletionSummary({
             </div>
             {awakening.awakenedUnconfirmed > 0 && (
               <span className="font-sans text-[12.5px] text-text-3">
-                +{awakening.awakenedUnconfirmed} on unconfirmed forms
+                +{awakening.awakenedUnconfirmed} recorded by you, not confirmed
               </span>
             )}
             {awakening.awakenedUnavailable > 0 && (

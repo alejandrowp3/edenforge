@@ -99,7 +99,7 @@ export function FormChip({
         label={`Ownership for ${label}`}
         onToggle={() => actions.onToggle(form.id)}
       />
-      {(availability !== "unavailable" || awakened) && (
+      {(availability === "available" || awakened) && (
         <StarSegment
           awakened={awakened}
           availability={availability}
@@ -200,8 +200,8 @@ export function FormCard({
             label={`Ownership for ${label}`}
             onToggle={() => actions.onToggle(form.id)}
           />
-          {availability === "unavailable" && !awakened ? (
-            <NoSa />
+          {availability !== "available" && !awakened ? (
+            <NoSa unverified={availability === "unknown"} />
           ) : (
             <AwakenButton
               awakened={awakened}
@@ -212,9 +212,9 @@ export function FormCard({
           )}
         </div>
       )}
-      {availability === "unknown" && !awakened && (
+      {availability !== "available" && awakened && (
         <span className="-mt-1 font-sans text-[12px] font-medium text-unknown-ink">
-          Eligibility unconfirmed
+          Recorded by you, not confirmed
         </span>
       )}
     </div>
@@ -404,12 +404,12 @@ export function PortraitTile({
               />
             </button>
             {!actions.readOnly &&
-              (availability !== "unavailable" || awakened) && (
+              (availability === "available" || awakened) && (
                 <TileStar
                   awakened={awakened}
                   unknown={unknown}
                   label={`Stellar Awakening for ${label}`}
-                  unconfirmed={availability === "unknown"}
+                  unconfirmed={availability !== "available"}
                   onToggle={(event) => {
                     pressAwaken();
                     actions.onAwaken(form.id, !awakened);
@@ -459,7 +459,9 @@ function TileStar({
   return (
     <button
       type="button"
-      aria-label={label + (unconfirmed ? " (eligibility not confirmed)" : "")}
+      aria-label={
+        label + (unconfirmed ? " (recorded by you, not confirmed)" : "")
+      }
       aria-pressed={awakened}
       onClick={(event) => {
         press();

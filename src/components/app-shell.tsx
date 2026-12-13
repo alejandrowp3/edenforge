@@ -165,7 +165,15 @@ export function AppShell({
   const onRequestsRoute = requests && pathname.startsWith("/requests");
   /** Every routed feature hides the Collection screens the same way. */
   const onFeatureRoute = onTeamsRoute || onRequestsRoute;
-  const visible = items.filter((item) => item.key !== "requests" || requests);
+  // Character Build is an unfinished prototype with sample data: development only.
+  const visible = items.filter(
+    (item) =>
+      (item.key !== "requests" || requests) &&
+      (item.key !== "build" || process.env.NODE_ENV === "development"),
+  );
+  const columns = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" }[
+    visible.length
+  ];
   const [visitedCollection, setVisitedCollection] = useState(!onFeatureRoute);
   if (!onFeatureRoute && !visitedCollection) setVisitedCollection(true);
   const [screen, setScreen] = useState<Screen>("collection");
@@ -379,9 +387,11 @@ export function AppShell({
                   </>,
                 ),
               )}
-            <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-3">
-              Future reference
-            </span>
+            {visible.some((i) => i.preview) && (
+              <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-3">
+                Future reference
+              </span>
+            )}
             {visible
               .filter((i) => i.preview)
               .map((item) =>
@@ -539,7 +549,7 @@ export function AppShell({
             aria-label="Primary"
             className={cn(
               "grid flex-none border-t border-border bg-sunken px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden",
-              requests ? "grid-cols-5" : "grid-cols-4",
+              columns,
             )}
           >
             {visible.map((item) =>
@@ -547,7 +557,7 @@ export function AppShell({
                 item,
                 cn(
                   "relative flex h-14 flex-col items-center justify-center gap-1 px-0.5 font-sans",
-                  requests ? "text-[11px]" : "text-[12px]",
+                  visible.length > 4 ? "text-[11px]" : "text-[12px]",
                   current === item.key
                     ? "font-semibold text-text"
                     : "font-medium text-text-2",

@@ -284,7 +284,6 @@ test("missing references and experimental Sidekick labels produce separate nonbl
         formId: "retired-sidekick",
       },
       { kind: "warning", code: "user-defined-sidekick", position: "sub" },
-      { kind: "warning", code: "sidekick-assignment-unverified" },
     ],
   );
   team = setSidekick(

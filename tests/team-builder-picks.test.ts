@@ -184,11 +184,11 @@ test("Sidekick candidates stay candidates and the two positions follow the appro
   );
   assert.match(
     sidekickStatus({ kind: "catalog", formId: "kumos" }),
-    /^Candidate/,
+    /^Sidekick$/,
   );
   assert.equal(
     sidekickStatus({ kind: "user-defined", name: "Event Sidekick" }),
-    "User-defined · team-local",
+    "Custom name · this team only",
   );
   assert.equal(
     sidekickName({ kind: "catalog", formId: "kumos-as" }),

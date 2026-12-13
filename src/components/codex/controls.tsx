@@ -163,7 +163,9 @@ export function StarSegment({
       type="button"
       aria-label={
         label +
-        (availability === "unknown" ? " (eligibility not confirmed)" : "")
+        (availability !== "available"
+          ? " (recorded by you, not confirmed)"
+          : "")
       }
       aria-pressed={awakened}
       onClick={() => {
@@ -241,7 +243,9 @@ export function AwakenButton({
       type="button"
       aria-label={
         label +
-        (availability === "unknown" ? " (eligibility not confirmed)" : "")
+        (availability !== "available"
+          ? " (recorded by you, not confirmed)"
+          : "")
       }
       aria-pressed={awakened}
       onClick={() => {
@@ -271,14 +275,18 @@ export function AwakenButton({
   );
 }
 
-/** Verified-unavailable well. Distinct from unknown eligibility, which stays operable. */
-export function NoSa() {
+/** Well shown when the catalog does not confirm Stellar Awakening for a form. */
+export function NoSa({ unverified = false }: { unverified?: boolean }) {
   return (
     <span
-      title="This form has no Stellar Awakening"
+      title={
+        unverified
+          ? "Stellar Awakening is not verified for this form yet"
+          : "This form has no Stellar Awakening"
+      }
       className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[13px] font-medium text-text-3 lg:h-[38px]"
     >
-      No SA
+      {unverified ? "SA not verified" : "No SA"}
     </span>
   );
 }
