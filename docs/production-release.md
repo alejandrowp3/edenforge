@@ -102,3 +102,37 @@ Production smoke tests, real Google account, visible browser:
 - Live rate-limit rule: 30 POSTs to `/api/shares/resolve` from one IP in a minute reached the function (404 for an unknown token); the 31st and 32nd returned the edge 429 with `x-vercel-mitigated`.
 
 Left as deferred or manual: a real consent denial and a second real Google account; automated alerting, Discord and CF-12. Recovery checkpoints (clone procedure, 30-day retention) and daily log, firewall and Neon usage checks for the first week are manual owner routines. The test account in production holds no data.
+
+## Production release record: HF1 integrity hotfix (2026-12-13)
+
+**Released:** `5dd41c35352438baaee27ea95e1f17a7c8168c0f` (tree `74de27def879a335d89c6187ad7eeedbc0b74c9a`, PR 49), as deployment `dpl_GodQPgXNDoERGaKkzfU6n61rHUQ2`, promoted without rebuilding. Previous deployment and rollback target: `dpl_7YN4zXM8gXRs5XwRxE4u4HzHLFUY` (READY). No migration, seed, database, Blob, firewall, project setting or project variable was changed.
+
+**Build.** From a clean worktree at the SHA: lint (0 errors), typecheck, `pnpm test` (402), `catalog:verify`, `pnpm build`. Uploaded from `git archive` of the SHA (tar sha256 `3ecd03c2efd44075…`), with the 46 files `.vercelignore` excludes and `.vercelignore` itself removed, so `public/data/characters.v1.json` is kept (§11 of the 2.0 runbook). `vercel deploy --prod --skip-domain` with metadata `release=hf1`, `source=git-archive-5dd41c3`, `commitSha`, `tree`. The Ignored Build Step stays `[ "$VERCEL_ENV" != "preview" ]`; the Git Production build of the merge was cancelled by it, as designed.
+
+### Mandatory deployment-scoped configuration
+
+The live Production configuration is **not** fully described by the project's Production variables. The previous deployment carried these values as deployment-scoped overrides, and the owner authorized repeating them for HF1:
+
+| Variable                                  | Build | Runtime | Value     |
+| ----------------------------------------- | ----- | ------- | --------- |
+| `EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT` | yes   | yes     | `1`       |
+| `EDENFORGE_REQUEST_CSP`                   | yes   | no      | `enforce` |
+
+```
+vercel deploy --prod --skip-domain \
+  --build-env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --build-env EDENFORGE_REQUEST_CSP=enforce
+```
+
+**Every later Production build must pass these three overrides** until a separate decision moves them into project-scoped configuration. A build without them silently turns off Strategy Requests and downgrades the CSP to report-only. Before promoting, compare the candidate's build and runtime env key names with the live deployment's (`vercel api /v13/deployments/<id>`, names only).
+
+Artwork stays enabled: `NEXT_PUBLIC_ARTWORK_BASE_URL` (project variable) is kept and `NEXT_PUBLIC_ARTWORK_DISABLED` is not set. Redistribution permission for the portraits remains a separate, unresolved matter; this release does not establish it.
+
+### Verification
+
+- **Before promotion** (candidate URL through the project's existing automation bypass, sent only to the candidate host): READY; env key names identical to the live deployment's; alias still on `dpl_7YN4zX…`; CSP header byte-identical to live, enforced, no `unsafe-eval` or `vercel.live`, artwork origin in `img-src`. Browser suite, synthetic Guest data, 1280×900 and 390×844 in light and dark: 117/117.
+- **After promotion:** `edenforge.vercel.app` → `dpl_GodQPgXNDoERGaKkzfU6n61rHUQ2`; the same suite 117/117; firewall configuration unchanged (version 12); no runtime errors.
+- **Guest suite contents:** Requests in the navigation and `/requests` workspace (signed-out API 401, not the disabled 503); no Character Build; unconfirmed Stellar records labelled and clearable, no control to create new ones, Undo; import keeps legacy records; verified statistics; Recorded / Not yet filters; Lowest completion sort; guest link explanation and read-only view; a guest link created by the previous deployment opens on the new one; portraits from the Blob origin in collection, detail, Team Builder and Sidekick picker, fallback for forms without a portrait; Sidekick wording; no console errors, CSP violations, unexpected origins or overflow.
+- **Real Google sign-in (owner's account, visible browser):** Cloud collection loaded (133 forms); a Stellar Awakening on a confirmed form recorded, persisted across reload, cleared, restored by Undo and cleared again; collection digest identical before and after; Stellar controls only on the 153 confirmed forms; session cookie not readable from script. Hosted Collection link: created, opened by an anonymous visitor (resolve 200, no session), revoked, then "Collection link unavailable" (404). Cloud team: character placed and saved, Team Sharing published, opened anonymously (200, portraits), revoked ("This page has been closed"), team emptied again. Strategy Request: a temporary request published, its public page opened anonymously (200, portraits, "Sign in to contribute"), then deleted ("This request isn't available").
+- **Not verified on Production:** a proposal sent by a second account (needs another account); sign-out and failed-callback paths (unchanged by HF1).
