@@ -169,7 +169,7 @@ export function TeamSummary({
           )}
         </Stat>
         <Stat label="Stellar Awakening">
-          {eligible} eligible in the catalog · {filled - eligible} not verified
+          {eligible} eligible in the catalog · {filled - eligible} not listed
           {source.status === "available" ? ` · ${recorded} recorded` : ""}
         </Stat>
       </dl>

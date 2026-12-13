@@ -491,7 +491,7 @@ function TileStar({
     <button
       type="button"
       aria-label={
-        label + (unconfirmed && awakened ? " (recorded, not confirmed)" : "")
+        label + (unconfirmed && awakened ? " (recorded, not listed)" : "")
       }
       aria-pressed={awakened}
       onClick={(event) => {

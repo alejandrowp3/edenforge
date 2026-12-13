@@ -270,12 +270,13 @@ for (const [name, url] of [
   record("keyboard: skip link moves focus to the content", (await active()).id, "content");
   await page.goto(`${origin}/privacy`);
   const stops = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
     stops.push(await active());
   }
-  record("keyboard: header order", stops.map((s) => s.text), ["Skip to content", "EdenForge", "Privacy", "Guidelines", "Contact"]);
+  record("keyboard: header order", stops.map((s) => s.text), ["Skip to content", "EdenForge", "Privacy", "Guidelines", "Credits", "Contact"]);
   record("keyboard: every stop shows a focus ring", stops.every((s) => s.ring), true);
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/guidelines$/);
@@ -284,6 +285,13 @@ for (const [name, url] of [
   await page.waitForURL(/\/contact$/);
   record("navigation: Contact", await page.textContent("h1"), "Contact and reporting");
   record("contact: no address without owner configuration", [await page.locator('a[href^="mailto:"]').count(), await page.locator('[data-contact="unset"]').count()], [0, 1]);
+  await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Credits" }).click();
+  await page.waitForURL(/\/credits$/);
+  record("navigation: Credits", await page.textContent("h1"), "Sources and credits");
+  record("credits: unofficial, unresolved artwork permission and correction channel stated", await page.evaluate(() => {
+    const text = document.querySelector("main").textContent;
+    return [/unofficial fan project/.test(text), /Permission to redistribute them has not been obtained/.test(text), !!document.querySelector('main a[href$="/issues"]'), !!document.querySelector('main a[href="/contact"]')];
+  }), [true, true, true, true]);
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Privacy" }).click();
   await page.waitForURL(/\/privacy$/);
   record("navigation: Privacy", await page.textContent("h1"), "Privacy notice");
@@ -321,6 +329,7 @@ for (const [width, height] of [[390, 844], [1280, 900]])
     for (const [name, url] of [
       ["privacy", `${origin}/privacy`],
       ["guidelines", `${origin}/guidelines`],
+      ["credits", `${origin}/credits`],
       ["contact", `${origin}/contact#ref=team-${sha(A)}`],
       ["collection", link("collection", A)],
       ["team", link("team", A)],

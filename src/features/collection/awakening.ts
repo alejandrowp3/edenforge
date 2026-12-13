@@ -21,8 +21,8 @@ export const awakeningRecordText: Record<
   none: { label: "Not awakened", short: "Not awakened" },
   verified: { label: "Stellar Awakened", short: "Awakened" },
   unconfirmed: {
-    label: "Stellar Awakening recorded, eligibility not confirmed",
-    short: "Recorded, not confirmed",
+    label: "Stellar Awakening recorded, eligibility not listed",
+    short: "Recorded, not listed",
   },
   disputed: {
     label:

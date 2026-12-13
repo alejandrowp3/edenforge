@@ -167,7 +167,7 @@ export function StarSegment({
         (awakened && availability !== "available"
           ? availability === "unavailable"
             ? " (recorded, catalog lists none)"
-            : " (recorded, not confirmed)"
+            : " (recorded, not listed)"
           : "")
       }
       aria-pressed={awakened}
@@ -254,7 +254,7 @@ export function AwakenButton({
         (awakened && availability !== "available"
           ? availability === "unavailable"
             ? " (recorded, catalog lists none)"
-            : " (recorded, not confirmed)"
+            : " (recorded, not listed)"
           : "")
       }
       aria-pressed={awakened}
@@ -290,18 +290,18 @@ export function AwakenButton({
   );
 }
 
-/** Well shown when the catalog does not confirm Stellar Awakening for a form. */
+/** Well shown when the catalog does not list Stellar Awakening for a form. */
 export function NoSa({ unverified = false }: { unverified?: boolean }) {
   return (
     <span
       title={
         unverified
-          ? "Stellar Awakening is not verified for this form yet"
+          ? "Stellar Awakening is not listed for this form yet"
           : "This form has no Stellar Awakening"
       }
       className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[13px] font-medium text-text-3 lg:h-[38px]"
     >
-      {unverified ? "SA not verified" : "No SA"}
+      {unverified ? "SA not listed" : "No SA"}
     </span>
   );
 }

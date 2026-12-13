@@ -168,21 +168,22 @@ export function CompletionSummary({
                     {awakening.awakenedVerified}
                   </span>
                   <span className="font-sans text-[13px] text-text-3">
-                    / {awakening.verifiedEligible} verified
+                    / {awakening.verifiedEligible} catalog-listed
                   </span>
                 </div>
                 {awakening.awakenedUnconfirmed > 0 && (
                   <span className="font-sans text-[12px] text-text-3">
-                    +{awakening.awakenedUnconfirmed} not confirmed
+                    +{awakening.awakenedUnconfirmed} not listed
                   </span>
                 )}
+                <span className="font-sans text-[12px] text-text-3">
+                  Catalog under review
+                </span>
                 <span className="sr-only">
                   {awakening.awakenedVerified} of{" "}
-                  {count(awakening.verifiedEligible, "form")} with verified
-                  eligibility awakened.{" "}
-                  {count(awakening.unconfirmedForms, "form")}{" "}
-                  {noun(awakening.unconfirmedForms, "has", "have")} unconfirmed
-                  eligibility.
+                  {count(awakening.verifiedEligible, "form")} listed as
+                  Stellar-eligible awakened. No eligibility is listed yet for{" "}
+                  {count(awakening.unconfirmedForms, "form")}.
                 </span>
               </>
             ) : (
@@ -249,7 +250,7 @@ export function CompletionSummary({
         {showAwakening ? (
           <div
             className={cn("flex min-w-0 flex-col gap-1.5", divider)}
-            title={`${count(awakening.unconfirmedForms, "form")} ${noun(awakening.unconfirmedForms, "has", "have")} unconfirmed eligibility. They are not counted as available or unavailable.`}
+            title={`No Stellar eligibility is listed yet for ${count(awakening.unconfirmedForms, "form")}. They are not counted as available or unavailable.`}
           >
             <span className="flex items-center gap-[5px] font-sans text-[13px] font-medium text-text-3">
               <StarGlyph size={12} filled className="text-sa" />
@@ -260,12 +261,12 @@ export function CompletionSummary({
                 {awakening.awakenedVerified}
               </span>
               <span className="font-sans text-[13.5px] text-text-3">
-                / {awakening.verifiedEligible} verified
+                / {awakening.verifiedEligible} catalog-listed
               </span>
             </div>
             {awakening.awakenedUnconfirmed > 0 && (
               <span className="font-sans text-[12.5px] text-text-3">
-                +{awakening.awakenedUnconfirmed} recorded, not confirmed
+                +{awakening.awakenedUnconfirmed} recorded, not listed
               </span>
             )}
             {awakening.awakenedUnavailable > 0 && (
@@ -273,12 +274,14 @@ export function CompletionSummary({
                 +{awakening.awakenedUnavailable} on forms marked unavailable
               </span>
             )}
+            <span className="font-sans text-[12.5px] text-text-3">
+              Catalog under review
+            </span>
             <span className="sr-only">
               {awakening.awakenedVerified} of{" "}
-              {count(awakening.verifiedEligible, "form")} with verified
-              eligibility awakened. {count(awakening.unconfirmedForms, "form")}{" "}
-              {noun(awakening.unconfirmedForms, "has", "have")} unconfirmed
-              eligibility.
+              {count(awakening.verifiedEligible, "form")} listed as
+              Stellar-eligible awakened. No eligibility is listed yet for{" "}
+              {count(awakening.unconfirmedForms, "form")}.
             </span>
           </div>
         ) : (

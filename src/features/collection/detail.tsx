@@ -474,7 +474,7 @@ export function CharacterDetail({
                   <span className="font-serif text-[19px]">
                     {noSa
                       ? unverified
-                        ? "Stellar Awakening not verified"
+                        ? "Stellar Awakening not listed"
                         : "No Stellar Awakening"
                       : awakened
                         ? availability === "available"
@@ -485,14 +485,14 @@ export function CharacterDetail({
                   <span className="font-sans text-[13px] text-text-2">
                     {noSa
                       ? unverified
-                        ? "Not confirmed for this form yet, so it can't be recorded."
-                        : "The catalog confirms this form has none."
+                        ? "Not listed in the catalog for this form yet, so it can't be recorded."
+                        : "The catalog lists none for this form."
                       : awakened
                         ? availability === "available"
                           ? "Recorded. Tap to clear."
                           : availability === "unavailable"
                             ? "The catalog lists none for this form. Tap to clear."
-                            : "Eligibility is not confirmed. Tap to clear."
+                            : "The catalog does not list eligibility yet. Tap to clear."
                         : "Recording it also records ownership."}
                   </span>
                 </span>
