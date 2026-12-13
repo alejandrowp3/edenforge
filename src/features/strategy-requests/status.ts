@@ -7,6 +7,8 @@ export type FormAvailability =
       ownership: "owned";
       awakening:
         | "awakened"
+        | "awakened-unconfirmed"
+        | "awakened-not-eligible"
         | "eligible-not-awakened"
         | "not-awakened-eligibility-unknown"
         | "not-eligible"
@@ -41,7 +43,11 @@ export function availabilityOf(
   const eligible = catalog.get(formId)?.stellar;
   const awakening =
     form.awakened === true
-      ? "awakened"
+      ? eligible === true
+        ? "awakened"
+        : eligible === false
+          ? "awakened-not-eligible"
+          : "awakened-unconfirmed"
       : form.awakened === null
         ? "unknown"
         : eligible === true

@@ -265,7 +265,7 @@ export function CompletionSummary({
             </div>
             {awakening.awakenedUnconfirmed > 0 && (
               <span className="font-sans text-[12.5px] text-text-3">
-                +{awakening.awakenedUnconfirmed} recorded by you, not confirmed
+                +{awakening.awakenedUnconfirmed} recorded, not confirmed
               </span>
             )}
             {awakening.awakenedUnavailable > 0 && (

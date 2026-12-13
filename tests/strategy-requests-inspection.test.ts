@@ -127,12 +127,12 @@ test("without a catalog every form is still inspected, by identifier, with its o
     assert.equal(row.availability.rarity, entry.rarity);
     assert.equal(row.availability.points, entry.points);
     assert.equal(row.availability.recordedAwakened, entry.awakened);
-    // Eligibility needs the catalog, so a recorded "no" is never upgraded to
-    // "not eligible", and an unrecorded value stays unknown.
+    // Eligibility needs the catalog, so a recorded "yes" is shown as unconfirmed, a recorded
+    // "no" is never upgraded to "not eligible", and an unrecorded value stays unknown.
     assert.equal(
       row.availability.awakening,
       entry.awakened === true
-        ? "awakened"
+        ? "awakened-unconfirmed"
         : entry.awakened === null
           ? "unknown"
           : "not-awakened-eligibility-unknown",

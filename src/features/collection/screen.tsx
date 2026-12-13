@@ -48,6 +48,7 @@ import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
+  byLowestCompletion,
   identityLookup,
   sectionByLetter,
   type Identity,
@@ -316,20 +317,13 @@ export function CollectionScreen({
     const list = identities.filter((identity) =>
       visibleByIdentity.has(identity.id),
     );
-    const ratio = (identity: Identity) =>
-      identity.forms.filter((form) => collection.forms[form.id]?.owned).length /
-      identity.forms.length;
     if (filters.sort === "least")
-      return [...list].sort(
-        (a, b) => ratio(a) - ratio(b) || a.name.localeCompare(b.name, "en"),
+      return byLowestCompletion(
+        list,
+        (id) => collection.forms[id]?.owned === true,
       );
     return list;
-  }, [
-    identities,
-    visibleByIdentity,
-    filters.sort,
-    collection.forms,
-  ]);
+  }, [identities, visibleByIdentity, filters.sort, collection.forms]);
   useGridFlip(
     `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,
   );
@@ -812,7 +806,7 @@ export function CollectionScreen({
                     <li key={id}>
                       {id}
                       {progress?.rarity ? ` · ${progress.rarity}★` : ""}
-                      {progress?.stellar ? " · Stellar Awakened" : ""}
+                      {progress?.stellar ? " · Stellar Awakening recorded" : ""}
                     </li>
                   );
                 })}

@@ -35,6 +35,8 @@ export function disclosureLegend(snapshot: StrategySnapshot): DisclosureLegend {
 
 export const awakeningLabel = {
   awakened: "Awakened",
+  "awakened-unconfirmed": "Awakening recorded, not confirmed",
+  "awakened-not-eligible": "Awakening recorded, catalog lists none",
   "eligible-not-awakened": "Not awakened",
   "not-awakened-eligibility-unknown": "Not awakened",
   "not-eligible": "No awakening",

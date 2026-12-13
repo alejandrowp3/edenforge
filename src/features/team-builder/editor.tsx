@@ -1248,7 +1248,7 @@ function describeIssue(
     case "ordinary-identity":
       return `Two styles of one character are in ${positionLabels[issue.positions[0]]} and ${positionLabels[issue.positions[1]]}. A character can use only one style; replace one.`;
     case "user-defined-sidekick":
-      return `The ${sidekickLabels[issue.position]} is a user-defined reference kept only in this team.`;
+      return `The ${sidekickLabels[issue.position]} is a custom name kept only in this team.`;
     case "sidekick-assignment-unverified":
       return "This Sidekick setup is not verified: a Sub without a Main, or two styles of one Sidekick together.";
     case "character-form":

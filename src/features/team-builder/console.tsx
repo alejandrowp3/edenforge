@@ -369,8 +369,9 @@ export function SidekickConsole({
         bare={bare}
       >
         <p className="mt-1 font-sans text-[13px] text-text-2">
-          {sidekickStatus(reference)}. This list is incomplete, and EdenForge
-          does not check whether you have recruited a Sidekick.
+          {sidekickStatus(reference)}. This list is incomplete. EdenForge does
+          not check whether you have recruited a Sidekick or every in-game rule
+          for combining them.
         </p>
       </ConsoleHeader>
 
@@ -382,7 +383,7 @@ export function SidekickConsole({
           id={`${id}-candidates`}
           className="font-sans text-[13.5px] font-semibold"
         >
-          Candidates · {sidekickCandidates.length}
+          Sidekicks · {sidekickCandidates.length}
         </h4>
         <label className="flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <Search size={17} aria-hidden="true" />

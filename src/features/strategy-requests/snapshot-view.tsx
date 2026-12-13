@@ -67,6 +67,8 @@ const noCatalog: ReadonlyMap<string, Form> = new Map();
 
 const awakeningLabel: Record<string, string> = {
   awakened: "Awakened",
+  "awakened-unconfirmed": "Awakening recorded, not confirmed",
+  "awakened-not-eligible": "Awakening recorded, catalog lists none",
   "eligible-not-awakened": "Not awakened",
   "not-awakened-eligibility-unknown": "Not awakened",
   "not-eligible": "No awakening",

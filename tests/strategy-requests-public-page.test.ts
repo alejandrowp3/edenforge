@@ -336,7 +336,17 @@ test("undisclosed values stay unknown and a missing form is shown, not hidden", 
   );
   assert.equal(tiles.length, 3);
   const known = tiles.find((t) => t.formId === first.id)!;
-  assert.equal(known.awakening, "Awakened");
+  // The first catalog form has no confirmed eligibility, so its recorded awakening is not shown as a fact.
+  assert.equal(first.stellar, undefined);
+  assert.equal(known.awakening, "Awakening recorded, not confirmed");
+  const eligible = demo.forms.find((form) => form.stellar === true)!;
+  const [confirmed] = buildCollectionTiles(
+    snapshot([
+      { formId: eligible.id, awakened: true, rarity: 5, points: null },
+    ]),
+    demo,
+  );
+  assert.equal(confirmed.awakening, "Awakened");
   assert.equal(known.rarity, "5★");
   assert.equal(known.points, "Points unknown");
   assert.ok(known.known && known.name === first.name);

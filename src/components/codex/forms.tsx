@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  awakeningRecord,
+  awakeningRecordText,
+  type AwakeningRecord,
+} from "../../features/collection/awakening";
 import { burst, bursts, pointOf } from "../../lib/fx";
 
 import { ChevronRight, Info } from "lucide-react";
@@ -47,8 +52,14 @@ export function labelFor(form: Form) {
     form.alias && form.style.startsWith("AC") ? ` (${form.alias})` : "";
   return `${form.name}${alias} · ${styleLabels[form.style]}`;
 }
-const stateText = (owned: boolean, awakened: boolean) =>
-  owned ? (awakened ? "owned, Stellar Awakened" : "owned") : "not owned";
+const recordOf = (form: Form, awakened: boolean) =>
+  awakeningRecord(form.stellar, awakened);
+const stateText = (owned: boolean, record: AwakeningRecord) =>
+  owned
+    ? record === "none"
+      ? "owned"
+      : `owned, ${awakeningRecordText[record].label}`
+    : "not owned";
 
 /** Compact record control: one split chip with independent ownership and awakening buttons. */
 export function FormChip({
@@ -68,7 +79,7 @@ export function FormChip({
     return (
       <span
         role="img"
-        aria-label={`${label}: ${stateText(owned, awakened)}`}
+        aria-label={`${label}: ${stateText(owned, recordOf(form, awakened))}`}
         className={cn(
           "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13.5px] font-semibold tracking-[0.02em]",
           owned
@@ -77,8 +88,14 @@ export function FormChip({
         )}
       >
         <SealGlyph owned={owned} size={14} />
-        {styleShort[form.style]}
-        {awakened && <StarGlyph size={13} filled className="text-sa" />}
+        {styleShort[form.style]}{" "}
+        {awakened && (
+          <StarGlyph
+            size={13}
+            filled={form.stellar === true}
+            className={form.stellar === true ? "text-sa" : "text-unknown-ink"}
+          />
+        )}
       </span>
     );
   }
@@ -189,7 +206,15 @@ export function FormCard({
           </span>
           {awakened && (
             <span className="flex items-center gap-[5px] text-sa-ink">
-              <StarGlyph size={13} filled className="text-sa" /> Awakened
+              {" "}
+              <StarGlyph
+                size={13}
+                filled={form.stellar === true}
+                className={
+                  form.stellar === true ? "text-sa" : "text-unknown-ink"
+                }
+              />{" "}
+              {awakeningRecordText[recordOf(form, true)].short}
             </span>
           )}
         </div>
@@ -214,7 +239,8 @@ export function FormCard({
       )}
       {availability !== "available" && awakened && (
         <span className="-mt-1 font-sans text-[12px] font-medium text-unknown-ink">
-          Recorded by you, not confirmed
+          {" "}
+          {awakeningRecordText[recordOf(form, true)].short}
         </span>
       )}
     </div>
@@ -334,7 +360,7 @@ export function PortraitTile({
     <div
       className={cn(
         "ef-lift relative flex min-w-0 flex-col rounded-lg p-[1.5px] shadow-ef-2",
-        awakened
+        awakened && availability === "available"
           ? "bg-[linear-gradient(140deg,#F6E7B4_0%,#C9A55E_26%,#FFF4D2_48%,#B08A42_72%,#EBD28F_100%)] shadow-[0_0_18px_rgba(227,203,143,.55)]"
           : owned
             ? "bg-border-deco"
@@ -360,7 +386,7 @@ export function PortraitTile({
         {actions.readOnly ? (
           <div
             role="img"
-            aria-label={`${label}: ${stateText(owned, awakened)}`}
+            aria-label={`${label}: ${stateText(owned, recordOf(form, awakened))}`}
             className={frame}
           >
             {art}
@@ -421,8 +447,13 @@ export function PortraitTile({
                 />
               )}
             {actions.readOnly && awakened && (
-              <span className="text-sa" title="Stellar Awakened">
-                <StarGlyph size={18} filled />
+              <span
+                className={
+                  form.stellar === true ? "text-sa" : "text-unknown-ink"
+                }
+                title={awakeningRecordText[recordOf(form, true)].label}
+              >
+                <StarGlyph size={18} filled={form.stellar === true} />
               </span>
             )}
           </div>
@@ -460,7 +491,7 @@ function TileStar({
     <button
       type="button"
       aria-label={
-        label + (unconfirmed ? " (recorded by you, not confirmed)" : "")
+        label + (unconfirmed && awakened ? " (recorded, not confirmed)" : "")
       }
       aria-pressed={awakened}
       onClick={(event) => {
@@ -473,18 +504,18 @@ function TileStar({
         aria-hidden="true"
         className={cn(
           "relative grid size-[30px] place-items-center rounded-full",
-          awakened
-            ? "bg-sa-tint text-sa"
-            : unknown
-              ? "text-unknown-ink"
+          unknown || (unconfirmed && awakened)
+            ? "text-unknown-ink"
+            : awakened
+              ? "bg-sa-tint text-sa"
               : "text-sa-ink",
         )}
       >
         <StarPop
           presses={presses}
-          awakened={awakened}
+          awakened={awakened && !unconfirmed}
           size={19}
-          dashed={unknown}
+          dashed={unknown || unconfirmed}
         />
       </span>
     </button>

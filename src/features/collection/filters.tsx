@@ -150,7 +150,10 @@ export function activeChips(filters: Filters, readOnly: boolean): Chip[] {
     chips.push({ label: value, clear: toggle("styles", value) });
   if (filters.awakening !== "any")
     chips.push({
-      label: filters.awakening === "awakened" ? "Awakened" : "Not yet awakened",
+      label:
+        filters.awakening === "awakened"
+          ? "Awakening recorded"
+          : "Not yet awakened",
       clear: { awakening: "any" },
     });
   if (filters.alignment !== "any")
@@ -248,7 +251,7 @@ export function FilterPanelBody({
         onChange={(sort) => onChange({ sort })}
         options={[
           { value: "name", label: "Name" },
-          { value: "least", label: "Missing first" },
+          { value: "least", label: "Lowest completion" },
         ]}
       />
       {density && onDensity && (
@@ -324,7 +327,7 @@ export function FilterPanelBody({
           onChange={(awakening) => onChange({ awakening })}
           options={[
             { value: "any", label: "Any" },
-            { value: "awakened", label: "Awakened" },
+            { value: "awakened", label: "Recorded" },
             { value: "open", label: "Not yet" },
           ]}
         />

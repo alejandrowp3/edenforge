@@ -73,3 +73,19 @@ export function identityLookup(forms: readonly Form[]) {
   const map = new Map(forms.map((form) => [form.id, form.identityId]));
   return (formId: string) => map.get(formId);
 }
+
+/**
+ * "Lowest completion" order: the share of a companion's forms that is owned, ascending, then by name.
+ * It is a ratio, so one of two forms owned (50%) sorts before two of three (67%).
+ */
+export function byLowestCompletion(
+  identities: readonly Identity[],
+  owned: (formId: string) => boolean,
+): Identity[] {
+  const ratio = (identity: Identity) =>
+    identity.forms.filter((form) => owned(form.id)).length /
+    identity.forms.length;
+  return [...identities].sort(
+    (a, b) => ratio(a) - ratio(b) || a.name.localeCompare(b.name, "en"),
+  );
+}

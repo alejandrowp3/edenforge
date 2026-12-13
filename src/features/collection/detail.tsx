@@ -125,6 +125,8 @@ export function CharacterDetail({
   const alter = form.style.startsWith("AC");
   const name = alter && form.alias ? form.alias : form.name;
   const noSa = availability !== "available" && !awakened;
+  // Only a catalog-confirmed awakening gets the gold treatment; a bare record stays muted.
+  const verified = awakened && availability === "available";
   const unverified = availability === "unknown";
 
   useEffect(() => {
@@ -216,7 +218,7 @@ export function CharacterDetail({
             src={portraitOf(form, "artwork")}
             fallbackSrc={portraitOf(form, "thumbnail")}
             dim={!owned}
-            awakened={awakened}
+            awakened={verified}
             sharedName="ef-art"
             className="absolute inset-0"
           >
@@ -430,7 +432,7 @@ export function CharacterDetail({
                 onClick={toggleAwakened}
                 className={cn(
                   "flex min-h-[76px] items-center gap-3.5 rounded-xl border px-3.5 py-3 text-left transition-[background-color,border-color] duration-slow",
-                  awakened
+                  verified
                     ? "border-border-deco bg-sa-tint"
                     : "border-border-control bg-surface",
                   noSa && "opacity-60",
@@ -439,9 +441,9 @@ export function CharacterDetail({
                 <span
                   className={cn(
                     "grid size-[46px] flex-none place-items-center",
-                    awakened
+                    verified
                       ? "text-sa"
-                      : availability === "unknown"
+                      : availability === "unknown" || awakened
                         ? "text-unknown-ink"
                         : "text-text-3",
                   )}
@@ -450,17 +452,17 @@ export function CharacterDetail({
                     width="36"
                     height="36"
                     viewBox="0 0 24 24"
-                    fill={awakened ? "currentColor" : "none"}
+                    fill={verified ? "currentColor" : "none"}
                     stroke="currentColor"
                     strokeWidth="1.2"
                     strokeDasharray={
-                      availability === "unknown" && !awakened
+                      availability === "unknown" || (awakened && !verified)
                         ? "2.2 2"
                         : undefined
                     }
                     strokeLinejoin="round"
                     style={{
-                      filter: awakened
+                      filter: verified
                         ? "drop-shadow(0 0 6px rgba(227,203,143,.7))"
                         : undefined,
                     }}
@@ -475,7 +477,9 @@ export function CharacterDetail({
                         ? "Stellar Awakening not verified"
                         : "No Stellar Awakening"
                       : awakened
-                        ? "Stellar Awakened"
+                        ? availability === "available"
+                          ? "Stellar Awakened"
+                          : "Stellar Awakening recorded"
                         : "Not awakened"}
                   </span>
                   <span className="font-sans text-[13px] text-text-2">
@@ -486,7 +490,9 @@ export function CharacterDetail({
                       : awakened
                         ? availability === "available"
                           ? "Recorded. Tap to clear."
-                          : "Recorded by you, not confirmed. Tap to clear."
+                          : availability === "unavailable"
+                            ? "The catalog lists none for this form. Tap to clear."
+                            : "Eligibility is not confirmed. Tap to clear."
                         : "Recording it also records ownership."}
                   </span>
                 </span>

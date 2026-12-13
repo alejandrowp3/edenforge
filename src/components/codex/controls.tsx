@@ -158,13 +158,16 @@ export function StarSegment({
 }: Common & { awakened: boolean; availability: Awakening }) {
   const [presses, press] = usePress();
   const unknown = availability === "unknown" && !awakened;
+  const unverified = awakened && availability !== "available";
   return (
     <button
       type="button"
       aria-label={
         label +
-        (availability !== "available"
-          ? " (recorded by you, not confirmed)"
+        (awakened && availability !== "available"
+          ? availability === "unavailable"
+            ? " (recorded, catalog lists none)"
+            : " (recorded, not confirmed)"
           : "")
       }
       aria-pressed={awakened}
@@ -174,22 +177,26 @@ export function StarSegment({
       }}
       className={cn(
         "relative grid w-10 place-items-center border-0 border-l border-border transition-transform duration-instant active:scale-[0.94] lg:w-[34px]",
-        awakened ? "bg-sa-tint" : "bg-transparent",
+        awakened && !unverified ? "bg-sa-tint" : "bg-transparent",
       )}
     >
       <span
         className={
-          awakened ? "text-sa" : unknown ? "text-unknown-ink" : "text-sa-ink"
+          unknown || unverified
+            ? "text-unknown-ink"
+            : awakened
+              ? "text-sa"
+              : "text-sa-ink"
         }
       >
         <StarPop
           presses={presses}
-          awakened={awakened}
+          awakened={awakened && !unverified}
           size={17}
-          dashed={unknown}
+          dashed={unknown || unverified}
         />
       </span>
-      {unknown && (
+      {(unknown || unverified) && (
         <span
           aria-hidden="true"
           className="absolute right-1 top-[3px] font-sans text-[10px] font-semibold text-unknown-ink"
@@ -238,13 +245,16 @@ export function AwakenButton({
 }: Common & { awakened: boolean; availability: Awakening }) {
   const [presses, press] = usePress();
   const unknown = availability === "unknown" && !awakened;
+  const unverified = awakened && availability !== "available";
   return (
     <button
       type="button"
       aria-label={
         label +
-        (availability !== "available"
-          ? " (recorded by you, not confirmed)"
+        (awakened && availability !== "available"
+          ? availability === "unavailable"
+            ? " (recorded, catalog lists none)"
+            : " (recorded, not confirmed)"
           : "")
       }
       aria-pressed={awakened}
@@ -254,19 +264,24 @@ export function AwakenButton({
       }}
       className={cn(
         "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
-        awakened
+        awakened && !unverified
           ? "border-sa bg-sa text-on-sa"
           : cn(
               "bg-surface",
-              unknown
+              unknown || unverified
                 ? "border-dashed border-border-control text-unknown-ink"
                 : "border-border-control text-sa-ink",
             ),
       )}
     >
-      <StarPop presses={presses} awakened={awakened} size={15} dashed={false} />
-      {awakened ? "Awakened" : "Awaken"}
-      {unknown && (
+      <StarPop
+        presses={presses}
+        awakened={awakened && !unverified}
+        size={15}
+        dashed={false}
+      />
+      {unverified ? "Recorded" : awakened ? "Awakened" : "Awaken"}
+      {(unknown || unverified) && (
         <span aria-hidden="true" className="font-semibold">
           ?
         </span>

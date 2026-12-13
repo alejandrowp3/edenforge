@@ -215,7 +215,7 @@ export function ProgressRecord({
                   <option value="true">
                     {form.stellar === true
                       ? "Awakened"
-                      : "Awakened (recorded by you, not confirmed)"}
+                      : "Awakened (recorded, not confirmed)"}
                   </option>
                 )}
               </select>
@@ -240,7 +240,11 @@ export function ProgressRecord({
               <dt>Recorded awakening</dt>
               <dd>
                 {progress.stellar === true
-                  ? "Awakened (player-reported)"
+                  ? form.stellar === true
+                    ? "Awakened (player-reported)"
+                    : form.stellar === false
+                      ? "Awakened (player-reported; the catalog lists none)"
+                      : "Awakened (player-reported; eligibility not confirmed)"
                   : progress.stellar === false
                     ? "Not awakened (player-reported)"
                     : absent("stellar")}

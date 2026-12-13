@@ -75,10 +75,10 @@ async (opener) => {
   // Sidekicks
   await page.locator("#sidekick-main").click()
   const sk = page.getByRole("region", { name: /Sidekick editor/ })
-  await sk.getByRole("button", { name: /^Kumos\s*Candidate/ }).first().click()
+  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
   await page.getByRole("status").filter({ hasText: "Main Sidekick set to Kumos" }).waitFor()
   await page.locator("#sidekick-sub").click()
-  await sk.getByRole("button", { name: /^Kumos\s*Candidate/ }).first().click()
+  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
   const mv = page.getByRole("dialog", { name: /Kumos is already the Main Sidekick/ })
   await mv.waitFor()
   await mv.getByRole("button", { name: "Move to Sub Sidekick" }).click()
@@ -94,7 +94,7 @@ async (opener) => {
   ok(lib.teams[0].team.sidekicks.main.kind === "user-defined", "user-defined stored")
   // Occupied destination: choosing Kumos for Main swaps atomically in one revision
   const revisionBefore = lib.teams[0].revision
-  await sk.getByRole("button", { name: /^Kumos\s*Candidate/ }).first().click()
+  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
   const swap = page.getByRole("dialog", { name: /Kumos is already the Sub Sidekick/ })
   await swap.waitFor()
   await swap.getByRole("button", { name: "Swap Sidekicks" }).click()
@@ -105,7 +105,7 @@ async (opener) => {
   // Reload keeps everything
   await page.reload()
   await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
-  ok(await page.getByText("User-defined · team-local").first().isVisible(), "user-defined label after reload")
+  ok(await page.getByText("Custom name · this team only").first().isVisible(), "user-defined label after reload")
   // Library
   await page.getByRole("button", { name: "Library" }).click()
   await page.getByRole("heading", { name: "Expeditions" }).waitFor()
