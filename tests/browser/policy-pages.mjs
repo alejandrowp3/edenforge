@@ -284,7 +284,20 @@ for (const [name, url] of [
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Contact" }).click();
   await page.waitForURL(/\/contact$/);
   record("navigation: Contact", await page.textContent("h1"), "Contact and reporting");
-  record("contact: no address without owner configuration", [await page.locator('a[href^="mailto:"]').count(), await page.locator('[data-contact="unset"]').count()], [0, 1]);
+  record("contact: private Reddit messages, no email, limitation stated", await page.evaluate(() => {
+    const main = document.querySelector("main");
+    const reddit = [...main.querySelectorAll('a[href^="https://www.reddit.com/user/"]')];
+    const text = main.textContent;
+    return [
+      reddit.length >= 3 && reddit.every((a) => /^u\/[A-Za-z0-9_-]{3,20}$/.test(a.textContent) && a.href.endsWith("/" + a.textContent.slice(2) + "/")),
+      main.querySelectorAll('a[href^="mailto:"]').length,
+      /Send the reference in a private Reddit message/.test(text),
+      /No subreddit is an EdenForge support service/.test(text),
+      /does not show that you own an EdenForge account/.test(text),
+      /Never send a password, session cookie or sign-in code/.test(text),
+      !!main.querySelector('[data-contact="limitation"]'),
+    ];
+  }), [true, 0, true, true, true, true, true]);
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Credits" }).click();
   await page.waitForURL(/\/credits$/);
   record("navigation: Credits", await page.textContent("h1"), "Sources and credits");

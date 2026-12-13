@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { hostedPrefix, shareToken } from "../collection/hosted-share.ts";
 import { readRequestToken } from "../strategy-requests/api.ts";
 import { readShareToken } from "../team-sharing/api.ts";
@@ -7,15 +6,11 @@ import { readShareToken } from "../team-sharing/api.ts";
 export const issueTracker = "https://github.com/alejandrowp3/edenforge/issues";
 
 /**
- * The owner's private contact address, once the owner has set one. There is deliberately no default: until
- * `EDENFORGE_CONTACT_EMAIL` holds a valid address the pages print no address and say no private channel exists.
+ * The owner's own Reddit account: the one private channel for reports, privacy questions and account requests
+ * during the public beta. A dedicated email address may replace it later.
  */
-export function contactEmail(
-  value: string | undefined = process.env.EDENFORGE_CONTACT_EMAIL,
-): string | null {
-  const parsed = z.email().max(254).safeParse(value?.trim());
-  return parsed.success ? parsed.data : null;
-}
+export const ownerReddit: string = "";
+export const ownerRedditUrl = `https://www.reddit.com/user/${ownerReddit}/`;
 
 export const reportKinds = ["collection", "team", "request"] as const;
 export type ReportKind = (typeof reportKinds)[number];

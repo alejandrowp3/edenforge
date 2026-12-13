@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { issueTracker } from "../../../features/policy/contact";
+import {
+  issueTracker,
+  ownerReddit,
+  ownerRedditUrl,
+} from "../../../features/policy/contact";
 import {
   communitySources,
   creditFacts,
@@ -151,8 +155,12 @@ export default function CreditsPage() {
             public issue tracker
           </a>{" "}
           with a link to where the correct information can be seen. Corrections
-          are checked against a source before the catalog changes. The tracker is
-          public; anything private belongs on the{" "}
+          are checked against a source before the catalog changes. You can also
+          tell the owner on Reddit (
+          <a href={ownerRedditUrl} rel="noreferrer">
+            u/{ownerReddit}
+          </a>
+          ). The tracker is public; anything private belongs on the{" "}
           <Link href="/contact">Contact page</Link>.
         </p>
       </PolicySection>

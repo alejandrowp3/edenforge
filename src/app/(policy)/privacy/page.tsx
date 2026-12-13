@@ -152,6 +152,10 @@ export default function PrivacyPage() {
             <strong>Google</strong> signs you in, and provides YouTube when you
             press Play.
           </li>
+          <li>
+            <strong>Reddit</strong>, only if you write to the owner there: your
+            username and message are handled by Reddit.
+          </li>
         </ul>
         <p>
           Each of them handles that information under its own policies and

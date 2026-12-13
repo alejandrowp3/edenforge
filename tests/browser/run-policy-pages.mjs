@@ -14,7 +14,6 @@ assert.ok(!(await portInUse(port)), `port ${port} is already in use`);
 const origin = `http://127.0.0.1:${port}`;
 const env = {
   EDENFORGE_REQUEST_CSP: "report-only",
-  EDENFORGE_CONTACT_EMAIL: "",
   NEON_AUTH_BASE_URL: "https://a0-synthetic.neon.tech",
   NEON_AUTH_COOKIE_SECRET: "a0-synthetic-cookie-secret-0123456789abcdef",
   NEON_AUTH_APP_ORIGIN: origin,
