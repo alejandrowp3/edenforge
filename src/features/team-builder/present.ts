@@ -1,3 +1,4 @@
+import { visibleAlias } from "../catalog/display.ts";
 import { styleLabels, type Form } from "../catalog/schema.ts";
 import { progressFor } from "../collection/model.ts";
 import type { CollectionAvailability, TeamOwnership } from "./composition.ts";
@@ -29,9 +30,8 @@ export const isAlter = (form: Form) => form.style.startsWith("AC");
 
 /** Name for lists. Alters carry their alias because the base name alone is ambiguous. */
 export function formTitle(form: Form) {
-  return form.alias && isAlter(form)
-    ? `${form.name} · ${form.alias}`
-    : form.name;
+  const alias = visibleAlias(form);
+  return alias ? `${form.name} · ${alias}` : form.name;
 }
 
 export function formLabel(form: Form) {

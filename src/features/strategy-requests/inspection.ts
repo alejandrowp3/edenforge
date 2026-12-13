@@ -1,3 +1,4 @@
+import { visibleAlias } from "../catalog/display.ts";
 import { styleLabels, type Form } from "../catalog/schema.ts";
 import type { StrategySnapshot } from "./schema.ts";
 import { formAvailability, type FormAvailability } from "./status.ts";
@@ -52,7 +53,7 @@ export function inspectSnapshot(
       // The character's name always shows, so a search for it never lists a
       // row that only says the Alter's name; the style tells forms apart.
       name: form ? form.name : entry.formId,
-      alias: form?.alias ?? null,
+      alias: (form && visibleAlias(form)) ?? null,
       availability,
       haystack: foldSearchText(
         [

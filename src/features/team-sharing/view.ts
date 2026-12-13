@@ -1,3 +1,4 @@
+import { visibleAlias } from "../catalog/display.ts";
 import { styleLabels, type Form } from "../catalog/schema.ts";
 import { positionNumerals } from "../team-builder/picks.ts";
 import { elementOf, formTitle } from "../team-builder/present.ts";
@@ -77,7 +78,7 @@ export function buildTeamView(
       form,
       historical: false,
       name: form.name,
-      alias: form.alias,
+      alias: visibleAlias(form),
       styleLabel: styleLabels[form.style],
     };
   });

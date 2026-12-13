@@ -9,6 +9,7 @@ import type { TeamOwnership } from "./composition";
 import { positionLabels, positionNumerals, sidekickLabels } from "./picks";
 import { elementOf, formTitle, ownershipText } from "./present";
 import { renditionSource } from "../catalog/portrait";
+import { visibleAlias } from "../catalog/display";
 import { ElementIcon } from "../../components/icons";
 import type {
   Position,
@@ -152,9 +153,9 @@ export function FrontSeat(props: SeatProps) {
           <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-[19px]">
             {visibleName(props) ?? "Empty"}
           </span>
-          {form?.alias && (
+          {form && visibleAlias(form) && (
             <span className="font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
-              {form.alias}
+              {visibleAlias(form)}
             </span>
           )}
           {form && (
@@ -228,9 +229,9 @@ export function ReserveSeat(props: SeatProps) {
           <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {visibleName(props) ?? "Add a traveller"}
           </span>
-          {form?.alias && (
+          {form && visibleAlias(form) && (
             <span className="font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
-              {form.alias}
+              {visibleAlias(form)}
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}

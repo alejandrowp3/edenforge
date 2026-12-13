@@ -1,3 +1,4 @@
+import { visibleAlias } from "../../catalog/display.ts";
 import { portraitSource } from "../../catalog/portrait.ts";
 import { styleLabels, type Catalog, type Form } from "../../catalog/schema.ts";
 import { formTitle } from "../../team-builder/present.ts";
@@ -36,7 +37,7 @@ export function formView(
       detail: formId,
       portrait: null,
     };
-  const detail = form.alias ?? styleLabels[form.style];
+  const detail = visibleAlias(form) ?? styleLabels[form.style];
   return {
     formId,
     known: true,

@@ -1,3 +1,4 @@
+import { visibleAlias } from "../catalog/display.ts";
 import { styles, type Form } from "../catalog/schema.ts";
 
 export type Identity = {
@@ -65,7 +66,8 @@ export function sectionByLetter<T>(
 }
 
 export function formLabel(form: Form, styleLabel: string) {
-  return `${form.name}${form.alias && isAlter(form) ? ` (${form.alias})` : ""} · ${styleLabel}`;
+  const alias = visibleAlias(form);
+  return `${form.name}${alias ? ` (${alias})` : ""} · ${styleLabel}`;
 }
 
 /** Resolves a form ID to its identity ID using the catalog. Unknown forms resolve to undefined. */

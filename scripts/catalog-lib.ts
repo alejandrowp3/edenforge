@@ -174,3 +174,32 @@ export async function atomicWrite(path: string, contents: string | Buffer) {
     await rm(temp, { force: true });
   }
 }
+
+/**
+ * The exact notice lines GD1-A relies on, bound to their forms. `catalog:verify` checks evidence structure, the
+ * source host and the "Stellar Awakening Characters:" prefix; these pins add that each quoted line names the
+ * intended character and class. Neither check proves the quotation appears in the source document.
+ */
+export const pinnedStellarLines: Readonly<Record<string, string>> = {
+  laclair: "Stellar Awakening Characters: Laclair (Minstrel)",
+  zeviro: "Stellar Awakening Characters: Zeviro (Demon Reaper)",
+};
+
+export function checkPinnedStellarLines(
+  entries: readonly {
+    id: string;
+    field?: string;
+    excerpts?: readonly { text: string }[];
+  }[],
+) {
+  for (const [id, line] of Object.entries(pinnedStellarLines)) {
+    const entry = entries.find((e) => e.id === id && e.field === "stellar");
+    if (!entry) throw new Error("Missing Stellar evidence for " + id);
+    const quoted = (entry.excerpts ?? []).map(({ text }) => text);
+    if (!quoted.includes(line))
+      throw new Error(`Stellar evidence for ${id} must quote "${line}"`);
+    for (const [other, otherLine] of Object.entries(pinnedStellarLines))
+      if (other !== id && quoted.includes(otherLine))
+        throw new Error(`Stellar evidence for ${id} quotes ${other}'s line`);
+  }
+}

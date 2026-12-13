@@ -4,7 +4,12 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { catalogSchema, stableId } from "../src/features/catalog/schema.ts";
-import { publicPath, readJson, versionCatalog } from "./catalog-lib.ts";
+import {
+  checkPinnedStellarLines,
+  publicPath,
+  readJson,
+  versionCatalog,
+} from "./catalog-lib.ts";
 
 const sources = z.array(z.url({ protocol: /^https?$/ })).min(1);
 const evidence = z.strictObject({ id: stableId, sources });
@@ -180,6 +185,7 @@ for (const entry of manifest.characters.corrections) {
   if (entry.field === "stellar") assert.equal(form.stellar, entry.value, key);
   else assert.equal(form.name, entry.value, key);
 }
+checkPinnedStellarLines(manifest.characters.corrections);
 for (const old of previous.forms) {
   const current = byId.get(old.id)!;
   if (current.stellar === true && old.stellar !== true)

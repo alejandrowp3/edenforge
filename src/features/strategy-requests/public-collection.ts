@@ -1,3 +1,4 @@
+import { visibleAlias } from "../catalog/display.ts";
 import { portraitSource } from "../catalog/portrait.ts";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema.ts";
 import type { StrategySnapshot } from "./schema.ts";
@@ -63,7 +64,7 @@ export function buildCollectionTiles(
       entry.points !== null ? `${entry.points} points` : "Points unknown";
     const name = form ? form.name : "Unknown form";
     const detail = form
-      ? (form.alias ?? styleLabels[form.style])
+      ? (visibleAlias(form) ?? styleLabels[form.style])
       : entry.formId;
     return {
       formId: entry.formId,
