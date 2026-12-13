@@ -1,0 +1,19 @@
+# A throwaway PostgreSQL 17 for the integration suites. Synthetic data only: it keeps nothing (tmpfs), listens on
+# loopback only, and its passwords are local constants that protect nothing anywhere else.
+name: edenforge-test
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: local-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP, so the check cannot pass against the temporary server that runs the init scripts.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "neondb_owner", "-d", "edenforge_test"]
+      interval: 1s
+      retries: 60
