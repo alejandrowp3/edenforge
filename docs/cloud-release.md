@@ -70,6 +70,18 @@ Neon's six-hour history and branches are short-term recovery, not a backup. For 
 
 The application backup does **not** include managed Auth identities or the catalog. Identities live in Neon Auth and are recovered through Neon (branch restore or the provider). After restoring data into a different branch, point the application and Auth at consistent branches and replay the current ledger.
 
+## Operator link revocation
+
+To take down one hosted Collection or Team link without purging its owner's account, run as the migration owner on the direct host:
+
+```
+pnpm db:revoke-link <collection|team> <share-id | report-reference> <direct-host> <database>
+```
+
+The link is named by its share id or by the report reference shown on the Contact page. The command accepts no link and no token, so neither reaches shell history. It sets the link's revocation, which is irreversible, and changes nothing else: other links, the account, teams, collections and copies other players already saved stay as they are. An expired link is revoked too while its record exists. A link that is not found is reported as not found with a non-zero exit; a pruned link, a purged link and a mistyped reference look the same.
+
+The command prints one line with the share id, the outcome and the time. Add it and the reason to the operations record, then take a checkpoint: a restore from an earlier cut brings the link back until the command is run again from that record. Strategy Requests are taken down with `pnpm db:takedown-request`, by request id.
+
 Keep a fresh ledger: export one after every account deletion (on the 2.0 schema, take a new clone checkpoint instead). A deletion or revocation that happened after the newest stored ledger is not known to a disaster restore, so repeat it by hand from the operator log. Never expose a restored database before the restore command succeeds. Links created after the backup are lost by design.
 
 Keep keys and files out of Git, Vercel and chat, with a documented retention period. The same ledger replay applies to a Neon branch restored from history.
