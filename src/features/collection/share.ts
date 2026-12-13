@@ -4,6 +4,9 @@ import {
   type Collection,
 } from "./model.ts";
 
+import { decodeShareV2, shareV2Prefix } from "./share-v2.ts";
+import { readBounded, streamFrom } from "./share-stream.ts";
+
 export const sharePrefix = "#collection=1.";
 const maxUrlLength = 6000;
 
@@ -14,40 +17,6 @@ export async function publishShareLink(
 ) {
   const link = await pending;
   if (!signal.aborted) await publish(link);
-}
-
-async function readBounded(
-  stream: ReadableStream<Uint8Array>,
-  maxBytes: number,
-) {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > maxBytes) {
-        await reader.cancel();
-        throw new Error("The snapshot is too large.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return bytes;
-}
-
-function streamFrom(bytes: Uint8Array<ArrayBuffer>) {
-  return new Blob([bytes]).stream();
 }
 
 export async function encodeShare(collection: Collection, pageUrl: string) {
@@ -89,6 +58,9 @@ export async function encodeShare(collection: Collection, pageUrl: string) {
 }
 
 export async function decodeShare(fragment: string): Promise<Collection> {
+  // Version dispatch. Version 1 stays readable for good; version 2 is decoded here but not yet produced by the
+  // share action. Anything else is an unknown format.
+  if (fragment.startsWith(shareV2Prefix)) return decodeShareV2(fragment);
   if (!fragment.startsWith(sharePrefix))
     throw new Error("This collection link uses an unsupported format.");
   const encoded = fragment.slice(sharePrefix.length);

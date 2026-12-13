@@ -296,7 +296,8 @@ test("a realistic snapshot stays compact and decoding never writes to personal s
   assert.deepEqual(await decodeShare(new URL(URLString).hash), snapshot);
   assert.equal(personalStorage.getItem(storageKey), saved);
   assert.deepEqual(Object.keys(personal.getState().collection.forms), ["mine"]);
-  await assert.rejects(() => decodeShare("#collection=2.abc"), /unsupported/i);
+  await assert.rejects(() => decodeShare("#collection=3.abc"), /unsupported/i);
+  await assert.rejects(() => decodeShare("#collection=2.abc"), /damaged/i);
   await assert.rejects(
     () => decodeShare(sharePrefix + "a".repeat(6000)),
     /large/i,
