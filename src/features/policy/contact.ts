@@ -2,12 +2,9 @@ import { hostedPrefix, shareToken } from "../collection/hosted-share.ts";
 import { readRequestToken } from "../strategy-requests/api.ts";
 import { readShareToken } from "../team-sharing/api.ts";
 
-/** The public issue tracker. Everything written there is public: bugs and suggestions only. */
-export const issueTracker = "https://github.com/alejandrowp3/edenforge/issues";
-
 /**
- * The owner's own Reddit account: the one private channel for reports, privacy questions and account requests
- * during the public beta. A dedicated email address may replace it later.
+ * The owner's own Reddit account: the only public contact channel during the
+ * public beta. A dedicated email address may replace it later.
  */
 export const ownerReddit: string = "Intrepid-Address-709";
 export const ownerRedditUrl = `https://www.reddit.com/user/${ownerReddit}/`;

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  issueTracker,
   ownerReddit,
   ownerRedditMessageUrl,
   ownerRedditUrl,
@@ -27,27 +26,26 @@ export default function ContactPage() {
       lead="EdenForge is run by one person. There is no report queue or support desk: messages are read by hand, and there is no guaranteed response time."
     >
       <PolicySection id="channels" title="Where to write">
+        <p>
+          <strong>Reddit is the only way to reach EdenForge for now.</strong>{" "}
+          Send a private message or chat to {reddit}, the owner&rsquo;s account.{" "}
+          <a href={ownerRedditMessageUrl} rel="noreferrer">
+            Send a message on Reddit
+          </a>
+          ; Reddit may deliver it as a chat.
+        </p>
+        <p>Use it for:</p>
         <ul>
+          <li>general feedback, bug reports and suggestions;</li>
           <li>
-            <strong>Private Reddit message</strong> to {reddit}, the owner&rsquo;s
-            account, for reports about content, privacy questions and account
-            requests. General feedback about EdenForge is welcome there too.{" "}
-            <a href={ownerRedditMessageUrl} rel="noreferrer">
-              Send a message on Reddit
-            </a>
-            ; Reddit may deliver it as a chat.
+            catalog corrections, with a link to where the correct information can
+            be seen;
           </li>
+          <li>reports about shared content;</li>
+          <li>privacy questions and account requests;</li>
           <li>
-            <strong>Public issue tracker</strong>, for bugs and suggestions
-            only:{" "}
-            <a href={issueTracker} rel="noreferrer">
-              EdenForge on GitHub
-            </a>
-            . It needs a GitHub account and{" "}
-            <strong>everything written there is public</strong>.
-          </li>
-          <li>
-            A Discord community is planned. It is not a support channel yet.
+            rights-holder inquiries, saying which material and on whose behalf
+            you are writing.
           </li>
         </ul>
         <p>
@@ -55,9 +53,8 @@ export default function ContactPage() {
             Never post private information, account details or a deletion
             request
           </strong>{" "}
-          in a subreddit post or comment, or in a GitHub issue. No subreddit is
-          an EdenForge support service, so please do not send EdenForge requests
-          to its moderators.
+          in a public post or comment. No subreddit is an EdenForge support
+          service, so please do not send EdenForge requests to its moderators.
         </p>
         <p data-contact="limitation">
           If you do not use Reddit, or Reddit does not let you message that
@@ -104,13 +101,6 @@ export default function ContactPage() {
         </p>
       </PolicySection>
 
-      <PolicySection id="other" title="Rights holders">
-        <p>
-          Rights holders with a concern about artwork or other material can write
-          by Reddit message or on the issue tracker; please say which material
-          and on whose behalf you are writing.
-        </p>
-      </PolicySection>
     </PolicyPage>
   );
 }

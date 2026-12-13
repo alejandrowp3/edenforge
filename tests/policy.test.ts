@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { hostedPrefix } from "../src/features/collection/hosted-share.ts";
 import { requestFragment } from "../src/features/strategy-requests/api.ts";
@@ -28,6 +28,23 @@ const ready = async (pathname: string, hash: string) => {
   };
   return { target, state };
 };
+
+// The repository stays a development tool: the site itself neither links to it nor sends players there. Upstream
+// sources on other accounts are attribution and stay.
+test("nothing the site ships points at the project repository", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = dir + "/" + name;
+      return statSync(path).isDirectory() ? files(path) : [path];
+    });
+  const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  for (const path of [...files(root + "src"), ...files(root + "public")])
+    assert.doesNotMatch(
+      readFileSync(path, "utf8"),
+      /alejandrowp3|edenforge\/issues|GitHub issue|issue tracker/i,
+      path,
+    );
+});
 
 test("the private channel is a real Reddit username and no email address is published", () => {
   assert.match(ownerReddit, /^[A-Za-z0-9_-]{3,20}$/);

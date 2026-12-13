@@ -13,7 +13,7 @@ Vercel documents one fixed-window rate-limit rule per Hobby project with IP and 
 
 ## Account deletion
 
-Users ask by private Reddit message to the owner (see Contact channel below). The public issue tracker is for bugs and suggestions only and is never used for account requests. There is no fixed identity-verification procedure yet: the operator has to be satisfied that the request comes from the account's holder (a Reddit name alone does not show that, and no password, cookie or sign-in code is ever asked for), then identifies the exact Auth user ID and verifies that the direct database and Auth branch match.
+Users ask by private Reddit message to the owner (see Contact channel below). There is no fixed identity-verification procedure yet: the operator has to be satisfied that the request comes from the account's holder (a Reddit name alone does not show that, and no password, cookie or sign-in code is ever asked for), then identifies the exact Auth user ID and verifies that the direct database and Auth branch match.
 
 1. Run `pnpm db:purge-account <auth-user-id> <direct-database-host> <database-name>` with the migration owner. The transaction fences new application requests, removes the account's shares, collection and revision, and leaves a one-way digest of the account ID to block stale sessions.
 2. Run `neon neon-auth user delete <auth-user-id> --project-id <project-id> --branch <branch-id>` under the operator's scoped Neon CLI login. This provider step is separate from the application transaction. If it fails, the fence remains active and rerunning the application purge is safe. Use [Neon's managed user deletion](https://neon.com/docs/cli/neon-auth#user-delete) to finish the identity step. An already absent identity satisfies it after verification.
@@ -21,7 +21,7 @@ Users ask by private Reddit message to the owner (see Contact channel below). Th
 
 ## Contact channel
 
-During the public beta the only private channel is a Reddit message to the owner's own account, set in `src/features/policy/contact.ts` (`ownerReddit`) and printed on `/contact` and `/credits`. The public issue tracker is for bugs and suggestions only. No subreddit is a support service. A dedicated email address and a Discord community may be added later.
+During the public beta the only public contact channel is a Reddit message to the owner's own account, set in `src/features/policy/contact.ts` (`ownerReddit`) and printed on `/contact` and `/credits`. The site does not link to the project repository. No subreddit is a support service. A dedicated email address and a Discord community may be added later.
 
 1. Reddit delivers these as chats. The owner checks that the account accepts chat requests from people it does not know, and looks for them.
 2. After deployment, open `/contact` and confirm that the profile link opens the owner's profile and the message link addresses that account.

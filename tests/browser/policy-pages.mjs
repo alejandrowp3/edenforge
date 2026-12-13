@@ -304,7 +304,7 @@ for (const [name, url] of [
   record("navigation: Credits", await page.textContent("h1"), "Sources and credits");
   record("credits: unofficial, unresolved artwork permission and correction channel stated", await page.evaluate(() => {
     const text = document.querySelector("main").textContent;
-    return [/unofficial fan project/.test(text), /Permission to redistribute them has not been obtained/.test(text), !!document.querySelector('main a[href$="/issues"]'), !!document.querySelector('main a[href="/contact"]')];
+    return [/unofficial fan project/.test(text), /Permission to redistribute them has not been obtained/.test(text), !!document.querySelector('main a[href^="https://www.reddit.com/user/"]'), !!document.querySelector('main a[href="/contact"]')];
   }), [true, true, true, true]);
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Privacy" }).click();
   await page.waitForURL(/\/privacy$/);
@@ -354,6 +354,7 @@ for (const [width, height] of [[390, 844], [1280, 900]])
       await page.waitForSelector(name in kinds ? `${reportLink}:visible` : "h1");
       await page.waitForTimeout(500);
       record(`layout ${name} ${tag}: horizontal overflow`, await overflow(page), 0);
+      record(`layout ${name} ${tag}: no mention of GitHub`, await page.evaluate(() => /github/i.test(document.documentElement.outerHTML)), false);
       const targets = await page.evaluate((min) => [...document.querySelectorAll('nav[aria-label="Policies"] a')].filter((a) => a.getBoundingClientRect().height > 0).map((a) => Math.round(a.getBoundingClientRect().height)).filter((h) => h < min), width < 1024 ? 44 : 36);
       record(`layout ${name} ${tag}: policy links below the target size`, targets, []);
       if (name in kinds) await shown(page).scrollIntoViewIfNeeded();
