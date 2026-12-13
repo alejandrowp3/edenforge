@@ -531,6 +531,24 @@ export function AccountProvider({
                     Continue with Discord
                   </Button>
                 )}
+                <p className="pt-1 font-sans text-[13px] text-text-3">
+                  Signing in stores your collection and teams with your account.
+                  See the{" "}
+                  <a
+                    href="/privacy"
+                    className="font-medium text-gold-ink underline underline-offset-2"
+                  >
+                    Privacy notice
+                  </a>{" "}
+                  and{" "}
+                  <a
+                    href="/guidelines"
+                    className="font-medium text-gold-ink underline underline-offset-2"
+                  >
+                    Community guidelines
+                  </a>
+                  .
+                </p>
               </div>
             ) : null}
           </Dialog>

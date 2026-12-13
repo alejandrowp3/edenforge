@@ -27,6 +27,7 @@ import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
 import { AccountTrigger, useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
+import { PolicyFooter } from "../policy/report";
 import type { Catalog } from "../catalog/schema";
 import { shortDate } from "../team-sharing/format";
 import type { RenderBuilder } from "./contribution-handoff";
@@ -735,6 +736,7 @@ function OpenView({
           failed={catalogFailed}
           retry={retryCatalog}
         />
+        <PolicyFooter className="-mx-1.5" />
       </main>
       <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-[960px] flex-wrap items-center gap-x-3 gap-y-2">

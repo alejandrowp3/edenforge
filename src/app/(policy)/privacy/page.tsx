@@ -1,0 +1,225 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PolicyPage, PolicySection } from "../../../features/policy/page";
+
+export const metadata: Metadata = {
+  title: "Privacy · EdenForge",
+  description:
+    "What EdenForge stores, where it is kept, what a shared link shows and how to ask for deletion.",
+};
+
+export default function PrivacyPage() {
+  return (
+    <PolicyPage
+      title="Privacy notice"
+      lead="EdenForge is a free fan-made companion for Another Eden, run by one person as a public beta. This page says what the site stores, where, and what other people can see. It describes how the site works today, not promises about the future."
+    >
+      <PolicySection id="guest" title="Using EdenForge as a guest">
+        <p>
+          Without signing in, your collection, your teams, your view settings
+          and your theme are saved in <strong>this browser only</strong>, in its
+          local storage. They are not sent to EdenForge. Clearing the
+          browser&rsquo;s site data removes them, and nobody can restore them
+          for you, so use <strong>Export</strong> in Collection and{" "}
+          <strong>Back up</strong> in Team Builder if they matter to you.
+        </p>
+        <p>
+          A guest can create a collection snapshot link. That link contains the
+          snapshot itself; EdenForge keeps no copy and{" "}
+          <strong>cannot revoke it</strong>. Anyone who has the link can open
+          it.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="account" title="Signing in">
+        <p>
+          Sign-in uses your Google account through Neon Auth, the sign-in
+          service of our database provider. Neon Auth keeps your account record:
+          an account ID, the name and email address Google provides, and your
+          sign-in sessions.
+        </p>
+        <ul>
+          <li>
+            EdenForge reads your account ID, name and email to show you who is
+            signed in. Its own tables store <strong>only the account ID</strong>
+            ; your name, email and picture are not copied into them.
+          </li>
+          <li>
+            Staying signed in uses cookies that are necessary for that purpose.
+            There are no advertising or analytics cookies.
+          </li>
+          <li>
+            Signing out ends the session in this browser. It does not delete
+            your Cloud data, and anything you saved as a guest stays in the
+            browser.
+          </li>
+        </ul>
+      </PolicySection>
+
+      <PolicySection id="cloud" title="What a signed-in account stores">
+        <p>Kept in the EdenForge database, under your account ID:</p>
+        <ul>
+          <li>
+            Your Cloud collection: the forms you own, the rarity, Stellar
+            Awakening and Light or Shadow points you recorded.
+          </li>
+          <li>
+            Your Cloud teams, including the names, purposes and notes you typed.
+          </li>
+          <li>
+            The links you published, your Strategy Requests and the proposals
+            you sent, with their text and video references.
+          </li>
+          <li>
+            Short technical records that make saving reliable: records of recent
+            commands, kept for up to seven days so a retry is not applied twice,
+            and daily counters that enforce usage limits.
+          </li>
+        </ul>
+        <p>
+          Unfinished proposal drafts are kept in your browser and are removed
+          from it when you sign out.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="sharing" title="What you make public">
+        <p>
+          Nothing is public until you publish it. A published link is unlisted,
+          and the pages ask search engines not to index them, but{" "}
+          <strong>anyone who has the link can open and forward it</strong>, and
+          people may keep copies or screenshots after you take it down.
+        </p>
+        <ul>
+          <li>
+            <strong>Collection links</strong> show a fixed snapshot of your
+            owned forms, plus the rarity, awakenings and points if you chose to
+            include them. You pick 7 days, 30 days or no expiry, and you can
+            revoke the link.
+          </li>
+          <li>
+            <strong>Team links</strong> show that team&rsquo;s name, purpose,
+            notes and characters. A viewer can save their own copy, which is
+            theirs and is not affected when you revoke the link.
+          </li>
+          <li>
+            <strong>Strategy Requests</strong> show the title, description,
+            constraints, videos and the part of your collection you chose to
+            share, while the request is open. You can close, extend, replace the
+            link of, or delete a request.
+          </li>
+          <li>
+            <strong>Proposals</strong> you send are shown to the person who made
+            the request and to you. They carry the alias you chose and a
+            contributor label for that request.
+          </li>
+        </ul>
+        <p>
+          Shared pages do not show your name, email address or account ID. Text
+          you write is shown as you wrote it, so do not put personal information
+          in names, notes or descriptions.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="youtube" title="YouTube videos">
+        <p>
+          A request or proposal can reference YouTube videos. EdenForge stores
+          the video ID, an optional start time and an optional note. Nothing is
+          loaded from YouTube until you press <strong>Play</strong>. When you
+          do, your browser connects to YouTube and Google, which learn this
+          site&rsquo;s address and handle that visit under their own policies.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="providers" title="Who processes the data">
+        <ul>
+          <li>
+            <strong>Vercel</strong> hosts the site and the character artwork
+            and, like any host, handles your IP address and request details to
+            deliver pages and limit abuse.
+          </li>
+          <li>
+            <strong>Neon</strong> hosts the database and the sign-in service.
+          </li>
+          <li>
+            <strong>Google</strong> signs you in, and provides YouTube when you
+            press Play.
+          </li>
+        </ul>
+        <p>
+          EdenForge itself uses your IP address only in memory, briefly, to
+          limit how fast shared links can be opened. It does not store it, and
+          it does not run analytics, advertising or tracking. Its own error logs
+          record a fixed event name and nothing about you.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="retention" title="How long data is kept">
+        <ul>
+          <li>
+            Cloud data stays until you delete it or your account is deleted.
+            There is no automatic clean-up of inactive accounts.
+          </li>
+          <li>
+            Links and requests stop working when they expire or are revoked.
+            Their records stay in your lists for a while; only a limited number
+            of old ones is kept per account.
+          </li>
+          <li>
+            The owner takes encrypted backups by hand and aims to keep each for
+            about 30 days. The database provider also keeps a short recovery
+            history. Deleted data can remain in both until they lapse.
+          </li>
+          <li>
+            If the service ever has to be restored from a backup, changes made
+            after that backup can be lost. The owner re-applies the deletions on
+            record before reopening the service; a deletion made in between
+            could need to be requested again.
+          </li>
+        </ul>
+        <p>
+          These are the current working practices of a one-person beta, not
+          guarantees.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="choices" title="Deleting and getting your data">
+        <ul>
+          <li>
+            You can delete Cloud teams, revoke links, close or delete requests
+            and withdraw proposals yourself at any time.
+          </li>
+          <li>
+            You can export your collection as a file, and back up teams saved in
+            the browser. There is no export yet for Cloud teams, requests or
+            proposals; you can ask for a copy through{" "}
+            <Link href="/contact">Contact</Link>.
+          </li>
+          <li>
+            <strong>
+              There is no &ldquo;delete my account&rdquo; button yet.
+            </strong>{" "}
+            To delete your account, ask through{" "}
+            <Link href="/contact">Contact</Link>. The owner first confirms
+            privately that the account is yours, then removes your Cloud data
+            and your sign-in record by hand. A one-way fingerprint of the
+            account ID is kept so that an old session cannot bring the data
+            back. This is a manual process without a fixed turnaround.
+          </li>
+          <li>
+            Copies other people saved, files you exported and guest snapshot
+            links are outside EdenForge&rsquo;s control.
+          </li>
+        </ul>
+      </PolicySection>
+
+      <PolicySection id="changes" title="Changes and questions">
+        <p>
+          This notice will change as the beta does; the date at the top shows
+          the latest version. For questions, see{" "}
+          <Link href="/contact">Contact</Link>. What may be published is in the{" "}
+          <Link href="/guidelines">Community guidelines</Link>.
+        </p>
+      </PolicySection>
+    </PolicyPage>
+  );
+}

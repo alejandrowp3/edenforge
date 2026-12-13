@@ -23,6 +23,7 @@ import { CopyDialog } from "./copy-dialog";
 import type { HeldCopy } from "./copy-client";
 import { clearCopyReturn, copyReturnKey, readCopyReturn } from "./copy-return";
 import { expiryLine } from "./format";
+import { PolicyFooter } from "../policy/report";
 import { Busy, Closed, resolveShare } from "./resolve";
 import { Lineup, PublicSections } from "./team-view";
 import { buildTeamView } from "./view";
@@ -307,6 +308,7 @@ function Loaded({
           Read-only snapshot. Notes are the author’s own words; character
           references use the EdenForge catalog.
         </p>
+        <PolicyFooter className="-mx-1.5" />
       </main>
       <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-[960px] items-center gap-3">
