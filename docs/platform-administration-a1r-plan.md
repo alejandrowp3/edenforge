@@ -1,6 +1,6 @@
 # EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
 
-Status: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+Status: 2026-12-14: owner decisions recorded (sections 11 and 13); reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
 
 ## 1. Scope
 
@@ -51,20 +51,21 @@ Stated without overstating:
 
 - No web path creates, promotes or removes an administrator. `edenforge_admin` cannot read or write `administrators` (E2.7).
 - `grant` refuses an account whose digest is in the deletion tombstones. `revoke` sets `revoked_at`. `list` prints account ids and times only.
+- Grants do not expire automatically. No administrative permission is ever granted automatically (owner decisions, 2026-12-14).
 - The account id is the Neon Auth user id the owner reads from their own signed-in session (`/api/auth/session`). Email is never an authorization input.
 - Account purge must delete the account's `administrators` row; a catalog test fails if a table with an account column is missing from the purge lists.
 
 ## 5. Application
 
-| Piece              | Plan                                                                                                                                                                                                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Connection         | New variable `EDENFORGE_ADMIN_DATABASE_URL`: pooled host, `sslmode=require`, `.neon.tech`, user exactly `edenforge_admin`. `openDatabase` gets the same strict validation it applies to the runtime user (`connection.ts:26-31`) and refuses the runtime variable carrying the admin user and the reverse. |
-| Server-only module | `src/server/admin/overview.ts` with `import "server-only"`. One function: verify, open, `BEGIN` (default READ COMMITTED), set the transaction-local actor, `select edenforge.admin_overview()`, commit, close. Strict zod parse of the result.                                                             |
-| Identity           | `verifiedAccount()` (`src/server/auth.ts:46`): provider check with the cookie cache disabled, on every request. No admin flag in a cookie, token, header or client state.                                                                                                                                  |
-| Route              | `src/app/admin/layout.tsx` and `page.tsx`: a separate route and layout outside the `(codex)` group, not a tab in the player navigation, no `AppShell`. Server-rendered on each request (`dynamic = "force-dynamic"`), `Cache-Control: private, no-store`, `robots: noindex`.                               |
-| Gate               | Feature variable absent or admin URL absent: 404. Not signed in: sign-in prompt. Signed in and the database answers `admin-unavailable`: the same 404 as an unknown route. Database unreachable: an error state that says nothing changed.                                                                 |
-| Surface            | One GET document. No API route, no server action, no form. Refresh is a page reload, so there is no state-changing request to forge.                                                                                                                                                                       |
-| Rollback           | An older deployment has no `/admin` route; the database objects are inert.                                                                                                                                                                                                                                 |
+| Piece              | Plan                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connection         | New variable `EDENFORGE_ADMIN_DATABASE_URL`: pooled host, `sslmode=require`, `.neon.tech`, user exactly `edenforge_admin`. `openDatabase` gets the same strict validation it applies to the runtime user (`connection.ts:26-31`) and refuses the runtime variable carrying the admin user and the reverse.                                                                                                                 |
+| Server-only module | `src/server/admin/overview.ts` with `import "server-only"`. One function: verify, open, `BEGIN` (default READ COMMITTED), set the transaction-local actor, `select edenforge.admin_overview()`, commit, close. Strict zod parse of the result.                                                                                                                                                                             |
+| Identity           | `verifiedAccount()` (`src/server/auth.ts:46`): provider check with the cookie cache disabled, on every request. No admin flag in a cookie, token, header or client state.                                                                                                                                                                                                                                                  |
+| Route              | `src/app/admin/layout.tsx` and `page.tsx`: a separate route and layout outside the `(codex)` group, not a tab in the player navigation, no `AppShell`. Server-rendered on each request (`dynamic = "force-dynamic"`), `Cache-Control: private, no-store`, `robots: noindex`.                                                                                                                                               |
+| Gate               | The standard 404 of an unknown route for: feature variable or admin URL absent; **not signed in**; signed in and the database answers `admin-unavailable`; and any failure before the database has accepted the actor (provider or database unreachable), which is logged on the server. The error state, saying nothing changed, appears only after the actor was accepted, for example when the result fails the schema. |
+| Surface            | One GET document. No API route, no server action, no form. Refresh is a page reload, so there is no state-changing request to forge.                                                                                                                                                                                                                                                                                       |
+| Rollback           | An older deployment has no `/admin` route; the database objects are inert.                                                                                                                                                                                                                                                                                                                                                 |
 
 ## 6. Initial metrics
 
@@ -218,7 +219,7 @@ If `rolbypassrls` is false, owner-owned SECURITY DEFINER aggregates over forced-
 - Recovery: backup and restore on a disposable database with the migration applied; assert the table is empty afterwards and `/admin` is 404; assert no step regrants.
 - Review: independent security review of role, functions, gate and the identity boundary before the migration reaches Production.
 
-Optional stopgap, unchanged from the experiments document: an operator CLI printing the same counts as migration owner ("S0"), no schema and no web surface.
+No temporary CLI statistics dashboard is built (owner decision, 2026-12-14). The experiments document's "S0" stopgap is dropped.
 
 ## 10. Claude Design handoff — A1-R
 
@@ -241,7 +242,7 @@ The prompt to paste into Claude Design, asking for three visual directions, is `
 7. _Empty._ A new installation: zeros and an empty chart with a sentence, not an illustration.
 8. _Loading._ Skeleton tiles, no spinners over content, reduced-motion safe.
 9. _Error._ The overview could not be loaded; nothing was changed; Retry.
-10. _Unauthorized._ Not signed in: sign-in prompt. Signed in without administrator authority: the standard not-found page, identical to any unknown address (design that page if none exists).
+10. _Unauthorized._ Signed out, or signed in without administrator authority: the same standard not-found page as any unknown address (design that page if none exists). No sign-in prompt.
 11. _Administration unavailable._ Shown to no one in the browser (it is a 404), but include a short operator-facing note in the spec: after a restore the administrators list is empty until the owner regrants from the command line.
 
 **Layouts.** 390 px, 768 px, 1280 px and 1600 px; light and dark for each. Tiles reflow from one column to a grid; the chart keeps a readable minimum height; nothing scrolls horizontally at 390 px.
@@ -255,9 +256,11 @@ The prompt to paste into Claude Design, asking for three visual directions, is `
 ## 11. Open decisions
 
 1. Done: the section 8 query was approved and run; result in section 8.
-2. Whether the not-signed-in state shows a sign-in prompt or also a 404.
-3. Whether to build the S0 CLI stopgap first.
-4. Whether administrator grants should carry an expiry to bound stale authority after a provider-level restore.
+2. Decided 2026-12-14: signed-out visitors to `/admin` receive the standard 404.
+3. Decided 2026-12-14: authenticated non-administrators receive the same 404.
+4. Decided 2026-12-14: no temporary CLI statistics dashboard.
+5. Decided 2026-12-14: no automatic expiry of administrator grants. Stale authority after a provider-level restore is handled by the runbook step in section 7.
+6. Decided 2026-12-14: grant and revoke stay trusted CLI operations, and nothing grants automatically.
 
 ## 12. Compatibility and authority conditions (F48-01)
 
@@ -278,6 +281,8 @@ Review condition on this plan, accepted. **Keeping the capability number at 4 do
 
 Additions to section 3 that follow from rows 9 and 10: `admin_actor()` requires, in this order, the session user, READ COMMITTED, the control row at capability 4 and state `ready`, the transaction-local actor, a live `administrators` row, and no deletion record for that actor. The read is of `edenforge.account_deletions` by the definer; the guarded `deleted_accounts` view is for the runtime role only and is not used or worked around.
 
+Rows 1 and 2 are restated, and the evidence for row 4 is made stricter, in section 13.
+
 ### Two kinds of restore, which must not be confused
 
 |                             | Application-level v4 restore                                                                             | Provider-level point-in-time recovery                                                                      |
@@ -293,3 +298,71 @@ Conditions 8 to 10 close the first column. Nothing in the database can close the
 ### Still a proposal
 
 The mechanism that binds the actor to one transaction (section 3) has not been tested anywhere. The experiment showed only that a session-level setting is honoured on a pooled connection, which is why a binding is needed. It is a condition of acceptance like the ten above.
+
+## 13. Reconciliation with `main` `06fe7b6` and the CI method (2026-12-14)
+
+Read in source; nothing below has been implemented or run. Where this section differs from sections 1 to 12, this section applies.
+
+### 13.1 Where the plan stands
+
+- The contracts in sections 2 to 7 and the ten conditions in section 12 remain. The Production catalog query (section 8) stays as observed on 2026-12-13 and is not repeated.
+- Since `872cf04`: the policy pages (A0), operator link revocation (R9) and request lookup shipped. Capability is still 4 and recovery v4. The journal holds migrations `0000` to `0015`, so A1-R adds `0016`.
+- `verifiedAccount()` and `openDatabase` are unchanged. GitHub Actions now runs the database suites on PostgreSQL 17 with an owner role that mirrors the observed Neon attributes (not superuser, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`).
+
+### 13.2 Technical changes
+
+| #   | Change                                                                                                                                                                                                                                         | Reason                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `admin_overview()` is `plpgsql`, not an SQL-language function. It is still `STABLE`, names explicit columns and returns bounded output; registration figures are `null` with a reason when `neon_auth."user"` is absent.                       | An SQL function body is checked when created. Ordinary PostgreSQL, including CI and fresh restore targets, has no `neon_auth` schema, so the migration would fail there. |
+| 2   | `tests/local/init.sql` adds a stand-in `neon_auth."user"` (`id uuid`, `createdAt`, `email`, `name`) owned by a separate role, with `USAGE` and `SELECT` for the owner. Sentinel emails and names must never appear in any admin result.        | The count function needs something to read in CI.                                                                                                                        |
+| 3   | `edenforge_admin` is created as `0001` creates the runtime role: create if absent, then refuse unsafe attributes or memberships.                                                                                                               | Roles belong to the whole PostgreSQL cluster, and several databases in one cluster are migrated. Production had no such role on 2026-12-13.                              |
+| 4   | Conditions 1 and 2 of section 12 are restated: `db:verify` from the new checkout passes on the migrated database. A previous checkout's `db:verify` refuses it (see "Migration journal limitation" below).                                     |
+| 5   | The new suite runs `db:verify`.                                                                                                                                                                                                                | No CI suite runs it today.                                                                                                                                               |
+| 6   | New `EDENFORGE_ADMIN_DATABASE_URL` (and its test form in `tests/local/env.mjs`), validated like the runtime URL with user exactly `edenforge_admin`.                                                                                           | Section 5, adapted to the local driver.                                                                                                                                  |
+| 7   | The server function takes the identity check as a parameter, defaulting to `verifiedAccount`. Boundary tests live in the integration suite.                                                                                                    | The runner has no module mocking, and no workflow runs `pnpm test`.                                                                                                      |
+| 8   | The dashboard view takes a typed overview value; a development-only page renders every state from synthetic fixtures and is a 404 in production builds.                                                                                        | The interface can be checked without a database or Docker on the owner's computer.                                                                                       |
+| 9   | New suite `admin-overview` in `tests/local/suites.json`.                                                                                                                                                                                       | One more CI job.                                                                                                                                                         |
+| 10  | Metric states are disjoint. Links: revoked, else expired, else active. Requests: expired when `expires_at <= now()`, else by `status`. Proposals: `active` or `withdrawn`, with `hidden` counted separately.                                   | Section 6 did not define the overlaps.                                                                                                                                   |
+| 11  | Database size is labelled logical and never compared with a provider quota.                                                                                                                                                                    | The provider meters something else.                                                                                                                                      |
+| 12  | The `neon_auth` stand-in is strictly test-only: it lives in `tests/local/`, and no file under `drizzle/` creates, alters, grants on or writes to anything in `neon_auth`. The new suite asserts this. No Production migration ever creates it. | In Production the schema belongs to the provider.                                                                                                                        |
+| 13  | Boundary tests assert that signed out, signed in without authority and an unknown address give the same status and page.                                                                                                                       | Owner decisions 2 and 3 of section 11.                                                                                                                                   |
+
+**Migration journal limitation.** `scripts/verify-database.ts` compares the applied journal with the one in its own checkout, so the previous version of `db:verify` rejects a database migrated to `0016`. This is a limitation of an operator tool. It is not proof that the player runtime is incompatible, and it is not proof that it is compatible: no file under `src/` reads the migration journal (searched at `06fe7b6`), but runtime behaviour has to be shown on its own. After the Production migration, verification is run from the new checkout.
+
+**Player-runtime compatibility (condition 4), shown independently of `db:verify`.** Run the existing player integration suites of the pre-`0016` commit, code and tests unchanged, against databases migrated through `0016` (only the `drizzle/` folder taken from the new commit). Some of those tests read the journal themselves, so whether they run unaltered with the longer journal is **not yet checked**; any that cannot is listed with its reason, never silently skipped. Add the before-and-after comparison of `edenforge_runtime` grants. This is one-time evidence for the database pull request, not a permanent CI job.
+
+### 13.3 What CI can and cannot show
+
+**Ordinary PostgreSQL (GitHub Actions):** role attributes and execute-only grants; runtime grants unchanged; PUBLIC execute absent; forced RLS; READ COMMITTED; the transaction-local actor binding; revocation on an open connection and the revoke-while-running limit; no-login plus terminate; every control state; deleted-account refusal; purge; backup and restore leaving `administrators` empty; no automatic regrant; the existing suites on the migrated schema; and the previous player code against the migrated schema (condition 4, above). None of this verifies managed Neon Auth or the Neon pooler.
+
+**Condition 5 (rollback)** no longer needs a Preview: an older build has no `/admin` route and the new database objects are inert. A Vercel rollback itself is not rehearsed.
+
+**Neon or provider behaviour that CI does not show:**
+
+- the real `neon_auth` schema, its ownership and the owner's grants (observed on 2026-12-13; a provider upgrade could change them);
+- the Neon pooler and serverless driver, including `edenforge_admin` logging in through them;
+- Google and Discord sign-in, fresh session verification and provider-side session revocation;
+- the pooler's behaviour after no-login and terminate (observed once);
+- provider point-in-time restore, which brings back old administrator grants (section 7);
+- metered storage and other quotas.
+
+No Preview or Neon branch is proposed. The first evidence for these is a smoke test after a separately approved Production release, using only the owner's account: `/admin` is a 404 signed out and signed in **before** the grant, and shows the overview after it.
+
+### 13.4 Still open
+
+- **F-ADMIN-02:** the application identity boundary is unbuilt. It needs implementation, the tests above and independent security review. It is not closed by CI alone.
+- **F48-01:** every condition of section 12 is still undemonstrated.
+- **F-ADMIN-01:** open. It does not block A1-R. Most of its rehearsal (application-level restore and compatibility cases) can run in CI instead of on QA branches; provider-level restore cannot.
+- **F-ADMIN-03:** accepted directionally; belongs to the sanctions increment.
+- Owner decisions (2026-12-14) are recorded in section 11. None is open.
+
+### 13.5 Sequence after a design is chosen
+
+1. **Database pull request:** migration `0016`, `db:admin`, purge and `db:verify` changes, CI stand-in, the `admin-overview` suite and the player-runtime compatibility evidence.
+2. **Application pull request:** server module, route and gate, boundary tests, the chosen design with its fixtures; browser checks at 390, 768, 1280 and 1600 px in both themes.
+3. Independent security review of both.
+4. Release, each step approved separately: fresh backup, Production migration, admin role password, Vercel variable, deployment, pre-grant 404 check, `db:admin grant`, smoke test.
+
+### 13.6 Later increments
+
+Unchanged order: capability 5 with recovery v5 and audit history; read-only users and public content; sanctions and suspensions; shared-link and Strategy Request moderation and platform controls; reports. A1-R keeps the path open: the same role, `administrators` table (never part of the backup), route shell and per-call authority check. Mutations first need recovery v5, audit in the same transaction and the revocation lock of section 3.
