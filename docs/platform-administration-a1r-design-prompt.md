@@ -1,6 +1,6 @@
 # EdenForge A1-R — standalone prompt for Claude Design
 
-Status: 2026-12-14. Derived from `platform-administration-a1r-plan.md` sections 10 and 13; colour and type values copied from `src/styles/edenforge.tokens.json`. Paste everything below the line into Claude Design as it is. It asks for design directions only. Nothing is implemented until the owner has chosen a direction.
+Status: 2026-12-14. Derived from `platform-administration-a1r-plan.md` sections 10 and 13; colour and type values copied from `src/styles/edenforge.tokens.json`. Paste everything below the line into Claude Design as it is. It asks for design directions only. Updated with the owner's decisions of 2026-12-14. Nothing is implemented until the owner has chosen a direction.
 
 ---
 
@@ -55,7 +55,7 @@ Name: EdenForge Design System 2.0. No new colour, radius, shadow or typeface.
 ## Fixed constraints for all three
 
 - **Themes.** Light (parchment) and dark (night-navy) for every screen and state.
-- **Read-only.** No button, switch, menu or form that changes anything. The only controls are Refresh (reloads the page), the 7 or 30 day toggle on the chart, a theme control, and "Back to EdenForge".
+- **Read-only.** No button, switch, menu or form that changes anything. The only controls are Refresh (reloads the page), the 7 or 30 day toggle on the chart, a theme control, and "Back to EdenForge". Administrator access is granted and removed from a command line, never on this screen: design no sign-up, invite or access management.
 - **Only what can be measured.** Do not show or imply active users, sessions, visits, page views, retention, growth rate, conversion or traffic. There is no such data. "Registered users" must never be labelled or styled as "active".
 - **Synthetic data only.** Use the numbers below. No real names, emails or account identifiers anywhere, including placeholder avatars with names.
 
@@ -98,8 +98,8 @@ Do not draw a gauge, progress bar, percentage, limit or warning threshold agains
 - **Empty.** A new installation: zeros and an empty chart with one sentence. No illustration.
 - **Young installation.** First registration 12 days ago: the chart shows 12 days, and the earlier days are absent.
 - **Unavailable metric.** A figure that could not be computed reads "Unavailable" with a short reason and is visibly different from 0. Show the variant where the registration figures and chart are unavailable and everything else loads.
-- **Error.** The overview could not be loaded; nothing was changed; Retry.
-- **Unauthorized.** Two cases. Not signed in: a sign-in prompt (players sign in with Google or Discord). Signed in without administrator authority: the standard not-found page, identical to any unknown address, with no hint that an administration area exists. EdenForge has no custom not-found page today, so the one you design applies to every unknown address.
+- **Error.** The overview could not be loaded; nothing was changed; Retry. Only a verified administrator ever sees it.
+- **Not found.** Visitors who are signed out, and signed-in people without administrator access, get the same standard not-found page as any unknown address: no sign-in prompt, no "access denied", no administration shell and no hint that an administration area exists. EdenForge has no custom not-found page today, so the one you design applies to every unknown address. It belongs to the player app and offers a way back to it.
 
 ## Layouts
 
@@ -130,7 +130,7 @@ For the chart, invent a plausible daily series for the last 30 days that sums to
 
 ## What to deliver
 
-For each of A, B and C: the loaded overview at 1280 px and 390 px in both themes; the 768 px and 1600 px layouts in one theme; and the loading, empty, young-installation, unavailable-metric, error and two unauthorized states at one size. Then a short comparison of the three, and which you would choose for a single owner checking in once a day, with your reason.
+For each of A, B and C: the loaded overview at 1280 px and 390 px in both themes; the 768 px and 1600 px layouts in one theme; and the loading, empty, young-installation, unavailable-metric, error and not-found states at one size. Then a short comparison of the three, and which you would choose for a single owner checking in once a day, with your reason.
 
 ## Out of scope
 
