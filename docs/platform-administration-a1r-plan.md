@@ -1,6 +1,6 @@
 # EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
 
-Status: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+Status: 2026-12-14: reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
 
 ## 1. Scope
 
@@ -293,3 +293,65 @@ Conditions 8 to 10 close the first column. Nothing in the database can close the
 ### Still a proposal
 
 The mechanism that binds the actor to one transaction (section 3) has not been tested anywhere. The experiment showed only that a session-level setting is honoured on a pooled connection, which is why a binding is needed. It is a condition of acceptance like the ten above.
+
+## 13. Reconciliation with `main` `06fe7b6` and the CI method (2026-12-14)
+
+Read in source; nothing below has been implemented or run. Where this section differs from sections 1 to 12, this section applies.
+
+### 13.1 Where the plan stands
+
+- The contracts in sections 2 to 7 and the ten conditions in section 12 remain. The Production catalog query (section 8) stays as observed on 2026-12-13 and is not repeated.
+- Since `872cf04`: the policy pages (A0), operator link revocation (R9) and request lookup shipped. Capability is still 4 and recovery v4. The journal holds migrations `0000` to `0015`, so A1-R adds `0016`.
+- `verifiedAccount()` and `openDatabase` are unchanged. GitHub Actions now runs the database suites on PostgreSQL 17 with an owner role that mirrors the observed Neon attributes (not superuser, `BYPASSRLS`, `CREATEROLE`, `CREATEDB`).
+
+### 13.2 Technical changes
+
+| #   | Change                                                                                                                                                                                                                                  | Reason                                                                                                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `admin_overview()` is `plpgsql`, not an SQL-language function. It is still `STABLE`, names explicit columns and returns bounded output; registration figures are `null` with a reason when `neon_auth."user"` is absent.                | An SQL function body is checked when created. Ordinary PostgreSQL, including CI and fresh restore targets, has no `neon_auth` schema, so the migration would fail there. |
+| 2   | `tests/local/init.sql` adds a stand-in `neon_auth."user"` (`id uuid`, `createdAt`, `email`, `name`) owned by a separate role, with `USAGE` and `SELECT` for the owner. Sentinel emails and names must never appear in any admin result. | The count function needs something to read in CI.                                                                                                                        |
+| 3   | `edenforge_admin` is created as `0001` creates the runtime role: create if absent, then refuse unsafe attributes or memberships.                                                                                                        | Roles belong to the whole PostgreSQL cluster, and several databases in one cluster are migrated. Production had no such role on 2026-12-13.                              |
+| 4   | Conditions 1 and 2 of section 12 are restated: `db:verify` from the new checkout passes on the migrated database. A previous checkout's `db:verify` refuses it, by design.                                                              | `scripts/verify-database.ts` requires the applied journal to match its checkout exactly.                                                                                 |
+| 5   | The new suite runs `db:verify`.                                                                                                                                                                                                         | No CI suite runs it today.                                                                                                                                               |
+| 6   | New `EDENFORGE_ADMIN_DATABASE_URL` (and its test form in `tests/local/env.mjs`), validated like the runtime URL with user exactly `edenforge_admin`.                                                                                    | Section 5, adapted to the local driver.                                                                                                                                  |
+| 7   | The server function takes the identity check as a parameter, defaulting to `verifiedAccount`. Boundary tests live in the integration suite.                                                                                             | The runner has no module mocking, and no workflow runs `pnpm test`.                                                                                                      |
+| 8   | The dashboard view takes a typed overview value; a development-only page renders every state from synthetic fixtures and is a 404 in production builds.                                                                                 | The interface can be checked without a database or Docker on the owner's computer.                                                                                       |
+| 9   | New suite `admin-overview` in `tests/local/suites.json`.                                                                                                                                                                                | One more CI job.                                                                                                                                                         |
+| 10  | Metric states are disjoint. Links: revoked, else expired, else active. Requests: expired when `expires_at <= now()`, else by `status`. Proposals: `active` or `withdrawn`, with `hidden` counted separately.                            | Section 6 did not define the overlaps.                                                                                                                                   |
+| 11  | Database size is labelled logical and never compared with a provider quota.                                                                                                                                                             | The provider meters something else.                                                                                                                                      |
+
+### 13.3 What CI can and cannot show
+
+**Ordinary PostgreSQL (GitHub Actions):** role attributes and execute-only grants; runtime grants unchanged; PUBLIC execute absent; forced RLS; READ COMMITTED; the transaction-local actor binding; revocation on an open connection and the revoke-while-running limit; no-login plus terminate; every control state; deleted-account refusal; purge; backup and restore leaving `administrators` empty; no automatic regrant; the existing suites on the migrated schema. Review confirms the change touches no player code path, so those suites stand for condition 4.
+
+**Condition 5 (rollback)** no longer needs a Preview: an older build has no `/admin` route and the new database objects are inert. A Vercel rollback itself is not rehearsed.
+
+**Neon or provider behaviour that CI does not show:**
+
+- the real `neon_auth` schema, its ownership and the owner's grants (observed on 2026-12-13; a provider upgrade could change them);
+- the Neon pooler and serverless driver, including `edenforge_admin` logging in through them;
+- Google and Discord sign-in, fresh session verification and provider-side session revocation;
+- the pooler's behaviour after no-login and terminate (observed once);
+- provider point-in-time restore, which brings back old administrator grants (section 7);
+- metered storage and other quotas.
+
+No Preview or Neon branch is proposed. The first evidence for these is a smoke test after a separately approved Production release, using only the owner's account: `/admin` is a 404 signed out and signed in **before** the grant, and shows the overview after it.
+
+### 13.4 Still open
+
+- **F-ADMIN-02:** the application identity boundary is unbuilt. It needs implementation, the tests above and independent security review. It is not closed by CI alone.
+- **F48-01:** every condition of section 12 is still undemonstrated.
+- **F-ADMIN-01:** open. It does not block A1-R. Most of its rehearsal (application-level restore and compatibility cases) can run in CI instead of on QA branches; provider-level restore cannot.
+- **F-ADMIN-03:** accepted directionally; belongs to the sanctions increment.
+- Owner decisions from section 11: signed-out response (recommended: 404, the same as any non-administrator; the design prompt shows the prompt alternative), the CLI statistics stopgap (recommended: skip), grant expiry (recommended: none for A1-R).
+
+### 13.5 Sequence after a design is chosen
+
+1. **Database pull request:** migration `0016`, `db:admin`, purge and `db:verify` changes, CI stand-in and the `admin-overview` suite.
+2. **Application pull request:** server module, route and gate, boundary tests, the chosen design with its fixtures; browser checks at 390, 768, 1280 and 1600 px in both themes.
+3. Independent security review of both.
+4. Release, each step approved separately: fresh backup, Production migration, admin role password, Vercel variable, deployment, pre-grant 404 check, `db:admin grant`, smoke test.
+
+### 13.6 Later increments
+
+Unchanged order: capability 5 with recovery v5 and audit history; read-only users and public content; sanctions and suspensions; shared-link and Strategy Request moderation and platform controls; reports. A1-R keeps the path open: the same role, `administrators` table (never part of the backup), route shell and per-call authority check. Mutations first need recovery v5, audit in the same transaction and the revocation lock of section 3.
