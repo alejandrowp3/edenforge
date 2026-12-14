@@ -1065,6 +1065,8 @@ test(
                 env: {
                   PATH: process.env.PATH,
                   SystemRoot: process.env.SystemRoot,
+                  // Undefined on Neon. On a disposable PostgreSQL it preloads the stand-in driver (tests/local).
+                  NODE_OPTIONS: process.env.NODE_OPTIONS,
                   EDENFORGE_MIGRATION_DATABASE_URL: admin.href,
                 } as unknown as NodeJS.ProcessEnv,
               },

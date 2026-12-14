@@ -12,8 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertAttestation,
+  assertDisposableAttestation,
   authorizedQaProjectId,
   deniedEndpoints,
+  disposableMarker,
+  disposableTarget,
+  evaluateDisposableTarget,
   evaluateTarget,
   expectedMarker,
   harnesses,
@@ -314,4 +318,49 @@ test("the strategy-p6 harness has its own compute variable and its own marker", 
       /persistent EdenForge compute/,
       endpoint,
     );
+});
+
+const throwaway = {
+  EDENFORGE_TEST_TARGET: disposableTarget,
+  EDENFORGE_TEST_MIGRATION_DATABASE_URL:
+    "postgresql://neondb_owner:pw@db.local-test.neon.tech:5432/edenforge_test",
+  EDENFORGE_TEST_DATABASE_URL:
+    "postgresql://edenforge_runtime:pw@db-pooler.local-test.neon.tech:5432/edenforge_test",
+};
+
+test("the disposable PostgreSQL mode accepts only its own placeholder target", () => {
+  assert.doesNotThrow(() => evaluateDisposableTarget(throwaway));
+  // A real Neon target, Production included, declared in this mode is refused before connecting.
+  for (const endpoint of [...deniedEndpoints, compute])
+    assert.throws(
+      () => evaluateDisposableTarget({ ...target(endpoint), EDENFORGE_TEST_TARGET: disposableTarget }),
+      /not the local placeholders|QA project/,
+      endpoint,
+    );
+  for (const wrong of [
+    { EDENFORGE_TEST_TARGET: undefined },
+    { EDENFORGE_TEST_TARGET: "disposable" },
+    { EDENFORGE_QA_PROJECT_ID: authorizedQaProjectId },
+    { EDENFORGE_TEST_MIGRATION_DATABASE_URL: throwaway.EDENFORGE_TEST_MIGRATION_DATABASE_URL.replace("local-test", "local-tests") },
+    { EDENFORGE_TEST_DATABASE_URL: good.EDENFORGE_TEST_DATABASE_URL },
+    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace(":5432", ":5433") },
+    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace("edenforge_runtime", "neondb_owner") },
+    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace("/edenforge_test", "/neondb") },
+  ])
+    assert.throws(() => evaluateDisposableTarget({ ...throwaway, ...wrong }), /refuses this target/);
+  // The QA checks are untouched by the new mode: a placeholder is no QA target.
+  assert.throws(() => evaluateTarget(throwaway, "strategy-p4"), /refuses this target/);
+});
+
+test("the disposable mode refuses a Neon server and an unmarked database", () => {
+  const plain = { project: null, endpoint: null, marker: disposableMarker };
+  assert.doesNotThrow(() => assertDisposableAttestation(plain));
+  for (const reported of [
+    { ...plain, project: originalProjectId },
+    { ...plain, project: authorizedQaProjectId },
+    { ...plain, endpoint: compute },
+    { ...plain, marker: null },
+    { ...plain, marker: served.marker },
+  ])
+    assert.throws(() => assertDisposableAttestation(reported), /refuses this target/);
 });

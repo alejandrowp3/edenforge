@@ -6,6 +6,11 @@ import {
 
 const config: NextConfig = {
   devIndicators: false,
+  // Database tests on a throwaway PostgreSQL only: the server must load the stand-in driver (tests/local), so the
+  // driver cannot be bundled.
+  ...(process.env.EDENFORGE_TEST_TARGET === "disposable-postgres"
+    ? { serverExternalPackages: ["@neondatabase/serverless"] }
+    : {}),
   poweredByHeader: false,
   agentRules: false,
   experimental: { agentUpgrade: false },
