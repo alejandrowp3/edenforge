@@ -22,6 +22,7 @@
     "db:takedown-request": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts takedown-request",
     "db:revoke-link": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts revoke-link",
     "db:find-request": "node --conditions=react-server --env-file-if-exists=.env.database.local scripts/database.ts find-request",
+    "test:local": "node tests/local/run.mjs",
     "test:db": "node --conditions=react-server --env-file-if-exists=.env.database.local --test tests/database.integration.ts",
     "test:cloud-api": "node --test tests/cloud-api.integration.ts",
     "test:sharing-api": "node --conditions=react-server --test tests/sharing-api.integration.ts",
@@ -96,6 +97,7 @@
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.0",
+    "pg": "8.23.1",
     "prettier": "3.10.1",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
