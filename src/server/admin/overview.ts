@@ -28,12 +28,14 @@ const refused = (error: unknown) =>
  * One privileged read: a session verified with the provider on this request, one READ COMMITTED transaction on the
  * admin login, the actor bound to that transaction, and the database deciding. Takes no input from the request.
  */
-export async function loadAdminOverview(): Promise<AdminAccess> {
+export async function loadAdminOverview(
+  incoming: Headers,
+): Promise<AdminAccess> {
   if (!process.env.EDENFORGE_ADMIN_DATABASE_URL) return null;
   let database: ReturnType<typeof openDatabase> | undefined;
   let accepted = false;
   try {
-    const account = await verifiedAccountForPage();
+    const account = await verifiedAccountForPage(incoming);
     if (!account) return null;
     database = openDatabase("EDENFORGE_ADMIN_DATABASE_URL");
     const document = await database.db.transaction(

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { AdminDashboard } from "../../features/admin/dashboard";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 // no authority. For the same reason there is no loading.tsx (it would stream a 200 before the check) and no metadata.
 export default async function AdminPage() {
   await connection();
-  const access = await loadAdminOverview();
+  const access = await loadAdminOverview(await headers());
   if (!access) notFound();
   return <AdminDashboard overview={access.overview} />;
 }

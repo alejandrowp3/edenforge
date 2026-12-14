@@ -239,7 +239,7 @@ test(
       assertPrivate(response);
       for (const word of content)
         assert.ok(!response.body.includes(word), `${label}: ${word}`);
-      if (path === "/admin") assert.equal(response.body, standard, label);
+      assert.equal(response.body, standard, label);
     };
     const shown = async (cookie: string, label: string) => {
       const response = await get("/admin", cookie);
@@ -261,10 +261,12 @@ test(
       await denied(undefined, "signed out");
       const unknown = await get("/no-such-page");
       assert.equal(unknown.status, 404);
-      for (const page of [standard, unknown.body]) {
-        assert.match(page, /This page could not be found/);
-        assert.match(page, /<title>404: This page could not be found/);
-      }
+      assert.match(standard, /<title>404: This page could not be found/);
+      // The same document as for an address that does not exist, apart from the address itself.
+      assert.equal(
+        standard.replaceAll("not-here", "?"),
+        unknown.body.replaceAll("no-such-page", "?"),
+      );
     });
 
     await t.test(
