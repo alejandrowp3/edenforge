@@ -1,6 +1,6 @@
 # EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
 
-Status: 2026-12-14: owner decisions recorded (sections 11 and 13); reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+Status: 2026-12-14: design **C+** selected and the database increment implemented (section 14, which applies where it differs); owner decisions recorded (sections 11 and 13); reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
 
 ## 1. Scope
 
@@ -366,3 +366,46 @@ No Preview or Neon branch is proposed. The first evidence for these is a smoke t
 ### 13.6 Later increments
 
 Unchanged order: capability 5 with recovery v5 and audit history; read-only users and public content; sanctions and suspensions; shared-link and Strategy Request moderation and platform controls; reports. A1-R keeps the path open: the same role, `administrators` table (never part of the backup), route shell and per-call authority check. Mutations first need recovery v5, audit in the same transaction and the revocation lock of section 3.
+
+## 14. Selected design and database increment (2026-12-14)
+
+### 14.1 Design: C+
+
+Reference: [the three-direction design artifact](https://claude.ai/artifact/J2ngtCtp42XpaSaLGbQL1B) (private to the owner; its numbers are synthetic). No further design exploration. Direction C, data-first, is the base, with A's compact tables, efficient desktop layout and persistent sidebar, and B's restrained Codex identity, serif headings and gold separators.
+
+Refinements, binding for the application increment:
+
+1. Registered users is at least as prominent as today's registrations.
+2. Today (partial UTC day) and yesterday (complete) are clearly distinguished.
+3. The registration chart keeps the 7 and 30 day ranges.
+4. Less chart height and no duplicated daily tables, especially on mobile.
+5. Compact tables for Cloud, published links, Strategy Requests and proposals.
+6. Definitions behind disclosures, not repeated blocks.
+7. Persistent desktop sidebar; compact navigation on smaller screens.
+8. Later destinations stay unavailable.
+9. The static label "Owner"; no account name, email or identifier.
+10. Logical database size and the provider-console links stay separate.
+
+EdenForge Design System 2.0 only, both themes. In the light theme `text-3` on `sunken` and `warning` on `warning-tint` were reported below AA; use existing pairs that pass, and measure them.
+
+### 14.2 Definitions checked against the implementation
+
+| Figure                           | What `admin_overview()` counts                                                                                                                                           | Difference from sections 6 and 13.2                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Registered users                 | Rows of `neon_auth."user"` whose account has no deletion record                                                                                                          | A purged account whose provider user is not deleted yet is not counted                                                                                 |
+| Today, yesterday, 7 and 30 days  | `createdAt` by UTC calendar day; 7 and 30 include today. `yesterday` is null when nobody had registered by then; days before the first surviving registration are absent | `yesterday` is new                                                                                                                                     |
+| Accounts using Cloud collections | Revision rows with `revision > 0`                                                                                                                                        | A publish attempt leaves a row at revision 0, which is not a saved collection                                                                          |
+| Cloud teams                      | Rows of `teams`; distinct accounts                                                                                                                                       | None                                                                                                                                                   |
+| Links                            | Revoked, else expired, else active. Only stored rows: the application prunes old revoked and expired collection links                                                    | None, but revoked and expired are not lifetime totals                                                                                                  |
+| Strategy Requests                | Closed, else expired, else open                                                                                                                                          | **Reverses 13.2 row 10.** The owner view, the contributor view and the public page decide closed first; only the operator lookup decides expired first |
+| Proposals                        | All rows; `active` and `withdrawn` by state; `hidden` across both                                                                                                        | None                                                                                                                                                   |
+| Active public links              | Active collection links, active team links, open requests                                                                                                                | A closed or expired request's page shows only its title and state                                                                                      |
+| Database size                    | `pg_database_size`, logical                                                                                                                                              | None                                                                                                                                                   |
+
+### 14.3 As built
+
+- Migration `0016_platform_administration.sql`: the role, `edenforge.administrators`, `admin_actor()` and `admin_overview()`. `pnpm db:admin`, account purge, `db:verify` and the `edenforge_admin` connection checks.
+- The `neon_auth` stand-in lives in `tests/local/init.sql`, in a database of its own.
+- The owner tools must declare `edenforge.maintenance_capability`, or the recovery write guard refuses their writes.
+- The admin login can also name three functions that were already executable by PUBLIC (`keep_source_fenced`, `recovery_write_guard`, `legacy_account_guard`). The first two are trigger functions and the third refuses every role but the runtime. Their grants were left as they are, so that runtime permissions do not change.
+- The previous build's `db:admin` does not exist and its purge does not remove an `administrators` row. The authority check refuses a purged account in any case.

@@ -23,6 +23,7 @@ export function localEnv(base, port) {
     ...env,
     EDENFORGE_TEST_DATABASE_URL: url("edenforge_runtime", hosts.pooled, port, "edenforge_test"),
     EDENFORGE_TEST_MIGRATION_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_test"),
+    EDENFORGE_TEST_ADMIN_DATABASE_URL: url("edenforge_admin", hosts.pooled, port, "edenforge_test"),
     EDENFORGE_RECOVERY_TEST_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_recovery"),
     EDENFORGE_RECOVERY_TEST_CONFIRM: "disposable",
     // Explicit opt-in for the harnesses that otherwise accept only EdenForge-QA (scripts/disposable-qa).

@@ -79,6 +79,23 @@ export async function purgeTeamSharingAccount(
       ).rows[0];
       if (row.found) throw new Error("team-share-purge-incomplete");
     }
+    // Absent until migration 0016: the current tool also purges a database that has not had it yet.
+    const [administration] = (
+      await tx.execute(
+        sql`select to_regclass('edenforge.administrators') is not null as present`,
+      )
+    ).rows;
+    if (administration.present) {
+      await tx.execute(
+        sql`delete from edenforge.administrators where account_id=${account}`,
+      );
+      const [remaining] = (
+        await tx.execute(
+          sql`select exists(select 1 from edenforge.administrators where account_id=${account}) as found`,
+        )
+      ).rows;
+      if (remaining.found) throw new Error("team-share-purge-incomplete");
+    }
   });
 }
 

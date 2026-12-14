@@ -14,6 +14,13 @@ import {
 } from "../src/server/sharing/operator-revoke.ts";
 import { findStrategyRequest } from "../src/server/strategy-requests/find-request.ts";
 import {
+  grantAdministrator,
+  listAdministrators,
+  parseAdminCommand,
+  revokeAdministrator,
+  type AdminCommand,
+} from "../src/server/admin/grants.ts";
+import {
   confirmsTarget,
   findRecord,
   parseRequestReference,
@@ -30,11 +37,24 @@ if (
   action !== "purge-account" &&
   action !== "takedown-request" &&
   action !== "revoke-link" &&
-  action !== "find-request"
+  action !== "find-request" &&
+  action !== "admin"
 )
   throw new Error(
-    "Choose migrate, seed, purge-account, takedown-request, revoke-link or find-request.",
+    "Choose migrate, seed, purge-account, takedown-request, revoke-link, find-request or admin.",
   );
+// admin <grant|revoke> <account-id> <direct-host> <database>
+// admin list <direct-host> <database>
+// The only way an administrator is created or removed. Validated before any connection.
+let admin: AdminCommand | null = null;
+try {
+  if (action === "admin") admin = parseAdminCommand(process.argv.slice(3));
+} catch (error) {
+  console.error(
+    `Administrator command refused: ${error instanceof Error ? error.message : "invalid-arguments"}`,
+  );
+  process.exit(1);
+}
 // takedown-request <request-id> <close|delete> <direct-host> <database>:
 // validated before any connection, so a typo never reaches the database.
 const takedown =
@@ -169,6 +189,28 @@ try {
           );
         }
       }
+    } else if (admin) {
+      confirmDatabase(admin.host, admin.database);
+      if (admin.action === "list") {
+        const rows = await listAdministrators(connection.db);
+        console.log(
+          rows.length
+            ? rows
+                .map(
+                  (row) =>
+                    `${row.account} granted ${row.grantedAt}${row.revokedAt ? ` revoked ${row.revokedAt}` : ""}`,
+                )
+                .join("\n")
+            : "No administrators.",
+        );
+      } else if (admin.action === "grant")
+        console.log(
+          `Administrator grant: ${await grantAdministrator(connection.db, admin.account)}.`,
+        );
+      else
+        console.log(
+          `Administrator revoke: ${await revokeAdministrator(connection.db, admin.account)}.`,
+        );
     } else if (find) {
       confirmDatabase(process.argv[4], process.argv[5]);
       const result = await findStrategyRequest(connection.db, find);
@@ -201,6 +243,13 @@ try {
     ].includes(message)
   )
     console.error(`Request lookup refused: ${message}`);
+  else if (
+    action === "admin" &&
+    ["account-deleted", "Supply the direct host and database name."].includes(
+      message,
+    )
+  )
+    console.error(`Administrator command refused: ${message}`);
   else if (
     action === "revoke-link" &&
     [

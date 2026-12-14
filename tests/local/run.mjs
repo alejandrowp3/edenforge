@@ -75,8 +75,9 @@ const result = await runSuites(suites, {
       signal.throwIfAborted();
       await node(owner, "scripts/database.ts", action);
     }
-    // The migration creates the runtime role without a password; the operator sets one, as on Neon.
-    await psql(["-q", "-c", "ALTER ROLE edenforge_runtime PASSWORD 'local-only'"]);
+    // The migrations create the runtime and admin roles without a password; the operator sets them, as on Neon.
+    for (const role of ["edenforge_runtime", "edenforge_admin"])
+      await psql(["-q", "-c", `ALTER ROLE ${role} PASSWORD 'local-only'`]);
   },
   async test(suite) {
     console.log(`\n== ${suite} ==`);

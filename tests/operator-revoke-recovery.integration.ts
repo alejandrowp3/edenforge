@@ -22,6 +22,10 @@ import { sql, type SQL } from "drizzle-orm";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
+import {
+  grantAdministrator,
+  listAdministrators,
+} from "../src/server/admin/grants.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
 import {
   withCollectionSession,
@@ -284,6 +288,8 @@ test(
         );
       });
       const generation = await generationOf(source);
+      // A1-R: an administrator of the source, which no restore may carry to a target.
+      await grantAdministrator(source.admin, "r9radmin" + suffix);
 
       // ------------------------------------------------ synthetic installation
       const alice = "r9ralice" + suffix;
@@ -422,6 +428,8 @@ test(
             { loadCustody: () => readRecoveryCustody(custodyFile, key) },
           );
           assert.equal(await stateOf(latest), "disabled");
+          assert.equal((await listAdministrators(source.admin)).length, 1);
+          assert.deepEqual(await listAdministrators(latest.admin), []);
           assert.equal(
             await opens(latest, "collection", revokedBeforeCollection.token),
             false,
@@ -471,6 +479,7 @@ test(
             },
           );
           assert.equal(await stateOf(older), "restore-blocked");
+          assert.deepEqual(await listAdministrators(older.admin), []);
           // The operator command does not run in restore-blocked.
           await assert.rejects(
             operate(older.admin, "team", revokedAfterTeam.id),
