@@ -76,16 +76,19 @@ export async function checkDashboard({ origin, cookie, states }) {
     {
       const { page, context } = await open();
       const stops = [];
-      for (let step = 0; step < 16; step++) {
+      // Until focus leaves the last control; the bound only stops a trap.
+      for (let step = 0; step < 40; step++) {
         await page.keyboard.press("Tab");
         const stop = await page.evaluate(() => {
           const element = document.activeElement;
+          if (element === document.body) return null;
           const style = getComputedStyle(element);
           return {
             name: (element.textContent || element.getAttribute("aria-label") || "").trim(),
             visible: style.outlineStyle !== "none" || style.boxShadow !== "none",
           };
         });
+        if (!stop) break;
         assert.ok(stop.visible, `no visible focus on ${stop.name}`);
         stops.push(stop.name);
       }
