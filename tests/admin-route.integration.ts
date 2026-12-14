@@ -584,7 +584,7 @@ test(
 
     await t.test(
       "browser: layouts, themes, keyboard, contrast and states",
-      { skip: !process.env.EDENFORGE_BROWSER_MODULES && "no browser here" },
+      { skip: !process.env.A1R_BROWSER_MODULES && "no browser here" },
       async () => {
         const { checkDashboard } = await import("./local/admin-browser.mjs");
         type Capture = () => Promise<void>;

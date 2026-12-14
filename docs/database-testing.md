@@ -12,7 +12,7 @@ use placeholder hosts, and that the disposable mode refuses a Neon server.
 
 `admin-overview` uses its own database with a test-only `neon_auth` stand-in (`tests/local/init.sql`). It shows PostgreSQL behaviour only: not managed Neon Auth, its real schema and grants, or the Neon pooler.
 
-`admin-route` runs `next build` and `next start` against the same kind of database and answers the real Managed Auth SDK from a stand-in provider, preloaded into that server only (`tests/local/fake-auth.mjs`). In CI it also installs Chromium for the browser checks and uploads screenshots of synthetic data; without `EDENFORGE_BROWSER_MODULES` those checks are skipped.
+`admin-route` runs `next build` and `next start` against the same kind of database and answers the real Managed Auth SDK from a stand-in provider, preloaded into that server only (`tests/local/fake-auth.mjs`). In CI it also installs Chromium for the browser checks and uploads screenshots of synthetic data; without `A1R_BROWSER_MODULES` those checks are skipped.
 
 ## Suites outside CI
 

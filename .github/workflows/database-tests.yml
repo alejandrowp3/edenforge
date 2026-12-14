@@ -80,7 +80,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" playwright@1.66.0 @axe-core/playwright@4.14.1
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
-          echo "EDENFORGE_BROWSER_MODULES=$RUNNER_TEMP/browser" >> "$GITHUB_ENV"
+          echo "A1R_BROWSER_MODULES=$RUNNER_TEMP/browser" >> "$GITHUB_ENV"
       - run: node tests/local/run.mjs --server=5432 "tests/$SUITE.integration.ts"
         env:
           SUITE: ${{ matrix.suite }}

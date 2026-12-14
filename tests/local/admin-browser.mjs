@@ -1,5 +1,5 @@
 // Browser checks of the administration view against the running application. Playwright and axe come from a directory
-// outside the project (EDENFORGE_BROWSER_MODULES); the workflow installs them. Screenshots hold synthetic data only.
+// outside the project (A1R_BROWSER_MODULES); the workflow installs them. Screenshots hold synthetic data only.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,7 +13,7 @@ const sizes = [
 const out = ".playwright-cli/a1r";
 
 export async function checkDashboard({ origin, cookie, states }) {
-  const require = createRequire(`${process.env.EDENFORGE_BROWSER_MODULES}/package.json`);
+  const require = createRequire(`${process.env.A1R_BROWSER_MODULES}/package.json`);
   const { chromium } = require("playwright");
   const { default: AxeBuilder } = require("@axe-core/playwright");
   mkdirSync(out, { recursive: true });
