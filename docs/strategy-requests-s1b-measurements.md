@@ -1,5 +1,8 @@
 # Strategy Requests — S1b database measurements
 
+> **Retired 2026-12-14.** EdenForge-Lab was deleted, so the `measure:s1b:*` commands below are unavailable.
+> The figures remain as historical evidence.
+
 Status: evidence. This note measures the merged P2 primitives (baseline
 `ae4b76ffed977ae8a88545555ca303d070465498`) against synthetic data on disposable
 Neon computes. **No limit, migration, constant, route or P2 file is changed**, and no
