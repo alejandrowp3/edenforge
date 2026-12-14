@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "codex/strategy-requests-p2a": false,
-      "codex/strategy-requests-p2b": false
+      "codex/strategy-requests-p2b": false,
+      "compat/a1r-previous-runtime": false
     }
   }
 }
