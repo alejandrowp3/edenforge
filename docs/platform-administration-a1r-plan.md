@@ -409,3 +409,22 @@ EdenForge Design System 2.0 only, both themes. In the light theme `text-3` on `s
 - The owner tools must declare `edenforge.maintenance_capability`, or the recovery write guard refuses their writes.
 - The admin login can also name three functions that were already executable by PUBLIC (`keep_source_fenced`, `recovery_write_guard`, `legacy_account_guard`). The first two are trigger functions and the third refuses every role but the runtime. Their grants were left as they are, so that runtime permissions do not change.
 - The previous build's `db:admin` does not exist and its purge does not remove an `administrators` row. The authority check refuses a purged account in any case.
+
+### 14.4 Evidence on ordinary PostgreSQL 17 (GitHub Actions)
+
+Compatibility run [49307351457](https://github.com/alejandrowp3/edenforge/actions/runs/49307351457): code and tests of `main` `4106f13` (before 0016), with only `drizzle/` taken from the database branch. All 16 player and operator suites passed: 66 tests, 0 failures, 2 skips of the managed-Auth case (run twice, by the suite job and the Docker-runner job). No suite had to be changed or left out.
+
+| F48-01 condition        | Evidence                                                                              | Limit                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1 Journal               | The previous `db:migrate` finds nothing to do; the previous recovery suites pass      | —                                                       |
+| 2 `db:verify`           | Passes from the new checkout; refuses with the previous journal (operator-tool limit) | —                                                       |
+| 3 Backup and restore    | Recovery rehearsal: both restores leave `administrators` empty                        | Application-level v4 restore only                       |
+| 4 Runtime compatibility | Compatibility run; runtime privileges compared before and after 0016                  | Not the Neon pooler or driver                           |
+| 5 Rollback              | Previous code runs on the new schema                                                  | No Vercel rollback rehearsed                            |
+| 6 Purge                 | Removes that account's grants and no other                                            | —                                                       |
+| 7 Runtime grants        | Identical before and after                                                            | —                                                       |
+| 8 No restored authority | Empty after migration, seed and restore                                               | A provider point-in-time restore brings old grants back |
+| 9 Deleted account       | Refused while a live grant remains                                                    | —                                                       |
+| 10 Control states       | `disabled`, `restore-blocked` and `fenced` refused                                    | —                                                       |
+
+The actor binding of section 3 is shown: absent, another actor, session-level and earlier-transaction values are refused. Still open: F-ADMIN-02 (application identity boundary, not built), F-ADMIN-01, and independent review of this increment.

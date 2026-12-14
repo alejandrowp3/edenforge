@@ -847,5 +847,14 @@ test(
         );
       },
     );
+
+    // Last: a fenced source never reopens.
+    await t.test("a fenced installation refuses every call", async () => {
+      await grantAdministrator(owner, actor);
+      const login = open(main, "admin");
+      assert.equal((await overview(login, actor)).version, 1);
+      await setState(owner, "fenced");
+      assert.equal(await refusal(overview(login, actor)), unavailable);
+    });
   },
 );
