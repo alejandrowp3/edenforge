@@ -45,9 +45,24 @@ export const accountHeaders = {
 /** Protected operations use a fresh check against Neon, even with a signed cache cookie. */
 export async function verifiedAccount() {
   if (!authConfig) return null;
-  const { data, error } = await authConfig.auth.getSession({
-    query: { disableCookieCache: "true" },
-  });
+  return accountFrom(
+    await authConfig.auth.getSession({
+      query: { disableCookieCache: "true" },
+    }),
+  );
+}
+
+/** What a provider session answer establishes: an unexpired account, nobody, or an outage. */
+export function accountFrom({
+  data,
+  error,
+}: {
+  data: {
+    user: { id: string; name: string; email: string };
+    session: { expiresAt?: unknown };
+  } | null;
+  error: { status?: number } | null;
+}) {
   if (error && error.status !== 401)
     throw new Error("Account service unavailable.");
   if (

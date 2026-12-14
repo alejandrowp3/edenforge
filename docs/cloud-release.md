@@ -131,7 +131,20 @@ Application rollback: the guest-only v0.2.0 release uses no database or Auth, so
 
 ## Platform administrators (A1-R)
 
-Not released: migration `0016` has not been applied to Production, and no application route uses it yet. Releasing it needs separate approval for each step (backup, migration, password, variable, deployment, grant).
+Not released: migration `0016` has not been applied to Production. The read-only `/admin` page answers 404 to everyone until the steps below are done.
+
+**Release sequence.** Each step needs its own approval, in this order:
+
+1. Fresh backup of Production.
+2. Apply migration `0016` as the migration owner; run `db:verify` from the new checkout.
+3. Set a password for `edenforge_admin`, out of band.
+4. Add `EDENFORGE_ADMIN_DATABASE_URL` to the Vercel Production environment only (not Preview or Development).
+5. Deploy.
+6. Check `/admin` is a 404 signed out, and signed in with the owner's account before any grant.
+7. `db:admin grant` for the owner's account.
+8. Smoke test with that account: the overview loads, figures are plausible, Refresh works, sign-out returns the 404.
+
+Rollback: revoke the grant or remove the variable and redeploy. An older build has no `/admin` route and the database objects are inert.
 
 ```text
 pnpm db:admin grant  <account-id> <direct-host> <database>
