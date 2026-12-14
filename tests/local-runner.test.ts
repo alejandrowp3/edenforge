@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { command, isLocalDocker, runSuites } from "./local/runner.mjs";
 import { selectSuites } from "./local/select.mjs";
+import { isDatabaseDriver } from "./local/env.mjs";
 
 const node = (script: string) => command(process.execPath, ["-e", script], { capture: true });
 
@@ -83,4 +84,17 @@ test("suites are skipped only when nothing but other suites changed", () => {
   assert.deepEqual(selectSuites([file, "README.md", ""], all), ["operator-revoke"]);
   for (const changed of [[], [""], ["docs/a.md"], [file, "src/server/db/teams.ts"], ["tests/local/run.mjs"]])
     assert.deepEqual(selectSuites(changed, all), all, changed.join());
+});
+
+test("the preload replaces the driver under any name and ends a process that would reach Neon", async () => {
+  for (const name of ["@neondatabase/serverless", "@neondatabase/serverless-a6d2971554ad11ec"])
+    assert.ok(isDatabaseDriver(name), name);
+  assert.ok(!isDatabaseDriver("@neondatabase/auth"));
+  // Caught by the caller, as the application catches database errors: the process must still end.
+  const run = command(
+    process.execPath,
+    ["--import=./tests/local/register.mjs", "-e", "try { new WebSocket('wss://db.local-test.neon.tech/v2') } catch {}"],
+    { capture: true },
+  );
+  await assert.rejects(run, /exit status 70/);
 });

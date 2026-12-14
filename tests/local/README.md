@@ -24,7 +24,8 @@ On Neon they run only against a disposable EdenForge-QA branch, attested by the 
 is unchanged. `EDENFORGE_TEST_TARGET=disposable-postgres`, which the runner sets, is the other accepted target: the
 placeholder hosts, the stand-in driver, a server that reports no Neon project or endpoint, and the marker from
 `init.sql`. Three of them start `next dev`; under the same variable the Neon driver is left unbundled so that the
-server uses the stand-in too, and the test preload refuses any socket to `neon.tech`.
+server uses the stand-in too. The test preload ends any process that opens a socket to `neon.tech`, so a server that
+missed the stand-in fails its suite instead of answering 503.
 
 CI runs every suite unless the only changes are suite files and Markdown.
 

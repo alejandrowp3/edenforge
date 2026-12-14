@@ -5,6 +5,9 @@ export const hosts = {
   direct: "db.local-test.neon.tech",
   pooled: "db-pooler.local-test.neon.tech",
 };
+// The driver by its own name, or under the hashed alias Turbopack gives a server-external package in `next dev`.
+export const isDatabaseDriver = (specifier) => /^@neondatabase\/serverless(-[0-9a-f]{16})?$/.test(specifier);
+
 // The port is the one Docker assigned to this run's container, and travels in the URL.
 export const url = (user, host, port, database) =>
   `postgresql://${user}:local-only@${host}:${port}/${database}?sslmode=require`;
