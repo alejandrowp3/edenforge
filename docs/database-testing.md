@@ -10,6 +10,8 @@ connects. It is **not a network firewall**: it does not cover plain TCP, HTTP re
 started without the preload. The other safeguards are that CI holds no Neon or Production credentials, that test URLs
 use placeholder hosts, and that the disposable mode refuses a Neon server.
 
+`admin-overview` uses its own database with a test-only `neon_auth` stand-in (`tests/local/init.sql`). It shows PostgreSQL behaviour only: not managed Neon Auth, its real schema and grants, or the Neon pooler.
+
 ## Suites outside CI
 
 Classified from each file's header and test titles, not by comparing assertions one by one.

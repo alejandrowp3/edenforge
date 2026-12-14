@@ -1,6 +1,6 @@
 # EdenForge v2.2 — A1-R: early read-only administration dashboard (plan and design handoff)
 
-Status: 2026-12-14: owner decisions recorded (sections 11 and 13); reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
+Status: 2026-12-14: design **C+** selected and the database increment implemented (section 14, which applies where it differs); owner decisions recorded (sections 11 and 13); reconciled with `main` and the CI method in **section 13**, which applies where it differs. Earlier: 2026-12-13 (handoff finalized; query hardened and its fields explained; compatibility and authority conditions from review finding F48-01 added as section 12). Plan only. Nothing implemented, no database touched, the query in section 8 has not been executed anywhere. Builds on `platform-administration-experiments.md` (sections 3 and 6, there called "S1"). Source read at `origin/main` `872cf04`.
 
 ## 1. Scope
 
@@ -101,7 +101,7 @@ A1-R adds one piece of state, `administrators`, and it is deliberately **outside
 
 | Situation                                                                     | What happens                                                                                                                                                                                                                                                     | Classification                                                   |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| v4 restore into a fresh migrated target                                       | The table exists and is empty (unknown tables are skipped on backup and restore). Every admin call raises `admin-unavailable`; `/admin` is a 404 for everyone.                                                                                                   | **Absence of administrative permissions.** Safe and expected.    |
+| v4 restore into a fresh migrated target                                       | The table is not in the backup, so the target's own table stays as it was: empty. A target that holds any record, live or revoked, is refused (F65-01). Every admin call raises `admin-unavailable`; `/admin` is a 404 for everyone.                             | **Absence of administrative permissions.** Safe and expected.    |
 | Regaining access after that                                                   | The owner runs `db:admin grant` by hand after accepting the restored installation. **Nothing regrants automatically**: no migration, seed, restore step, environment variable or first-sign-in rule creates an administrator.                                    | Explicit owner act                                               |
 | Provider-level restore (Neon history or a branch restored to a point in time) | The whole database returns as it was, **including `administrators` rows as of that moment**. An administrator revoked after that moment is live again.                                                                                                           | **Restoration of outdated authority.** Not safe by construction. |
 | Mitigation for the second case                                                | Runbook step before any restored branch receives traffic: `db:admin list`, compare with the operations record, revoke anything not currently intended, and rotate the `edenforge_admin` password for that branch. In A1-R the exposure is aggregate counts only. | Procedural; stated as such                                       |
@@ -111,7 +111,7 @@ These two cases must not be conflated in the runbook or the UI: "administration 
 Compatibility with existing tooling, to assert in tests rather than assume:
 
 - Backup strict row schemas reject unknown **columns** on known tables; A1-R adds none.
-- The empty-target check and backup lists are hard-coded and do not see the new table.
+- The empty-target check and backup lists are hard-coded and do not see the new table. As first built, the empty-target check therefore accepted a target that already held administrators; corrected under F65-01 (section 14.4).
 - `db:verify` is extended: the new role's attributes and grants, PUBLIC execute absent, forced RLS on `administrators`, runtime grants byte-identical to before.
 - Capability-5 work later adopts `administrators` unchanged and keeps it out of the cut (experiments, section 5).
 
@@ -366,3 +366,72 @@ No Preview or Neon branch is proposed. The first evidence for these is a smoke t
 ### 13.6 Later increments
 
 Unchanged order: capability 5 with recovery v5 and audit history; read-only users and public content; sanctions and suspensions; shared-link and Strategy Request moderation and platform controls; reports. A1-R keeps the path open: the same role, `administrators` table (never part of the backup), route shell and per-call authority check. Mutations first need recovery v5, audit in the same transaction and the revocation lock of section 3.
+
+## 14. Selected design and database increment (2026-12-14)
+
+### 14.1 Design: C+
+
+Reference: [the three-direction design artifact](https://claude.ai/artifact/J2ngtCtp42XpaSaLGbQL1B) (private to the owner; its numbers are synthetic). No further design exploration. Direction C, data-first, is the base, with A's compact tables, efficient desktop layout and persistent sidebar, and B's restrained Codex identity, serif headings and gold separators.
+
+Refinements, binding for the application increment:
+
+1. Registered users is at least as prominent as today's registrations.
+2. Today (partial UTC day) and yesterday (complete) are clearly distinguished.
+3. The registration chart keeps the 7 and 30 day ranges.
+4. Less chart height and no duplicated daily tables, especially on mobile.
+5. Compact tables for Cloud, published links, Strategy Requests and proposals.
+6. Definitions behind disclosures, not repeated blocks.
+7. Persistent desktop sidebar; compact navigation on smaller screens.
+8. Later destinations stay unavailable.
+9. The static label "Owner"; no account name, email or identifier.
+10. Logical database size and the provider-console links stay separate.
+
+EdenForge Design System 2.0 only, both themes. In the light theme `text-3` on `sunken` and `warning` on `warning-tint` were reported below AA; use existing pairs that pass, and measure them.
+
+### 14.2 Definitions checked against the implementation
+
+| Figure                           | What `admin_overview()` counts                                                                                                                                           | Difference from sections 6 and 13.2                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Registered users                 | Rows of `neon_auth."user"` whose account has no deletion record                                                                                                          | A purged account whose provider user is not deleted yet is not counted                                                                                 |
+| Today, yesterday, 7 and 30 days  | `createdAt` by UTC calendar day; 7 and 30 include today. `yesterday` is null when nobody had registered by then; days before the first surviving registration are absent | `yesterday` is new                                                                                                                                     |
+| Accounts using Cloud collections | Revision rows with `revision > 0`                                                                                                                                        | A publish attempt leaves a row at revision 0, which is not a saved collection                                                                          |
+| Cloud teams                      | Rows of `teams`; distinct accounts                                                                                                                                       | None                                                                                                                                                   |
+| Links                            | Revoked, else expired, else active. Only stored rows: the application prunes old revoked and expired collection links                                                    | None, but revoked and expired are not lifetime totals                                                                                                  |
+| Strategy Requests                | Closed, else expired, else open                                                                                                                                          | **Reverses 13.2 row 10.** The owner view, the contributor view and the public page decide closed first; only the operator lookup decides expired first |
+| Proposals                        | All rows; `active` and `withdrawn` by state; `hidden` across both                                                                                                        | None                                                                                                                                                   |
+| Active public links              | Active collection links, active team links, open requests                                                                                                                | A closed or expired request's page shows only its title and state                                                                                      |
+| Database size                    | `pg_database_size`, logical                                                                                                                                              | None                                                                                                                                                   |
+
+### 14.3 As built
+
+- Migration `0016_platform_administration.sql`: the role, `edenforge.administrators`, `admin_actor()` and `admin_overview()`. `pnpm db:admin`, account purge, `db:verify` and the `edenforge_admin` connection checks.
+- The `neon_auth` stand-in lives in `tests/local/init.sql`, in a database of its own.
+- The owner tools must declare `edenforge.maintenance_capability`, or the recovery write guard refuses their writes.
+- The admin login can also name three functions that were already executable by PUBLIC (`keep_source_fenced`, `recovery_write_guard`, `legacy_account_guard`). The first two are trigger functions and the third refuses every role but the runtime. Their grants were left as they are, so that runtime permissions do not change.
+- The previous build's `db:admin` does not exist and its purge does not remove an `administrators` row. The authority check refuses a purged account in any case.
+
+### 14.4 Evidence on ordinary PostgreSQL 17 (GitHub Actions)
+
+Compatibility run [49307351457](https://github.com/alejandrowp3/edenforge/actions/runs/49307351457): code and tests of `main` `4106f13` (before 0016), with only `drizzle/` taken from the database branch. All 16 player and operator suites passed: 66 tests, 0 failures, 2 skips of the managed-Auth case (run twice, by the suite job and the Docker-runner job). No suite had to be changed or left out.
+
+| F48-01 condition        | Evidence                                                                               | Limit                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1 Journal               | The previous `db:migrate` finds nothing to do; the previous recovery suites pass       | —                                                       |
+| 2 `db:verify`           | Passes from the new checkout; refuses with the previous journal (operator-tool limit)  | —                                                       |
+| 3 Backup and restore    | Recovery rehearsal: a target with administrator records is refused; restores add none  | Application-level v4 restore only                       |
+| 4 Runtime compatibility | Compatibility run; runtime privileges compared before and after 0016                   | Not the Neon pooler or driver                           |
+| 5 Rollback              | Previous code runs on the new schema                                                   | No Vercel rollback rehearsed                            |
+| 6 Purge                 | Removes that account's grants and no other                                             | —                                                       |
+| 7 Runtime grants        | Identical before and after                                                             | —                                                       |
+| 8 No restored authority | Empty after migration, seed and restore; a restored installation refuses until granted | A provider point-in-time restore brings old grants back |
+| 9 Deleted account       | Refused while a live grant remains                                                     | —                                                       |
+| 10 Control states       | `disabled`, `restore-blocked` and `fenced` refused                                     | —                                                       |
+
+The actor binding of section 3 is shown: absent, another actor, session-level and earlier-transaction values are refused. Still open: F-ADMIN-02 (application identity boundary, not built), F-ADMIN-01, and independent review of this increment.
+
+**F65-01 (independent review of `0435606`, HIGH): authority already on a restore target.** The backup excludes `administrators` and the empty-target check did not read it, so a disabled target holding records but no player data would have kept that authority over the restored data. Found by reading the source, not reproduced against the earlier head. Corrected in two places, deleting nothing and leaving the v4 format unchanged:
+
+- the restore command refuses a target that holds any administrator record, in both of its transactions and under the recovery lock;
+- `0016` refuses the move to `restore-blocked` while a record exists. Every restore begins with that move, including the command of a checkout from before `0016`, which has no check of its own. The rehearsal issues that statement directly; it does not run the old build.
+
+Player-runtime compatibility is unaffected, so the run above was not repeated: the runtime cannot change the control state. This says nothing about provider point-in-time restore, which returns the database, records included, as it was.

@@ -22,6 +22,11 @@ import { sql, type SQL } from "drizzle-orm";
 import { migrate } from "drizzle-orm/neon-serverless/migrator";
 import { verifyDisposableQaTarget } from "../scripts/disposable-qa/attest.ts";
 import { openDatabase } from "../src/server/db/connection.ts";
+import {
+  grantAdministrator,
+  listAdministrators,
+  revokeAdministrator,
+} from "../src/server/admin/grants.ts";
 import { seedCatalog } from "../src/server/db/catalog.ts";
 import {
   withCollectionSession,
@@ -284,6 +289,9 @@ test(
         );
       });
       const generation = await generationOf(source);
+      // A1-R: an administrator of the source, which no restore may carry to a target.
+      const sourceAdmin = "r9radmin" + suffix;
+      await grantAdministrator(source.admin, sourceAdmin);
 
       // ------------------------------------------------ synthetic installation
       const alice = "r9ralice" + suffix;
@@ -410,6 +418,71 @@ test(
       assert.equal(recorded.outcome, "revoked");
       const cut2 = await checkpoint(source, "cut2");
 
+      // ------------------------------------------------ A1-R: administrator records on a target (F65-01)
+      await t.test(
+        "a target that holds administrator records is refused and left as it was",
+        async () => {
+          const stale = "r9rstale" + suffix;
+          await grantAdministrator(latest.admin, stale);
+          const snapshot = async () => {
+            const [row] = await run(
+              latest.admin,
+              sql`select
+                (select to_jsonb(b) from edenforge.cloud_team_control_backing b) as control,
+                (select jsonb_agg(to_jsonb(a)) from edenforge.administrators a) as administrators,
+                (select count(*) from edenforge.collection_forms)::int
+                  + (select count(*) from edenforge.collection_shares)::int
+                  + (select count(*) from edenforge.teams)::int
+                  + (select count(*) from edenforge.team_shares)::int
+                  + (select count(*) from edenforge.strategy_requests)::int as players`,
+            );
+            return row;
+          };
+          const refused = async () => {
+            const before = await snapshot();
+            assert.equal(before.players, 0);
+            await assert.rejects(
+              restoreSharingDatabase(
+                latest.admin,
+                latest.target,
+                async () => cut2,
+                key,
+                { loadCustody: () => readRecoveryCustody(custodyFile, key) },
+              ),
+              /holds administrator records/,
+            );
+            // An earlier build has no such check. Its restore begins with this statement.
+            await assert.rejects(
+              latest.admin.transaction(async (tx) => {
+                await tx.execute(
+                  sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+                );
+                await tx.execute(
+                  sql`update edenforge.cloud_team_control set state='restore-blocked' where singleton`,
+                );
+              }),
+              (error: Error) =>
+                /holds administrator records/.test(
+                  String((error.cause as Error | undefined)?.message ?? error),
+                ),
+            );
+            assert.deepEqual(await snapshot(), before);
+            assert.equal(await stateOf(latest), "disabled");
+          };
+          await refused();
+          // A revoked record is still a record.
+          await revokeAdministrator(latest.admin, stale);
+          await refused();
+          // Only a deliberate act of the owner empties the table; no tool does it.
+          await latest.admin.transaction(async (tx) => {
+            await tx.execute(
+              sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+            );
+            await tx.execute(sql`delete from edenforge.administrators`);
+          });
+        },
+      );
+
       // ------------------------------------------------ restore of the latest checkpoint
       await t.test(
         "a revocation before the restored checkpoint stays in force; unrelated links and copies are kept",
@@ -422,6 +495,8 @@ test(
             { loadCustody: () => readRecoveryCustody(custodyFile, key) },
           );
           assert.equal(await stateOf(latest), "disabled");
+          assert.equal((await listAdministrators(source.admin)).length, 1);
+          assert.deepEqual(await listAdministrators(latest.admin), []);
           assert.equal(
             await opens(latest, "collection", revokedBeforeCollection.token),
             false,
@@ -440,6 +515,41 @@ test(
           );
           assert.equal(await opens(latest, "team", unrelatedTeam.token), true);
           assert.deepEqual(await readerData(latest), readerBefore);
+
+          // Neither the source's administrator nor anyone else holds authority here until the owner grants it.
+          const adminUrl = new URL(
+            process.env.EDENFORGE_TEST_ADMIN_DATABASE_URL ?? "about:blank",
+          );
+          adminUrl.pathname = "/" + latest.name;
+          const previous = process.env.EDENFORGE_TEST_ADMIN_DATABASE_URL;
+          process.env.EDENFORGE_TEST_ADMIN_DATABASE_URL = adminUrl.href;
+          const login = openDatabase("EDENFORGE_TEST_ADMIN_DATABASE_URL");
+          handles.push(login);
+          process.env.EDENFORGE_TEST_ADMIN_DATABASE_URL = previous;
+          const overview = () =>
+            login.db.transaction(
+              async (tx) => {
+                await tx.execute(
+                  sql`select set_config('edenforge.admin_actor', ${sourceAdmin}::text || ':' || pg_current_xact_id()::text, true)`,
+                );
+                await tx.execute(sql`select edenforge.admin_overview()`);
+              },
+              { isolationLevel: "read committed" },
+            );
+          const unavailable = (error: Error) =>
+            String((error.cause as Error | undefined)?.message ?? error) ===
+            "admin-unavailable";
+          await latest.admin.transaction(async (tx) => {
+            await tx.execute(
+              sql`set local edenforge.maintenance_capability='strategy-requests-v4'`,
+            );
+            await tx.execute(
+              sql`update edenforge.cloud_team_control set state='ready' where state='disabled'`,
+            );
+          });
+          await assert.rejects(overview(), unavailable);
+          await grantAdministrator(latest.admin, sourceAdmin);
+          await overview();
         },
       );
 
@@ -471,6 +581,7 @@ test(
             },
           );
           assert.equal(await stateOf(older), "restore-blocked");
+          assert.deepEqual(await listAdministrators(older.admin), []);
           // The operator command does not run in restore-blocked.
           await assert.rejects(
             operate(older.admin, "team", revokedAfterTeam.id),

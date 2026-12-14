@@ -801,6 +801,24 @@ async function requireEmpty(tx: CollectionTransaction, capability: 3 | 4) {
     if (row.found)
       throw new Error("Refusing to restore over existing player data");
   }
+  // Administrator records are never part of a backup, so any the target already
+  // holds would keep their authority over the restored data. Refused, never
+  // deleted. The table is absent before migration 0016.
+  const [administration] = (
+    await tx.execute(
+      sql`select to_regclass('edenforge.administrators') is not null as present`,
+    )
+  ).rows;
+  if (!administration.present) return;
+  const [held] = (
+    await tx.execute(
+      sql`select exists(select 1 from edenforge.administrators) as found`,
+    )
+  ).rows;
+  if (held.found)
+    throw new Error(
+      "Refusing to restore into a target that holds administrator records",
+    );
 }
 
 export type RestoreTarget = { database: string; sourceId: string };

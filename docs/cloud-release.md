@@ -129,6 +129,27 @@ Application rollback: the guest-only v0.2.0 release uses no database or Auth, so
 
 `tests/sharing-api.integration.ts` with the Neon CLI profile set ran the full lifecycle on synthetic accounts: app purge, repeat purge, managed Neon Auth user deletion, old session rejected with 401, hosted link unavailable, other account unaffected. `pnpm test:deletion` races 12 concurrent writes and share creations against the purge for four rounds and asserts no row survives, later requests are rejected, the other account is untouched and a repeat purge is safe. With the tombstone check removed it fails, so the test detects a broken fence.
 
+## Platform administrators (A1-R)
+
+Not released: migration `0016` has not been applied to Production, and no application route uses it yet. Releasing it needs separate approval for each step (backup, migration, password, variable, deployment, grant).
+
+```text
+pnpm db:admin grant  <account-id> <direct-host> <database>
+pnpm db:admin revoke <account-id> <direct-host> <database>
+pnpm db:admin list   <direct-host> <database>
+```
+
+- These are the only way an administrator is created or removed. Run them as the migration owner on a trusted machine. Nothing grants automatically, and grants do not expire.
+- The account id is the Neon Auth user id the owner reads from their own signed-in session. Email is never used.
+- The `edenforge_admin` login is created by the migration without a password. Set one out of band; the application variable is `EDENFORGE_ADMIN_DATABASE_URL` (pooled host, that user).
+- `db:admin` is refused while the installation is `fenced` or `restore-blocked`. Administration itself is refused in every state except `ready`.
+
+**Emergency stop.** Revoke the grant, then `ALTER ROLE edenforge_admin NOLOGIN`, terminate that role's backends, and reset its password. A password change alone ends no session. A statement that already passed the authority check completes; it is a read-only count.
+
+**Restoring into a target.** An application-level v4 restore is refused if the target holds any administrator record, live or revoked. Use a freshly migrated and seeded target and grant nothing on it before the restore. No tool removes the records; emptying the table is a separate, deliberate owner action. The database enforces this as well, so the restore command of a checkout from before migration `0016` is refused on such a target too.
+
+**After a restore.** A v4 restore leaves the administrators list empty: grant again by hand after accepting the installation. A provider point-in-time restore is not covered by that refusal: it brings back the list as it was, so before that database receives traffic run `db:admin list`, revoke anything not currently intended, and reset the `edenforge_admin` password.
+
 ## Google OAuth verification (development branch)
 
 Source: Neon's "set up OAuth" guide. Values for the development Auth branch:

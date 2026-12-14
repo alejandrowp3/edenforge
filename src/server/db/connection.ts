@@ -6,8 +6,10 @@ import { z } from "zod";
 type DatabaseVariable =
   | "EDENFORGE_DATABASE_URL"
   | "EDENFORGE_MIGRATION_DATABASE_URL"
+  | "EDENFORGE_ADMIN_DATABASE_URL"
   | "EDENFORGE_TEST_DATABASE_URL"
-  | "EDENFORGE_TEST_MIGRATION_DATABASE_URL";
+  | "EDENFORGE_TEST_MIGRATION_DATABASE_URL"
+  | "EDENFORGE_TEST_ADMIN_DATABASE_URL";
 
 export function openDatabase(
   variable: DatabaseVariable,
@@ -23,14 +25,18 @@ export function openDatabase(
 
   const url = new URL(parsed.data);
   const migrating = variable.includes("MIGRATION");
+  // Each pooled variable accepts exactly its own role, so neither login can stand in for the other.
+  const role = variable.includes("ADMIN")
+    ? "edenforge_admin"
+    : "edenforge_runtime";
   if (
     url.searchParams.get("sslmode") !== "require" ||
     !url.hostname.endsWith(".neon.tech") ||
     url.hostname.includes("-pooler.") !== !migrating ||
-    (!migrating && decodeURIComponent(url.username) !== "edenforge_runtime")
+    (!migrating && decodeURIComponent(url.username) !== role)
   ) {
     throw new Error(
-      `Check the Neon ${migrating ? "direct migration" : "pooled runtime"} URL in ${variable}.`,
+      `Check the Neon ${migrating ? "direct migration" : `pooled ${role}`} URL in ${variable}.`,
     );
   }
 

@@ -35,6 +35,71 @@ const rows = async (
   db: Pick<typeof owner.db, "execute">,
   query: ReturnType<typeof sql>,
 ) => (await db.execute(query)).rows as Record<string, unknown>[];
+/** A1-R: the admin login may execute the overview and nothing else, and no other login may execute it. */
+async function verifyAdministration(db: Pick<typeof owner.db, "execute">) {
+  // NOLOGIN is not checked: it is the documented emergency state.
+  const [role] = await rows(
+    db,
+    sql`select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolinherit, rolreplication,
+      (select count(*) from pg_auth_members where member = r.oid)::int memberships,
+      (select count(*) from pg_auth_members m where m.roleid = r.oid
+        and m.member <> (select oid from pg_roles where rolname = current_user))::int other_members
+      from pg_roles r where rolname = 'edenforge_admin'`,
+  );
+  assert.deepEqual(role, {
+    rolsuper: false,
+    rolcreaterole: false,
+    rolcreatedb: false,
+    rolbypassrls: false,
+    rolinherit: false,
+    rolreplication: false,
+    memberships: 0,
+    other_members: 0,
+  });
+  const [relations] = await rows(
+    db,
+    sql`select count(*)::int n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('edenforge', 'neon_auth') and c.relkind in ('r', 'v', 'm', 'p', 'f')
+        and (has_table_privilege('edenforge_admin', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+          or has_any_column_privilege('edenforge_admin', c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))`,
+  );
+  assert.equal(relations.n, 0, "The admin role holds a table privilege.");
+  for (const [fn, admin] of [
+    ["admin_overview()", true],
+    ["admin_actor()", false],
+  ] as const) {
+    const [acl] = await rows(
+      db,
+      sql`select has_function_privilege('edenforge_admin', ${`edenforge.${fn}`}, 'EXECUTE') admin,
+        has_function_privilege('edenforge_runtime', ${`edenforge.${fn}`}, 'EXECUTE') runtime,
+        has_function_privilege('public', ${`edenforge.${fn}`}, 'EXECUTE') public`,
+    );
+    assert.deepEqual(acl, { admin, runtime: false, public: false }, fn);
+  }
+  const [table] = await rows(
+    db,
+    sql`select relrowsecurity rls, relforcerowsecurity forced,
+      (select count(*) from pg_policy where polrelid = c.oid)::int policies,
+      has_table_privilege('edenforge_runtime', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') runtime
+      from pg_class c where oid = 'edenforge.administrators'::regclass`,
+  );
+  assert.deepEqual(table, {
+    rls: true,
+    forced: true,
+    policies: 0,
+    runtime: false,
+  });
+  const [guard] = await rows(
+    db,
+    sql`select tgenabled from pg_trigger where tgname = 'refuse_restore_over_administrators'
+      and tgrelid = 'edenforge.cloud_team_control_backing'::regclass`,
+  );
+  assert.equal(
+    guard?.tgenabled,
+    "O",
+    "A restore over administrator records must be refused.",
+  );
+}
 const tables = [
   "collection_forms",
   "identity_progress",
@@ -238,6 +303,7 @@ try {
     );
     assert.equal(none.snapshot, null);
   });
+  if (strategy) await verifyAdministration(owner.db);
   console.log("Database verification passed.", state);
 } finally {
   await Promise.all([owner.close(), runtime.close()]);
