@@ -3,3 +3,6 @@
 CREATE ROLE neondb_owner LOGIN PASSWORD 'local-only' NOSUPERUSER CREATEDB CREATEROLE BYPASSRLS;
 CREATE DATABASE edenforge_test OWNER neondb_owner;
 CREATE DATABASE edenforge_recovery OWNER neondb_owner;
+-- As neon_superuser gives Neon's owner. Without it DROP DATABASE ... WITH (FORCE) fails whenever a background process
+-- happens to be in the database.
+GRANT pg_signal_backend TO neondb_owner;
