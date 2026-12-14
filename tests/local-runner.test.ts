@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { command, isLocalDocker, runSuites } from "./local/runner.mjs";
+import { selectSuites } from "./local/select.mjs";
 
 const node = (script: string) => command(process.execPath, ["-e", script], { capture: true });
 
@@ -74,4 +75,12 @@ test("only a Docker engine on this machine is accepted", () => {
     assert.ok(isLocalDocker(host), host);
   for (const host of ["tcp://10.0.0.5:2375", "tcp://127.0.0.1:2375", "ssh://user@host", "npipe:////server/pipe/docker", ""])
     assert.ok(!isLocalDocker(host), host);
+});
+
+test("suites are skipped only when nothing but other suites changed", () => {
+  const all = ["database", "operator-revoke", "strategy-requests-p3"];
+  const file = "tests/operator-revoke.integration.ts";
+  assert.deepEqual(selectSuites([file, "README.md", ""], all), ["operator-revoke"]);
+  for (const changed of [[], [""], ["docs/a.md"], [file, "src/server/db/teams.ts"], ["tests/local/run.mjs"]])
+    assert.deepEqual(selectSuites(changed, all), all, changed.join());
 });

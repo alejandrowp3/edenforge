@@ -18,12 +18,22 @@ several can run at once. A run that is killed outright cannot clean up: `docker 
 Either way nothing reaches Neon: database variables from your shell are discarded, the stand-in driver accepts only
 the placeholder host, and production connection checks are unchanged.
 
+## The Strategy Request and revocation suites
+
+On Neon they run only against a disposable EdenForge-QA branch, attested by the server (`scripts/disposable-qa`). That
+is unchanged. `EDENFORGE_TEST_TARGET=disposable-postgres`, which the runner sets, is the other accepted target: the
+placeholder hosts, the stand-in driver, a server that reports no Neon project or endpoint, and the marker from
+`init.sql`. Three of them start `next dev`; under the same variable the Neon driver is left unbundled so that the
+server uses the stand-in too, and the test preload refuses any socket to `neon.tech`.
+
+CI runs every suite unless the only changes are suite files and Markdown.
+
 ## Not covered yet
 
 | Suites | Why |
 | --- | --- |
 | `recovery`, `cloud-teams-recovery`, `team-sharing-foundation`, `team-sharing-legacy-restore` | Rehearse past migrations: they need an older schema or a checkout of an older release. |
-| `strategy-requests-*`, `operator-revoke*` | Refuse to run without a Neon QA attestation. They need a local mode designed, not a guard switched off. |
+| `strategy-requests-p5.rehearsal.ts` | A rehearsal with its own Neon-only host assertion, not an integration suite. |
 | `cloud-api`, `sharing-api`, `team-sharing-runtime`, signed-in browser suites | Need managed Neon Auth. |
 
 The managed Auth case inside `database.integration.ts` is reported as skipped.

@@ -18,6 +18,8 @@
  * These are the S1b guard's principles, applied to EdenForge-QA.
  */
 
+import { hosts } from "../../tests/local/env.mjs";
+
 /** The original EdenForge project: never a target. */
 export const originalProjectId = "icy-silence-96249265";
 /** The only project a harness may provision in. */
@@ -122,4 +124,45 @@ export function assertAttestation(a: Attestation, env: Env, harness: Harness) {
     refuse(
       `${rootDatabase} carries "${a.marker}", not "${wanted}": it was not prepared for this harness on this endpoint`,
     );
+}
+
+/**
+ * The other, explicit way to run a harness: a throwaway PostgreSQL outside Neon, as GitHub Actions provides it
+ * (tests/local). Setting the variable never relaxes the QA checks above; it replaces them with these, which no Neon or
+ * Production database can satisfy. Any other value of the variable is refused rather than treated as unset.
+ */
+export const targetVariable = "EDENFORGE_TEST_TARGET";
+export const disposableTarget = "disposable-postgres";
+/** The comment tests/local/init.sql puts on the root database it creates. */
+export const disposableMarker = "edenforge-disposable-postgres";
+
+const refuseDisposable = (why: string): never => {
+  throw new Error(`The disposable PostgreSQL mode refuses this target: ${why}`);
+};
+
+/** Everything that can be judged before connecting. */
+export function evaluateDisposableTarget(env: Env) {
+  if (env[targetVariable] !== disposableTarget)
+    refuseDisposable(`${targetVariable} is not ${disposableTarget}`);
+  if (env.EDENFORGE_QA_PROJECT_ID)
+    refuseDisposable("a Neon QA project is declared at the same time");
+  const owner = new URL(env.EDENFORGE_TEST_MIGRATION_DATABASE_URL ?? "about:blank");
+  const runtime = new URL(env.EDENFORGE_TEST_DATABASE_URL ?? "about:blank");
+  // The placeholder names resolve nowhere useful: only the stand-in driver maps them, to 127.0.0.1.
+  if (owner.hostname !== hosts.direct || runtime.hostname !== hosts.pooled)
+    refuseDisposable("the hosts are not the local placeholders");
+  if (!owner.port || runtime.port !== owner.port)
+    refuseDisposable("both URLs need the same explicit port");
+  if (owner.pathname !== "/" + rootDatabase || runtime.pathname !== owner.pathname)
+    refuseDisposable(`both URLs must point at ${rootDatabase}`);
+  if (runtime.username !== "edenforge_runtime" || owner.username !== "neondb_owner")
+    refuseDisposable("the users are not the owner and the runtime role");
+  return { owner, runtime };
+}
+
+/** What the server reports. A Neon server names its project and endpoint, so it is refused whatever it carries. */
+export function assertDisposableAttestation(a: Attestation) {
+  if (a.project || a.endpoint) refuseDisposable("the server is a Neon server");
+  if (a.marker !== disposableMarker)
+    refuseDisposable(`${rootDatabase} carries no disposable marker`);
 }

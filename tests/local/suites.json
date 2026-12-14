@@ -5,5 +5,14 @@
   "team-sharing-copy",
   "team-sharing-r1",
   "team-sharing-a2",
-  "team-sharing-recovery-v3"
+  "team-sharing-recovery-v3",
+  "strategy-requests-http",
+  "strategy-requests-p3",
+  "strategy-requests-p4",
+  "strategy-requests-p9b",
+  "strategy-requests-takedown",
+  "strategy-requests-keyring",
+  "strategy-requests-recovery",
+  "operator-revoke",
+  "operator-revoke-recovery"
 ]

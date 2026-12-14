@@ -22,6 +22,8 @@ export function localEnv(base, port) {
     EDENFORGE_TEST_MIGRATION_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_test"),
     EDENFORGE_RECOVERY_TEST_DATABASE_URL: url("neondb_owner", hosts.direct, port, "edenforge_recovery"),
     EDENFORGE_RECOVERY_TEST_CONFIRM: "disposable",
+    // Explicit opt-in for the harnesses that otherwise accept only EdenForge-QA (scripts/disposable-qa).
+    EDENFORGE_TEST_TARGET: "disposable-postgres",
     // cloud-teams.integration.ts names the compute it may write to; locally that is the placeholder's first label.
     EDENFORGE_P2_DISPOSABLE_COMPUTE: "db",
     NEON_AUTH_COOKIE_SECRET: "local-test-only-signing-secret-0123456789",

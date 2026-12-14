@@ -4,13 +4,15 @@ name: Database tests
 on:
   pull_request:
     paths:
-      [.github/workflows/database-tests.yml, .npmrc, package.json, pnpm-lock.yaml, "data/**", "drizzle/**",
-       "public/data/**", "scripts/**", "src/**", "tests/**", "!tests/browser/**"]
+      [.github/workflows/database-tests.yml, .npmrc, next.config.ts, package.json, pnpm-lock.yaml, "data/**",
+       "drizzle/**", "public/data/**", "scripts/**", "src/**", "!src/components/**", "!src/styles/**", "tests/**",
+       "!tests/browser/**"]
   push:
     branches: [main]
     paths:
-      [.github/workflows/database-tests.yml, .npmrc, package.json, pnpm-lock.yaml, "data/**", "drizzle/**",
-       "public/data/**", "scripts/**", "src/**", "tests/**", "!tests/browser/**"]
+      [.github/workflows/database-tests.yml, .npmrc, next.config.ts, package.json, pnpm-lock.yaml, "data/**",
+       "drizzle/**", "public/data/**", "scripts/**", "src/**", "!src/components/**", "!src/styles/**", "tests/**",
+       "!tests/browser/**"]
   workflow_dispatch:
 
 permissions:
@@ -31,19 +33,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: node --test tests/local-runner.test.ts
+      # No list of changes (a manual run, or a base that is gone) means every suite.
       - id: suites
-        run: echo "list=$(jq -c . tests/local/suites.json)" >> "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          changed=$(git diff --name-only "$BASE...HEAD" 2>/dev/null || true)
+          echo "list=$(node tests/local/select.mjs <<< "$changed")" >> "$GITHUB_OUTPUT"
 
   suite:
     name: ${{ matrix.suite }}
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
