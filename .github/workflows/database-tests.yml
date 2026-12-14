@@ -75,9 +75,23 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The administration route is also checked in a browser, installed outside the project for that job only.
+      - if: matrix.suite == 'admin-route'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.66.0 @axe-core/playwright@4.14.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          echo "A1R_BROWSER_MODULES=$RUNNER_TEMP/browser" >> "$GITHUB_ENV"
       - run: node tests/local/run.mjs --server=5432 "tests/$SUITE.integration.ts"
         env:
           SUITE: ${{ matrix.suite }}
+      # Screenshots of synthetic data, for review.
+      - if: always() && matrix.suite == 'admin-route'
+        uses: actions/upload-artifact@v7
+        with:
+          name: admin-screenshots
+          path: .playwright-cli/a1r/
+          include-hidden-files: true
+          retention-days: 14
 
   # Keeps the optional developer path (Docker Compose) working without anyone having to run it at home.
   compose:

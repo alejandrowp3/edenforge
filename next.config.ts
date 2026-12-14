@@ -18,6 +18,14 @@ const config: NextConfig = {
   async headers() {
     const csp = requestCspHeader(process.env);
     return [
+      // The administration view is private. Next itself marks its responses private and no-store.
+      {
+        source: "/admin",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
       ...["/s", "/t", "/r"].map((source) => ({
         source,
         headers: [

@@ -477,7 +477,7 @@ test("report-only comes first, enforcement is explicit, and unknown values never
   assert.equal(requestCspHeader({ EDENFORGE_REQUEST_CSP: "off" }), null);
 });
 
-test("one policy for every document (P10-A); /s, /t and /r keep exactly their two protections", async () => {
+test("one policy for every document (P10-A); /s, /t, /r and /admin keep exactly their two protections", async () => {
   const rules = await config.headers!();
   const bySource = new Map(
     rules.map((r) => [r.source, r.headers.map((h) => `${h.key}: ${h.value}`)]),
@@ -489,11 +489,12 @@ test("one policy for every document (P10-A); /s, /t and /r keep exactly their tw
   assert.deepEqual(bySource.get("/s"), base);
   assert.deepEqual(bySource.get("/t"), base);
   assert.deepEqual(bySource.get("/r"), base);
+  assert.deepEqual(bySource.get("/admin"), base);
   const documents = bySource.get(documentCspSource)!;
   assert.deepEqual(documents, [
     `Content-Security-Policy-Report-Only: ${requestCsp({})}`,
   ]);
-  assert.equal(rules.length, 4, "no other rule exists");
+  assert.equal(rules.length, 5, "no other rule exists");
   // The document rule covers every page and no API route or build file.
   const matcher = new RegExp(
     "^/" + documentCspSource.slice("/:path".length) + "$",
@@ -505,6 +506,7 @@ test("one policy for every document (P10-A); /s, /t and /r keep exactly their tw
     "/r",
     "/s",
     "/t",
+    "/admin",
     "/auth/complete",
     "/local-catalog/x.webp",
   ])

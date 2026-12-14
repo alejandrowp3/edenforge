@@ -435,3 +435,16 @@ The actor binding of section 3 is shown: absent, another actor, session-level an
 - `0016` refuses the move to `restore-blocked` while a record exists. Every restore begins with that move, including the command of a checkout from before `0016`, which has no check of its own. The rehearsal issues that statement directly; it does not run the old build.
 
 Player-runtime compatibility is unaffected, so the run above was not repeated: the runtime cannot change the control state. This says nothing about provider point-in-time restore, which returns the database, records included, as it was.
+
+### 14.5 Application increment, as built
+
+`/admin` outside the player layout, `src/server/admin/identity.ts` and `overview.ts`, the view in `src/features/admin/`, and `/admin-preview` for development. Read-only: no API route, server action or form.
+
+- **The gate is in the page, and the refusal is shaped before it.** Next does not render a `notFound()` thrown by a dynamic page on the server: it sends an empty error document without styles, unlike the 404 of an unknown address. So `src/proxy.ts` makes the same check first and rewrites a refused request to an address that does not exist, which gets the standard page with `private, no-store`. The page repeats the check and is what protects the data; an administrator is therefore verified twice per load.
+- **No layout or loading file.** A layout would wrap the 404 of a refused visitor, and a `loading.tsx` would answer 200 before the check. The loading state is shown only while an administrator refreshes.
+- **Identity in a server-rendered page.** `verifiedAccount()` uses the Next adapter, which writes a cookie when the provider refreshes the session; a page may not, so the check would fail for a legitimate administrator. The page asks the provider the same uncached question through `createAuthServer` of the same SDK, discards the cookies and applies the same validation (`accountFrom`). Player routes are unchanged.
+- **Answers.** Standard 404 until the database has accepted the actor; after that, a result that does not validate shows the error state. Logs carry an error class and SQLSTATE only.
+- **Deviation from 13.2 row 7.** The server function takes no identity parameter. The suite drives the built application with the real SDK against a stand-in provider (`tests/local/fake-auth.mjs`, preloaded into the test server only).
+- **Evidence.** Suite `admin-route`: the boundary cases, cache and robots headers, flight requests, connection cleanup, the production 404 of the fixtures, and in CI browser checks (four widths, both themes, contrast, keyboard, reduced motion, states) with screenshots as a run artifact.
+
+Not shown by it: managed Neon Auth (real sessions, refresh, Google and Discord, revocation), the Neon pooler and serverless driver for `edenforge_admin`, Vercel's handling of the headers, and a real screen reader. F-ADMIN-02 stays open until independent review.
