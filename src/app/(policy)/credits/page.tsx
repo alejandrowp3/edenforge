@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  issueTracker,
   ownerReddit,
   ownerRedditUrl,
 } from "../../../features/policy/contact";
@@ -10,7 +9,6 @@ import {
   creditFacts,
   longDate,
   officialSources,
-  repository,
   type CreditSource,
 } from "../../../features/policy/credits";
 import { PolicyPage, PolicySection } from "../../../features/policy/page";
@@ -150,30 +148,20 @@ export default function CreditsPage() {
 
       <PolicySection id="corrections" title="Found a mistake?">
         <p>
-          Report it on the{" "}
-          <a href={issueTracker} rel="noreferrer">
-            public issue tracker
-          </a>{" "}
-          with a link to where the correct information can be seen. Corrections
-          are checked against a source before the catalog changes. You can also
-          tell the owner on Reddit (
+          Tell the owner by Reddit message (
           <a href={ownerRedditUrl} rel="noreferrer">
             u/{ownerReddit}
           </a>
-          ). The tracker is public; anything private belongs on the{" "}
-          <Link href="/contact">Contact page</Link>.
+          ), with a link to where the correct information can be seen.
+          Corrections are checked against a source before the catalog changes.
+          Other ways to write are on the <Link href="/contact">Contact page</Link>.
         </p>
       </PolicySection>
 
-      <PolicySection id="design" title="Design and code">
+      <PolicySection id="design" title="Design">
         <p>
           The typefaces are Marcellus and Source Sans 3, both under the SIL Open
           Font License 1.1. Some interface icons are from Lucide (ISC licence).
-          The{" "}
-          <a href={repository} rel="noreferrer">
-            source code is on GitHub
-          </a>
-          .
         </p>
       </PolicySection>
     </PolicyPage>

@@ -4,8 +4,6 @@ import manifest from "../../../data/catalog-manifest.v1.json" with { type: "json
 import sidekickFile from "../../../data/sidekicks.candidates.v1.json" with { type: "json" };
 import catalog from "../../../public/data/characters.v1.json" with { type: "json" };
 
-export const repository = "https://github.com/alejandrowp3/edenforge";
-
 export type CreditSource = {
   name: string;
   href: string;
