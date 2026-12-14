@@ -672,6 +672,17 @@ test(
     await t.test(
       "a held, fenced or disabled installation refuses every call",
       async () => {
+        // With administrators present nothing can enter restore-blocked, so the
+        // guard is lifted here to check the authority check on its own.
+        const guard = (action: "disable" | "enable") =>
+          owner.execute(
+            sql`alter table edenforge.cloud_team_control_backing ${sql.raw(action)} trigger refuse_restore_over_administrators`,
+          );
+        assert.match(
+          await refusal(setState(owner, "restore-blocked")),
+          /holds administrator records/,
+        );
+        await guard("disable");
         for (const state of ["disabled", "restore-blocked"]) {
           await setState(owner, state);
           assert.equal(
@@ -681,6 +692,7 @@ test(
           );
           await setState(owner, "ready");
         }
+        await guard("enable");
         assert.equal((await overview(admin, actor)).version, 1);
       },
     );

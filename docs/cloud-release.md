@@ -146,7 +146,9 @@ pnpm db:admin list   <direct-host> <database>
 
 **Emergency stop.** Revoke the grant, then `ALTER ROLE edenforge_admin NOLOGIN`, terminate that role's backends, and reset its password. A password change alone ends no session. A statement that already passed the authority check completes; it is a read-only count.
 
-**After a restore.** A v4 restore leaves the administrators list empty: grant again by hand after accepting the installation. A provider point-in-time restore brings back the list as it was, so before that database receives traffic run `db:admin list`, revoke anything not currently intended, and reset the `edenforge_admin` password.
+**Restoring into a target.** An application-level v4 restore is refused if the target holds any administrator record, live or revoked. Use a freshly migrated and seeded target and grant nothing on it before the restore. No tool removes the records; emptying the table is a separate, deliberate owner action. The database enforces this as well, so the restore command of a checkout from before migration `0016` is refused on such a target too.
+
+**After a restore.** A v4 restore leaves the administrators list empty: grant again by hand after accepting the installation. A provider point-in-time restore is not covered by that refusal: it brings back the list as it was, so before that database receives traffic run `db:admin list`, revoke anything not currently intended, and reset the `edenforge_admin` password.
 
 ## Google OAuth verification (development branch)
 

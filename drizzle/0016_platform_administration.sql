@@ -49,6 +49,22 @@ REVOKE ALL ON edenforge.administrators FROM PUBLIC, edenforge_runtime, edenforge
 CREATE TRIGGER recovery_write_guard BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON edenforge.administrators
   FOR EACH STATEMENT EXECUTE FUNCTION edenforge.recovery_write_guard();
 
+-- Every restore, by this build or an earlier one, starts by moving its target to restore-blocked. A target that holds
+-- any administrator record is refused there, so no authority carries over to restored data. Nothing is deleted. Once
+-- restore-blocked, the write guard above refuses new records outside the restore, which never writes this table.
+CREATE FUNCTION edenforge.refuse_restore_over_administrators() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM edenforge.administrators) THEN
+    RAISE EXCEPTION 'Refusing to restore into a target that holds administrator records';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION edenforge.refuse_restore_over_administrators() FROM PUBLIC;
+CREATE TRIGGER refuse_restore_over_administrators BEFORE UPDATE ON edenforge.cloud_team_control_backing
+  FOR EACH ROW WHEN (NEW.state='restore-blocked' AND OLD.state IS DISTINCT FROM NEW.state)
+  EXECUTE FUNCTION edenforge.refuse_restore_over_administrators();
+
 -- The authority check of every privileged call. Every refusal reads the same. The application sets
 -- edenforge.admin_actor to '<account id>:<current transaction id>' with set_config(..., true), so a value left at
 -- session level by anything else carries another transaction's id and is refused. Compares session_user, never role

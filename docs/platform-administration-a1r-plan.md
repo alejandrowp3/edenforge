@@ -101,7 +101,7 @@ A1-R adds one piece of state, `administrators`, and it is deliberately **outside
 
 | Situation                                                                     | What happens                                                                                                                                                                                                                                                     | Classification                                                   |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| v4 restore into a fresh migrated target                                       | The table exists and is empty (unknown tables are skipped on backup and restore). Every admin call raises `admin-unavailable`; `/admin` is a 404 for everyone.                                                                                                   | **Absence of administrative permissions.** Safe and expected.    |
+| v4 restore into a fresh migrated target                                       | The table is not in the backup, so the target's own table stays as it was: empty. A target that holds any record, live or revoked, is refused (F65-01). Every admin call raises `admin-unavailable`; `/admin` is a 404 for everyone.                             | **Absence of administrative permissions.** Safe and expected.    |
 | Regaining access after that                                                   | The owner runs `db:admin grant` by hand after accepting the restored installation. **Nothing regrants automatically**: no migration, seed, restore step, environment variable or first-sign-in rule creates an administrator.                                    | Explicit owner act                                               |
 | Provider-level restore (Neon history or a branch restored to a point in time) | The whole database returns as it was, **including `administrators` rows as of that moment**. An administrator revoked after that moment is live again.                                                                                                           | **Restoration of outdated authority.** Not safe by construction. |
 | Mitigation for the second case                                                | Runbook step before any restored branch receives traffic: `db:admin list`, compare with the operations record, revoke anything not currently intended, and rotate the `edenforge_admin` password for that branch. In A1-R the exposure is aggregate counts only. | Procedural; stated as such                                       |
@@ -111,7 +111,7 @@ These two cases must not be conflated in the runbook or the UI: "administration 
 Compatibility with existing tooling, to assert in tests rather than assume:
 
 - Backup strict row schemas reject unknown **columns** on known tables; A1-R adds none.
-- The empty-target check and backup lists are hard-coded and do not see the new table.
+- The empty-target check and backup lists are hard-coded and do not see the new table. As first built, the empty-target check therefore accepted a target that already held administrators; corrected under F65-01 (section 14.4).
 - `db:verify` is extended: the new role's attributes and grants, PUBLIC execute absent, forced RLS on `administrators`, runtime grants byte-identical to before.
 - Capability-5 work later adopts `administrators` unchanged and keeps it out of the cut (experiments, section 5).
 
@@ -414,17 +414,24 @@ EdenForge Design System 2.0 only, both themes. In the light theme `text-3` on `s
 
 Compatibility run [49307351457](https://github.com/alejandrowp3/edenforge/actions/runs/49307351457): code and tests of `main` `4106f13` (before 0016), with only `drizzle/` taken from the database branch. All 16 player and operator suites passed: 66 tests, 0 failures, 2 skips of the managed-Auth case (run twice, by the suite job and the Docker-runner job). No suite had to be changed or left out.
 
-| F48-01 condition        | Evidence                                                                              | Limit                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1 Journal               | The previous `db:migrate` finds nothing to do; the previous recovery suites pass      | —                                                       |
-| 2 `db:verify`           | Passes from the new checkout; refuses with the previous journal (operator-tool limit) | —                                                       |
-| 3 Backup and restore    | Recovery rehearsal: both restores leave `administrators` empty                        | Application-level v4 restore only                       |
-| 4 Runtime compatibility | Compatibility run; runtime privileges compared before and after 0016                  | Not the Neon pooler or driver                           |
-| 5 Rollback              | Previous code runs on the new schema                                                  | No Vercel rollback rehearsed                            |
-| 6 Purge                 | Removes that account's grants and no other                                            | —                                                       |
-| 7 Runtime grants        | Identical before and after                                                            | —                                                       |
-| 8 No restored authority | Empty after migration, seed and restore                                               | A provider point-in-time restore brings old grants back |
-| 9 Deleted account       | Refused while a live grant remains                                                    | —                                                       |
-| 10 Control states       | `disabled`, `restore-blocked` and `fenced` refused                                    | —                                                       |
+| F48-01 condition        | Evidence                                                                               | Limit                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1 Journal               | The previous `db:migrate` finds nothing to do; the previous recovery suites pass       | —                                                       |
+| 2 `db:verify`           | Passes from the new checkout; refuses with the previous journal (operator-tool limit)  | —                                                       |
+| 3 Backup and restore    | Recovery rehearsal: a target with administrator records is refused; restores add none  | Application-level v4 restore only                       |
+| 4 Runtime compatibility | Compatibility run; runtime privileges compared before and after 0016                   | Not the Neon pooler or driver                           |
+| 5 Rollback              | Previous code runs on the new schema                                                   | No Vercel rollback rehearsed                            |
+| 6 Purge                 | Removes that account's grants and no other                                             | —                                                       |
+| 7 Runtime grants        | Identical before and after                                                             | —                                                       |
+| 8 No restored authority | Empty after migration, seed and restore; a restored installation refuses until granted | A provider point-in-time restore brings old grants back |
+| 9 Deleted account       | Refused while a live grant remains                                                     | —                                                       |
+| 10 Control states       | `disabled`, `restore-blocked` and `fenced` refused                                     | —                                                       |
 
 The actor binding of section 3 is shown: absent, another actor, session-level and earlier-transaction values are refused. Still open: F-ADMIN-02 (application identity boundary, not built), F-ADMIN-01, and independent review of this increment.
+
+**F65-01 (independent review of `0435606`, HIGH): authority already on a restore target.** The backup excludes `administrators` and the empty-target check did not read it, so a disabled target holding records but no player data would have kept that authority over the restored data. Found by reading the source, not reproduced against the earlier head. Corrected in two places, deleting nothing and leaving the v4 format unchanged:
+
+- the restore command refuses a target that holds any administrator record, in both of its transactions and under the recovery lock;
+- `0016` refuses the move to `restore-blocked` while a record exists. Every restore begins with that move, including the command of a checkout from before `0016`, which has no check of its own. The rehearsal issues that statement directly; it does not run the old build.
+
+Player-runtime compatibility is unaffected, so the run above was not repeated: the runtime cannot change the control state. This says nothing about provider point-in-time restore, which returns the database, records included, as it was.

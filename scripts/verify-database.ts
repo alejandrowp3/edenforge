@@ -89,6 +89,16 @@ async function verifyAdministration(db: Pick<typeof owner.db, "execute">) {
     policies: 0,
     runtime: false,
   });
+  const [guard] = await rows(
+    db,
+    sql`select tgenabled from pg_trigger where tgname = 'refuse_restore_over_administrators'
+      and tgrelid = 'edenforge.cloud_team_control_backing'::regclass`,
+  );
+  assert.equal(
+    guard?.tgenabled,
+    "O",
+    "A restore over administrator records must be refused.",
+  );
 }
 const tables = [
   "collection_forms",
