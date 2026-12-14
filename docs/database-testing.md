@@ -19,7 +19,8 @@ Classified from each file's header and test titles, not by comparing assertions 
 | Ongoing, not yet in CI | `team-sharing-request` (needs `--experimental-test-module-mocks`); the ledger validation and backup authentication tests in `recovery` | Should run routinely. They need no database. |
 | Managed Neon Auth | `cloud-api`, `sharing-api` | Only with explicit authorization, when sign-in or the hosted-sharing API changes. |
 | Migration evidence | the database scenario in `recovery`; `historical-recovery`, `cloud-teams-recovery`, `team-sharing-foundation`, `team-sharing-legacy-restore`; `scripts/historical-p2` | On demand, when an old migration or old-format restore code changes. They need older schemas or checkouts and still target Neon. |
-| Candidates to retire | `cloud-teams-rollback`, `team-sharing-runtime` (compatibility of releases that are no longer rollback targets); `strategy-requests-p5.rehearsal` (describes itself as a narrow subset of P3) | Retire after confirming no assertion is unique. |
+| Candidates to retire | `cloud-teams-rollback`, `team-sharing-runtime` (compatibility of releases that are no longer rollback targets) | Retire after confirming no assertion is unique. |
+| Retired | `strategy-requests-p5.rehearsal`, `pnpm measure:s1b:*` (they needed the EdenForge-Lab project, deleted 2026-12-14) | Never. Kept as evidence; do not point them at another project. |
 
 `historical-recovery` and `team-sharing-legacy-restore` matter only while backups in the older formats are kept.
 

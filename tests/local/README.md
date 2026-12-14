@@ -34,7 +34,7 @@ CI runs every suite unless the only changes are suite files and Markdown.
 | Suites | Why |
 | --- | --- |
 | `recovery`, `cloud-teams-recovery`, `team-sharing-foundation`, `team-sharing-legacy-restore` | Rehearse past migrations: they need an older schema or a checkout of an older release. |
-| `strategy-requests-p5.rehearsal.ts` | A rehearsal with its own Neon-only host assertion, not an integration suite. |
+| `strategy-requests-p5.rehearsal.ts` | Retired: it needed the deleted EdenForge-Lab project. |
 | `cloud-api`, `sharing-api`, `team-sharing-runtime`, signed-in browser suites | Need managed Neon Auth. |
 
 The managed Auth case inside `database.integration.ts` is reported as skipped.

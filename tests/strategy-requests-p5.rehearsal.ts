@@ -82,7 +82,8 @@ const metadata = {
 };
 const day = 86_400_000;
 
-test("P5 requester assumptions on an isolated lab database", async (t) => {
+// Retired: the EdenForge-Lab project was deleted on 2026-12-14.
+test.skip("P5 requester assumptions on an isolated lab database", async (t) => {
   const url = new URL(
     process.env.EDENFORGE_P5_LAB_DATABASE_URL ?? "about:blank",
   );
