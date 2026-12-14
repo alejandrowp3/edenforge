@@ -1,17 +1,24 @@
-# Local database tests
+# Database tests on a throwaway PostgreSQL 17
+
+**GitHub Actions runs them** (`.github/workflows/database-tests.yml`): on pull requests and pushes to `main` that touch
+what they test, or on demand from the Actions tab. Each suite gets its own PostgreSQL 17 service, and the workflow
+holds no Neon or Production credentials. Docker on your own computer is **not** required.
+
+Running them yourself is optional and needs Docker on this machine (a remote Docker context is refused):
 
 ```powershell
-pnpm test:local                                      # every verified suite
+pnpm test:local                                      # every suite in suites.json
 pnpm test:local tests/cloud-teams.integration.ts     # one suite
 ```
 
-Needs Docker on this machine (a remote Docker context is refused). Each suite gets a fresh PostgreSQL 17 on a
-loopback port, migrated and seeded, which is removed afterwards. Each run has its own Compose project, so several
-can run at once. A run that is killed outright cannot clean up: `docker compose ls` shows what it left, and
-`docker compose -p <name> -f tests/local/compose.yaml down --volumes` removes it. Nothing reaches Neon: database variables from your shell are discarded, the stand-in driver accepts only
+Each suite gets a fresh database on a loopback port, removed afterwards. Each run has its own Compose project, so
+several can run at once. A run that is killed outright cannot clean up: `docker compose ls` shows what it left, and
+`docker compose -p <name> -f tests/local/compose.yaml down --volumes` removes it.
+
+Either way nothing reaches Neon: database variables from your shell are discarded, the stand-in driver accepts only
 the placeholder host, and production connection checks are unchanged.
 
-## Not local yet
+## Not covered yet
 
 | Suites | Why |
 | --- | --- |

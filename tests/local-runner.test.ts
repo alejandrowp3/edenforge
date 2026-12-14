@@ -59,6 +59,16 @@ test("a run succeeds only when every suite, setup and cleanup succeeded", async 
   }
 });
 
+test("an existing server is accepted only in GitHub Actions", async () => {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.GITHUB_ACTIONS;
+  const run = command(process.execPath, ["tests/local/run.mjs", "--server=5432", "tests/database.integration.ts"], {
+    capture: true,
+    env,
+  });
+  await assert.rejects(run, /exit status 1/);
+});
+
 test("only a Docker engine on this machine is accepted", () => {
   for (const host of ["npipe:////./pipe/dockerDesktopLinuxEngine", "unix:///var/run/docker.sock"])
     assert.ok(isLocalDocker(host), host);

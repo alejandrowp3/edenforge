@@ -31,8 +31,11 @@ playwright-cli -s=edenforge close
 
 These rules are mandatory for every development agent and session.
 
-- Local-first testing is mandatory.
-- Use PostgreSQL 17 in Docker for ordinary database integration tests.
+- Test on disposable, synthetic databases first. Remote Neon is never the default.
+- GitHub Actions, with an ephemeral PostgreSQL 17 service, is the default environment for database integration tests.
+- Local Docker runs are optional. Never require Docker Desktop, and do not start it on the owner's computer unasked.
+- Never give CI Neon or Production credentials.
+- In these rules a remote test is one against Neon or Production; CI runs on their own database are not.
 - Use remote Neon only when the behavior being tested genuinely depends on Neon infrastructure or managed authentication.
 - Production exists to serve players.
 - Production testing is limited to explicitly authorized, minimal release smoke tests.

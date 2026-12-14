@@ -1,7 +1,13 @@
 // The parts of the local runner that decide pass or fail, kept apart so they can be tested without Docker.
 import { spawn } from "node:child_process";
 
-/** Resolves with captured output only on exit status 0. A spawn error, a signal or any other status rejects. */
+/**
+ * Resolves with captured output only on exit status 0. A spawn error, a signal or any other status rejects.
+ * @param {string} file
+ * @param {string[]} args
+ * @param {import("node:child_process").SpawnOptions & { capture?: boolean }} [options]
+ * @returns {Promise<string>}
+ */
 export function command(file, args, { capture = false, ...options } = {}) {
   return new Promise((resolve, reject) => {
     const name = [file, ...args].join(" ");

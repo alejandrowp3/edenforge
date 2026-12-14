@@ -1,0 +1,90 @@
+# Database integration suites on a throwaway PostgreSQL 17. No Neon or Production credentials belong in this workflow.
+name: Database tests
+
+on:
+  pull_request:
+    paths:
+      [.github/workflows/database-tests.yml, .npmrc, package.json, pnpm-lock.yaml, "data/**", "drizzle/**",
+       "public/data/**", "scripts/**", "src/**", "tests/**", "!tests/browser/**"]
+  push:
+    branches: [main]
+    paths:
+      [.github/workflows/database-tests.yml, .npmrc, package.json, pnpm-lock.yaml, "data/**", "drizzle/**",
+       "public/data/**", "scripts/**", "src/**", "tests/**", "!tests/browser/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Runner checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.suites.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test tests/local-runner.test.ts
+      - id: suites
+        run: echo "list=$(jq -c . tests/local/suites.json)" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: ${{ matrix.suite }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node tests/local/run.mjs --server=5432 "tests/$SUITE.integration.ts"
+        env:
+          SUITE: ${{ matrix.suite }}
+
+  # Keeps the optional developer path (Docker Compose) working without anyone having to run it at home.
+  compose:
+    name: Optional Docker runner
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:local tests/database.integration.ts
