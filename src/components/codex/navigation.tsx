@@ -1,65 +1,24 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
-import { count, noun } from "../../lib/plural";
+import { count } from "../../lib/plural";
 import { cn } from "../../lib/cn";
 import { Dialog } from "../dialog";
 import { paths } from "../icon-paths";
 import { PathIcon, StarGlyph } from "../icons";
-import { SegmentedControl, type SegmentOption } from "../ui/fields";
+import { SegmentedControl } from "../ui/fields";
 import { ProgressBar } from "../ui/feedback";
 import type { awakeningStats } from "../../features/collection/stats";
 
-export type ViewChoice = "compact" | "comfortable" | "grid";
-
-/** Compact · Comfortable · Grid on large screens; Codex · Grid as icons below `lg` (density moves into the filters). */
 export function ViewSwitcher({
   view,
-  density,
   large,
   onView,
-  onDensity,
 }: {
-  view: "codex" | "grid";
-  density: "compact" | "comfortable";
+  view: "grid" | "codex";
   large: boolean;
-  onView: (view: "codex" | "grid") => void;
-  onDensity: (density: "compact" | "comfortable") => void;
+  onView: (view: "grid" | "codex") => void;
 }) {
-  if (large) {
-    const options: SegmentOption<ViewChoice>[] = [
-      {
-        value: "compact",
-        label: "Compact",
-        icon: <PathIcon d={paths.list} size={17} />,
-      },
-      {
-        value: "comfortable",
-        label: "Comfortable",
-        icon: <PathIcon d={paths.cards} size={17} />,
-      },
-      {
-        value: "grid",
-        label: "Grid",
-        icon: <PathIcon d={paths.grid} size={17} />,
-      },
-    ];
-    return (
-      <SegmentedControl
-        variant="view"
-        label="Collection view"
-        value={view === "grid" ? "grid" : density}
-        options={options}
-        onChange={(next) => {
-          if (next === "grid") onView("grid");
-          else {
-            onView("codex");
-            onDensity(next);
-          }
-        }}
-      />
-    );
-  }
   return (
     <SegmentedControl
       variant="view"
@@ -67,16 +26,16 @@ export function ViewSwitcher({
       value={view}
       options={[
         {
-          value: "codex",
-          label: "Codex",
-          hideLabel: true,
-          icon: <PathIcon d={paths.list} size={17} />,
-        },
-        {
           value: "grid",
           label: "Grid",
-          hideLabel: true,
+          hideLabel: !large,
           icon: <PathIcon d={paths.grid} size={17} />,
+        },
+        {
+          value: "codex",
+          label: "Codex",
+          hideLabel: !large,
+          icon: <PathIcon d={paths.book} size={17} />,
         },
       ]}
       onChange={onView}

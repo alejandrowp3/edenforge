@@ -25,6 +25,7 @@ import {
   ToastRegion,
   type ToastMessage,
 } from "../../components/ui/feedback";
+import { EditorialIndex } from "./editorial-index";
 import { CharacterRecord } from "../../components/codex/record";
 import {
   PortraitTile,
@@ -32,18 +33,16 @@ import {
   type FormActions,
 } from "../../components/codex/forms";
 import {
-  AlphabetRail,
   CompletionSummary,
-  LetterHeading,
   LetterSheet,
   ViewSwitcher,
   letterId,
 } from "../../components/codex/navigation";
-import { Symbol } from "../../components/brand/brand";
-import { PathIcon } from "../../components/icons";
+
+import { PathIcon, StarGlyph } from "../../components/icons";
 import { paths } from "../../components/icon-paths";
 import { cn } from "../../lib/cn";
-import { useIsLarge, useIsMedium, useMediaQuery } from "../../lib/hooks";
+import { useIsLarge, useIsMedium } from "../../lib/hooks";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
@@ -52,7 +51,6 @@ import {
   isAlter,
   identityLookup,
   sectionByLetter,
-  type Identity,
 } from "./identities";
 import {
   ActiveFilters,
@@ -82,15 +80,9 @@ import { usePreferences } from "./preferences";
 import { CollectionLoading } from "./loading";
 import {
   CollectionHeading,
-  CollectionFilterPanel,
-  collectionContent,
   collectionFrame,
-  collectionHeader,
-  collectionHeaderRow,
   collectionRosterRow,
   collectionSection,
-  collectionToolbar,
-  portraitGrid,
   recordGrid,
   type CollectionVariant,
 } from "./layout";
@@ -145,7 +137,9 @@ type Props = {
   refreshDisabled?: boolean;
 };
 
-const toolbarHeight = 68;
+const toolbarHeight = () =>
+  document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
+    ?.offsetHeight ?? 68;
 
 export function CollectionScreen({
   variant,
@@ -178,17 +172,16 @@ export function CollectionScreen({
   const reduced = useReducedMotion() ?? false;
   const large = useIsLarge();
   const medium = useIsMedium();
-  const extraLarge = useMediaQuery("(min-width: 80rem)");
   const { view, density, setView, setDensity, ready } = usePreferences();
   const effectiveDensity =
     density === "comfortable" ? "comfortable" : "compact";
 
   const [filters, setFilters] = useState<Filters>(() => emptyFilters(readOnly));
-  const [panelOpen, setPanelOpen] = useState(true);
   const [sheet, setSheet] = useState<
-    "filters" | "letters" | "io" | "share" | null
+    "progress" | "filters" | "letters" | "io" | "share" | null
   >(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [selectedId, setSelectedId] = useState<string>();
   const [details, setDetails] = useState<Form | null>(null);
   // Where the detail was opened from, and the forms that were shown then: previous/next stay inside that list.
   const [trail, setTrail] = useState<{ origin: string; ids: string[] } | null>(
@@ -357,19 +350,9 @@ export function CollectionScreen({
     () => new Set(sections.map((section) => section.letter)),
     [sections],
   );
-  const sectionMeta = (items: Identity[]) =>
-    `${items.length} ${items.length === 1 ? "companion" : "companions"} · ${
-      items.filter((identity) =>
-        identity.forms.every((form) => collection.forms[form.id]?.owned),
-      ).length
-    } complete`;
-
   const defaultStatus = readOnly ? "owned" : "all";
   const chips = activeChips(filters, readOnly);
-  const activeCount =
-    chips.length -
-    (filters.status !== defaultStatus ? 1 : 0) +
-    (!large && filters.status !== defaultStatus ? 1 : 0);
+  const activeCount = chips.length - (filters.status !== defaultStatus ? 1 : 0);
   const narrowed = chips.length > 0 || Boolean(filters.search);
   const patchFilters = (patch: Partial<Filters>) =>
     setFilters((existing) => ({ ...existing, ...patch }));
@@ -458,13 +441,14 @@ export function CollectionScreen({
   const onToggle = useCallback(
     (id: string) => {
       const change = toggle?.(id);
-      if (!change) return;
+      if (!change) return false;
       announce(
         change.forms[id]?.after?.owned
           ? `${nameOf(id)} recorded.`
           : `${nameOf(id)} removed. Rarity and awakening notes are kept.`,
         change,
       );
+      return true;
     },
     [toggle, announce, nameOf],
   );
@@ -595,7 +579,7 @@ export function CollectionScreen({
         section.getBoundingClientRect().top -
         main.getBoundingClientRect().top +
         main.scrollTop -
-        toolbarHeight;
+        toolbarHeight();
       main.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
       document.getElementById(letterId(letter))?.focus({ preventScroll: true });
       setCurrent(letter);
@@ -615,7 +599,7 @@ export function CollectionScreen({
         for (const section of main.querySelectorAll<HTMLElement>(
           "[data-sec]",
         )) {
-          if (section.getBoundingClientRect().top - top <= toolbarHeight + 12)
+          if (section.getBoundingClientRect().top - top <= toolbarHeight() + 12)
             found = section.dataset.sec ?? null;
         }
         if (found) setCurrent(found);
@@ -629,7 +613,7 @@ export function CollectionScreen({
     };
   }, []);
   function changeView(apply: () => void) {
-    anchor.current = current;
+    anchor.current = stuck && byName ? current : null;
     apply();
   }
   useLayoutEffect(() => {
@@ -643,7 +627,7 @@ export function CollectionScreen({
         section.getBoundingClientRect().top -
         main.getBoundingClientRect().top +
         main.scrollTop -
-        toolbarHeight;
+        toolbarHeight();
   }, [view, effectiveDensity]);
 
   if (!ready)
@@ -654,15 +638,14 @@ export function CollectionScreen({
       />
     );
 
-  const inlineFilters = extraLarge && panelOpen;
   const filterBody = (overlay: boolean) => (
     <FilterPanelBody
       filters={filters}
       onChange={patchFilters}
       counts={counts}
-      showOwnership={!large}
+      showOwnership={false}
       showAwakening={showAwakening}
-      density={!large && view === "codex" ? effectiveDensity : undefined}
+      density={view === "codex" ? effectiveDensity : undefined}
       onDensity={(next) => changeView(() => setDensity(next))}
       overlay={overlay}
       onClose={() => setSheet(null)}
@@ -689,15 +672,7 @@ export function CollectionScreen({
 
   return (
     <div className={collectionFrame}>
-      {inlineFilters && (
-        <CollectionFilterPanel inert={details !== null}>
-          <span className="font-sans text-[17px] font-semibold">
-            Filter &amp; sort
-          </span>
-          {filterBody(false)}
-        </CollectionFilterPanel>
-      )}
-      <div className={collectionContent} inert={details ? true : undefined}>
+      <div className="ef-volume" inert={details ? true : undefined}>
         {recoveryRequired && (
           <InlineNotice
             tone="warning"
@@ -758,11 +733,11 @@ export function CollectionScreen({
           </div>
         )}
 
-        <div className={collectionHeaderRow}>
-          <header className={collectionHeader}>
+        <div className="ef-title">
+          <header className="contents">
             <CollectionHeading variant={variant} />
             {variant === "mine" && (
-              <div className="flex flex-wrap gap-2">
+              <div className="ef-tools flex flex-wrap gap-2">
                 <button
                   type="button"
                   aria-label="Import or export"
@@ -805,14 +780,29 @@ export function CollectionScreen({
               hidden
             />
           </header>
-          <div className="min-w-0">
-            <div className="md:hidden">
-              <CompletionSummary compact {...summaryProps} />
-            </div>
-            <div className="hidden md:block">
-              <CompletionSummary compact={false} {...summaryProps} />
-            </div>
-          </div>
+          <button
+            className="ef-counts"
+            type="button"
+            aria-label="Collection progress"
+            onClick={() => setSheet("progress")}
+          >
+            <span>
+              <b>{stats.owned}</b> / {forms.length} <small>Forms owned</small>
+            </span>
+            <span>
+              <b>{stats.done}</b> / {identities.length}{" "}
+              <small>Companions complete</small>
+            </span>
+            <span className="ef-meter">
+              <span style={{ width: percent + "%" }} />
+            </span>
+            {showAwakening && (
+              <span>
+                <StarGlyph size={17} /> <b>{stats.awakening.awakenedTotal}</b>{" "}
+                <small>Awakened</small>
+              </span>
+            )}
+          </button>
         </div>
         {unknownOwned.length > 0 && (
           <InlineNotice tone="info">
@@ -839,36 +829,32 @@ export function CollectionScreen({
         )}
 
         {emptyCodex && (
-          <section className="flex flex-wrap items-center gap-[18px] rounded-lg border border-dashed border-border-control bg-surface px-5 py-[18px]">
-            <Symbol size={56} gold />
-            <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-1">
-              <h2 className="font-serif text-[20px] font-normal">
-                A codex waiting for its first page
-              </h2>
-              <p className="font-sans text-[15px] leading-normal text-text-2">
-                Tap a form to record it, and the star beside it to record a
-                Stellar Awakening.{" "}
-                {confirmedCollection
-                  ? "Changes appear in this account after saving."
-                  : "Everything saves on this device as you go."}
-              </p>
-            </div>
+          <section className="flex flex-wrap items-center justify-between gap-1 text-sm text-text-2">
+            <p>
+              Use + to record ownership. Open a portrait to see progression.
+            </p>
             <Button onClick={() => setSheet("io")}>Import a backup</Button>
           </section>
         )}
 
-        <ElementMedals
-          forms={forms}
-          owned={ownedId}
-          selected={filters.elements}
-          onToggle={(element) =>
-            patchFilters({
-              elements: filters.elements.includes(element)
-                ? filters.elements.filter((value) => value !== element)
-                : [...filters.elements, element],
-            })
-          }
-        />
+        {sheet === "progress" && (
+          <Dialog title="Collection progress" onClose={() => setSheet(null)}>
+            <CompletionSummary compact={false} {...summaryProps} />
+            <ElementMedals
+              forms={forms}
+              owned={ownedId}
+              selected={filters.elements}
+              onToggle={(element) => {
+                setSheet(null);
+                patchFilters({
+                  elements: filters.elements.includes(element)
+                    ? filters.elements.filter((value) => value !== element)
+                    : [...filters.elements, element],
+                });
+              }}
+            />
+          </Dialog>
+        )}
 
         <div
           role="search"
@@ -878,18 +864,18 @@ export function CollectionScreen({
               : "0 1px 0 transparent",
           }}
           className={cn(
-            collectionToolbar,
+            "ef-toolbar",
             "sticky top-0 z-[5] bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] backdrop-blur-sm transition-shadow duration-base",
           )}
         >
           <SearchField
             label="Search companions"
-            placeholder="Search companions"
+            placeholder="Name or alias"
             value={filters.search}
             onChange={(search) => patchFilters({ search })}
-            className="min-w-0 flex-[1_1_140px]"
+            className="min-w-0 flex-1"
           />
-          {large && (
+          {
             <SegmentedControl
               label="Ownership"
               value={filters.status}
@@ -900,21 +886,19 @@ export function CollectionScreen({
                 { value: "owned", label: "Owned", count: counts.owned },
                 { value: "missing", label: "Missing", count: counts.missing },
               ]}
-              className="flex flex-none [&>button]:px-3"
+              className="ef-status"
             />
-          )}
+          }
           <button
             type="button"
             aria-label={`Filters${activeCount ? `, ${activeCount} active` : ""}`}
-            aria-expanded={extraLarge ? panelOpen : sheet === "filters"}
-            aria-haspopup={extraLarge ? undefined : "dialog"}
-            onClick={() =>
-              extraLarge ? setPanelOpen((open) => !open) : setSheet("filters")
-            }
+            aria-expanded={sheet === "filters"}
+            aria-haspopup={"dialog"}
+            onClick={() => setSheet("filters")}
             className="relative flex h-11 min-w-11 flex-none items-center justify-center gap-2 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-semibold text-text transition-colors duration-fast hover:bg-secondary"
           >
             <PathIcon d={paths.sliders} size={18} />
-            <span className="max-md:sr-only">Filters</span>
+            <span className="max-[365px]:sr-only">Filters</span>
             {activeCount > 0 && (
               <span
                 aria-hidden="true"
@@ -926,21 +910,19 @@ export function CollectionScreen({
           </button>
           <ViewSwitcher
             view={view}
-            density={effectiveDensity}
             large={large}
             onView={(next) => changeView(() => setView(next))}
-            onDensity={(next) => changeView(() => setDensity(next))}
           />
         </div>
 
         <ActiveFilters
-          chips={inlineFilters ? [] : chips}
+          chips={chips}
           onChange={patchFilters}
           onClear={clearFilters}
         />
 
-        {(medium || chips.length > 0 || filters.search) && (
-          <div className="-mt-1.5 flex min-h-6 items-center justify-between gap-3">
+        {
+          <div className="ef-index">
             <span
               role="status"
               aria-live="polite"
@@ -948,6 +930,15 @@ export function CollectionScreen({
             >
               {resultLabel}
             </span>
+            {byName && visible.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSheet("letters")}
+                aria-label="Jump to letter"
+              >
+                A–Z
+              </button>
+            )}
             {variant === "mine" &&
               markOwned &&
               narrowed &&
@@ -972,7 +963,7 @@ export function CollectionScreen({
                 </button>
               )}
           </div>
-        )}
+        }
 
         <div className={collectionRosterRow}>
           <div
@@ -1004,85 +995,91 @@ export function CollectionScreen({
                 </Button>
               </div>
             )}
-            {view === "codex"
-              ? sections.map((section) => (
-                  <section
-                    key={section.letter || "all"}
-                    data-sec={section.letter}
-                    className={collectionSection}
-                  >
-                    {section.letter && (
-                      <LetterHeading
-                        letter={section.letter}
-                        meta={sectionMeta(section.items)}
-                        top={toolbarHeight}
-                        touch={!large}
-                        onOpenSheet={() => setSheet("letters")}
+            {view === "codex" &&
+            effectiveDensity === "compact" &&
+            navList.length ? (
+              <EditorialIndex
+                sections={gridSections}
+                selected={selectedId}
+                onSelect={setSelectedId}
+                actions={actions}
+                portraitFor={portraitFor}
+                owned={ownedId}
+                points={(id) =>
+                  !readOnly || sharedPrivacy?.points
+                    ? pointsFor(collection, id)
+                    : undefined
+                }
+                index={catalogIndex}
+              />
+            ) : view === "codex" ? (
+              sections.map((section) => (
+                <section
+                  key={section.letter || "all"}
+                  data-sec={section.letter}
+                  id={letterId(section.letter)}
+                  tabIndex={-1}
+                  className={collectionSection}
+                >
+                  <div className={recordGrid(effectiveDensity)}>
+                    {section.items.map((identity) => (
+                      <CharacterRecord
+                        key={identity.id}
+                        identity={identity}
+                        visible={visibleByIdentity.get(identity.id) ?? []}
+                        density={effectiveDensity}
+                        expanded={expanded.has(identity.id)}
+                        onExpand={onExpand}
+                        progress={collection.forms}
+                        points={pointsFor(collection, identity.id)}
+                        portraitSrc={portraitFor(
+                          identity.forms.find((form) => form.portrait) ??
+                            identity.forms[0],
+                          effectiveDensity === "comfortable"
+                            ? "card"
+                            : "thumbnail",
+                        )}
+                        actions={actions}
                       />
-                    )}
-                    <div className={recordGrid(effectiveDensity)}>
-                      {section.items.map((identity) => (
-                        <CharacterRecord
-                          key={identity.id}
-                          identity={identity}
-                          visible={visibleByIdentity.get(identity.id) ?? []}
-                          density={effectiveDensity}
-                          expanded={expanded.has(identity.id)}
-                          onExpand={onExpand}
-                          progress={collection.forms}
-                          points={pointsFor(collection, identity.id)}
-                          portraitSrc={portraitFor(
-                            identity.forms.find((form) => form.portrait) ??
-                              identity.forms[0],
-                            effectiveDensity === "comfortable"
-                              ? "card"
-                              : "thumbnail",
-                          )}
+                    ))}
+                  </div>
+                </section>
+              ))
+            ) : (
+              gridSections.map((section) => (
+                <section
+                  key={section.letter || "all"}
+                  data-sec={section.letter}
+                  id={letterId(section.letter)}
+                  tabIndex={-1}
+                  className={collectionSection}
+                >
+                  <ul className="ef-gallery">
+                    {section.items.map((form) => (
+                      <li key={form.id}>
+                        <PortraitTile
+                          form={form}
+                          progress={
+                            showAwakening
+                              ? progressFor(collection, form.id)
+                              : { owned: ownedId(form.id) }
+                          }
+                          portraitSrc={portraitFor(form, "card")}
+                          fallbackSrc={portraitFor(form)}
+                          confirmed={
+                            showAwakening &&
+                            progressFor(backup, form.id)?.stellar === true &&
+                            progressFor(backup, form.id)?.owned === true
+                          }
                           actions={actions}
                         />
-                      ))}
-                    </div>
-                  </section>
-                ))
-              : gridSections.map((section) => (
-                  <section
-                    key={section.letter || "all"}
-                    data-sec={section.letter}
-                    className={collectionSection}
-                  >
-                    {section.letter && (
-                      <LetterHeading
-                        letter={section.letter}
-                        meta={sectionMeta(section.meta)}
-                        top={toolbarHeight}
-                        touch={!large}
-                        onOpenSheet={() => setSheet("letters")}
-                      />
-                    )}
-                    <ul className={portraitGrid}>
-                      {section.items.map((form) => (
-                        <li key={form.id}>
-                          <PortraitTile
-                            form={form}
-                            progress={progressFor(collection, form.id)}
-                            portraitSrc={portraitFor(form, "card")}
-                            fallbackSrc={portraitFor(form)}
-                            actions={actions}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
           </div>
-          {byName && visible.length > 0 && (
-            <AlphabetRail
-              available={letters}
-              current={current}
-              top={toolbarHeight + 8}
-              onJump={jump}
-            />
-          )}
         </div>
         <Credits catalog={catalog} />
       </div>
@@ -1097,7 +1094,7 @@ export function CollectionScreen({
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet === "filters" && !extraLarge && (
+      {sheet === "filters" && (
         <Dialog
           serif={false}
           title="Filter & sort"
