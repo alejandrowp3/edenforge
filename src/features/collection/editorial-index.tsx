@@ -2,6 +2,7 @@ import { useIsLarge } from "../../lib/hooks";
 import { ChevronRight, Plus, Check } from "lucide-react";
 import { PortraitArt } from "../../components/codex/portrait";
 import {
+  CollectionStar,
   elementOf,
   labelFor,
   type FormActions,
@@ -26,6 +27,7 @@ export function EditorialIndex({
   actions,
   portraitFor,
   owned,
+  stellar,
   points,
   index,
 }: {
@@ -35,6 +37,7 @@ export function EditorialIndex({
   actions: FormActions;
   portraitFor: (form: Form, variant?: ArtworkVariant) => string | null;
   owned: (id: string) => boolean;
+  stellar: (id: string) => boolean | undefined;
   points: (id: string) => number | undefined;
   index: Map<string, number>;
 }) {
@@ -106,8 +109,10 @@ export function EditorialIndex({
                   className="ef-selection"
                   aria-label={(large ? "Select " : "Inspect ") + labelFor(f)}
                   aria-pressed={large ? active.id === f.id : undefined}
-                  onClick={() =>
-                    large ? onSelect(f.id) : actions.onDetails(f)
+                  onClick={(event) =>
+                    large
+                      ? onSelect(f.id)
+                      : actions.onDetails(f, event.currentTarget)
                   }
                 >
                   <PortraitArt
@@ -134,13 +139,18 @@ export function EditorialIndex({
                   {element(f)}
                   {attunement(f)}
                 </button>
+                <CollectionStar
+                  form={f}
+                  stellar={owned(f.id) ? stellar(f.id) : undefined}
+                  actions={actions}
+                />
                 {seal(f)}
                 <button
                   type="button"
                   className="grid size-11 place-items-center"
                   data-details-id={f.id}
                   aria-label={"Details for " + labelFor(f)}
-                  onClick={() => actions.onDetails(f)}
+                  onClick={(event) => actions.onDetails(f, event.currentTarget)}
                 >
                   <ChevronRight size={17} />
                 </button>
@@ -230,7 +240,9 @@ export function EditorialIndex({
             <button
               type="button"
               className="rounded-sm bg-owned px-4 text-on-owned"
-              onClick={() => actions.onDetails(active)}
+              onClick={(event) =>
+                actions.onDetails(active, event.currentTarget)
+              }
             >
               Details ›
             </button>

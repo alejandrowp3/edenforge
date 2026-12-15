@@ -169,6 +169,12 @@ export function CollectionScreen({
   refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
+  // Legacy fragments have no privacy metadata. Read individual values as
+  // supplied, without claiming that a missing field is a negative or a total.
+  const visibleProgress = (id: string) =>
+    readOnly && sharedPrivacy?.stellar === false
+      ? { owned: progressFor(collection, id)?.owned ?? false }
+      : progressFor(collection, id);
   const showAwakening = variant === "mine" || sharedPrivacy?.stellar === true;
   const reduced = useReducedMotion() ?? false;
   const large = useIsLarge();
@@ -185,9 +191,11 @@ export function CollectionScreen({
   const [selectedId, setSelectedId] = useState<string>();
   const [details, setDetails] = useState<Form | null>(null);
   // Where the detail was opened from, and the forms that were shown then: previous/next stay inside that list.
-  const [trail, setTrail] = useState<{ origin: string; ids: string[] } | null>(
-    null,
-  );
+  const [trail, setTrail] = useState<{
+    origin: string;
+    opener: HTMLButtonElement;
+    ids: string[];
+  } | null>(null);
   const shownRef = useRef<Form[]>([]);
   const [replacement, setReplacement] = useState<{
     collection: Collection | "empty";
@@ -472,7 +480,7 @@ export function CollectionScreen({
   // The portrait glides between its tile and the detail stage. Only the tile involved carries the shared name.
   const tileArt = (id: string) =>
     document.querySelector<HTMLElement>(`[data-art="${CSS.escape(id)}"]`);
-  const openDetails = useCallback((form: Form) => {
+  const openDetails = useCallback((form: Form, opener: HTMLButtonElement) => {
     const tile = tileArt(form.id);
     if (tile) tile.style.viewTransitionName = "ef-art";
     const shown = shownRef.current;
@@ -481,15 +489,18 @@ export function CollectionScreen({
       : [form.id];
     void transition(() => {
       if (tile) tile.style.viewTransitionName = "";
-      setTrail({ origin: form.id, ids });
+      setTrail({ origin: form.id, opener, ids });
       setDetails(form);
     }).then(() => {
       if (tile) tile.style.viewTransitionName = "";
     });
   }, []);
-  const closeDetails = useCallback((form: Form, origin: string) => {
+  const closeDetails = (form: Form) => {
     void transition(() => {
-      flushSync(() => setDetails(null));
+      flushSync(() => {
+        setDetails(null);
+        setTrail(null);
+      });
       const tile = tileArt(form.id);
       if (tile) tile.style.viewTransitionName = "ef-art";
     }).then(() => {
@@ -500,9 +511,15 @@ export function CollectionScreen({
         document.querySelector<HTMLElement>(
           `[data-details-id="${CSS.escape(id)}"]`,
         );
-      (target(origin) ?? target(form.id))?.focus({ preventScroll: true });
+      // Prefer the actual trigger. A filter or breakpoint can remove it.
+      const opener = trail?.opener;
+      const control =
+        opener?.isConnected && opener.getClientRects().length
+          ? opener
+          : (target(trail?.origin ?? form.id) ?? target(form.id) ?? scroller());
+      control?.focus({ preventScroll: true });
     });
-  }, []);
+  };
   const actions = useMemo<FormActions>(
     () => ({ readOnly, onToggle, onAwaken, onDetails: openDetails }),
     [readOnly, onToggle, onAwaken, openDetails],
@@ -1003,8 +1020,9 @@ export function CollectionScreen({
                 actions={actions}
                 portraitFor={portraitFor}
                 owned={ownedId}
+                stellar={(id) => visibleProgress(id)?.stellar}
                 points={(id) =>
-                  !readOnly || sharedPrivacy?.points
+                  !readOnly || sharedPrivacy?.points !== false
                     ? pointsFor(collection, id)
                     : undefined
                 }
@@ -1059,15 +1077,10 @@ export function CollectionScreen({
                     >
                       <PortraitTile
                         form={form}
-                        progress={
-                          showAwakening
-                            ? progressFor(collection, form.id)
-                            : { owned: ownedId(form.id) }
-                        }
+                        progress={visibleProgress(form.id)}
                         portraitSrc={portraitFor(form, "card")}
                         fallbackSrc={portraitFor(form)}
                         confirmed={
-                          showAwakening &&
                           progressFor(backup, form.id)?.stellar === true &&
                           progressFor(backup, form.id)?.owned === true
                         }
@@ -1188,7 +1201,7 @@ export function CollectionScreen({
             (trail?.ids.length ?? 0) > 1 &&
             (trail?.ids.includes(details.id) ?? false)
           }
-          onBack={() => closeDetails(details, trail?.origin ?? details.id)}
+          onBack={() => closeDetails(details)}
           onStep={(direction) => {
             const ids = trail?.ids ?? [];
             const at = ids.indexOf(details.id);

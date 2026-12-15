@@ -41,7 +41,7 @@ export type FormActions = {
   readOnly: boolean;
   onToggle: (id: string) => boolean;
   onAwaken: (id: string, awakened: boolean) => boolean;
-  onDetails: (form: Form) => void;
+  onDetails: (form: Form, opener: HTMLButtonElement) => void;
 };
 
 export const elementOf = (form: Form) =>
@@ -187,7 +187,7 @@ export function FormCard({
           type="button"
           aria-label={`Details for ${label}`}
           data-details-id={form.id}
-          onClick={() => actions.onDetails(form)}
+          onClick={(event) => actions.onDetails(form, event.currentTarget)}
           className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
         >
           <Info size={13} aria-hidden="true" /> Details
@@ -303,7 +303,7 @@ export function PortraitTile({
         className="ef-inspect"
         aria-label={"Details for " + label}
         data-details-id={form.id}
-        onClick={() => actions.onDetails(form)}
+        onClick={(event) => actions.onDetails(form, event.currentTarget)}
       >
         <span className="ef-illustration" data-art={form.id} data-owned={owned}>
           <PortraitArt
@@ -371,65 +371,77 @@ export function PortraitTile({
           </span>
         </button>
       )}
-      {(awakened || (!actions.readOnly && availability === "available")) && (
-        <div className="ef-tile-star">
-          {actions.readOnly ? (
-            <span title={awakeningRecordText[recordOf(form, true)].label}>
-              <StarGlyph size={18} filled={foil} />
-            </span>
-          ) : (
-            <TileStar
-              awakened={awakened}
-              unknown={availability === "unknown"}
-              unconfirmed={availability !== "available"}
-              label={"Stellar Awakening for " + label}
-              onToggle={(event) => {
-                if (!actions.onAwaken(form.id, !awakened)) return false;
-                if (!awakened) {
-                  const [x, y] = pointOf(event);
-                  burst(x, y, bursts.tileStar);
-                }
-                return true;
-              }}
-            />
-          )}
-        </div>
-      )}
+      <CollectionStar
+        form={form}
+        stellar={owned ? progress?.stellar : undefined}
+        actions={actions}
+        className="ef-tile-star"
+      />
     </article>
   );
 }
 
-function TileStar({
-  awakened,
-  unknown,
-  unconfirmed,
-  label,
-  onToggle,
+/** Shared by portrait and index rows. Missing shared data has no marker. */
+export function CollectionStar({
+  form,
+  stellar,
+  actions,
+  className,
 }: {
-  awakened: boolean;
-  unknown: boolean;
-  unconfirmed: boolean;
-  label: string;
-  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => boolean;
+  form: Form;
+  stellar?: boolean;
+  actions: FormActions;
+  className?: string;
 }) {
   const [presses, press] = usePress();
+  const awakened = stellar === true;
+  const unconfirmed = form.stellar !== true;
+  const state = awakeningRecordText[recordOf(form, awakened)].label;
+  if (actions.readOnly) {
+    if (stellar === undefined) return null;
+    return (
+      <span
+        className={cn(
+          "grid size-11 shrink-0 place-items-center text-sa-ink",
+          className,
+        )}
+        role="img"
+        aria-label={state}
+        title={state}
+      >
+        <StarGlyph
+          size={18}
+          filled={awakened && !unconfirmed}
+          dashed={awakened && unconfirmed}
+        />
+      </span>
+    );
+  }
+  if (unconfirmed && !awakened) return null;
   return (
     <button
       type="button"
       aria-label={
-        label + (unconfirmed && awakened ? " (recorded, not listed)" : "")
+        "Stellar Awakening for " +
+        labelFor(form) +
+        (unconfirmed ? " · " + state : "")
       }
       aria-pressed={awakened}
       onClick={(event) => {
-        if (onToggle(event)) press();
+        if (!actions.onAwaken(form.id, !awakened)) return;
+        press();
+        if (!awakened) {
+          const [x, y] = pointOf(event);
+          burst(x, y, bursts.tileStar);
+        }
       }}
-      className="grid size-11 place-items-center"
+      className={cn("grid size-11 shrink-0 place-items-center", className)}
     >
       <span
         aria-hidden="true"
         className={cn(
           "relative grid size-[30px] place-items-center rounded-full",
-          unknown || (unconfirmed && awakened)
+          unconfirmed
             ? "text-unknown-ink"
             : awakened
               ? "border border-border-deco text-sa-ink"
@@ -440,7 +452,7 @@ function TileStar({
           presses={presses}
           awakened={awakened && !unconfirmed}
           size={19}
-          dashed={unknown || unconfirmed}
+          dashed={unconfirmed}
         />
       </span>
     </button>
