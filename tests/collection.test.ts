@@ -165,12 +165,19 @@ test("valid JSON round-trips; invalid imports preserve the current collection", 
   store.getState().toggle("retired-form");
   store
     .getState()
-    .update(
-      "retired-form",
-      "retired-identity",
-      { rarity: 5, stellar: true },
-      99,
-    );
+    .update({
+      kind: "details",
+      id: "retired-form",
+      patch: { rarity: 5, stellar: true },
+    });
+  store
+    .getState()
+    .update({
+      kind: "points",
+      identityId: "retired-identity",
+      siblings: [{ id: "retired-form", identityId: "retired-identity" }],
+      points: 99,
+    });
   const snapshot = store.getState().collection;
   assert.deepEqual(readCollection(exportCollection(snapshot)), snapshot);
   const raw = storage.getItem(storageKey);

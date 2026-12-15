@@ -49,6 +49,7 @@ import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
   byLowestCompletion,
+  isAlter,
   identityLookup,
   sectionByLetter,
   type Identity,
@@ -64,7 +65,6 @@ import {
 import {
   Credits,
   ImportExportDialog,
-  ProgressRecord,
   ReplaceDialog,
   ShareDialog,
 } from "./dialogs";
@@ -77,7 +77,6 @@ import {
   readCollection,
   type Change,
   type Collection,
-  type FormProgress,
 } from "./model";
 import { usePreferences } from "./preferences";
 import { CollectionLoading } from "./loading";
@@ -108,6 +107,7 @@ import {
   HostedShareDialog,
   type HostedShareProps,
 } from "./hosted-share-dialog";
+import type { DetailEdit } from "./edits";
 import type { SharePrivacy } from "./hosted-share";
 
 type UndoResult = "undone" | "conflict" | "unavailable";
@@ -122,12 +122,7 @@ type Props = {
   toggle?: (id: string) => Change | null;
   awaken?: (id: string, awakened: boolean) => Change | null;
   markOwned?: (ids: string[]) => Change | null;
-  update?: (
-    id: string,
-    identityId: string,
-    patch: Partial<FormProgress>,
-    points: number | undefined,
-  ) => Change | null;
+  update?: (edit: DetailEdit) => Change | null;
   undo?: (change: Change) => UndoResult | Promise<UndoResult>;
   replace?: (
     collection: Collection,
@@ -174,7 +169,7 @@ export function CollectionScreen({
   refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
-  const showAwakening = variant !== "shared" || sharedPrivacy?.stellar === true;
+  const showAwakening = variant === "mine" || sharedPrivacy?.stellar === true;
   const reduced = useReducedMotion() ?? false;
   const large = useIsLarge();
   const medium = useIsMedium();
@@ -219,6 +214,13 @@ export function CollectionScreen({
   const searchStale = deferredSearch !== filters.search;
   const term = deferredSearch.trim().toLocaleLowerCase("en");
   const identities = useMemo(() => groupIdentities(forms), [forms]);
+  // The counterpart is only a navigation shortcut. Progress never uses the display name.
+  const counterparts = details
+    ? identities.filter(
+        (identity) =>
+          identity.name === details.name && identity.alter !== isAlter(details),
+      )
+    : [];
   const catalogIndex = useMemo(
     () => new Map(forms.map((form, index) => [form.id, index])),
     [forms],
@@ -1129,6 +1131,9 @@ export function CollectionScreen({
         <CharacterDetail
           key="detail"
           form={details}
+          counterpart={
+            counterparts.length === 1 ? counterparts[0].forms[0] : undefined
+          }
           siblings={
             identities.find((identity) => identity.id === details.identityId)
               ?.forms ?? [details]
@@ -1146,7 +1151,11 @@ export function CollectionScreen({
           position={(() => {
             const ids = trail?.ids ?? [];
             const at = ids.indexOf(details.id);
-            return at < 0 ? "" : `${at + 1} of ${ids.length}`;
+            return at < 0
+              ? ""
+              : [at + 1, ids.length]
+                  .map((n) => String(n).padStart(2, "0"))
+                  .join(" / ");
           })()}
           canStep={
             (trail?.ids.length ?? 0) > 1 &&
@@ -1163,32 +1172,26 @@ export function CollectionScreen({
                   ids[(at + direction + ids.length) % ids.length],
                 ) ?? -1
               ];
-            if (next) void transition(() => setDetails(next));
+            if (next) setDetails(next);
           }}
-          onPick={(form) => void transition(() => setDetails(form))}
-          record={
-            <ProgressRecord
-              key={details.id}
-              form={details}
-              progress={progressFor(collection, details.id)}
-              points={pointsFor(collection, details.identityId)}
-              shared={variant === "shared"}
-              sharedPrivacy={sharedPrivacy}
-              onSave={
-                update
-                  ? (patch, value) => {
-                      const change = update(
-                        details.id,
-                        details.identityId,
-                        patch,
-                        value,
-                      );
-                      if (confirmedCollection && !change) return;
-                      announce("Progression updated.", change);
-                    }
-                  : undefined
-              }
-            />
+          onPick={setDetails}
+          provenance={catalog.provenance}
+          points={pointsFor(collection, details.identityId)}
+          shared={variant === "shared"}
+          privacy={sharedPrivacy}
+          onUpdate={
+            update
+              ? (edit) => {
+                  const change = update(edit);
+                  if (change)
+                    announce(
+                      edit.kind === "points"
+                        ? "Points updated."
+                        : "Progression updated.",
+                      change,
+                    );
+                }
+              : undefined
           }
         />
       )}

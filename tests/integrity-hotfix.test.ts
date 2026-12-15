@@ -84,9 +84,7 @@ test("the details form cannot add an awakening to an unconfirmed form but keeps 
     {
       kind: "details",
       id: "plain",
-      identityId: "plain",
       patch: { rarity: 4, stellar: true },
-      points: 3,
     },
     eligible,
   );
@@ -97,7 +95,7 @@ test("legacy records survive rarity edits, ownership removed and restored, and b
   for (const id of ["ineligible", "unknown"]) {
     const rarity = guardEdit(
       legacy,
-      { kind: "details", id, identityId: id, patch: { rarity: 5 }, points: 7 },
+      { kind: "details", id, patch: { rarity: 5 } },
       eligible,
     );
     assert.deepEqual(planEdit(legacy, rarity!)?.forms?.[id], {

@@ -1,14 +1,29 @@
-import { progressFor, type Collection, type FormProgress } from "./model.ts";
+import type { Form } from "../catalog/schema.ts";
+import {
+  points,
+  pointsFor,
+  sameForm,
+  progressFor,
+  type Collection,
+  type FormProgress,
+} from "./model.ts";
 
 export type ProgressEdit =
   | { kind: "toggle"; id: string }
   | { kind: "awaken"; id: string; awakened: boolean }
   | { kind: "bulk"; ids: string[] }
+  | DetailEdit;
+
+export type DetailEdit =
   | {
       kind: "details";
       id: string;
+      patch: Partial<Pick<FormProgress, "rarity" | "stellar">>;
+    }
+  | {
+      kind: "points";
       identityId: string;
-      patch: Partial<FormProgress>;
+      siblings: readonly Pick<Form, "id" | "identityId">[];
       points: number | undefined;
     };
 
@@ -49,6 +64,20 @@ export function planEdit(
     return Object.keys(forms).length ? { forms } : null;
   }
 
+  // Resolve ownership against the current local or optimistic collection at commit time.
+  if (edit.kind === "points") {
+    const { identityId, points: value, siblings } = edit;
+    if (
+      pointsFor(collection, identityId) === value ||
+      (value !== undefined && !points.safeParse(value).success) ||
+      !siblings.some(
+        (f) =>
+          f.identityId === identityId && progressFor(collection, f.id)?.owned,
+      )
+    )
+      return null;
+    return { points: { [identityId]: value } };
+  }
   const old = progressFor(collection, edit.id);
   if (edit.kind === "toggle") {
     const next =
@@ -59,13 +88,19 @@ export function planEdit(
   }
   if (edit.kind === "awaken") {
     const next = { ...old, owned: edit.awakened || (old?.owned ?? false) };
+    if (
+      (!edit.awakened && old?.stellar === undefined) ||
+      (edit.awakened && old?.owned && old.stellar)
+    )
+      return null;
     if (edit.awakened) next.stellar = true;
     else delete next.stellar;
     return { forms: { [edit.id]: next } };
   }
   if (!old?.owned) return null;
-  return {
-    forms: { [edit.id]: { ...old, ...edit.patch } },
-    points: { [edit.identityId]: edit.points },
-  };
+  const next = { ...old, ...edit.patch };
+  if (sameForm(old, next)) return null;
+  if (next.rarity === undefined) delete next.rarity;
+  if (next.stellar === undefined) delete next.stellar;
+  return { forms: { [edit.id]: next } };
 }

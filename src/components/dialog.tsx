@@ -31,6 +31,7 @@ export function Dialog({
   onCloseStart,
   placement = "auto",
   narrow = false,
+  wide = false,
   serif = true,
   closeDisabled = false,
   hero,
@@ -42,6 +43,7 @@ export function Dialog({
   onCloseStart?: () => void;
   placement?: DialogPlacement;
   narrow?: boolean;
+  wide?: boolean;
   serif?: boolean;
   closeDisabled?: boolean;
   /** Full-bleed presentation beside (wide) or above (narrow) the content, such as a character's artwork. */
@@ -137,7 +139,11 @@ export function Dialog({
               kind === "center" &&
               cn(
                 "max-h-[calc(100%-3rem)] w-full gap-[18px] rounded-lg border border-border p-7",
-                narrow ? "max-w-[380px]" : "max-w-[520px]",
+                wide
+                  ? "max-w-[960px]"
+                  : narrow
+                    ? "max-w-[380px]"
+                    : "max-w-[520px]",
               ),
             !hero &&
               kind === "bottom" &&

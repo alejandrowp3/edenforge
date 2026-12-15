@@ -1,11 +1,15 @@
 import { createStore } from "zustand/vanilla";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { z } from "zod";
-import { planEdit, type ProgressEdit, type ProgressPatch } from "./edits.ts";
+import {
+  planEdit,
+  type ProgressEdit,
+  type DetailEdit,
+  type ProgressPatch,
+} from "./edits.ts";
 import {
   type Change,
   type Collection,
-  type FormProgress,
   emptyCollection,
   maxCollectionBytes,
   migrateCollection,
@@ -26,12 +30,7 @@ type CollectionState = Data & {
   toggle: (id: string) => Change | null;
   awaken: (id: string, awakened: boolean) => Change | null;
   markOwned: (ids: string[]) => Change | null;
-  update: (
-    id: string,
-    identityId: string,
-    patch: Partial<FormProgress>,
-    value: number | undefined,
-  ) => Change | null;
+  update: (edit: DetailEdit) => Change | null;
   undo: (change: Change) => "undone" | "conflict" | "unavailable";
   replace: (collection: Collection) => Replacement;
   report: (status: Status, issue?: string) => void;
@@ -137,8 +136,7 @@ export function createCollectionStore(getStorage = () => window.localStorage) {
         toggle: (id) => edit({ kind: "toggle", id }),
         awaken: (id, awakened) => edit({ kind: "awaken", id, awakened }),
         markOwned: (ids) => edit({ kind: "bulk", ids }),
-        update: (id, identityId, patch, points) =>
-          edit({ kind: "details", id, identityId, patch, points }),
+        update: edit,
         undo: (change) => {
           const { collection, status } = get();
           if (status === "loading" || change.epoch !== epoch)

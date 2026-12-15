@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Download, Link2, Upload } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { Dialog } from "../../components/dialog";
@@ -19,14 +13,9 @@ import {
   weaponName,
 } from "../../components/icons";
 import { mirrorUrl, type Catalog, type Form } from "../catalog/schema";
-import { type Collection, type FormProgress } from "./model";
+import { type Collection } from "./model";
 import { encodeShare, publishShareLink } from "./share";
 import { count } from "../../lib/plural";
-import type { SharePrivacy } from "./hosted-share";
-
-const inputClass =
-  "min-h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-body text-text placeholder:text-text-3";
-
 function Facts({ children }: { children: ReactNode }) {
   return (
     <dl className="my-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 font-sans text-small [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-text-3">
@@ -35,230 +24,73 @@ function Facts({ children }: { children: ReactNode }) {
   );
 }
 
-/** The progression record of one form: catalog facts and the player's own rarity, points and awakening. */
-export function ProgressRecord({
-  form,
-  progress,
-  points,
-  onSave,
-  shared = false,
-  sharedPrivacy,
-}: {
-  form: Form;
-  progress?: FormProgress;
-  points?: number;
-  onSave?: (patch: Partial<FormProgress>, points: number | undefined) => void;
-  shared?: boolean;
-  sharedPrivacy?: SharePrivacy;
-}) {
-  const pointLabel = form.lightShadow
-    ? titleCase(form.lightShadow) + " points"
-    : "Light / Shadow points";
-  const editable = onSave && progress?.owned;
-  // Only confirmed eligibility can be recorded. An existing record stays editable so it can be cleared.
-  const canRecordStellar = form.stellar === true || progress?.stellar === true;
-  const touched = useRef(new Set<string>());
-  const absent = (field: keyof SharePrivacy) =>
-    !shared || sharedPrivacy?.[field] === true
-      ? "Unrecorded"
-      : sharedPrivacy?.[field] === false
-        ? "Not shared"
-        : "Unrecorded or not shared";
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const rarity = formData.get("rarity");
-    const score = formData.get("points");
-    const patch: Partial<FormProgress> = {};
-    if (touched.current.has("rarity"))
-      patch.rarity = rarity ? Number(rarity) : undefined;
-    if (canRecordStellar && touched.current.has("stellar")) {
-      const awakening = formData.get("stellar");
-      patch.stellar =
-        awakening === "true" ? true : awakening === "false" ? false : undefined;
-    }
-    const nextPoints = touched.current.has("points")
-      ? score === "" || score === null
-        ? undefined
-        : Number(score)
-      : points;
-    onSave?.(patch, nextPoints);
-  }
-
+export function CatalogFacts({ form }: { form: Form }) {
   return (
-    <>
-      <Facts>
-        {form.elements.length > 0 && (
-          <>
-            <dt>Elements</dt>
-            <dd className="flex flex-wrap gap-x-3">
-              {form.elements.map((element) => (
-                <ElementLabel key={element} element={element} />
-              ))}
-            </dd>
-          </>
-        )}
-        {form.weapon && (
-          <>
-            <dt>Weapon</dt>
-            <dd className="inline-flex items-center gap-1.5">
-              <WeaponIcon weapon={form.weapon} /> {weaponName(form.weapon)}
-            </dd>
-          </>
-        )}
-        {form.armor && (
-          <>
-            <dt>Armor</dt>
-            <dd>{titleCase(form.armor)}</dd>
-          </>
-        )}
-        {form.personalities.length > 0 && (
-          <>
-            <dt>Personalities</dt>
-            <dd>{form.personalities.join(", ")}</dd>
-          </>
-        )}
-        {form.rarities && (
-          <>
-            <dt>Catalog rarities</dt>
-            <dd>
-              {form.rarities.map((value) => `${value}★`).join(", ")} (observed)
-            </dd>
-          </>
-        )}
-        <dt>Stellar eligibility</dt>
-        <dd>
-          {form.stellar === true
-            ? "Listed as eligible"
-            : form.stellar === false
-              ? "Listed as not eligible"
-              : "Not listed yet"}
-        </dd>
-        {form.portrait && (
-          <>
-            <dt>Portrait credit</dt>
-            <dd>
-              {form.portrait.source === "local file" ? (
-                form.portrait.credit
-              ) : (
-                <a
-                  className="text-gold-ink underline"
-                  href={form.portrait.source}
-                >
-                  {form.portrait.credit}
-                </a>
-              )}
-            </dd>
-          </>
-        )}
-      </Facts>
-      {editable ? (
-        <form
-          className="mt-4 grid gap-4 border-t border-border pt-4"
-          onSubmit={submit}
-        >
-          <label className="grid gap-1 font-sans text-label font-semibold">
-            Your rarity
-            <input
-              name="rarity"
-              onChange={() => touched.current.add("rarity")}
-              type="number"
-              inputMode="numeric"
-              min="2"
-              max="5"
-              step="1"
-              defaultValue={progress?.rarity}
-              placeholder="Unrecorded"
-              className={inputClass}
-            />
-            <span className="text-small font-normal text-text-3">
-              {form.rarities
-                ? "Enter the star rank shown in your game. It is separate from the catalog ranks above."
-                : "The catalog rarity is unverified. Enter the star rank shown in your game."}
-            </span>
-          </label>
-          <label className="grid gap-1 font-sans text-label font-semibold">
-            {pointLabel}
-            <input
-              name="points"
-              onChange={() => touched.current.add("points")}
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max="255"
-              step="1"
-              defaultValue={points}
-              placeholder="Unrecorded"
-              className={inputClass}
-            />
-            <span className="text-small font-normal text-text-3">
-              Shared by every form of this character.
-            </span>
-          </label>
-          {canRecordStellar && (
-            <label className="flex flex-col gap-2 font-sans text-body">
-              Stellar Awakening in my game
-              <select
-                name="stellar"
-                onChange={() => touched.current.add("stellar")}
-                defaultValue={
-                  progress?.stellar === undefined
-                    ? ""
-                    : String(progress.stellar)
-                }
-                className={inputClass}
-              >
-                <option value="">Unrecorded</option>
-                <option value="false">Not awakened</option>
-                {(form.stellar === true || progress?.stellar === true) && (
-                  <option value="true">
-                    {form.stellar === true
-                      ? "Awakened"
-                      : "Awakened (recorded, not listed)"}
-                  </option>
-                )}
-              </select>
-            </label>
-          )}
-          <div className="flex justify-end">
-            <Button type="submit" variant="primary">
-              Save progression
-            </Button>
-          </div>
-        </form>
-      ) : (
+    <Facts>
+      {form.elements.length > 0 && (
         <>
-          {progress?.owned && (
-            <Facts>
-              <dt>Your rarity</dt>
-              <dd>
-                {progress.rarity ? `${progress.rarity}★` : absent("rarity")}
-              </dd>
-              <dt>{pointLabel}</dt>
-              <dd>{points ?? absent("points")}</dd>
-              <dt>Recorded awakening</dt>
-              <dd>
-                {progress.stellar === true
-                  ? form.stellar === true
-                    ? "Awakened (player-reported)"
-                    : form.stellar === false
-                      ? "Awakened (player-reported; the catalog lists none)"
-                      : "Awakened (player-reported; eligibility not listed)"
-                  : progress.stellar === false
-                    ? "Not awakened (player-reported)"
-                    : absent("stellar")}
-              </dd>
-            </Facts>
-          )}
-          {onSave && !progress?.owned && (
-            <p className="text-text-2">
-              Add this form to your collection to record progression.
-            </p>
-          )}
+          <dt>Elements</dt>
+          <dd className="flex flex-wrap gap-x-3">
+            {form.elements.map((element) => (
+              <ElementLabel key={element} element={element} />
+            ))}
+          </dd>
         </>
       )}
-    </>
+      {form.weapon && (
+        <>
+          <dt>Weapon</dt>
+          <dd className="inline-flex items-center gap-1.5">
+            <WeaponIcon weapon={form.weapon} /> {weaponName(form.weapon)}
+          </dd>
+        </>
+      )}
+      {form.armor && (
+        <>
+          <dt>Armor</dt>
+          <dd>{titleCase(form.armor)}</dd>
+        </>
+      )}
+      {form.personalities.length > 0 && (
+        <>
+          <dt>Personalities</dt>
+          <dd>{form.personalities.join(", ")}</dd>
+        </>
+      )}
+      {form.rarities && (
+        <>
+          <dt>Catalog rarities</dt>
+          <dd>
+            {form.rarities.map((value) => `${value}★`).join(", ")} (observed)
+          </dd>
+        </>
+      )}
+      <dt>Stellar eligibility</dt>
+      <dd>
+        {form.stellar === true
+          ? "Listed as eligible"
+          : form.stellar === false
+            ? "Listed as not eligible"
+            : "Not listed yet"}
+      </dd>
+      {form.portrait && (
+        <>
+          <dt>Portrait credit</dt>
+          <dd>
+            {form.portrait.source === "local file" ? (
+              form.portrait.credit
+            ) : (
+              <a
+                className="text-gold-ink underline"
+                href={form.portrait.source}
+              >
+                {form.portrait.credit}
+              </a>
+            )}
+          </dd>
+        </>
+      )}
+    </Facts>
   );
 }
 

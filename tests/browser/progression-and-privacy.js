@@ -25,16 +25,17 @@ async (page) => {
       const progress = roster.getByRole("region",{name:"Aldo, details",exact:true});
       const saved = async () => {
         if (context===signedIn) await roster.getByText("Saved to cloud",{exact:true}).filter({visible:true}).waitFor();
-        await progress.locator("[data-stage]").getByRole("button",{name:"My Collection",exact:true}).click();
+        await progress.getByRole("button",{name:"My Collection",exact:true}).click();
         await progress.waitFor({state:"hidden"});
       };
       await details();
-      await progress.locator('[name="rarity"]').fill("5");
-      await button(progress,"Save progression").click();
+      await progress.getByRole("button",{name:/^Edit rarity/}).click();
+      await button(roster.getByRole("dialog"),"5 stars").click();
       await saved();
       await details();
-      await progress.locator('[name="points"]').fill("0");
-      await button(progress,"Save progression").click();
+      await progress.getByRole("button",{name:/^Edit Light points/}).click();
+      await roster.getByRole("dialog").locator('[name="points"]').fill("0");
+      await button(roster.getByRole("dialog"),"Save points").click();
       await saved();
       await roster.evaluate(() => {
         const create = URL.createObjectURL.bind(URL);
@@ -53,8 +54,8 @@ async (page) => {
       const exported = await readExport();
       assert(exported.forms.aldo.stellar===false && exported.forms.aldo.rarity===5 && exported.points.aldo===0,"False, rarity or zero was lost in export");
       await details();
-      await progress.locator('[name="stellar"]').selectOption("");
-      await button(progress,"Save progression").click();
+      await progress.getByRole("button",{name:/^Stellar Awakening/}).click();
+      await button(roster.getByRole("dialog"),"Unrecorded").click();
       await saved();
       assert(!("stellar" in (await readExport()).forms.aldo),"Explicit clear did not remove the field");
       await roster.close();
