@@ -292,7 +292,7 @@ export function useCloudCollection(account: string, expire: () => void) {
     return completion;
   }
 
-  function edit(command: ProgressEdit): Change | null {
+  function edit(command: ProgressEdit) {
     const current = client.getQueryData<Cache>(key)?.collection;
     if (!current) return null;
     const patch = planEdit(current, command);
@@ -302,7 +302,9 @@ export function useCloudCollection(account: string, expire: () => void) {
       change.forms[id] = { before: progressFor(current, id), after };
     for (const [id, after] of Object.entries(patch.points ?? {}))
       change.points[id] = { before: pointsFor(current, id), after };
-    return enqueue(exactPatch(change, "after")) ? change : null;
+    // Acceptance is synchronous. Confirmation belongs to this exact queue entry.
+    const completion = enqueue(exactPatch(change, "after"));
+    return completion ? { ...change, completion } : null;
   }
 
   async function undo(change: Change) {

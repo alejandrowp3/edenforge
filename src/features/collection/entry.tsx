@@ -339,6 +339,12 @@ function CloudCollection({
         catalog={catalog}
         collection={collection}
         confirmedCollection={confirmed.collection}
+        editorCloud={{
+          online: cloud.online,
+          uncertain: cloud.uncertain,
+          saving: cloud.saving,
+          refresh: cloud.refresh,
+        }}
         confirmedRevision={confirmed.revision}
         replacementBlocked={
           cloud.saving || cloud.uncertain || cloud.queryError || !cloud.online

@@ -109,7 +109,10 @@ import {
 } from "./hosted-share-dialog";
 import type { DetailEdit } from "./edits";
 import type { SharePrivacy } from "./hosted-share";
+import type { EditorCloud } from "./progression";
 
+// Guest commits locally. Cloud also exposes the outcome of its optimistic change.
+type AcceptedChange = Change & { completion?: Promise<boolean> };
 type UndoResult = "undone" | "conflict" | "unavailable";
 type Props = {
   /** mine: editable. preview: read-only view of your own snapshot. shared: someone else's snapshot from a link. */
@@ -117,12 +120,13 @@ type Props = {
   catalog: Catalog;
   collection: Collection;
   confirmedCollection?: Collection;
+  editorCloud?: EditorCloud;
   issue?: string | null;
   recoveryRequired?: boolean;
-  toggle?: (id: string) => Change | null;
-  awaken?: (id: string, awakened: boolean) => Change | null;
-  markOwned?: (ids: string[]) => Change | null;
-  update?: (edit: DetailEdit) => Change | null;
+  toggle?: (id: string) => AcceptedChange | null;
+  awaken?: (id: string, awakened: boolean) => AcceptedChange | null;
+  markOwned?: (ids: string[]) => AcceptedChange | null;
+  update?: (edit: DetailEdit) => AcceptedChange | null;
   undo?: (change: Change) => UndoResult | Promise<UndoResult>;
   replace?: (
     collection: Collection,
@@ -148,6 +152,7 @@ export function CollectionScreen({
   catalog,
   collection,
   confirmedCollection,
+  editorCloud,
   issue,
   recoveryRequired = false,
   toggle,
@@ -384,12 +389,12 @@ export function CollectionScreen({
   };
 
   const announce = useCallback(
-    (message: string, change?: Change | null) => {
+    (message: string, change?: AcceptedChange | null) => {
       toastId.current += 1;
       const id = toastId.current;
       setToast({
         id,
-        message,
+        message: change?.completion ? "Saving changes to cloud…" : message,
         action:
           change && undo
             ? {
@@ -415,6 +420,21 @@ export function CollectionScreen({
                 },
               }
             : undefined,
+      });
+      void change?.completion?.then((saved) => {
+        // A newer edit, undo or dismissal takes precedence over a late response.
+        setToast((current) =>
+          current?.id !== id
+            ? current
+            : saved
+              ? { ...current, message }
+              : {
+                  id,
+                  tone: "error",
+                  message:
+                    "Cloud save not confirmed. Review your collection before trying again.",
+                },
+        );
       });
     },
     [undo, confirmedCollection],
@@ -451,7 +471,7 @@ export function CollectionScreen({
   const onAwaken = useCallback(
     (id: string, awakened: boolean) => {
       const change = awaken?.(id, awakened);
-      if (!change) return;
+      if (!change) return false;
       announce(
         !awakened
           ? `Awakening cleared · ${nameOf(id)}`
@@ -460,6 +480,7 @@ export function CollectionScreen({
             : `Recorded and awakened · ${nameOf(id)}`,
         change,
       );
+      return true;
     },
     [awaken, announce, nameOf],
   );
@@ -1179,6 +1200,7 @@ export function CollectionScreen({
           points={pointsFor(collection, details.identityId)}
           shared={variant === "shared"}
           privacy={sharedPrivacy}
+          editorCloud={editorCloud}
           onUpdate={
             update
               ? (edit) => {
@@ -1190,6 +1212,7 @@ export function CollectionScreen({
                         : "Progression updated.",
                       change,
                     );
+                  return !!change;
                 }
               : undefined
           }

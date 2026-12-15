@@ -30,7 +30,13 @@ import {
   Satellites,
   type PortraitSource,
 } from "./orbit";
-import { Meter, PointsEditor, Progression, RecordEditor } from "./progression";
+import {
+  type EditorCloud,
+  Meter,
+  PointsEditor,
+  Progression,
+  RecordEditor,
+} from "./progression";
 import "./astrolabe.css";
 
 type Panel = "catalog" | "art" | "points" | "stellar" | "rarity";
@@ -50,6 +56,7 @@ export function CharacterDetail({
   onPick,
   points,
   onUpdate,
+  editorCloud,
   shared,
   privacy,
   provenance,
@@ -67,7 +74,8 @@ export function CharacterDetail({
   onStep: (direction: 1 | -1) => void;
   onPick: (form: Form) => void;
   points?: number;
-  onUpdate?: (edit: DetailEdit) => void;
+  onUpdate?: (edit: DetailEdit) => boolean;
+  editorCloud?: EditorCloud;
   shared: boolean;
   privacy?: SharePrivacy;
   provenance: readonly string[];
@@ -358,44 +366,43 @@ export function CharacterDetail({
           <Illustration form={form} portraitOf={portraitOf} full />
         </Dialog>
       )}
-      {panel === "points" && (
+      {panel === "points" && onUpdate && (
         <PointsEditor
           form={form}
           siblings={siblings}
           value={points}
           enabled={canEdit}
           close={close}
-          save={(value) => {
-            onUpdate?.({
+          cloud={editorCloud}
+          save={(value) =>
+            onUpdate({
               kind: "points",
               identityId: form.identityId,
               siblings,
               points: value,
-            });
-            close();
-          }}
+            })
+          }
         />
       )}
-      {(panel === "rarity" || panel === "stellar") && (
+      {(panel === "rarity" || panel === "stellar") && onUpdate && (
         <RecordEditor
           field={panel}
           progress={progress}
           form={form}
           close={close}
-          rank={(rarity) => {
-            onUpdate?.({ kind: "details", id: form.id, patch: { rarity } });
-            close();
-          }}
-          stellar={(value) => {
-            if (value === false)
-              onUpdate?.({
-                kind: "details",
-                id: form.id,
-                patch: { stellar: false },
-              });
-            else actions.onAwaken(form.id, value === true);
-            close();
-          }}
+          cloud={editorCloud}
+          rank={(rarity) =>
+            onUpdate({ kind: "details", id: form.id, patch: { rarity } })
+          }
+          stellar={(value) =>
+            value === false
+              ? onUpdate({
+                  kind: "details",
+                  id: form.id,
+                  patch: { stellar: false },
+                })
+              : actions.onAwaken(form.id, value === true)
+          }
         />
       )}
     </>

@@ -40,7 +40,7 @@ import { PortraitArt } from "./portrait";
 export type FormActions = {
   readOnly: boolean;
   onToggle: (id: string) => void;
-  onAwaken: (id: string, awakened: boolean) => void;
+  onAwaken: (id: string, awakened: boolean) => boolean;
   onDetails: (form: Form) => void;
 };
 

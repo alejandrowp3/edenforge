@@ -9,6 +9,7 @@ import {
   Star,
   Sun,
 } from "lucide-react";
+import { InlineNotice } from "../../components/ui/feedback";
 import { Dialog } from "../../components/dialog";
 import { Button, IconButton } from "../../components/ui/button";
 import { StarGlyph, titleCase } from "../../components/icons";
@@ -229,11 +230,56 @@ export function Progression({
   );
 }
 
+export type EditorCloud = {
+  online: boolean;
+  uncertain: boolean;
+  saving: boolean;
+  refresh: () => void;
+};
+
+function RejectedEdit({
+  cloud,
+  attempt,
+}: {
+  cloud?: EditorCloud;
+  attempt: string;
+}) {
+  const reason = !cloud
+    ? "Review the current record and try again."
+    : !cloud.online
+      ? "You’re offline. Reconnect and try again."
+      : cloud.uncertain
+        ? "Refresh cloud to check the previous save, then retry."
+        : cloud.saving
+          ? "Wait for the current save to finish, then retry."
+          : "Check your session and the current record, then try again.";
+  return (
+    <InlineNotice
+      tone="error"
+      actions={
+        cloud?.uncertain && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!cloud.online || cloud.saving}
+            onClick={cloud.refresh}
+          >
+            Refresh cloud
+          </Button>
+        )
+      }
+    >
+      Couldn’t save “{attempt}”. {reason}
+    </InlineNotice>
+  );
+}
+
 export function PointsEditor({
   form,
   siblings,
   value,
   enabled,
+  cloud,
   save,
   close,
 }: {
@@ -241,10 +287,16 @@ export function PointsEditor({
   siblings: readonly Form[];
   value?: number;
   enabled: boolean;
-  save: (next?: number) => void;
+  cloud?: EditorCloud;
+  save: (next?: number) => boolean;
   close: () => void;
 }) {
   const [draft, setDraft] = useState(value?.toString() ?? "");
+  const [rejected, setRejected] = useState<string | null>(null);
+  function submit(value?: number) {
+    if (save(value)) close();
+    else setRejected(value === undefined ? "Clear record" : value + " points");
+  }
   const hint = useId();
   const valid = /^[0-9]{1,3}$/.test(draft) && Number(draft) <= 255;
   const score = valid ? Number(draft) : 0;
@@ -254,7 +306,7 @@ export function PointsEditor({
         className="grid min-w-0 grid-cols-1 gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (enabled && valid && value !== score) save(score);
+          if (enabled && valid && value !== score) submit(score);
         }}
       >
         <p>
@@ -314,17 +366,18 @@ export function PointsEditor({
           {!enabled
             ? "Own a style to edit points."
             : valid
-              ? "Saved once for this identity, across all styles."
+              ? "One value applies to all styles of this identity."
               : draft
                 ? "Enter a whole number from 0 to 255."
                 : "Enter a value or clear the record."}
         </p>
+        {rejected && <RejectedEdit cloud={cloud} attempt={rejected} />}
         <div className="flex flex-wrap justify-between gap-2">
           <Button
             type="button"
             variant="tertiary"
             disabled={!enabled || value === undefined}
-            onClick={() => save(undefined)}
+            onClick={() => submit(undefined)}
           >
             Clear record
           </Button>
@@ -345,6 +398,7 @@ export function RecordEditor({
   form,
   progress,
   close,
+  cloud,
   rank,
   stellar,
 }: {
@@ -352,14 +406,16 @@ export function RecordEditor({
   form: Form;
   progress?: FormProgress;
   close: () => void;
-  rank: (value?: number) => void;
-  stellar: (value?: boolean) => void;
+  cloud?: EditorCloud;
+  rank: (value?: number) => boolean;
+  stellar: (value?: boolean) => boolean;
 }) {
+  const [rejected, setRejected] = useState<string | null>(null);
   const rarity = field === "rarity";
   function choice(
     label: string,
     selected: boolean,
-    choose: () => void,
+    choose: () => boolean,
     disabled = false,
   ) {
     return (
@@ -369,7 +425,10 @@ export function RecordEditor({
         className="justify-between aria-pressed:border-border-deco aria-pressed:bg-selected"
         aria-pressed={selected}
         disabled={disabled || selected}
-        onClick={choose}
+        onClick={() => {
+          if (choose()) close();
+          else setRejected(label);
+        }}
       >
         {label}
         {selected && <Check size={18} />}
@@ -383,6 +442,7 @@ export function RecordEditor({
       onClose={close}
     >
       <div className="grid gap-2">
+        {rejected && <RejectedEdit cloud={cloud} attempt={rejected} />}
         {rarity ? (
           <>
             <p>
@@ -411,21 +471,20 @@ export function RecordEditor({
                 {form.stellar === false
                   ? "The catalog lists no awakening for this style."
                   : "Eligibility is not listed yet."}{" "}
-                You can keep or clear the saved record.
+                You can correct or clear your existing record.
               </p>
             ) : (
-              <>
-                {choice(
-                  progress?.owned ? "Awakened" : "Own and awaken",
-                  !!progress?.owned && progress.stellar === true,
-                  () => stellar(true),
-                )}
-                {progress?.owned &&
-                  choice("Not awakened", progress.stellar === false, () =>
-                    stellar(false),
-                  )}
-              </>
+              choice(
+                progress?.owned ? "Awakened" : "Own and awaken",
+                !!progress?.owned && progress.stellar === true,
+                () => stellar(true),
+              )
             )}
+            {progress?.owned &&
+              (form.stellar === true || progress.stellar !== undefined) &&
+              choice("Not awakened", progress.stellar === false, () =>
+                stellar(false),
+              )}
             {progress?.stellar !== undefined &&
               choice("Unrecorded", false, () => stellar())}
           </>
