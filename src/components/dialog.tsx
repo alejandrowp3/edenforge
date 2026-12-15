@@ -128,7 +128,7 @@ export function Dialog({
             if (leaving) onClose();
           }}
           className={cn(
-            "pointer-events-auto flex flex-col bg-raised shadow-ef-3",
+            "ef-sheet pointer-events-auto flex flex-col bg-raised shadow-ef-3",
             sheet ? "overflow-hidden" : "overflow-y-auto",
             hero &&
               !sheet &&

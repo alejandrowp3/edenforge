@@ -528,7 +528,7 @@ function FrontTile({
   notesOpen: boolean;
 }) {
   return (
-    <li className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
+    <li className="ef-public-seat flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <span className="relative block">
         <Crest
           slot={slot}

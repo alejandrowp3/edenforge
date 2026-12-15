@@ -41,7 +41,7 @@ export function AdminDashboard({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col lg:flex-row">
+    <div className="ef-admin flex min-h-dvh flex-col lg:flex-row">
       <a
         href="#overview"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:rounded-md focus:bg-raised focus:px-3 focus:py-2"

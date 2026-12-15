@@ -1,0 +1,110 @@
+/* Public pages receive only projected data. Decoration is independent of progress. */
+.ef-public main h1,
+.ef-sheet h2 {
+  font-family: var(--ef-font-serif);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+.ef-public main > header,
+.ef-public main > section {
+  border-top: 1px solid var(--ef-border);
+  padding-top: 16px;
+}
+.ef-public-seat {
+  padding: 8px;
+  box-shadow: 0 3px 10px var(--ef-folio-shadow);
+}
+.ef-public-seat > span:first-child {
+  border-radius: 50% 50% 3px 3px / 40% 40% 3px 3px;
+  overflow: hidden;
+  outline: 1px solid var(--ef-border-deco);
+  outline-offset: -2px;
+}
+.ef-sheet {
+  border-top: 2px solid var(--ef-border-deco);
+  box-shadow: 0 20px 65px var(--ef-overlay);
+  background: var(--ef-surface);
+}
+.ef-sheet h2 {
+  font-size: clamp(21px, 2vw, 28px);
+}
+.ef-sheet input:not([type="radio"], [type="checkbox"], [type="range"]),
+.ef-sheet textarea {
+  border-radius: var(--ef-r-sm);
+  accent-color: var(--ef-owned);
+}
+.ef-sheet button:has(> span > strong) {
+  border-inline-start: 3px solid var(--ef-border-deco);
+}
+.ef-notice {
+  border-inline-start: 3px solid var(--ef-gold);
+  box-shadow: 0 4px 18px var(--ef-overlay);
+}
+.ef-onboarding {
+  background: var(--ef-surface);
+  padding: 8px 14px;
+  border-inline-start: 2px solid var(--ef-border-deco);
+}
+.ef-admin {
+  font-variant-numeric: tabular-nums;
+  background: var(--ef-canvas);
+}
+.ef-admin header {
+  background: var(--ef-surface);
+}
+.ef-admin :is(table, button, input, select) {
+  font-family: var(--ef-font-sans);
+}
+.ef-admin table {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.ef-admin th {
+  background: var(--ef-secondary);
+  color: var(--ef-text);
+  text-align: start;
+}
+.ef-admin :is(th, td) {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--ef-border);
+}
+.ef-admin tbody tr:hover {
+  background: var(--ef-owned-tint);
+}
+.ef-admin #overview > div {
+  gap: 16px;
+}
+.ef-admin #overview section {
+  box-shadow: none;
+  border-radius: var(--ef-r-sm);
+}
+.ef-admin h2 {
+  font: 600 18px var(--ef-font-sans);
+}
+:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet) [role="alert"] {
+  border-inline-start: 3px solid var(--ef-error);
+}
+:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet) [role="tooltip"] {
+  background: var(--ef-text);
+  color: var(--ef-canvas);
+  border-radius: var(--ef-r-sm);
+  padding: 6px 10px;
+}
+:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet, .ef-onboarding) button.isolate {
+  border-radius: 6px;
+  background: var(--ef-primary-top);
+}
+:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet, .ef-onboarding)
+  button.isolate
+  > .clip-bevel {
+  display: none;
+}
+@media (width<40rem) {
+  .ef-sheet :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .ef-public-seat {
+    padding: 4px;
+  }
+}

@@ -247,6 +247,7 @@ export function FormCard({
   );
 }
 
+let pendingReflection: number | undefined;
 // Only the pointed print receives coordinates. CSS owns the transient layers.
 function reflect(event: React.PointerEvent<HTMLElement>) {
   if (
@@ -256,9 +257,15 @@ function reflect(event: React.PointerEvent<HTMLElement>) {
   )
     return;
   const tile = event.currentTarget;
-  const bounds = tile.getBoundingClientRect();
-  tile.style.setProperty("--glint-x", event.clientX - bounds.left + "px");
-  tile.style.setProperty("--glint-y", event.clientY - bounds.top + "px");
+  const { clientX, clientY } = event;
+  if (pendingReflection !== undefined) cancelAnimationFrame(pendingReflection);
+  pendingReflection = requestAnimationFrame(() => {
+    pendingReflection = undefined;
+    if (!tile.isConnected || !tile.matches(":hover")) return;
+    const bounds = tile.getBoundingClientRect();
+    tile.style.setProperty("--glint-x", clientX - bounds.left + "px");
+    tile.style.setProperty("--glint-y", clientY - bounds.top + "px");
+  });
 }
 export function PortraitTile({
   form,

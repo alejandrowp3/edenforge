@@ -386,6 +386,7 @@ export function CollectionScreen({
       const id = toastId.current;
       setToast({
         id,
+        pending: Boolean(change?.completion),
         message: change?.completion ? "Saving changes to cloud…" : message,
         action:
           change && undo
@@ -394,7 +395,11 @@ export function CollectionScreen({
                 run: async () => {
                   const undoId = ++toastId.current;
                   if (confirmedCollection)
-                    setToast({ id: undoId, message: "Saving Undo to cloud…" });
+                    setToast({
+                      id: undoId,
+                      pending: true,
+                      message: "Saving Undo to cloud…",
+                    });
                   const result = await undo(change);
                   if (toastId.current !== undoId) return;
                   setToast(
@@ -419,7 +424,7 @@ export function CollectionScreen({
           current?.id !== id
             ? current
             : saved
-              ? { ...current, message }
+              ? { ...current, pending: false, message }
               : {
                   id,
                   tone: "error",
@@ -432,7 +437,7 @@ export function CollectionScreen({
     [undo, confirmedCollection],
   );
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.pending) return;
     const timer = window.setTimeout(
       () => setToast(null),
       toast.action ? 9000 : 5000,
@@ -850,7 +855,7 @@ export function CollectionScreen({
         )}
 
         {emptyCodex && (
-          <section className="flex flex-wrap items-center justify-between gap-1 text-sm text-text-2">
+          <section className="ef-onboarding flex flex-wrap items-center justify-between gap-1 text-sm text-text-2">
             <p>
               Use + to record ownership. Open a portrait to see progression.
             </p>

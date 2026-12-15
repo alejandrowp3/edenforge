@@ -150,7 +150,7 @@ export function Page({
   return (
     <div
       data-public-state={state}
-      className="flex min-h-dvh flex-col ef-canvas text-text"
+      className="flex min-h-dvh flex-col ef-edition ef-public text-text"
     >
       <Header action={action} />
       {children}

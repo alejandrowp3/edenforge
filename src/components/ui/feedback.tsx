@@ -94,6 +94,7 @@ export function InlineNotice({
 export type ToastMessage = {
   id: number;
   message: string;
+  pending?: boolean;
   tone?: "success" | "error";
   action?: { label: string; run: () => void };
 };
@@ -122,7 +123,7 @@ export function ToastRegion({
             exit={{ opacity: 0, y: reduced ? 0 : 8 }}
             transition={t(reduced).toast}
             className={cn(
-              "pointer-events-auto flex max-w-full items-center gap-3 rounded-md py-2 pl-4 pr-2 font-sans text-[14px] font-medium shadow-ef-3",
+              "ef-notice pointer-events-auto flex max-w-full items-center gap-3 rounded-md py-2 pl-4 pr-2 font-sans text-[14px] font-medium shadow-ef-3",
               toast.tone === "error"
                 ? "bg-error text-on-error"
                 : "bg-text text-canvas",
@@ -135,7 +136,7 @@ export function ToastRegion({
               <button
                 type="button"
                 onClick={() => toast.action?.run()}
-                className="flex h-9 shrink-0 items-center rounded-sm px-2.5 font-semibold text-gold hover:bg-white/10"
+                className="flex h-9 shrink-0 items-center rounded-sm px-2.5 font-semibold text-canvas underline underline-offset-4 hover:bg-white/10"
               >
                 {toast.action.label}
               </button>
