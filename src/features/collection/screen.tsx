@@ -1038,10 +1038,7 @@ export function CollectionScreen({
                     )}
                     <ul className={portraitGrid}>
                       {section.items.map((form) => (
-                        <li
-                          key={form.id}
-                          className="[contain-intrinsic-size:auto_170px] [content-visibility:auto]"
-                        >
+                        <li key={form.id}>
                           <PortraitTile
                             form={form}
                             progress={progressFor(collection, form.id)}
