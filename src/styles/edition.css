@@ -423,11 +423,12 @@
 .ef-plate {
   position: sticky;
   top: 78px;
+  max-height: calc(100dvh - 156px);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 22px 28px;
+  padding: 17px 28px;
   background: var(--ef-surface);
   outline: 1px solid var(--ef-border);
   outline-offset: -8px;
@@ -439,7 +440,7 @@
   padding: 0 14px;
 }
 .ef-engraving {
-  width: min(80%, 39vh);
+  width: min(76%, 35vh);
   aspect-ratio: 1;
   border: 1px solid var(--ef-border-deco);
   border-radius: 50%;
@@ -567,32 +568,50 @@
 .ef-engraving {
   position: relative;
 }
-.ef-engraving:before,
-.ef-engraving:after {
-  content: "";
+.ef-laurel {
   position: absolute;
   bottom: -12%;
-  left: -12%;
-  width: 15%;
-  height: 55%;
-  transform: rotate(-26deg);
-  border-radius: 50%;
-  border-left: 1px solid var(--ef-border-deco);
-  background: repeating-linear-gradient(
-    50deg,
-    transparent 0 11px,
-    var(--ef-border-deco) 12px,
-    transparent 13px
-  );
-  opacity: 0.4;
+  width: 29%;
+  color: var(--ef-border-deco);
+  opacity: 0.36;
 }
-.ef-engraving:after {
-  left: auto;
-  right: -12%;
-  transform: scaleX(-1) rotate(-26deg);
+.ef-laurel.left {
+  left: -19%;
+}
+.ef-laurel.right {
+  right: -19%;
+  transform: scaleX(-1);
+}
+.ef-engraving .ef-stage {
+  overflow: visible;
+  background:
+    repeating-radial-gradient(
+      circle,
+      transparent 0 6px,
+      color-mix(in srgb, var(--element) 48%, transparent) 7px,
+      transparent 8px
+    ),
+    radial-gradient(
+      var(--ef-surface),
+      color-mix(in srgb, var(--element) 12%, var(--ef-surface))
+    );
+}
+.ef-engraving img {
+  scale: 1.22;
+}
+.ef-rail {
+  display: none;
+}
+@media (width>=80rem) and (height>=46rem) {
+  .ef-rail {
+    display: block;
+    position: fixed;
+    right: 6px;
+    top: 150px;
+  }
 }
 .ef-plate {
-  overflow: hidden;
+  overflow: auto;
 }
 .ef-entry,
 .ef-print {
@@ -760,5 +779,35 @@
       transform: translateX(80%);
       opacity: 0;
     }
+  }
+}
+
+.ef-plate > * {
+  flex-shrink: 0;
+}
+.ef-caption > span {
+  min-width: 0;
+}
+.ef-selection img {
+  object-fit: contain;
+}
+.ef-engraving .ef-stage > span:nth-last-child(2),
+.ef-illustration .ef-stage > span:nth-last-child(2) {
+  display: none;
+}
+
+@media (width < 70rem) {
+  .ef-destination {
+    font-size: 14px;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+}
+@media (width < 40rem) {
+  .ef-index {
+    gap: 5px;
+  }
+  .ef-toolbar .ef-status {
+    display: grid;
   }
 }

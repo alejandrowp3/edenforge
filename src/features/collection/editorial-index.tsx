@@ -119,7 +119,14 @@ export function EditorialIndex({
                     className="size-14 rounded-full"
                   />
                   <span className="min-w-0">
-                    <span className="font-serif text-lg">{f.name}</span>
+                    <span className="font-serif text-lg">
+                      {f.name}
+                      {f.style.startsWith("AC") && (
+                        <span className="ml-1 font-sans text-[11px] uppercase tracking-widest text-gold-ink">
+                          Alter
+                        </span>
+                      )}
+                    </span>
                     <small className="block text-[13px]">
                       {f.alias ?? styleLabels[f.style]}
                     </small>
@@ -161,6 +168,26 @@ export function EditorialIndex({
             {element(active)}
           </div>
           <div className="ef-engraving" data-art={active.id}>
+            {["left", "right"].map((side) => (
+              <svg
+                key={side}
+                aria-hidden="true"
+                viewBox="0 0 90 240"
+                className={"ef-laurel " + side}
+                fill="none"
+                stroke="currentColor"
+              >
+                <path d="M85 236Q13 149 12 6" />
+                {Array.from({ length: 10 }, (_, i) => (
+                  <g
+                    key={i}
+                    transform={`translate(${13 + i * i * 0.62} ${42 + i * 19}) rotate(${-i * 3.6})`}
+                  >
+                    <path d="M0 0Q-18 -11 -12 -33Q-1 -16 0 0 M0 0Q2 -23 19 -31Q15 -11 0 0" />
+                  </g>
+                ))}
+              </svg>
+            ))}
             <PortraitArt
               key={active.id}
               name={active.name}
@@ -181,7 +208,8 @@ export function EditorialIndex({
           </h2>
           <div className="flex items-center gap-3 text-text-2">
             {active.alias ?? styleLabels[active.style]}{" "}
-            {active.weapon && weaponName(active.weapon)} {attunement(active)}
+            {active.weapon && <span>· {weaponName(active.weapon)} ·</span>}{" "}
+            {attunement(active)}
           </div>
           <div className="flex flex-wrap justify-center">
             {siblings.map((f) => (

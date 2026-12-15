@@ -33,6 +33,7 @@ import {
   type FormActions,
 } from "../../components/codex/forms";
 import {
+  AlphabetRail,
   CompletionSummary,
   LetterSheet,
   ViewSwitcher,
@@ -595,11 +596,12 @@ export function CollectionScreen({
       frame = requestAnimationFrame(() => {
         frame = 0;
         const top = main.getBoundingClientRect().top;
+        const threshold = toolbarHeight() + 12;
         let found: string | null = null;
         for (const section of main.querySelectorAll<HTMLElement>(
           "[data-sec]",
         )) {
-          if (section.getBoundingClientRect().top - top <= toolbarHeight() + 12)
+          if (section.getBoundingClientRect().top - top <= threshold)
             found = section.dataset.sec ?? null;
         }
         if (found) setCurrent(found);
@@ -638,7 +640,7 @@ export function CollectionScreen({
       />
     );
 
-  const filterBody = (overlay: boolean) => (
+  const filterBody = (
     <FilterPanelBody
       filters={filters}
       onChange={patchFilters}
@@ -647,7 +649,7 @@ export function CollectionScreen({
       showAwakening={showAwakening}
       density={view === "codex" ? effectiveDensity : undefined}
       onDensity={(next) => changeView(() => setDensity(next))}
-      overlay={overlay}
+      overlay
       onClose={() => setSheet(null)}
       onClear={clearFilters}
       clearDisabled={chips.length === 0}
@@ -783,7 +785,9 @@ export function CollectionScreen({
           <button
             className="ef-counts"
             type="button"
-            aria-label="Collection progress"
+            title="Collection progress and element medals"
+            aria-haspopup="dialog"
+            aria-label={`Collection progress · ${stats.owned} of ${forms.length} forms owned`}
             onClick={() => setSheet("progress")}
           >
             <span>
@@ -875,25 +879,23 @@ export function CollectionScreen({
             onChange={(search) => patchFilters({ search })}
             className="min-w-0 flex-1"
           />
-          {
-            <SegmentedControl
-              label="Ownership"
-              value={filters.status}
-              height={38}
-              onChange={(status) => patchFilters({ status })}
-              options={[
-                { value: "all", label: "All", count: counts.all },
-                { value: "owned", label: "Owned", count: counts.owned },
-                { value: "missing", label: "Missing", count: counts.missing },
-              ]}
-              className="ef-status"
-            />
-          }
+          <SegmentedControl
+            label="Ownership"
+            value={filters.status}
+            height={38}
+            onChange={(status) => patchFilters({ status })}
+            options={[
+              { value: "all", label: "All", count: counts.all },
+              { value: "owned", label: "Owned", count: counts.owned },
+              { value: "missing", label: "Missing", count: counts.missing },
+            ]}
+            className="ef-status"
+          />
           <button
             type="button"
             aria-label={`Filters${activeCount ? `, ${activeCount} active` : ""}`}
             aria-expanded={sheet === "filters"}
-            aria-haspopup={"dialog"}
+            aria-haspopup="dialog"
             onClick={() => setSheet("filters")}
             className="relative flex h-11 min-w-11 flex-none items-center justify-center gap-2 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-semibold text-text transition-colors duration-fast hover:bg-secondary"
           >
@@ -921,49 +923,45 @@ export function CollectionScreen({
           onClear={clearFilters}
         />
 
-        {
-          <div className="ef-index">
-            <span
-              role="status"
-              aria-live="polite"
-              className="font-sans text-[13px] font-medium text-text-3"
+        <div className="ef-index">
+          <span
+            role="status"
+            aria-live="polite"
+            className="font-sans text-[13px] font-medium text-text-3"
+          >
+            {resultLabel}
+          </span>
+          {byName && visible.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSheet("letters")}
+              aria-label="Jump to letter"
             >
-              {resultLabel}
-            </span>
-            {byName && visible.length > 0 && (
+              A–Z
+            </button>
+          )}
+          {variant === "mine" &&
+            markOwned &&
+            narrowed &&
+            missingShown.length > 0 &&
+            medium && (
               <button
                 type="button"
-                onClick={() => setSheet("letters")}
-                aria-label="Jump to letter"
+                disabled={searchStale}
+                onClick={() => {
+                  const change = markOwned(missingShown.map((form) => form.id));
+                  if (change)
+                    announce(
+                      `${count(missingShown.length, "form")} recorded.`,
+                      change,
+                    );
+                }}
+                className="h-8 rounded-sm px-2.5 font-sans text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
               >
-                A–Z
+                Mark all shown as owned
               </button>
             )}
-            {variant === "mine" &&
-              markOwned &&
-              narrowed &&
-              missingShown.length > 0 &&
-              medium && (
-                <button
-                  type="button"
-                  disabled={searchStale}
-                  onClick={() => {
-                    const change = markOwned(
-                      missingShown.map((form) => form.id),
-                    );
-                    if (change)
-                      announce(
-                        `${count(missingShown.length, "form")} recorded.`,
-                        change,
-                      );
-                  }}
-                  className="h-8 rounded-sm px-2.5 font-sans text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
-                >
-                  Mark all shown as owned
-                </button>
-              )}
-          </div>
-        }
+        </div>
 
         <div className={collectionRosterRow}>
           <div
@@ -1046,41 +1044,52 @@ export function CollectionScreen({
                 </section>
               ))
             ) : (
-              gridSections.map((section) => (
-                <section
-                  key={section.letter || "all"}
-                  data-sec={section.letter}
-                  id={letterId(section.letter)}
-                  tabIndex={-1}
-                  className={collectionSection}
-                >
-                  <ul className="ef-gallery">
-                    {section.items.map((form) => (
-                      <li key={form.id}>
-                        <PortraitTile
-                          form={form}
-                          progress={
-                            showAwakening
-                              ? progressFor(collection, form.id)
-                              : { owned: ownedId(form.id) }
+              <ul className="ef-gallery">
+                {gridSections.map((section) =>
+                  section.items.map((form, i) => (
+                    <li
+                      key={form.id}
+                      {...(i === 0
+                        ? {
+                            "data-sec": section.letter,
+                            id: letterId(section.letter),
+                            tabIndex: -1,
                           }
-                          portraitSrc={portraitFor(form, "card")}
-                          fallbackSrc={portraitFor(form)}
-                          confirmed={
-                            showAwakening &&
-                            progressFor(backup, form.id)?.stellar === true &&
-                            progressFor(backup, form.id)?.owned === true
-                          }
-                          actions={actions}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
+                        : {})}
+                    >
+                      <PortraitTile
+                        form={form}
+                        progress={
+                          showAwakening
+                            ? progressFor(collection, form.id)
+                            : { owned: ownedId(form.id) }
+                        }
+                        portraitSrc={portraitFor(form, "card")}
+                        fallbackSrc={portraitFor(form)}
+                        confirmed={
+                          showAwakening &&
+                          progressFor(backup, form.id)?.stellar === true &&
+                          progressFor(backup, form.id)?.owned === true
+                        }
+                        actions={actions}
+                      />
+                    </li>
+                  )),
+                )}
+              </ul>
             )}
           </div>
         </div>
+        {stuck && byName && visible.length > 0 && (
+          <div className="ef-rail">
+            <AlphabetRail
+              top={0}
+              available={letters}
+              current={current}
+              onJump={jump}
+            />
+          </div>
+        )}
         <Credits catalog={catalog} />
       </div>
 
@@ -1101,7 +1110,7 @@ export function CollectionScreen({
           placement={medium ? "right" : "bottom"}
           onClose={() => setSheet(null)}
         >
-          {filterBody(true)}
+          {filterBody}
         </Dialog>
       )}
       {sheet === "io" && (

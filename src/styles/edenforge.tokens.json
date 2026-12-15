@@ -390,303 +390,143 @@
     "display": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        34,
-        1.05,
-        "-0.01em"
-      ],
-      "desktop": [
-        44,
-        1.02,
-        "-0.015em"
-      ],
+      "mobile": [34, 1.05, "-0.01em"],
+      "desktop": [44, 1.02, "-0.015em"],
       "use": "Shared-collection owner name, marketing/empty hero only"
     },
     "h1": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        26,
-        1.1,
-        "-0.005em"
-      ],
-      "desktop": [
-        34,
-        1.08,
-        "-0.01em"
-      ],
+      "mobile": [26, 1.1, "-0.005em"],
+      "desktop": [34, 1.08, "-0.01em"],
       "use": "Page title (My Collection)"
     },
     "h2": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        20,
-        1.2,
-        "0"
-      ],
-      "desktop": [
-        24,
-        1.2,
-        "0"
-      ],
+      "mobile": [20, 1.2, "0"],
+      "desktop": [24, 1.2, "0"],
       "use": "Section heading, dialog title"
     },
     "h3": {
       "family": "sans",
       "weight": 600,
-      "mobile": [
-        15,
-        1.3,
-        "0"
-      ],
-      "desktop": [
-        15,
-        1.3,
-        "0"
-      ],
+      "mobile": [15, 1.3, "0"],
+      "desktop": [15, 1.3, "0"],
       "use": "Panel/group heading inside cards"
     },
     "name-lg": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        20,
-        1.15,
-        "0"
-      ],
-      "desktop": [
-        22,
-        1.15,
-        "0"
-      ],
+      "mobile": [20, 1.15, "0"],
+      "desktop": [22, 1.15, "0"],
       "use": "Character name, comfortable record"
     },
     "name-md": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        17,
-        1.2,
-        "0"
-      ],
-      "desktop": [
-        17,
-        1.2,
-        "0"
-      ],
+      "mobile": [17, 1.2, "0"],
+      "desktop": [17, 1.2, "0"],
       "use": "Character name, compact record"
     },
     "name-sm": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        13.5,
-        1.15,
-        "0"
-      ],
-      "desktop": [
-        14.5,
-        1.15,
-        "0"
-      ],
+      "mobile": [13.5, 1.15, "0"],
+      "desktop": [14.5, 1.15, "0"],
       "use": "Character name, portrait grid plate"
     },
     "alias": {
       "family": "sans",
       "weight": 500,
-      "mobile": [
-        13.5,
-        1.25,
-        "0.01em"
-      ],
-      "desktop": [
-        14,
-        1.25,
-        "0.01em"
-      ],
+      "mobile": [13.5, 1.25, "0.01em"],
+      "desktop": [14, 1.25, "0.01em"],
       "use": "Alter name. Marcellus has no italic, so aliases use Source Sans 3 Medium in gold ink."
     },
     "letter": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        24,
-        1,
-        "0"
-      ],
-      "desktop": [
-        28,
-        1,
-        "0"
-      ],
+      "mobile": [24, 1, "0"],
+      "desktop": [28, 1, "0"],
       "use": "Alphabetical section letter (gold-ink)"
     },
     "stat": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        28,
-        1,
-        "-0.01em"
-      ],
-      "desktop": [
-        36,
-        1,
-        "-0.01em"
-      ],
+      "mobile": [28, 1, "-0.01em"],
+      "desktop": [36, 1, "-0.01em"],
       "numeric": "tabular-nums lining-nums",
       "use": "Progression statistics"
     },
     "body": {
       "family": "sans",
       "weight": 400,
-      "mobile": [
-        15,
-        1.5,
-        "0"
-      ],
-      "desktop": [
-        15,
-        1.5,
-        "0"
-      ],
+      "mobile": [15, 1.5, "0"],
+      "desktop": [15, 1.5, "0"],
       "use": "Body copy, notices"
     },
     "body-serif": {
       "family": "serif",
       "weight": 400,
-      "mobile": [
-        16,
-        1.5,
-        "0"
-      ],
-      "desktop": [
-        17,
-        1.5,
-        "0"
-      ],
+      "mobile": [16, 1.5, "0"],
+      "desktop": [17, 1.5, "0"],
       "use": "Important dialog body, empty-state copy"
     },
     "small": {
       "family": "sans",
       "weight": 400,
-      "mobile": [
-        13,
-        1.4,
-        "0"
-      ],
-      "desktop": [
-        13,
-        1.4,
-        "0"
-      ],
+      "mobile": [13, 1.4, "0"],
+      "desktop": [13, 1.4, "0"],
       "use": "Secondary copy, helper text"
     },
     "meta": {
       "family": "sans",
       "weight": 500,
-      "mobile": [
-        12.5,
-        1.3,
-        "0.01em"
-      ],
-      "desktop": [
-        12.5,
-        1.3,
-        "0.01em"
-      ],
+      "mobile": [12.5, 1.3, "0.01em"],
+      "desktop": [12.5, 1.3, "0.01em"],
       "use": "Element and weapon metadata, counts"
     },
     "label": {
       "family": "sans",
       "weight": 600,
-      "mobile": [
-        13,
-        1,
-        "0.02em"
-      ],
-      "desktop": [
-        13,
-        1,
-        "0.02em"
-      ],
+      "mobile": [13, 1, "0.02em"],
+      "desktop": [13, 1, "0.02em"],
       "use": "Chips, segmented, form labels"
     },
     "eyebrow": {
       "family": "sans",
       "weight": 600,
-      "mobile": [
-        11,
-        1,
-        "0.14em"
-      ],
-      "desktop": [
-        11.5,
-        1,
-        "0.14em"
-      ],
+      "mobile": [11, 1, "0.14em"],
+      "desktop": [11.5, 1, "0.14em"],
       "transform": "uppercase",
       "use": "Eyebrows above titles (gold-ink)"
     },
     "caption": {
       "family": "sans",
       "weight": 500,
-      "mobile": [
-        11.5,
-        1.35,
-        "0.01em"
-      ],
-      "desktop": [
-        11.5,
-        1.35,
-        "0.01em"
-      ],
+      "mobile": [11.5, 1.35, "0.01em"],
+      "desktop": [11.5, 1.35, "0.01em"],
       "use": "Captions, legal, sample-data labels"
     },
     "badge": {
       "family": "sans",
       "weight": 700,
-      "mobile": [
-        10.5,
-        1,
-        "0.04em"
-      ],
-      "desktop": [
-        10.5,
-        1,
-        "0.04em"
-      ],
+      "mobile": [10.5, 1, "0.04em"],
+      "desktop": [10.5, 1, "0.04em"],
       "use": "Style badges NS/AS/ES (never below 10.5px)"
     },
     "button-primary": {
       "family": "sans",
       "weight": 600,
-      "mobile": [
-        15,
-        1,
-        "0.005em"
-      ],
-      "desktop": [
-        15,
-        1,
-        "0.005em"
-      ],
+      "mobile": [15, 1, "0.005em"],
+      "desktop": [15, 1, "0.005em"],
       "use": "Primary buttons"
     },
     "button": {
       "family": "sans",
       "weight": 500,
-      "mobile": [
-        15,
-        1,
-        "0.005em"
-      ],
-      "desktop": [
-        15,
-        1,
-        "0.005em"
-      ],
+      "mobile": [15, 1, "0.005em"],
+      "desktop": [15, 1, "0.005em"],
       "use": "Secondary / tertiary / icon-label buttons"
     }
   },
@@ -758,64 +598,39 @@
       "burst": {
         "owned": {
           "n": 9,
-          "colors": [
-            "#2F6F72",
-            "#7FC6C9",
-            "#C9A55E"
-          ],
+          "colors": ["#2F6F72", "#7FC6C9", "#C9A55E"],
           "dist": 44,
           "size": 5
         },
         "awaken": {
           "n": 9,
-          "colors": [
-            "#F3DE9F",
-            "#C9A55E",
-            "#FFF6DA",
-            "#E3CB8F"
-          ],
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA", "#E3CB8F"],
           "dist": 130,
           "size": 10,
           "star": true
         },
         "awakenTap": {
           "n": 5,
-          "colors": [
-            "#F3DE9F",
-            "#C9A55E"
-          ],
+          "colors": ["#F3DE9F", "#C9A55E"],
           "dist": 30,
           "size": 5
         },
         "tileStar": {
           "n": 12,
-          "colors": [
-            "#F3DE9F",
-            "#C9A55E",
-            "#FFF6DA"
-          ],
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA"],
           "dist": 54,
           "size": 8,
           "star": true
         },
         "seat": {
           "n": 10,
-          "colors": [
-            "#F3DE9F",
-            "#C9A55E",
-            "#FFF6DA"
-          ],
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA"],
           "dist": 70,
           "size": 6
         },
         "publish": {
           "n": 14,
-          "colors": [
-            "#F3DE9F",
-            "#C9A55E",
-            "#FFF6DA",
-            "#7FC6C9"
-          ],
+          "colors": ["#F3DE9F", "#C9A55E", "#FFF6DA", "#7FC6C9"],
           "dist": 90,
           "size": 9,
           "star": true

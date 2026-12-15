@@ -384,10 +384,12 @@ export function PortraitTile({
               unconfirmed={availability !== "available"}
               label={"Stellar Awakening for " + label}
               onToggle={(event) => {
-                if (actions.onAwaken(form.id, !awakened) && !awakened) {
+                if (!actions.onAwaken(form.id, !awakened)) return false;
+                if (!awakened) {
                   const [x, y] = pointOf(event);
                   burst(x, y, bursts.tileStar);
                 }
+                return true;
               }}
             />
           )}
@@ -408,7 +410,7 @@ function TileStar({
   unknown: boolean;
   unconfirmed: boolean;
   label: string;
-  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => boolean;
 }) {
   const [presses, press] = usePress();
   return (
@@ -419,8 +421,7 @@ function TileStar({
       }
       aria-pressed={awakened}
       onClick={(event) => {
-        press();
-        onToggle(event);
+        if (onToggle(event)) press();
       }}
       className="grid size-11 place-items-center"
     >
