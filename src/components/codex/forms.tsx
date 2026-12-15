@@ -359,7 +359,7 @@ export function PortraitTile({
   return (
     <div
       className={cn(
-        "ef-lift relative flex min-w-0 flex-col rounded-lg p-[1.5px] shadow-ef-2",
+        "ef-lift relative flex min-w-0 flex-col rounded-lg p-[1.5px] shadow-ef-2 motion-reduce:!transition-none",
         awakened && availability === "available"
           ? "bg-[linear-gradient(140deg,#F6E7B4_0%,#C9A55E_26%,#FFF4D2_48%,#B08A42_72%,#EBD28F_100%)] shadow-[0_0_18px_rgba(227,203,143,.55)]"
           : owned
@@ -381,8 +381,8 @@ export function PortraitTile({
           }}
         />
       )}
-      {/* One clipping container inside the 1.5px frame: radius 12px - 1.5px keeps all four corners concentric. */}
-      <div className="relative flex min-w-0 flex-col overflow-hidden rounded-[calc(var(--ef-r-lg)-1.5px)] bg-surface">
+      {/* Keep paint containment inside the frame so lift, shadows, and halos can extend beyond it. */}
+      <div className="relative flex min-w-0 flex-col overflow-hidden rounded-[calc(var(--ef-r-lg)-1.5px)] bg-surface [contain-intrinsic-size:auto_170px] [content-visibility:auto]">
         {actions.readOnly ? (
           <div
             role="img"
