@@ -49,7 +49,13 @@ test("awakening an unowned form is one atomic, undoable change that keeps unrela
   const store = await readyStore();
   const { awaken, undo, update, toggle } = store.getState();
   toggle("amy");
-  update("amy", "amy", { rarity: 4 }, 12);
+  update({ kind: "details", id: "amy", patch: { rarity: 4 } });
+  update({
+    kind: "points",
+    identityId: "amy",
+    siblings: [{ id: "amy", identityId: "amy" }],
+    points: 12,
+  });
   toggle("amy"); // remove ownership: rarity and points must survive
   assert.deepEqual(progressFor(store.getState().collection, "amy"), {
     owned: false,
@@ -86,13 +92,25 @@ test("undo restores every touched field, refuses when the record changed, and ne
   const state = store.getState();
   state.toggle("a");
   state.toggle("b");
-  const edit = state.update("a", "ida", { rarity: 5, stellar: true }, 30)!;
+  const edit = state.update({
+    kind: "details",
+    id: "a",
+    patch: { rarity: 5, stellar: true },
+  })!;
+  const points = state.update({
+    kind: "points",
+    identityId: "ida",
+    siblings: [{ id: "a", identityId: "ida" }],
+    points: 30,
+  })!;
   assert.equal(store.getState().collection.points.ida, 30);
   state.toggle("b"); // unrelated edit after the change
   assert.equal(state.undo(edit), "undone");
   assert.deepEqual(progressFor(store.getState().collection, "a"), {
     owned: true,
   });
+  assert.equal(store.getState().collection.points.ida, 30);
+  assert.equal(state.undo(points), "undone");
   assert.equal(store.getState().collection.points.ida, undefined);
   assert.equal(progressFor(store.getState().collection, "b"), undefined);
 

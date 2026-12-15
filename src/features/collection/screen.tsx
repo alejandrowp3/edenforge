@@ -49,6 +49,7 @@ import { renditionSource, type ArtworkVariant } from "../catalog/portrait";
 import {
   groupIdentities,
   byLowestCompletion,
+  isAlter,
   identityLookup,
   sectionByLetter,
   type Identity,
@@ -64,7 +65,6 @@ import {
 import {
   Credits,
   ImportExportDialog,
-  ProgressRecord,
   ReplaceDialog,
   ShareDialog,
 } from "./dialogs";
@@ -77,7 +77,6 @@ import {
   readCollection,
   type Change,
   type Collection,
-  type FormProgress,
 } from "./model";
 import { usePreferences } from "./preferences";
 import { CollectionLoading } from "./loading";
@@ -108,8 +107,12 @@ import {
   HostedShareDialog,
   type HostedShareProps,
 } from "./hosted-share-dialog";
+import type { DetailEdit } from "./edits";
 import type { SharePrivacy } from "./hosted-share";
+import type { EditorCloud } from "./progression";
 
+// Guest commits locally. Cloud also exposes the outcome of its optimistic change.
+type AcceptedChange = Change & { completion?: Promise<boolean> };
 type UndoResult = "undone" | "conflict" | "unavailable";
 type Props = {
   /** mine: editable. preview: read-only view of your own snapshot. shared: someone else's snapshot from a link. */
@@ -117,17 +120,13 @@ type Props = {
   catalog: Catalog;
   collection: Collection;
   confirmedCollection?: Collection;
+  editorCloud?: EditorCloud;
   issue?: string | null;
   recoveryRequired?: boolean;
-  toggle?: (id: string) => Change | null;
-  awaken?: (id: string, awakened: boolean) => Change | null;
-  markOwned?: (ids: string[]) => Change | null;
-  update?: (
-    id: string,
-    identityId: string,
-    patch: Partial<FormProgress>,
-    points: number | undefined,
-  ) => Change | null;
+  toggle?: (id: string) => AcceptedChange | null;
+  awaken?: (id: string, awakened: boolean) => AcceptedChange | null;
+  markOwned?: (ids: string[]) => AcceptedChange | null;
+  update?: (edit: DetailEdit) => AcceptedChange | null;
   undo?: (change: Change) => UndoResult | Promise<UndoResult>;
   replace?: (
     collection: Collection,
@@ -153,6 +152,7 @@ export function CollectionScreen({
   catalog,
   collection,
   confirmedCollection,
+  editorCloud,
   issue,
   recoveryRequired = false,
   toggle,
@@ -174,7 +174,7 @@ export function CollectionScreen({
   refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
-  const showAwakening = variant !== "shared" || sharedPrivacy?.stellar === true;
+  const showAwakening = variant === "mine" || sharedPrivacy?.stellar === true;
   const reduced = useReducedMotion() ?? false;
   const large = useIsLarge();
   const medium = useIsMedium();
@@ -219,6 +219,13 @@ export function CollectionScreen({
   const searchStale = deferredSearch !== filters.search;
   const term = deferredSearch.trim().toLocaleLowerCase("en");
   const identities = useMemo(() => groupIdentities(forms), [forms]);
+  // The counterpart is only a navigation shortcut. Progress never uses the display name.
+  const counterparts = details
+    ? identities.filter(
+        (identity) =>
+          identity.name === details.name && identity.alter !== isAlter(details),
+      )
+    : [];
   const catalogIndex = useMemo(
     () => new Map(forms.map((form, index) => [form.id, index])),
     [forms],
@@ -382,12 +389,12 @@ export function CollectionScreen({
   };
 
   const announce = useCallback(
-    (message: string, change?: Change | null) => {
+    (message: string, change?: AcceptedChange | null) => {
       toastId.current += 1;
       const id = toastId.current;
       setToast({
         id,
-        message,
+        message: change?.completion ? "Saving changes to cloud…" : message,
         action:
           change && undo
             ? {
@@ -413,6 +420,21 @@ export function CollectionScreen({
                 },
               }
             : undefined,
+      });
+      void change?.completion?.then((saved) => {
+        // A newer edit, undo or dismissal takes precedence over a late response.
+        setToast((current) =>
+          current?.id !== id
+            ? current
+            : saved
+              ? { ...current, message }
+              : {
+                  id,
+                  tone: "error",
+                  message:
+                    "Cloud save not confirmed. Review your collection before trying again.",
+                },
+        );
       });
     },
     [undo, confirmedCollection],
@@ -449,7 +471,7 @@ export function CollectionScreen({
   const onAwaken = useCallback(
     (id: string, awakened: boolean) => {
       const change = awaken?.(id, awakened);
-      if (!change) return;
+      if (!change) return false;
       announce(
         !awakened
           ? `Awakening cleared · ${nameOf(id)}`
@@ -458,6 +480,7 @@ export function CollectionScreen({
             : `Recorded and awakened · ${nameOf(id)}`,
         change,
       );
+      return true;
     },
     [awaken, announce, nameOf],
   );
@@ -1129,6 +1152,9 @@ export function CollectionScreen({
         <CharacterDetail
           key="detail"
           form={details}
+          counterpart={
+            counterparts.length === 1 ? counterparts[0].forms[0] : undefined
+          }
           siblings={
             identities.find((identity) => identity.id === details.identityId)
               ?.forms ?? [details]
@@ -1146,7 +1172,11 @@ export function CollectionScreen({
           position={(() => {
             const ids = trail?.ids ?? [];
             const at = ids.indexOf(details.id);
-            return at < 0 ? "" : `${at + 1} of ${ids.length}`;
+            return at < 0
+              ? ""
+              : [at + 1, ids.length]
+                  .map((n) => String(n).padStart(2, "0"))
+                  .join(" / ");
           })()}
           canStep={
             (trail?.ids.length ?? 0) > 1 &&
@@ -1163,32 +1193,28 @@ export function CollectionScreen({
                   ids[(at + direction + ids.length) % ids.length],
                 ) ?? -1
               ];
-            if (next) void transition(() => setDetails(next));
+            if (next) setDetails(next);
           }}
-          onPick={(form) => void transition(() => setDetails(form))}
-          record={
-            <ProgressRecord
-              key={details.id}
-              form={details}
-              progress={progressFor(collection, details.id)}
-              points={pointsFor(collection, details.identityId)}
-              shared={variant === "shared"}
-              sharedPrivacy={sharedPrivacy}
-              onSave={
-                update
-                  ? (patch, value) => {
-                      const change = update(
-                        details.id,
-                        details.identityId,
-                        patch,
-                        value,
-                      );
-                      if (confirmedCollection && !change) return;
-                      announce("Progression updated.", change);
-                    }
-                  : undefined
-              }
-            />
+          onPick={setDetails}
+          provenance={catalog.provenance}
+          points={pointsFor(collection, details.identityId)}
+          shared={variant === "shared"}
+          privacy={sharedPrivacy}
+          editorCloud={editorCloud}
+          onUpdate={
+            update
+              ? (edit) => {
+                  const change = update(edit);
+                  if (change)
+                    announce(
+                      edit.kind === "points"
+                        ? "Points updated."
+                        : "Progression updated.",
+                      change,
+                    );
+                  return !!change;
+                }
+              : undefined
           }
         />
       )}

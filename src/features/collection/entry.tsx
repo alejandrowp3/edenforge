@@ -13,7 +13,7 @@ import { Cloud, Link2Off, RefreshCw } from "lucide-react";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
-import { decodeShare } from "./share";
+import { decodeShare, snapshotOf } from "./share";
 import { storageKey, type Collection } from "./model";
 import {
   hostedPrefix,
@@ -27,7 +27,6 @@ import { CollectionScreen } from "./screen";
 import { CollectionLoading } from "./loading";
 import { usePreferences } from "./preferences";
 import { Credits } from "./dialogs";
-import { snapshotOf } from "./share";
 import { identityLookup } from "./identities";
 import { Button, buttonClass } from "../../components/ui/button";
 import dynamic from "next/dynamic";
@@ -292,6 +291,11 @@ function CloudCollection({
     return (
       <CollectionScreen
         variant="preview"
+        sharedPrivacy={{
+          stellar: includeAwakenings,
+          rarity: true,
+          points: true,
+        }}
         catalog={catalog}
         collection={snapshotOf(
           confirmed.collection,
@@ -335,6 +339,12 @@ function CloudCollection({
         catalog={catalog}
         collection={collection}
         confirmedCollection={confirmed.collection}
+        editorCloud={{
+          online: cloud.online,
+          uncertain: cloud.uncertain,
+          saving: cloud.saving,
+          refresh: cloud.refresh,
+        }}
         confirmedRevision={confirmed.revision}
         replacementBlocked={
           cloud.saving || cloud.uncertain || cloud.queryError || !cloud.online
@@ -360,12 +370,8 @@ function CloudCollection({
           return edit ? cloud.edit(edit) : null;
         }}
         markOwned={(ids) => cloud.edit({ kind: "bulk", ids })}
-        update={(id, identityId, patch, points) => {
-          const edit = guardEdit(
-            collection,
-            { kind: "details", id, identityId, patch, points },
-            eligible,
-          );
+        update={(command) => {
+          const edit = guardEdit(collection, command, eligible);
           return edit ? cloud.edit(edit) : null;
         }}
         undo={cloud.undo}
@@ -491,6 +497,11 @@ function PersonalCollection({
     return (
       <CollectionScreen
         variant="preview"
+        sharedPrivacy={{
+          stellar: includeAwakenings,
+          rarity: true,
+          points: true,
+        }}
         catalog={catalog}
         collection={preview}
         onOpenMine={() => onScreen("collection")}
@@ -511,14 +522,10 @@ function PersonalCollection({
       }
       markOwned={markOwned}
       undo={undo}
-      update={(id, identityId, patch, points) => {
-        const edit = guardEdit(
-          collection,
-          { kind: "details", id, identityId, patch, points },
-          eligible,
-        );
-        return edit?.kind === "details"
-          ? update(id, identityId, edit.patch, points)
+      update={(command) => {
+        const edit = guardEdit(collection, command, eligible);
+        return edit?.kind === "details" || edit?.kind === "points"
+          ? update(edit)
           : null;
       }}
       replace={replace}
@@ -565,7 +572,18 @@ function SharedCollection({
         const body = await response.json();
         throw new Error(body.error ?? unavailableShare);
       }
-      return hostedSnapshotSchema.parse(await response.json());
+      const { collection, privacy } = hostedSnapshotSchema.parse(
+        await response.json(),
+      );
+      return {
+        privacy,
+        collection: snapshotOf(
+          collection,
+          privacy.stellar,
+          identityLookup(catalog.forms),
+          privacy,
+        ),
+      };
     };
     load().then(
       (collection) => {
@@ -584,7 +602,7 @@ function SharedCollection({
       controller.abort();
       window.removeEventListener("pageshow", restore);
     };
-  }, [fragment, hostedOnly]);
+  }, [catalog.forms, fragment, hostedOnly]);
   if (snapshot === null)
     return (
       <CollectionLoading
