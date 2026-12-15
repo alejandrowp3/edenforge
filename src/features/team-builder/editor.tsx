@@ -993,7 +993,7 @@ export function TeamEditor({
             aria-labelledby="formation-title"
             data-el={balance[0]?.[0]}
             className={cn(
-              "relative overflow-hidden rounded-xl border border-border p-3 md:p-4",
+              "ef-formation relative",
               balance.length > 0 ? "ef-band" : "bg-sunken",
             )}
           >
@@ -1044,7 +1044,7 @@ export function TeamEditor({
                 Keys 1–6 choose a position
               </span>
             </div>
-            <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-4 md:gap-3">
+            <ol className="m-0 grid list-none grid-cols-4 gap-1 p-0 md:gap-3">
               {frontlinePositions.map((position) => (
                 <FrontSeat key={position} {...seatProps(position)} />
               ))}
@@ -1063,7 +1063,7 @@ export function TeamEditor({
             </section>
           )}
 
-          <div className="grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
               <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[15px] font-normal uppercase tracking-[0.16em] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
@@ -1143,7 +1143,7 @@ export function TeamEditor({
 
       <TeamSummary team={team} catalog={catalog} source={source} />
 
-      <section aria-labelledby="purpose-title" className="flex flex-col gap-3">
+      <section aria-labelledby="purpose-title" data-paper="" className="flex flex-col gap-3">
         <h3 id="purpose-title" className="font-serif text-[20px]">
           Purpose and strategy
         </h3>

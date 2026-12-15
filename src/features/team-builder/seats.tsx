@@ -99,13 +99,13 @@ export function FrontSeat(props: SeatProps) {
         aria-keyshortcuts={String(position + 1)}
         onClick={() => onSelect(position)}
         className={cn(
-          "group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-lift)] motion-reduce:transition-none",
+          "ef-seat group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-lift)] motion-reduce:transition-none",
           selected
             ? "-translate-y-1.5 border-transparent shadow-[0_0_0_2px_var(--ef-canvas),0_0_0_4px_var(--ef-text)]! motion-reduce:translate-y-0"
             : "border-border-deco hover:border-border-control",
         )}
       >
-        <span className="relative block">
+        <span className="ef-arch relative block">
           {form ? (
             <PortraitArt
               name={form.name}
@@ -131,14 +131,14 @@ export function FrontSeat(props: SeatProps) {
           )}
           <span
             aria-hidden="true"
-            className="absolute left-2 top-2 grid min-w-7 place-items-center rounded-md bg-raised px-1.5 py-1 font-serif text-[14px] leading-none text-text shadow-[0_1px_4px_rgba(0,0,0,.18)] md:min-w-9 md:text-[17px]"
+            className="ef-numeral absolute left-2 top-2 grid min-w-7 place-items-center rounded-md bg-raised px-1.5 py-1 font-serif text-[14px] leading-none text-text shadow-[0_1px_4px_rgba(0,0,0,.18)] md:min-w-9 md:text-[17px]"
           >
             {positionNumerals[position]}
           </span>
           {form && (
             <span
               aria-hidden="true"
-              className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-plate md:size-[30px]"
+              className="absolute right-2 top-2 max-md:hidden grid size-7 place-items-center rounded-full bg-plate md:size-[30px]"
             >
               <ElementIcon element={elementOf(form)} size={16} />
             </span>

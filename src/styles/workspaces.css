@@ -1,0 +1,353 @@
+/* Formation and correspondence share the paper and metal of the collection. */
+.ef-team-head,
+.ef-mail > div:first-child {
+  border-bottom: 1px solid var(--ef-border);
+  padding-bottom: 16px;
+}
+.ef-team-head h1,
+.ef-mail h1,
+#team-title,
+.ef-letter h1 {
+  font: 400 clamp(30px, 3vw, 46px)/1.1 var(--ef-font-serif);
+  letter-spacing: -0.04em;
+}
+.ef-team-head h1 {
+  font-size: 25px;
+}
+.ef-formation.ef-formation {
+  background: none;
+  padding-top: 6px;
+}
+.ef-formation > svg {
+  display: none;
+}
+.ef-formation ol {
+  position: relative;
+  padding-top: 17px;
+}
+.ef-formation ol:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: 1px;
+  left: 12.5%;
+  right: 12.5%;
+  background: var(--ef-owned-ink);
+}
+.ef-formation li:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -17px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ef-owned-ink);
+  background: var(--ef-surface);
+}
+.ef-formation li:has([aria-pressed="true"]):before {
+  background: var(--ef-owned);
+}
+.ef-formation .ef-seat {
+  padding: clamp(5px, 0.7vw, 12px);
+  background: var(--ef-surface);
+  border-color: var(--ef-border);
+  box-shadow: 0 2px 4px var(--ef-folio-shadow);
+  text-align: center;
+  overflow: visible;
+}
+.ef-seat[aria-pressed="true"] {
+  outline: 2px solid var(--ef-owned-ink);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+.ef-seat:focus-visible {
+  outline: 3px double var(--ef-focus);
+  outline-offset: 4px;
+}
+.ef-arch > span:first-child,
+.ef-strip > button:nth-child(-n + 4) {
+  border-radius: 50% 50% 2px 2px / 40% 40% 2px 2px;
+  border: 1px solid var(--ef-border-deco);
+  outline: 1px solid var(--ef-folio-pearl);
+  outline-offset: -4px;
+  overflow: hidden;
+}
+.ef-arch > span:first-child:not(:has(img)):has(> svg:only-child) {
+  border-style: dashed;
+  background: var(--ef-canvas);
+}
+.ef-arch img {
+  object-fit: contain;
+  scale: 1;
+}
+.ef-arch .ef-numeral {
+  left: -3px;
+  top: -3px;
+  border: 1px solid var(--ef-border);
+  color: var(--ef-gold-ink);
+}
+.ef-seat > span:nth-child(2) {
+  align-items: center;
+  padding: 6px 0 0;
+}
+.ef-bench {
+  border-block: 1px solid var(--ef-border);
+  padding-block: 14px;
+}
+.ef-bench button > span:first-child,
+.ef-bench button > span:first-child > span {
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.ef-bench button {
+  background: var(--ef-surface);
+  min-width: 0;
+}
+.ef-bench button[aria-pressed="true"],
+.ef-picker button[aria-selected="true"] {
+  border-color: var(--ef-owned);
+  background: var(--ef-owned-tint);
+}
+[data-paper],
+.ef-letter,
+.ef-mail > div:has(> ol),
+.ef-teams [aria-labelledby="library-title"] {
+  border-top: 2px solid var(--ef-border-deco);
+  padding: clamp(16px, 2vw, 32px);
+  background: var(--ef-surface);
+  box-shadow: 0 8px 26px var(--ef-folio-shadow);
+  min-width: 0;
+}
+.ef-picker > div:first-child {
+  background: var(--ef-surface);
+  border-top: 2px solid var(--ef-border-deco);
+}
+.ef-picker button:has(img),
+.ef-teams [aria-labelledby="library-title"] li {
+  border-radius: var(--ef-r-md);
+  background: var(--ef-surface);
+}
+.ef-mail [aria-label="Requests view"] {
+  background: transparent;
+  border-bottom: 1px solid var(--ef-border);
+  padding: 0;
+}
+.ef-mail [aria-pressed="true"] {
+  border-radius: 0;
+  color: var(--ef-owned-ink);
+  background: var(--ef-owned-tint);
+  box-shadow: inset 0 -2px var(--ef-owned);
+}
+.ef-envelope {
+  position: relative;
+  padding-left: 68px;
+  border-radius: 4px;
+  border-left: 3px solid var(--ef-border-deco);
+  box-shadow: 0 3px 9px var(--ef-folio-shadow);
+}
+.ef-envelope [data-card-title] {
+  font: 400 clamp(18px, 2vw, 24px)/1.25 var(--ef-font-serif);
+}
+.ef-postmark {
+  position: absolute;
+  left: 14px;
+  padding: 9px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid;
+  border-radius: 50%;
+  color: var(--ef-gold-ink);
+  outline: 1px solid var(--ef-border);
+  outline-offset: 3px;
+}
+.ef-correspondence {
+  display: grid;
+  gap: 3%;
+  grid-template-columns: minmax(220px, 28%) minmax(0, 1fr);
+  padding-block: 28px;
+  align-items: start;
+}
+.ef-correspondence aside button {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--ef-border);
+  padding: 20px;
+  font: 400 19px var(--ef-font-serif);
+  overflow-wrap: anywhere;
+}
+.ef-correspondence aside button span {
+  font: 600 12px var(--ef-font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ef-gold-ink);
+}
+.ef-correspondence aside button:is(:hover, [aria-current]) {
+  background: var(--ef-surface);
+  box-shadow: inset 3px 0 var(--ef-owned);
+}
+.ef-letter {
+  outline: 1px solid var(--ef-border);
+  outline-offset: -9px;
+  padding-bottom: 28px;
+}
+.ef-letter :is(h2, h3),
+.ef-mail :is(h2, h3) {
+  font-family: var(--ef-font-serif);
+  font-weight: 400;
+}
+.ef-letter textarea,
+.ef-mail textarea {
+  line-height: 1.65;
+}
+@media (width<64rem) {
+  .ef-correspondence {
+    display: block;
+    padding-block: 14px;
+  }
+  .ef-correspondence aside {
+    display: none;
+  }
+}
+@media (width<40rem) {
+  .ef-team-head {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+  .ef-team-head p:last-child {
+    font-size: 13px;
+  }
+  .ef-seat > span:nth-child(2) > span {
+    font-size: 11px;
+    line-height: 1.18;
+  }
+  .ef-seat > span:nth-child(2) > span:first-child {
+    font-size: 13px;
+  }
+  .ef-arch .ef-numeral {
+    min-width: 20px;
+    font-size: 11px;
+  }
+  .ef-arch .font-serif:not(.ef-numeral) {
+    font-size: 22px !important;
+  }
+  .ef-formation li > span:last-child {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+  .ef-bench button > span:first-child {
+    width: 38px;
+  }
+  .ef-bench button span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .ef-envelope {
+    padding-left: 46px;
+  }
+  .ef-postmark {
+    left: 9px;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.ef-seat, .ef-bench button, .ef-envelope, .ef-picker button:has(img)) {
+    transition:
+      translate var(--ef-dur-base) var(--ef-ease-out),
+      box-shadow var(--ef-dur-base);
+  }
+  :is(
+    .ef-seat,
+    .ef-bench button,
+    .ef-envelope,
+    .ef-picker button:has(img)
+  ):hover {
+    translate: 0 -2.9px;
+    box-shadow: 0 6px 15px var(--ef-folio-shadow);
+    border-color: var(--ef-owned);
+  }
+  .ef-arch:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 50% 50% 2px 2px / 40% 40% 2px 2px;
+    background: linear-gradient(
+        115deg,
+        transparent 43%,
+        var(--ef-folio-pearl),
+        transparent 56%
+      )
+      100% 0/300% 100%;
+    opacity: 0;
+  }
+  .ef-seat:hover .ef-arch:after {
+    animation: ef-polish var(--ef-spring-lift-d) var(--ef-ease-out);
+  }
+  @keyframes ef-polish {
+    0% {
+      background-position: 100% 0;
+    }
+    40% {
+      opacity: 0.58;
+    }
+    100% {
+      background-position: 0 0;
+    }
+  }
+}
+
+.ef-teams nav[aria-label="Teams"] button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  border-bottom: 2px solid var(--ef-border);
+}
+.ef-teams nav[aria-label="Teams"] button[aria-current] {
+  border-color: var(--ef-owned);
+  color: var(--ef-owned-ink);
+}
+.ef-teams .ef-team-head h1 {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@media (width<40rem) {
+  .ef-teams {
+    padding-top: 10px;
+  }
+  .ef-team-head > div:first-child {
+    flex: 1;
+  }
+  .ef-team-head button {
+    padding-inline: 8px;
+  }
+  .ef-team-head > div:first-child p:first-child {
+    font-size: 10px;
+  }
+  .ef-teams > div,
+  .ef-teams nav[aria-label="Teams"] {
+    margin-bottom: 5px;
+  }
+  .ef-teams [aria-labelledby="team-title"] > header button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .ef-teams [aria-labelledby="team-title"] > header {
+    gap: 6px;
+  }
+  .ef-bench {
+    gap: 10px;
+    padding-block: 8px;
+  }
+  .ef-bench h3 {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+}
