@@ -66,7 +66,7 @@ test("awakening an unowned form is one atomic, undoable change that keeps unrela
   const change = awaken("amy", true);
   assert.deepEqual(progressFor(store.getState().collection, "amy"), {
     owned: true,
-    rarity: 4,
+    rarity: 5,
     stellar: true,
   });
   assert.equal(undo(change!), "undone");
@@ -80,7 +80,7 @@ test("awakening an unowned form is one atomic, undoable change that keeps unrela
   const cleared = awaken("amy", false);
   assert.deepEqual(progressFor(store.getState().collection, "amy"), {
     owned: true,
-    rarity: 4,
+    rarity: 5,
   });
   assert.equal(undo(cleared!), "undone");
   assert.equal(progressFor(store.getState().collection, "amy")?.stellar, true);

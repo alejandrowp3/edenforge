@@ -90,15 +90,25 @@ export function planEdit(
     const next = { ...old, owned: edit.awakened || (old?.owned ?? false) };
     if (
       (!edit.awakened && old?.stellar === undefined) ||
-      (edit.awakened && old?.owned && old.stellar)
+      (edit.awakened && old?.owned && old.stellar && old.rarity === 5)
     )
       return null;
-    if (edit.awakened) next.stellar = true;
-    else delete next.stellar;
+    if (edit.awakened) {
+      next.stellar = true;
+      next.rarity = 5;
+    } else delete next.stellar;
     return { forms: { [edit.id]: next } };
   }
   if (!old?.owned) return null;
+  if (
+    old.stellar === true &&
+    edit.patch.stellar !== false &&
+    Object.hasOwn(edit.patch, "rarity") &&
+    edit.patch.rarity !== 5
+  )
+    return null;
   const next = { ...old, ...edit.patch };
+  if (edit.patch.stellar === true) next.rarity = 5;
   if (sameForm(old, next)) return null;
   if (next.rarity === undefined) delete next.rarity;
   if (next.stellar === undefined) delete next.stellar;

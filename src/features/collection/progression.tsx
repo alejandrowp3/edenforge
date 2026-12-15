@@ -449,19 +449,26 @@ export function RecordEditor({
               Record the rank shown in your game. Catalog rarities stay
               unchanged.
             </p>
+            {progress?.stellar === true && (
+              <p>
+                Stellar Awakening requires 5 stars.
+                {progress.rarity !== 5 &&
+                  " This historical record needs correction. Select 5 stars to correct it."}
+              </p>
+            )}
             {[2, 3, 4, 5].map((n) =>
               choice(
                 n + " stars",
                 n === progress?.rarity,
                 () => rank(n),
-                !progress?.owned,
+                !progress?.owned || (progress?.stellar === true && n !== 5),
               ),
             )}
             {choice(
               "Unrecorded",
               progress?.rarity === undefined,
               () => rank(),
-              !progress?.owned,
+              !progress?.owned || progress?.stellar === true,
             )}
           </>
         ) : (
