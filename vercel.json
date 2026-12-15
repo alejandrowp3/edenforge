@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "codex/astrolabe": false,
+      "codex/stellar-rarity": false,
       "codex/strategy-requests-p2a": false,
       "codex/strategy-requests-p2b": false
     }
