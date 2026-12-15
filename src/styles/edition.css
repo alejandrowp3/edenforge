@@ -1,0 +1,85 @@
+.ef-edition {
+  background:
+    radial-gradient(ellipse at 50% 12%, var(--ef-folio-glow), transparent 69%),
+    var(--ef-canvas);
+}
+.dark .ef-edition {
+  background:
+    radial-gradient(ellipse at 52% -20%, var(--ef-folio-glow), transparent 68%),
+    var(--ef-canvas);
+}
+.ef-masthead {
+  padding-top: var(--ef-safe-top);
+  background: var(--ef-surface);
+  border-bottom: 1px solid var(--ef-border);
+}
+.ef-masthead-inner,
+.ef-volume {
+  width: min(92%, 1680px);
+  margin-inline: auto;
+}
+.ef-masthead-inner {
+  display: flex;
+  height: 71px;
+  align-items: center;
+  justify-content: space-between;
+}
+.ef-destination {
+  position: relative;
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  padding-inline: clamp(9px, 1.25vw, 22px);
+  color: var(--ef-text-2);
+  font: 500 16px var(--ef-font-sans);
+}
+.ef-destination:is(:hover, [aria-current]) {
+  color: var(--ef-owned-ink);
+}
+.ef-destination[aria-current] {
+  font-weight: 600;
+}
+.ef-tab-rule {
+  position: absolute;
+  height: 2px;
+  background: var(--ef-owned-ink);
+}
+.ef-destination .ef-tab-rule {
+  inset: auto 12px -1px;
+}
+.ef-tab-rule::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.ef-theme-choice {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.ef-theme-choice:is(:hover, [aria-pressed="true"]) {
+  color: var(--ef-owned-ink);
+  background: var(--ef-secondary);
+}
+@media (width < 64rem) {
+  .ef-masthead-inner {
+    height: 54px;
+  }
+  .ef-theme-choice {
+    width: clamp(34px, 11vw, 44px);
+    height: 44px;
+  }
+}
+@media (width < 40rem) {
+  .ef-masthead-inner,
+  .ef-volume {
+    width: calc(100% - 28px);
+  }
+}
