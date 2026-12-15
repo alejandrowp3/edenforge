@@ -5,7 +5,7 @@ import {
   awakeningRecordText,
   type AwakeningRecord,
 } from "../../features/collection/awakening";
-import { burst, bursts, pointOf } from "../../lib/fx";
+import { burst, bursts, pointOf, reducedMotion } from "../../lib/fx";
 
 import { Info, Plus, Check } from "lucide-react";
 import { cn } from "../../lib/cn";
@@ -247,6 +247,19 @@ export function FormCard({
   );
 }
 
+// Only the pointed print receives coordinates. CSS owns the transient layers.
+function reflect(event: React.PointerEvent<HTMLElement>) {
+  if (
+    event.pointerType !== "mouse" ||
+    reducedMotion() ||
+    !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  )
+    return;
+  const tile = event.currentTarget;
+  const bounds = tile.getBoundingClientRect();
+  tile.style.setProperty("--glint-x", event.clientX - bounds.left + "px");
+  tile.style.setProperty("--glint-y", event.clientY - bounds.top + "px");
+}
 export function PortraitTile({
   form,
   progress,
@@ -275,6 +288,7 @@ export function PortraitTile({
   return (
     <article
       className="ef-print"
+      onPointerMove={reflect}
       data-tile={form.id}
       data-foil={foil || undefined}
       style={

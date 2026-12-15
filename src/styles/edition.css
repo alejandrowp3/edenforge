@@ -236,7 +236,15 @@
     0 2px 2px var(--ef-folio-shadow),
     0 6px 14px -7px var(--ef-folio-shadow);
   padding: 1px;
-  background: var(--ef-folio-rim);
+  --signature: 0.58;
+  background: linear-gradient(
+    128deg,
+    var(--ef-folio-rim),
+    var(--ef-surface) 29%,
+    var(--ef-folio-rim) 49%,
+    var(--ef-border) 78%,
+    var(--ef-folio-rim)
+  );
 }
 .ef-inspect {
   display: flex;
@@ -605,5 +613,152 @@
   }
   .ef-theme-choice {
     width: 32px;
+  }
+}
+
+.ef-print[data-foil] {
+  background: linear-gradient(
+    130deg,
+    var(--ef-folio-metal),
+    var(--ef-gold),
+    var(--ef-folio-pearl),
+    var(--ef-folio-metal)
+  );
+  box-shadow:
+    0 0 0 1px var(--ef-border-deco),
+    0 4px 18px var(--ef-sa-tint);
+}
+.ef-print[data-foil] .ef-illustration {
+  box-shadow: inset 0 0 0 3px var(--ef-gold);
+  padding: 4px;
+}
+.ef-print[data-foil] .ef-illustration > span:first-child {
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  border-radius: 7px;
+  border: 1px solid var(--ef-folio-metal);
+}
+.ef-print[data-foil] .ef-ribbon {
+  color: var(--ef-folio-ribbon);
+  background: linear-gradient(
+    110deg,
+    var(--ef-gold),
+    var(--ef-folio-pearl),
+    var(--ef-gold)
+  );
+}
+.ef-print[data-foil] .ef-stage::after {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  border: 1px dashed var(--ef-folio-pearl);
+  opacity: 0.64;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ef-print {
+    transition: translate var(--ef-dur-base) var(--ef-ease-out);
+  }
+  .ef-stamp,
+  .ef-tile-star,
+  .ef-register {
+    transition: scale var(--ef-dur-fast) var(--ef-ease-out);
+  }
+  :is(.ef-stamp, .ef-tile-star, .ef-register):active {
+    scale: 0.93;
+  }
+  .ef-engraving > span {
+    animation: ef-page-in var(--ef-dur-slow) var(--ef-ease-out);
+  }
+  @keyframes ef-page-in {
+    from {
+      opacity: 0.45;
+      transform: translateY(5px);
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .ef-print:hover {
+    z-index: 1;
+    translate: 0 calc(-5px * var(--signature));
+  }
+  .ef-print:hover:after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    border: 1px solid
+      color-mix(in srgb, var(--element) 55%, var(--ef-folio-pearl));
+    opacity: var(--signature);
+    box-shadow: 0 12px 22px -8px var(--ef-folio-shadow);
+  }
+  .ef-print:hover .ef-illustration:before,
+  .ef-print:hover .ef-inspect:after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: 1;
+    opacity: var(--signature);
+  }
+  .ef-print:hover .ef-illustration:before {
+    inset: -15%;
+    background: linear-gradient(
+      116deg,
+      transparent 32%,
+      color-mix(in srgb, var(--ef-folio-pearl) 70%, transparent) 47%,
+      transparent 61%
+    );
+    animation: ef-satin var(--ef-spring-lift-d) var(--ef-ease-standard) both;
+  }
+  .ef-print[data-foil]:hover .ef-illustration:before {
+    background: linear-gradient(
+      119deg,
+      transparent 20%,
+      var(--ef-owned-tint) 31%,
+      var(--ef-gold) 39%,
+      var(--ef-el-crystal-fill) 44%,
+      var(--ef-folio-pearl) 48%,
+      var(--ef-el-water-fill) 51%,
+      var(--ef-gold) 56%,
+      transparent 74%
+    );
+  }
+  .ef-print:hover .ef-inspect:after {
+    width: 160px;
+    height: 160px;
+    left: 0;
+    top: 0;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in srgb, var(--ef-folio-pearl) 54%, transparent),
+      transparent
+    );
+    transform: translate(
+      calc(var(--glint-x, 50%) - 50%),
+      calc(var(--glint-y, 50%) - 50%)
+    );
+  }
+  .ef-inspect {
+    position: relative;
+    overflow: hidden;
+  }
+  .ef-stamp,
+  .ef-tile-star {
+    z-index: 2;
+  }
+  @keyframes ef-satin {
+    from {
+      transform: translateX(-80%);
+      opacity: 0;
+    }
+    35% {
+      opacity: var(--signature);
+    }
+    to {
+      transform: translateX(80%);
+      opacity: 0;
+    }
   }
 }
