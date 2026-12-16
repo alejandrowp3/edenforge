@@ -77,6 +77,12 @@
   border-style: dashed;
   background: var(--ef-canvas);
 }
+@media (width >= 64rem) {
+  .ef-formation .ef-arch > span:first-child {
+    max-height: clamp(9rem, 17vh, 16rem);
+    border-radius: 50% 50% 2px 2px / 60% 60% 2px 2px;
+  }
+}
 .ef-arch img {
   object-fit: contain;
   scale: 1;
