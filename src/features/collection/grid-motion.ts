@@ -14,15 +14,35 @@ const MARGIN = 80;
 const LIMIT = 60;
 const flights = new WeakMap<HTMLElement, Animation>();
 
+// Only the tiles near the viewport are measured. Tiles are in reading order, so their resting tops never decrease: a
+// binary search finds the first one that reaches the viewport, and the walk stops at the first one below it. That is
+// about log2(n) + the visible tiles instead of every tile in the collection (332 today). A tile still gliding is drawn
+// away from its resting place, so it is always measured too, wherever it is.
 function onScreen(): { tiles: HTMLElement[]; rects: Rects } {
   const tiles = [...document.querySelectorAll<HTMLElement>("[data-tile]")];
   const height = window.innerHeight;
   const rects: Rects = new Map();
-  for (const tile of tiles) {
-    const box = tile.getBoundingClientRect();
-    if (box.bottom < -MARGIN || box.top > height + MARGIN) continue;
-    rects.set(tile.dataset.tile!, box);
+  const keep = (tile: HTMLElement, box: DOMRect) => {
+    if (box.bottom >= -MARGIN && box.top <= height + MARGIN)
+      rects.set(tile.dataset.tile!, box);
+  };
+  let low = 0;
+  let high = tiles.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (tiles[middle].getBoundingClientRect().bottom < -MARGIN)
+      low = middle + 1;
+    else high = middle;
   }
+  // Back up one row's worth in case a neighbour on the same row ends a little lower.
+  for (let i = Math.max(0, low - 12); i < tiles.length; i++) {
+    const box = tiles[i].getBoundingClientRect();
+    if (box.top > height + MARGIN && !flights.has(tiles[i])) break;
+    keep(tiles[i], box);
+  }
+  for (const tile of tiles)
+    if (flights.has(tile) && !rects.has(tile.dataset.tile!))
+      keep(tile, tile.getBoundingClientRect());
   return { tiles, rects };
 }
 
