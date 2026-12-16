@@ -6,10 +6,12 @@ import { ChevronRight, Mail, Plus } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { LoadingRegion } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
 import { strategyMessage, useStrategyRequests } from "./client";
 import { statusLine } from "./format";
+import { RequestListSkeleton, RequestsLoading } from "./loading";
 import { NewRequestDialog } from "./new-request";
 import { Chip, StatePill } from "./pieces";
 import { RequestDetail } from "./request-detail";
@@ -194,14 +196,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   };
 
   if (session.state === "loading")
-    return (
-      <Page>
-        <h1 className="font-serif text-[26px] font-semibold">Requests</h1>
-        <p role="status" className="font-sans text-text-2">
-          Checking your account…
-        </p>
-      </Page>
-    );
+    return <RequestsLoading message="Checking your account…" />;
 
   if (!account)
     return (
@@ -409,9 +404,9 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
           onOpen={(id) => showContribution(id)}
         />
       ) : api.status === "loading" ? (
-        <p role="status" className="font-sans text-text-2">
-          Loading your requests…
-        </p>
+        <LoadingRegion message="Loading your requests…">
+          <RequestListSkeleton />
+        </LoadingRegion>
       ) : api.status === "unavailable" ? (
         <InlineNotice tone="error" title="Requests could not be loaded">
           {api.error

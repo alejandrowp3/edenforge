@@ -12,6 +12,8 @@ import Link from "next/link";
 import { Library, Link2, Plus } from "lucide-react";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { LoadingRegion } from "../../components/ui/skeleton";
+import { TeamFormationSkeleton } from "./loading";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
 import {
@@ -56,14 +58,11 @@ const pageWidth = "ef-volume ef-teams pb-16 pt-5";
 
 function WorkspaceSkeleton({ cloud }: { cloud: boolean }) {
   return (
-    <div
-      role="status"
-      aria-label={cloud ? "Opening Cloud teams" : "Opening guest teams"}
-      className="flex flex-col gap-3"
+    <LoadingRegion
+      message={cloud ? "Opening Cloud teams…" : "Opening guest teams…"}
     >
-      <div className="h-9 w-56 animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
-      <div className="h-64 animate-pulse rounded-lg bg-skeleton motion-reduce:animate-none" />
-    </div>
+      <TeamFormationSkeleton />
+    </LoadingRegion>
   );
 }
 

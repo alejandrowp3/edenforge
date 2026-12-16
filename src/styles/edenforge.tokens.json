@@ -226,6 +226,11 @@
       "dark": "#19303C",
       "usage": "Skeleton block"
     },
+    "skeleton-sheen": {
+      "light": "rgba(255,255,255,0.72)",
+      "dark": "rgba(150,196,204,0.09)",
+      "usage": "Light passing over a skeleton plate while it waits"
+    },
     "folio-rim": {
       "light": "#A1AAA5",
       "dark": "#607679",

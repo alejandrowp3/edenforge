@@ -4,20 +4,14 @@ import { createContext, lazy, Suspense, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
+import { TeamsLoading } from "../team-builder/loading";
 
 export const TeamCatalogReference = createContext<CatalogReference | null>(
   null,
 );
 
 function Pending({ children }: { children: string }) {
-  return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-6 lg:px-8">
-      <h1 className="font-serif text-3xl">Team Builder</h1>
-      <p role="status" className="mt-2 text-text-2">
-        {children}
-      </p>
-    </div>
-  );
+  return <TeamsLoading message={children} />;
 }
 
 // The editor, roster and rules are fetched when /teams opens, not with the Collection.

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Marcellus, Source_Sans_3 } from "next/font/google";
 import { Providers } from "../components/providers";
+import { viewAttributeScript } from "../features/collection/view-attribute";
 import "./globals.css";
 
 // Marcellus has a single regular weight: hierarchy comes from size, colour and spacing, never synthetic bold.
@@ -48,6 +49,10 @@ export default function RootLayout({
       className={`${serif.variable} ${sans.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Before the first paint: the Collection placeholder takes the reader's saved view (view-attribute.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: viewAttributeScript }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

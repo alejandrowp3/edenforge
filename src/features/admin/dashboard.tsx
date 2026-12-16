@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Bone } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { RegistrationChart } from "./chart";
 import { RefreshFrame, ThemeChoice } from "./controls";
@@ -466,17 +467,29 @@ function LoadError() {
 }
 
 function Skeleton() {
-  const block =
-    "animate-pulse rounded-md bg-skeleton motion-reduce:animate-none";
+  // The shared loading material (components/ui/skeleton.tsx): stat cards as frames, the two panels as plates.
   return (
-    <div aria-hidden="true" data-skeleton className="flex flex-col gap-6">
+    <div
+      aria-hidden="true"
+      data-skeleton
+      className="ef-skeleton flex flex-col gap-6"
+    >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className={cn(block, "col-span-2 h-28 sm:col-span-1")} />
-        <div className={cn(block, "h-28")} />
-        <div className={cn(block, "h-28")} />
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className={cn(
+              "grid h-28 content-center gap-1 rounded-md border border-border bg-surface px-4",
+              i === 0 && "col-span-2 sm:col-span-1",
+            )}
+          >
+            <Bone kind="line" className="w-16 text-[28px]" />
+            <Bone kind="line" className="w-[60%] text-[13px]" />
+          </span>
+        ))}
       </div>
-      <div className={cn(block, "h-56")} />
-      <div className={cn(block, "h-40")} />
+      <Bone kind="plate" className="h-56 rounded-md" />
+      <Bone kind="plate" wave={3} className="h-40 rounded-md" />
     </div>
   );
 }

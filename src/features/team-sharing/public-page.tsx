@@ -12,6 +12,7 @@ import {
   PrimaryFrame,
 } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { motion, useReducedMotion } from "motion/react";
 import { t } from "../../lib/motion";
@@ -107,15 +108,7 @@ function Pending({ children }: { children: string }) {
         <p role="status" className="font-sans text-[14px] text-text-2">
           {children}
         </p>
-        <div className="mt-4 h-10 w-64 animate-pulse rounded-md bg-skeleton motion-reduce:animate-none" />
-        <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
-          {[0, 1, 2, 3].map((index) => (
-            <div
-              key={index}
-              className="aspect-[4/5] animate-pulse rounded-lg bg-skeleton motion-reduce:animate-none"
-            />
-          ))}
-        </div>
+        <SharedViewSkeleton />
       </main>
     </div>
   );

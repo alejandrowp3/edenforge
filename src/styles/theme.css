@@ -44,6 +44,7 @@
   --color-overlay: var(--ef-overlay);
   --color-plate: var(--ef-plate);
   --color-skeleton: var(--ef-skeleton);
+  --color-skeleton-sheen: var(--ef-skeleton-sheen);
   --color-folio-rim: var(--ef-folio-rim);
   --color-folio-paper: var(--ef-folio-paper);
   --color-folio-shadow: var(--ef-folio-shadow);

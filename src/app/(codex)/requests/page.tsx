@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { RequestsLoading } from "../../../features/strategy-requests/loading";
 import { RequestsWorkspace } from "../../../features/strategy-requests/workspace";
 
 // The gate reads the flag at request time, so a build made with the feature on
@@ -22,14 +23,7 @@ export function generateMetadata(): Metadata {
 }
 
 function Pending() {
-  return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-6 lg:px-8">
-      <h1 className="font-serif text-[26px] font-semibold">Requests</h1>
-      <p role="status" className="mt-2 text-text-2">
-        Opening Requests…
-      </p>
-    </div>
-  );
+  return <RequestsLoading message="Opening Requests…" />;
 }
 
 /**

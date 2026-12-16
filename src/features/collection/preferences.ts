@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { z } from "zod";
+import { syncViewAttribute, viewStorageKey } from "./view-attribute";
 
 export const viewModes = ["codex", "grid"] as const;
 export const densities = ["auto", "compact", "comfortable"] as const;
@@ -28,7 +29,7 @@ export const usePreferences = create<Preferences>()(
       setDensity: (density) => set({ density }),
     }),
     {
-      name: "edenforge-view",
+      name: viewStorageKey,
       version: 1,
       skipHydration: true,
       storage: createJSONStorage(() => ({
@@ -63,3 +64,15 @@ export const usePreferences = create<Preferences>()(
     },
   ),
 );
+
+// Keep the placeholder view (see view-attribute.ts) in step with a change made in this tab.
+if (typeof window !== "undefined")
+  usePreferences.subscribe(({ view, density, ready }, previous) => {
+    if (
+      ready &&
+      (view !== previous.view ||
+        density !== previous.density ||
+        ready !== previous.ready)
+    )
+      syncViewAttribute(view, density);
+  });

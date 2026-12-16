@@ -1,10 +1,5 @@
-export default function TeamsLoading() {
-  return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-6 lg:px-8">
-      <h1 className="font-serif text-3xl">Team Builder</h1>
-      <p role="status" className="mt-2 text-text-2">
-        Loading Team Builder…
-      </p>
-    </div>
-  );
+import { TeamsLoading } from "../../../features/team-builder/loading";
+
+export default function Loading() {
+  return <TeamsLoading message="Loading Team Builder…" />;
 }
