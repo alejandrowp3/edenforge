@@ -7,58 +7,58 @@
   },
   "color": {
     "canvas": {
-      "light": "#F1EADB",
-      "dark": "#0F1C32",
+      "light": "#F6F6F2",
+      "dark": "#0C1824",
       "usage": "App background"
     },
     "sunken": {
-      "light": "#EAE1CD",
-      "dark": "#0B1628",
+      "light": "#F0F2ED",
+      "dark": "#0D1E2A",
       "usage": "Sidebar, app bar, bottom nav, sticky toolbar"
     },
     "surface": {
-      "light": "#FBF7EE",
-      "dark": "#172A45",
+      "light": "#FFFEFB",
+      "dark": "#142636",
       "usage": "Cards, records, inputs"
     },
     "raised": {
-      "light": "#FFFDF8",
-      "dark": "#20385A",
+      "light": "#FFFFFF",
+      "dark": "#1C3443",
       "usage": "Dialogs, sheets, popovers, menus"
     },
     "secondary": {
-      "light": "#EFE6D3",
-      "dark": "#14253E",
+      "light": "#ECF0EC",
+      "dark": "#19303C",
       "usage": "Wells, segmented track, hover fill"
     },
     "text": {
-      "light": "#1F3047",
-      "dark": "#F1EADB",
+      "light": "#1B3539",
+      "dark": "#F3F2E9",
       "usage": "Primary text, names, headings"
     },
     "text-2": {
-      "light": "#3F4E63",
-      "dark": "#D5CDBD",
+      "light": "#354F55",
+      "dark": "#C9D9DC",
       "usage": "Secondary text, metadata"
     },
     "text-3": {
-      "light": "#5A6676",
-      "dark": "#AEB7C4",
+      "light": "#506469",
+      "dark": "#AFC3CB",
       "usage": "Muted text, captions, placeholders (>=4.5:1 on canvas/surface)"
     },
     "border": {
-      "light": "#DCCFB3",
-      "dark": "#2B4366",
+      "light": "#D4D9D2",
+      "dark": "#2F4551",
       "usage": "Dividers, card borders (decorative, not a control boundary)"
     },
     "border-control": {
-      "light": "#8F7C55",
-      "dark": "#6F84A8",
+      "light": "#7A8986",
+      "dark": "#718F96",
       "usage": "Control boundaries: inputs, checkboxes, missing chips (>=3:1)"
     },
     "border-deco": {
-      "light": "#947744",
-      "dark": "#C9AE76",
+      "light": "#AA8451",
+      "dark": "#BD9B61",
       "usage": "Gold hairline frames, portrait frames, primary button border"
     },
     "gold": {
@@ -67,48 +67,48 @@
       "usage": "Decorative gold fills, brand symbol, never small text"
     },
     "gold-ink": {
-      "light": "#765D30",
-      "dark": "#DCC48E",
+      "light": "#80572D",
+      "dark": "#DCB985",
       "usage": "Gold text: eyebrows, section letters, links (>=5:1)"
     },
     "primary-top": {
-      "light": "#34506F",
-      "dark": "#2E4A70",
+      "light": "#126766",
+      "dark": "#96E0D1",
       "usage": "Primary button gradient start"
     },
     "primary-bottom": {
-      "light": "#1B2B3F",
-      "dark": "#182B46",
+      "light": "#105E5D",
+      "dark": "#85CEBF",
       "usage": "Primary button gradient end"
     },
     "primary-hover-top": {
-      "light": "#3D5C80",
-      "dark": "#36557F",
+      "light": "#0D5454",
+      "dark": "#A1E5D2",
       "usage": "Primary hover gradient start"
     },
     "on-primary": {
-      "light": "#F6F0E2",
-      "dark": "#F3EDDF",
+      "light": "#FFFFFF",
+      "dark": "#0C2A2E",
       "usage": "Text on primary"
     },
     "secondary-action": {
-      "light": "#FBF7EE",
-      "dark": "#1F3450",
+      "light": "#FFFEFB",
+      "dark": "#142636",
       "usage": "Secondary button fill"
     },
     "owned": {
-      "light": "#2F6F72",
-      "dark": "#7FC6C9",
+      "light": "#126766",
+      "dark": "#A1E5D2",
       "usage": "Owned seal fill, progress fill"
     },
     "on-owned": {
-      "light": "#FBF7EE",
-      "dark": "#12223A",
+      "light": "#FFFFFF",
+      "dark": "#0C2A2E",
       "usage": "Glyph/text on owned fill"
     },
     "owned-ink": {
-      "light": "#255C5F",
-      "dark": "#9AD6D8",
+      "light": "#116361",
+      "dark": "#8CD7C9",
       "usage": "Owned label text"
     },
     "owned-tint": {
@@ -117,8 +117,8 @@
       "usage": "Owned chip / tile background"
     },
     "missing-ink": {
-      "light": "#5A6676",
-      "dark": "#AEB7C4",
+      "light": "#506469",
+      "dark": "#AFC3CB",
       "usage": "Not-owned label text"
     },
     "missing-border": {
@@ -137,8 +137,8 @@
       "usage": "Text on SA fill"
     },
     "sa-ink": {
-      "light": "#765D30",
-      "dark": "#E8D29C",
+      "light": "#80572D",
+      "dark": "#EFD494",
       "usage": "SA label text"
     },
     "sa-tint": {
@@ -157,13 +157,13 @@
       "usage": "Selected row / segment fill"
     },
     "selected-border": {
-      "light": "#1F3047",
-      "dark": "#F1EADB",
+      "light": "#116361",
+      "dark": "#8CD7C9",
       "usage": "Selected outline"
     },
     "focus": {
-      "light": "#1F3047",
-      "dark": "#E3CB8F",
+      "light": "#055A75",
+      "dark": "#BAF8F2",
       "usage": "Focus ring (2px, 2px offset)"
     },
     "success": {
@@ -217,14 +217,49 @@
       "usage": "Modal / sheet scrim"
     },
     "plate": {
-      "light": "rgba(255,252,244,0.96)",
-      "dark": "rgba(13,25,44,0.94)",
+      "light": "#FFFEFBF5",
+      "dark": "#142636F5",
       "usage": "Name plate over portrait art"
     },
     "skeleton": {
-      "light": "#E6DCC6",
-      "dark": "#24395A",
+      "light": "#E5E9E3",
+      "dark": "#19303C",
       "usage": "Skeleton block"
+    },
+    "folio-rim": {
+      "light": "#A1AAA5",
+      "dark": "#607679",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-paper": {
+      "light": "#FFFEF9",
+      "dark": "#142633",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-shadow": {
+      "light": "#1C3E4017",
+      "dark": "#030D185C",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-glow": {
+      "light": "#FFFFFF",
+      "dark": "#163A40AA",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-ribbon": {
+      "light": "#14333E",
+      "dark": "#0D222E",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-pearl": {
+      "light": "#FFFDF6",
+      "dark": "#FFF5D3",
+      "usage": "Collector’s Edition material"
+    },
+    "folio-metal": {
+      "light": "#87602E",
+      "dark": "#EFD494",
+      "usage": "Collector’s Edition material"
     }
   },
   "element": {

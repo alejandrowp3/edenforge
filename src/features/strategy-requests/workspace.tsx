@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Mail, Plus } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
@@ -29,9 +29,7 @@ type Tab = "requests" | "contributions";
 
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-5 px-4 py-5 md:px-6 lg:px-8">
-      {children}
-    </div>
+    <div className="ef-volume ef-mail flex flex-col gap-5 py-6">{children}</div>
   );
 }
 
@@ -60,11 +58,12 @@ function RequestRow({
         type="button"
         onClick={onOpen}
         className={cn(
-          "grid w-full items-center gap-x-3 gap-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary md:px-4 md:py-3.5",
+          "ef-envelope grid w-full items-center gap-x-3 gap-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary md:px-4 md:py-3.5",
           "grid-cols-[minmax(0,1fr)_auto] [grid-template-areas:'title_chevron'_'meta_chevron']",
           "md:grid-cols-[minmax(0,1fr)_auto_auto] md:[grid-template-areas:'title_count_chevron'_'state_count_chevron']",
         )}
       >
+        <Mail aria-hidden="true" size={18} className="ef-postmark" />
         <span
           data-card-title
           className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere]"
@@ -267,15 +266,37 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
     );
   if (openId)
     return (
-      <RequestDetail
-        key={openId}
-        api={api}
-        account={account}
-        requestId={openId}
-        source={cloud ? "cloud" : "guest-published"}
-        onBack={() => show(null)}
-        onOpenProposal={(proposal) => showProposal(openId, proposal)}
-      />
+      <div className="ef-correspondence ef-volume">
+        <aside aria-label="Request index">
+          <ul>
+            {api.overview?.requests.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={item.id === openId ? "page" : undefined}
+                  disabled={item.id === openId}
+                  onClick={() => show(item.id)}
+                >
+                  <span>
+                    {item.status} · {item.proposals}{" "}
+                    {item.proposals === 1 ? "proposal" : "proposals"}
+                  </span>
+                  {item.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <RequestDetail
+          key={openId}
+          api={api}
+          account={account}
+          requestId={openId}
+          source={cloud ? "cloud" : "guest-published"}
+          onBack={() => show(null)}
+          onOpenProposal={(proposal) => showProposal(openId, proposal)}
+        />
+      </div>
     );
 
   const requests = api.overview?.requests ?? [];
@@ -294,7 +315,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
-            Ask the community
+            Letters from the road
           </span>
           <h1 className="font-serif text-[26px] font-semibold leading-[1.2] text-text">
             Requests

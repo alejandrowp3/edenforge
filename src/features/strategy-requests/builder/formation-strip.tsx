@@ -41,7 +41,7 @@ export function FormationStrip({
       <div
         role="group"
         aria-label="Formation"
-        className="grid grid-cols-6 gap-1 min-[360px]:gap-1.5 md:gap-2"
+        className="ef-strip grid grid-cols-6 gap-1 min-[360px]:gap-1.5 md:gap-2"
       >
         {slots.map((formId, index) => {
           const position = index as Position;

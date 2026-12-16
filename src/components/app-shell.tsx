@@ -7,7 +7,7 @@ import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
-import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import {
   CollectionEntry,
   type CloudSaveState,
@@ -94,17 +94,9 @@ const items: {
     screen: "collection",
   },
   {
-    key: "shared",
-    label: "Shared view",
-    short: "Shared",
-    icon: "eye",
-    preview: false,
-    screen: "shared",
-  },
-  {
     key: "team",
     label: "Team Builder",
-    short: "Team",
+    short: "Teams",
     icon: "users",
     preview: false,
     href: "/teams",
@@ -118,6 +110,14 @@ const items: {
     href: "/requests",
   },
   {
+    key: "shared",
+    label: "Shared view",
+    short: "Shared",
+    icon: "eye",
+    preview: false,
+    screen: "shared",
+  },
+  {
     key: "build",
     label: "Character Build",
     short: "Build",
@@ -127,11 +127,7 @@ const items: {
   },
 ];
 
-/**
- * The approved Traveller's Codex shell: a 232px sidebar from 1024px, a 56px app bar plus bottom navigation
- * below it, and a single scrolling main area. Team Builder and Character Build are labelled visual previews.
- */
-/** The gold marker that slides to the active destination (shared layout animation). */
+/** The marker that slides to the active destination (shared layout animation). */
 function NavBar({ id, className }: { id: string; className: string }) {
   const reduced = useReducedMotion();
   return (
@@ -237,7 +233,7 @@ export function AppShell({
     storageLabel === "Saved on this device" ||
     storageLabel === "Saved to cloud";
   const fragment = useShareFragment();
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const mounted = useMounted();
   const current: NavKey =
     fragment || hostedOnly
@@ -290,7 +286,7 @@ export function AppShell({
       if (entrance.current === animation) entrance.current = null;
     };
   }, [current]);
-  const dark = mounted && resolvedTheme === "dark";
+
   const themeOptions = [
     { value: "light", label: "Light", path: paths.sun },
     { value: "dark", label: "Dark", path: paths.moon },
@@ -342,171 +338,72 @@ export function AppShell({
       >
         {skipLabel[current]}
       </JumpLink>
-      <div className="relative flex h-dvh overflow-hidden ef-canvas text-text">
-        <aside
-          aria-label="Primary"
-          className="hidden w-[232px] flex-none flex-col gap-7 overflow-y-auto border-r border-border bg-sunken px-3.5 pb-[18px] pt-[22px] lg:flex"
-        >
-          <div className="flex items-center gap-2.5 px-2">
-            <Symbol size={30} gold />
-            <div className="flex flex-col gap-0.5">
-              <span className="font-serif text-[21px] font-normal leading-none tracking-[0.01em]">
-                EdenForge
-              </span>
-              <span className="font-serif text-[13px] tracking-[0.02em] text-text-3">
-                The traveller’s codex
-              </span>
-            </div>
-          </div>
-          <nav aria-label="Main" className="flex flex-col gap-0.5">
-            {visible
-              .filter((i) => !i.preview)
-              .map((item) =>
-                navButton(
-                  item,
-                  cn(
-                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[15px] transition-colors duration-fast ease-standard hover:bg-secondary",
-                    current === item.key
-                      ? "bg-selected font-semibold text-text"
-                      : "font-medium text-text-2",
-                  ),
-                  <>
-                    {current === item.key && (
-                      <NavBar
-                        id="nav-side"
-                        className="absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px]"
-                      />
-                    )}
-                    <NavIcon
-                      name={item.icon}
-                      className={
-                        current === item.key ? "text-gold-ink" : "text-text-3"
-                      }
-                    />
-                    <span className="flex-1">{item.label}</span>
-                    {item.key === "requests" && <UnreadBadge count={unread} />}
-                  </>,
-                ),
-              )}
-            {visible.some((i) => i.preview) && (
-              <span className="mx-3 mb-1.5 mt-[18px] font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-3">
-                Future reference
-              </span>
-            )}
-            {visible
-              .filter((i) => i.preview)
-              .map((item) =>
-                navButton(
-                  item,
-                  cn(
-                    "relative flex h-11 items-center gap-3 rounded-md px-3 text-left font-sans text-[15px] transition-colors duration-fast hover:bg-secondary",
-                    current === item.key
-                      ? "bg-selected font-semibold text-text"
-                      : "font-medium text-text-2",
-                  ),
-                  <>
-                    {current === item.key && (
-                      <NavBar
-                        id="nav-side"
-                        className="absolute -left-3.5 bottom-2.5 top-2.5 w-[3px] rounded-r-[3px]"
-                      />
-                    )}
-                    <NavIcon
-                      name={item.icon}
-                      className={
-                        current === item.key ? "text-gold-ink" : "text-text-3"
-                      }
-                    />
-                    <span className="flex-1">{item.label}</span>
-                    <span className="rounded-[3px] border border-border-control px-1.5 py-[3px] text-[11px] font-semibold tracking-[0.04em] text-text-3">
-                      PREVIEW
-                    </span>
-                  </>,
-                ),
-              )}
-          </nav>
-          <div className="mt-auto flex flex-col gap-3">
-            <AccountTrigger />
-            <div
-              role="radiogroup"
-              aria-label="Theme"
-              className="grid grid-cols-3 gap-0.5 rounded-md bg-secondary p-[3px]"
-            >
-              {themeOptions.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={activeTheme === option.value}
-                  title={option.label}
-                  onClick={() => void transition(() => setTheme(option.value))}
-                  className={cn(
-                    "flex h-12 flex-col items-center justify-center gap-[3px] rounded-sm font-sans text-[12px]",
-                    activeTheme === option.value
-                      ? "bg-surface font-semibold text-text shadow-[var(--ef-shadow-1),inset_0_0_0_1px_var(--ef-border)]"
-                      : "font-medium text-text-2",
-                  )}
-                >
-                  <PathIcon d={option.path} size={15} stroke={1.9} />
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {!onTeamsRoute && (
-              <span
-                role="status"
-                className={cn(
-                  "flex items-center gap-2 px-1.5 font-sans text-[12.5px]",
-                  saveIssue ? "text-warning" : "text-text-3",
-                )}
-              >
-                {!saved ? (
-                  <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
-                ) : (
-                  <CheckCircle2
-                    size={14}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className="text-owned-ink"
-                  />
-                )}
-                {hostedOnly ? "Read-only snapshot" : storageLabel}
-              </span>
-            )}
-            <PolicyFooter className="-mx-0.5 -mt-1" />
-          </div>
-        </aside>
-
+      <div className="relative flex h-dvh overflow-hidden ef-edition text-text">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex h-[calc(56px+var(--ef-safe-top))] flex-none items-center gap-2.5 border-b border-border bg-sunken pb-0 pl-4 pr-1 pt-[var(--ef-safe-top)] lg:hidden">
-            <Symbol size={26} gold />
-            <span className="flex-1 font-serif text-[20px] font-normal tracking-[0.01em]">
-              EdenForge
-            </span>
-            <AccountTrigger compact />
-            <button
-              type="button"
-              aria-label={
-                dark ? "Switch to light theme" : "Switch to dark theme"
-              }
-              onClick={() =>
-                void transition(() => setTheme(dark ? "light" : "dark"))
-              }
-              className="grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary"
-            >
-              <PathIcon d={dark ? paths.sun : paths.moon} size={19} />
-            </button>
-          </header>
-
-          {!onFeatureRoute &&
-            (session.state === "signed-in" || session.state === "expired") && (
-              <p
-                role="status"
-                className="flex-none border-b border-border bg-sunken px-4 py-1.5 font-sans text-xs text-text-2 lg:hidden"
+          <header className="ef-masthead">
+            <div className="ef-masthead-inner">
+              <div className="flex items-center gap-1.5 font-serif text-[21px] tracking-tight lg:text-[25px]">
+                <Symbol size={28} gold /> EdenForge
+              </div>
+              <nav
+                aria-label="Primary"
+                className="hidden h-full items-stretch lg:flex"
               >
-                {storageLabel}
-              </p>
-            )}
+                {visible.map((item) =>
+                  navButton(
+                    item,
+                    "ef-destination",
+                    <>
+                      {current === item.key && (
+                        <NavBar id="nav-top" className="ef-tab-rule" />
+                      )}
+                      <NavIcon name={item.icon} size={18} />
+                      {item.preview ? "Build preview" : item.label}
+                      {item.key === "requests" && (
+                        <UnreadBadge count={unread} />
+                      )}
+                    </>,
+                  ),
+                )}
+              </nav>
+              <div className="flex min-w-0 items-center">
+                <div role="group" aria-label="Theme" className="flex">
+                  {themeOptions.map(({ value, label, path }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      aria-pressed={activeTheme === value}
+                      onClick={() => void transition(() => setTheme(value))}
+                      className="ef-theme-choice"
+                    >
+                      <PathIcon d={path} size={17} stroke={1.9} />
+                    </button>
+                  ))}
+                </div>
+                <div className="hidden max-w-32 truncate lg:block [&>button]:px-2">
+                  <AccountTrigger />
+                </div>
+                <div className="lg:hidden">
+                  <AccountTrigger compact />
+                </div>
+              </div>
+            </div>
+          </header>
+          {!onFeatureRoute && (
+            <div
+              role="status"
+              className={
+                hostedOnly || saved
+                  ? "sr-only"
+                  : "flex items-center justify-center gap-2 bg-sunken px-4 py-1 text-sm text-text-2"
+              }
+            >
+              {saveIssue && <AlertTriangle size={14} aria-hidden="true" />}
+              {hostedOnly ? "Read-only snapshot" : storageLabel}
+            </div>
+          )}
 
           {onFeatureRoute && teamsCollectionMessage && (
             <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sunken px-4 py-2 text-sm text-text-2 md:px-6">
@@ -545,13 +442,13 @@ export function AppShell({
                 {children}
               </TeamCatalogReference.Provider>
             )}
-            <PolicyFooter className="justify-center px-4 pb-5 pt-2 lg:hidden" />
+            <PolicyFooter className="justify-center px-4 pb-5 pt-2" />
           </main>
 
           <nav
             aria-label="Primary"
             className={cn(
-              "grid flex-none border-t border-border bg-sunken px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden",
+              "grid flex-none border-t border-border bg-surface px-1 pb-[calc(4px+var(--ef-safe-bottom))] pt-1 lg:hidden",
               columns,
             )}
           >
@@ -562,14 +459,14 @@ export function AppShell({
                   "relative flex h-14 flex-col items-center justify-center gap-1 px-0.5 font-sans",
                   visible.length > 4 ? "text-[11px]" : "text-[12px]",
                   current === item.key
-                    ? "font-semibold text-text"
+                    ? "font-semibold text-owned-ink"
                     : "font-medium text-text-2",
                 ),
                 <>
                   {current === item.key && (
                     <NavBar
                       id="nav-bottom"
-                      className="absolute -top-1 left-[28%] right-[28%] h-0.5 rounded-[2px]"
+                      className="ef-tab-rule -top-1 left-[10%] right-[10%]"
                     />
                   )}
                   <span className="relative">
@@ -577,7 +474,7 @@ export function AppShell({
                       name={item.icon}
                       size={20}
                       className={
-                        current === item.key ? "text-gold-ink" : "text-text-3"
+                        current === item.key ? "text-owned-ink" : "text-text-3"
                       }
                     />
                     {item.key === "requests" && (

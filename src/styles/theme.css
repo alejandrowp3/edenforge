@@ -44,6 +44,13 @@
   --color-overlay: var(--ef-overlay);
   --color-plate: var(--ef-plate);
   --color-skeleton: var(--ef-skeleton);
+  --color-folio-rim: var(--ef-folio-rim);
+  --color-folio-paper: var(--ef-folio-paper);
+  --color-folio-shadow: var(--ef-folio-shadow);
+  --color-folio-glow: var(--ef-folio-glow);
+  --color-folio-ribbon: var(--ef-folio-ribbon);
+  --color-folio-pearl: var(--ef-folio-pearl);
+  --color-folio-metal: var(--ef-folio-metal);
   --color-el-fire: var(--ef-el-fire);
   --color-el-fire-fill: var(--ef-el-fire-fill);
   --color-el-water: var(--ef-el-water);

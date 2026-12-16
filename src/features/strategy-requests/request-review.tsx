@@ -1020,7 +1020,7 @@ export function ProposalReview({
 
 function ReaderShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 pt-5 md:px-6 lg:px-8">
+    <div className="ef-letter mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 pt-5 md:px-6 lg:px-8">
       {children}
     </div>
   );

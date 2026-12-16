@@ -231,7 +231,7 @@ function RosterContent({
   }
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col">
+    <div className="ef-picker @container flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 pt-4">
         {notice}
         <div className="flex items-start gap-2">

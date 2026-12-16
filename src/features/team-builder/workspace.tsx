@@ -52,8 +52,7 @@ type Dialog =
   | { kind: "delete"; entry: GuestTeamEntry; libraryId: string };
 
 const noSubscribe = () => () => {};
-const pageWidth =
-  "mx-auto w-full max-w-[1280px] px-4 pb-16 pt-5 md:px-6 lg:px-8";
+const pageWidth = "ef-volume ef-teams pb-16 pt-5";
 
 function WorkspaceSkeleton({ cloud }: { cloud: boolean }) {
   return (
@@ -275,17 +274,20 @@ function Workspace({
 
   return (
     <div className={pageWidth}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
             {cloud ? "Team Builder · Cloud" : "Team Builder · on this device"}
           </p>
           <h1 className="font-serif text-h1 md:text-display">Teams</h1>
-          <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
-            {cloud
-              ? "Teams are saved to this account and can open on other devices."
-              : "Teams are saved in this browser only. Signing in does not move or sync them, and planning a team never changes your collection."}
-          </p>
+          <details className="text-sm text-text-2">
+            <summary className="cursor-pointer">Storage and sync</summary>
+            <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
+              {cloud
+                ? "Teams are saved to this account and can open on other devices."
+                : "Teams are saved in this browser only. Signing in does not move or sync them, and planning a team never changes your collection."}
+            </p>
+          </details>
         </div>
         {(teams.length > 0 || sharing) && (
           <div className="flex flex-wrap gap-2">
