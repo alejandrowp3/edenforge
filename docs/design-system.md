@@ -61,7 +61,7 @@ Use `LoadingRegion` and `Bone` from `src/components/ui/skeleton.tsx` (styles in 
 
 Never imply data that is not known yet: no row counts for requests, links or proposals, and shared links get one neutral sheet (`SharedViewSkeleton`) until access is confirmed. Errors replace the placeholder; a placeholder never stands in for a failure.
 
-Motion: only plates carry the passing light, one `transform` sweep per plate on a child element (`.ef-sheen`) whose cascade delay is a literal inline value (a `var()` in `animation-delay` kept the main thread busy every frame), first pass after 700ms (a fast load shows none), resting between passes and ending after ten. This is the one looping animation in the system, and only while something is actually loading; there is no pulse. Reduced motion keeps the static material. Placeholders are replaced at once when content arrives, with no minimum display time.
+Motion: only plates carry the passing light, one `transform` sweep per plate on a child element (`.ef-sheen`), all plates together (staggered delays kept the main thread busy every frame), first pass after 700ms (a fast load shows none), resting between passes and ending after ten. This is the one looping animation in the system, and only while something is actually loading; there is no pulse. Reduced motion keeps the static material. Placeholders are replaced at once when content arrives, with no minimum display time.
 
 The Collection placeholder follows the saved view (`edenforge-view`): an inline script in the root layout sets `<html data-ef-view>` before the first paint (`src/features/collection/view-attribute.ts`) and CSS shows the matching layout, so server and client render the same markup.
 

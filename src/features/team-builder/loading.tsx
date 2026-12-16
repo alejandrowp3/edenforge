@@ -34,7 +34,6 @@ export function TeamFormationSkeleton() {
               <span className="grid gap-1.5 rounded-xl border border-border bg-surface p-[clamp(5px,0.7vw,12px)]">
                 <Bone
                   kind="plate"
-                  wave={i * 2}
                   style={arch}
                   className="aspect-[5/7] w-full lg:aspect-auto lg:h-[clamp(9rem,17vh,16rem)]"
                 />

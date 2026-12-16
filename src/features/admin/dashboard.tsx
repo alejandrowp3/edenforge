@@ -489,7 +489,7 @@ function Skeleton() {
         ))}
       </div>
       <Bone kind="plate" className="h-56 rounded-md" />
-      <Bone kind="plate" wave={3} className="h-40 rounded-md" />
+      <Bone kind="plate" className="h-40 rounded-md" />
     </div>
   );
 }

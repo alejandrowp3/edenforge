@@ -44,31 +44,24 @@ export function SharedViewSkeleton() {
 /**
  * One placeholder. `line` is a text line: its box is the line's height, the tinted bar inside is shorter, so a
  * placeholder paragraph is exactly as tall as the text it stands for. `plate` is a large surface (portrait, seat,
- * panel): it alone carries the passing light, `wave` staggers that light across neighbouring plates. `outline` is a
+ * panel): it alone carries the passing light. `outline` is a
  * control whose frame is known before its label.
  */
 export function Bone({
   kind = "block",
-  wave,
   className,
   style,
 }: {
   kind?: "block" | "line" | "plate" | "outline";
-  wave?: number;
   className?: string;
   style?: CSSProperties;
 }) {
   return (
     <span data-bone={kind} className={cn("ef-bone", className)} style={style}>
-      {/* The cascade delay is a literal on the element. Measured in Chrome: with
-          var() in animation-delay the sweep ran a style pass and a commit on the
-          main thread every frame; with a literal it runs on the compositor. */}
-      {kind === "plate" && (
-        <span
-          className="ef-sheen"
-          style={{ animationDelay: `${700 + (wave ?? 0) * 80}ms` }}
-        />
-      )}
+      {/* Every plate shares one delay, so the sweeps move together. Measured in
+          Chrome: staggered delays kept a style pass and a commit on the main
+          thread every frame; one shared timing stays on the compositor. */}
+      {kind === "plate" && <span className="ef-sheen" />}
     </span>
   );
 }

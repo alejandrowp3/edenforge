@@ -65,7 +65,7 @@ export function CollectionLoading({
         {cards.map((i) => (
           <li key={i}>
             <span className="ef-proof">
-              <Bone kind="plate" wave={i} />
+              <Bone kind="plate" />
               <span>
                 <Bone kind="line" className="w-[58%]" />
                 <Bone kind="line" className="w-[42%]" />
@@ -79,7 +79,7 @@ export function CollectionLoading({
         <div>
           {rows.map((i) => (
             <div key={i} className="ef-entry">
-              <Bone kind="plate" wave={i} />
+              <Bone kind="plate" />
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <Bone kind="line" className="w-[38%] text-[18px]" />
                 <Bone kind="line" className="w-[26%] text-[13px]" />
@@ -103,7 +103,7 @@ export function CollectionLoading({
             key={i}
             className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-3 rounded-[14px] border border-border bg-surface p-3 md:grid-cols-[96px_minmax(0,1fr)] md:p-4 lg:grid-cols-[112px_minmax(0,1fr)]"
           >
-            <Bone kind="plate" wave={i} className="aspect-square" />
+            <Bone kind="plate" className="aspect-square" />
             <span className="grid gap-1">
               <Bone kind="line" className="w-[44%] text-[22px]" />
               <Bone kind="line" className="w-[30%] text-[14px]" />
