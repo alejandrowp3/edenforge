@@ -91,8 +91,7 @@ import { awakeningStats } from "./stats";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
 import { GridFlip } from "./grid-motion";
-import { flushSync } from "react-dom";
-import { transition } from "../../lib/fx";
+import { flyClose, flyOpen, landFlight } from "../../lib/fx";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
@@ -506,32 +505,41 @@ export function CollectionScreen({
   // The portrait glides between its tile and the detail stage. Only the tile involved carries the shared name.
   const tileArt = (id: string) =>
     document.querySelector<HTMLElement>(`[data-art="${CSS.escape(id)}"]`);
+  const astrolabe = () => document.querySelector<HTMLElement>(".ef-astrolabe");
   const openDetails = useCallback((form: Form, opener: HTMLButtonElement) => {
-    const tile = tileArt(form.id);
-    if (tile) tile.style.viewTransitionName = "ef-art";
     const shown = shownRef.current;
     const ids = shown.some((item) => item.id === form.id)
       ? shown.map((item) => item.id)
       : [form.id];
-    void transition(() => {
-      if (tile) tile.style.viewTransitionName = "";
-      setTrail({ origin: form.id, opener, ids });
-      setDetails(form);
-    }).then(() => {
-      if (tile) tile.style.viewTransitionName = "";
-    });
+    // A local shared element (fx.ts), not a document View Transition: see flyOpen.
+    void flyOpen(
+      tileArt(form.id),
+      () => {
+        setTrail({ origin: form.id, opener, ids });
+        setDetails(form);
+      },
+      () => {
+        const surface = astrolabe();
+        return {
+          surface,
+          sphere: surface?.querySelector<HTMLElement>(".sphere"),
+        };
+      },
+    );
   }, []);
+  // A flight still in the air when the screen goes away lands at once.
+  useEffect(() => landFlight, []);
   const closeDetails = (form: Form) => {
-    void transition(() => {
-      flushSync(() => {
+    const surface = astrolabe();
+    void flyClose(
+      surface?.querySelector<HTMLElement>(".sphere"),
+      surface,
+      tileArt(form.id),
+      () => {
         setDetails(null);
         setTrail(null);
-      });
-      const tile = tileArt(form.id);
-      if (tile) tile.style.viewTransitionName = "ef-art";
-    }).then(() => {
-      const tile = tileArt(form.id);
-      if (tile) tile.style.viewTransitionName = "";
+      },
+    ).then(() => {
       // Focus goes back to the control that opened the detail, wherever the player browsed meanwhile.
       const target = (id: string) =>
         document.querySelector<HTMLElement>(
