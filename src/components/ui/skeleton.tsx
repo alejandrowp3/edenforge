@@ -59,19 +59,16 @@ export function Bone({
   style?: CSSProperties;
 }) {
   return (
-    <span
-      data-bone={kind}
-      className={cn("ef-bone", className)}
-      style={
-        wave === undefined
-          ? style
-          : ({ ...style, "--wave": wave } as CSSProperties)
-      }
-    >
-      {/* A real element, not ::after: Chrome keeps a pseudo-element's transform
-          animation ticking on the main thread (about 20 style passes a second),
-          while an element's runs on the compositor. */}
-      {kind === "plate" && <span className="ef-sheen" />}
+    <span data-bone={kind} className={cn("ef-bone", className)} style={style}>
+      {/* The cascade delay is a literal on the element. Measured in Chrome: with
+          var() in animation-delay the sweep ran a style pass and a commit on the
+          main thread every frame; with a literal it runs on the compositor. */}
+      {kind === "plate" && (
+        <span
+          className="ef-sheen"
+          style={{ animationDelay: `${700 + (wave ?? 0) * 80}ms` }}
+        />
+      )}
     </span>
   );
 }
