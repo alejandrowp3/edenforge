@@ -102,7 +102,10 @@ export async function checkDashboard({ origin, cookie, states }) {
       await page.getByText("View as table").focus();
       await page.keyboard.press("Enter");
       const table = page.getByRole("table", { name: "New registrations per UTC day" });
-      assert.equal(await table.locator("tbody tr").count(), 7);
+      await table.waitFor({ state: "visible" });
+      const rows = table.locator("tbody tr");
+      await rows.nth(6).waitFor({ state: "visible" });
+      assert.equal(await rows.count(), 7);
       await shot(page, "loaded-1280-light-7-days-table");
       await context.close();
     }
