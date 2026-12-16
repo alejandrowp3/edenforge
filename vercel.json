@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "codex/collectors-edition": false,
       "codex/astrolabe": false,
       "codex/stellar-rarity": false,
       "codex/strategy-requests-p2a": false,
