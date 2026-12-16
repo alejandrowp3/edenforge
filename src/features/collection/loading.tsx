@@ -49,7 +49,7 @@ export function CollectionLoading({
       </div>
       <div className="ef-toolbar">
         <Bone kind="outline" className="h-11 min-w-0 flex-1" />
-        <span className="ef-status flex h-11 items-center gap-7 px-3 max-lg:justify-around">
+        <span className="ef-status flex h-11 grid-cols-3 items-center justify-items-center gap-7 px-3 max-lg:justify-around">
           {[0, 1, 2].map((i) => (
             <Bone key={i} kind="line" className="w-14 text-[14px]" />
           ))}
