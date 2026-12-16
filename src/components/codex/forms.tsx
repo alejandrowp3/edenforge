@@ -363,9 +363,18 @@ export function PortraitTile({
           <span className="font-serif text-[18px] leading-tight">
             {form.name}
           </span>
-          <span className="flex items-center gap-1 text-[13px] leading-tight text-text-2">
+          <span
+            className="flex items-center gap-1 text-[13px] leading-tight text-text-2"
+            data-points={points === undefined ? undefined : ""}
+          >
             <ElementIcon element={key} size={14} />
-            <span className="min-w-0 truncate">{subtitle}</span>
+            <span className="min-w-0 truncate">
+              {alter ? subtitle : subtitle.replace(/ Style$/, "")}
+              {/* A narrow card with points drops the word, which the ribbon on the art already implies. */}
+              {!alter && subtitle.endsWith(" Style") && (
+                <span className="ef-style-word"> Style</span>
+              )}
+            </span>
             {points !== undefined && <PointsMark form={form} points={points} />}
           </span>
         </span>

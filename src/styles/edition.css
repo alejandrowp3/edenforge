@@ -584,6 +584,9 @@
   .ef-caption > span:last-child {
     font-size: 12px;
   }
+  .ef-caption [data-points] .ef-style-word {
+    display: none;
+  }
   .ef-selection > span:nth-child(3) {
     display: none;
   }
