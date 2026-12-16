@@ -11,8 +11,10 @@ export function CollectionLoading({
   variant?: CollectionVariant;
 }) {
   const grid = usePreferences((state) => state.view === "grid");
+  // At least a screen tall: on a large display twelve placeholders end above the fold, the policy footer showed
+  // below them and was pushed out when the collection arrived, a layout shift on every load.
   return (
-    <div className="ef-volume">
+    <div className="ef-volume min-h-dvh">
       <p role="status" className="sr-only">
         {message}
       </p>
