@@ -67,6 +67,11 @@ export function Bone({
           ? style
           : ({ ...style, "--wave": wave } as CSSProperties)
       }
-    />
+    >
+      {/* A real element, not ::after: Chrome keeps a pseudo-element's transform
+          animation ticking on the main thread (about 20 style passes a second),
+          while an element's runs on the compositor. */}
+      {kind === "plate" && <span className="ef-sheen" />}
+    </span>
   );
 }

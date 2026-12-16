@@ -337,7 +337,8 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
       >
         {(
           [
-            ["requests", "My requests", requests.length],
+            // No count until the overview has answered: a 0 while loading would claim an empty list.
+            ["requests", "My requests", api.overview ? requests.length : null],
             ["contributions", "My contributions", null],
           ] as const
         ).map(([key, label, count]) => (

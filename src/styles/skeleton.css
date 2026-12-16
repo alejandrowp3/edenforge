@@ -31,13 +31,17 @@
 }
 
 /* The passing light. One composited layer per visible plate, moved only with transform, so a frame of the sweep costs
-   no style, layout or paint on the main thread. It waits 700ms before the first pass, so a fast load never shows any
+   no style, layout or paint on the main thread. It is a real element (.ef-sheen), not ::after: measured in Chrome, a
+   pseudo-element's sweep still ran a style pass and a commit on every frame; the element's ran on the compositor. It waits 700ms before the first pass, so a fast load never shows any
    movement, rests between passes, stops after ten passes (a load that long has a status to read, not a light to
    watch), and is never set up when motion is reduced. Unmounting the placeholder ends it; hidden plates (display:
    none variants below) never start it. */
+.ef-sheen {
+  display: none;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ef-bone[data-bone="plate"]::after {
-    content: "";
+  .ef-bone[data-bone="plate"] > .ef-sheen {
+    display: block;
     position: absolute;
     inset: 0;
     pointer-events: none;

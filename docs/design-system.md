@@ -55,6 +55,16 @@ Stable form and identity IDs; Alter identities are separate records. Awakening e
 
 **Effects (2.0)** live in `src/lib/fx.ts` and are driven by `motion.curve` and `motion.fx` in `edenforge.tokens.json`: named springs (`settle`, `lift`, `seal`, `star`, `stamp`, `copy`) become `--ef-spring-<name>` / `-d` `linear()` easings in `tokens.css` and `curve("name")` at runtime (same function, `src/lib/spring.ts`); particle presets (`bursts.owned`, `awaken`, `tileStar`, `seat`, `publish`) and durations are generated into `src/lib/fx-tokens.ts`. Run `pnpm tokens:build` after editing them; a test keeps both in step and checks the 14 particle budget. Rules: transform and opacity only; never looping; particles are created on demand, capped at 14 alive at once and removed when finished; the effect layer is a top-layer popover so it shows over native modal dialogs; View Transitions (`transition()`) carry theme changes, the shared portrait between a tile and its detail, and are skipped when unsupported. Tiles, seats and the grid glide with FLIP (`grid-motion.ts`, `seat-motion.ts`) measured only for what is visible. Under `prefers-reduced-motion` movement, scale and particles are removed and state changes use short fades.
 
+## Loading
+
+Use `LoadingRegion` and `Bone` from `src/components/ui/skeleton.tsx` (styles in `src/styles/skeleton.css`, tokens `skeleton` and `skeleton-sheen`). A placeholder takes the geometry of the content it stands for: `line` is a text line (its box is the line box), `outline` is a control whose frame is known, `plate` is a large surface (portrait, seat, sheet). Real, data-independent text (a page heading) is shown as text, not as a bone. The region is `aria-busy` with a single `role="status"` message; every placeholder is `aria-hidden`.
+
+Never imply data that is not known yet: no row counts for requests, links or proposals, and shared links get one neutral sheet (`SharedViewSkeleton`) until access is confirmed. Errors replace the placeholder; a placeholder never stands in for a failure.
+
+Motion: only plates carry the passing light, one `transform` sweep per plate on a real child element (`.ef-sheen`; a `::after` sweep kept the main thread busy every frame), first pass after 700ms (a fast load shows none), resting between passes and ending after ten. This is the one looping animation in the system, and only while something is actually loading; there is no pulse. Reduced motion keeps the static material. Placeholders are replaced at once when content arrives, with no minimum display time.
+
+The Collection placeholder follows the saved view (`edenforge-view`): an inline script in the root layout sets `<html data-ef-view>` before the first paint (`src/features/collection/view-attribute.ts`) and CSS shows the matching layout, so server and client render the same markup.
+
 ## Artwork
 
 Only authorized portraits at `public/portraits/<form id>.webp` (see the importer and ignore files for how to approve each path). Never ship game art, fan art or invented portraits for real characters, never hotlink. The element-tinted crest is the permanent fallback. Future assets: 4:5, about 600×750, face in the upper third.
