@@ -879,7 +879,7 @@ export function TeamEditor({
       aria-labelledby="team-title"
       className="flex min-w-0 flex-col gap-4"
     >
-      <SeatMotion teamId={team.id} seating={seating} />
+      <SeatMotion teamId={team.id} seating={seating} narrowed={picking} />
       <div
         data-save-recovery=""
         role="group"

@@ -11,7 +11,8 @@ import {
 
 // Seats glide to their new position (FLIP) and a character placed from the picker lands with a halo.
 //
-// Positions are read only when the seating changes (`seating`: which form sits where), from the old DOM just before
+// Positions are read only when the seating changes (which form sits where) or the picker opens or closes beside the
+// formation (which moves every seat), from the old DOM just before
 // React mutates it (getSnapshotBeforeUpdate) and from the new DOM right after. They are kept relative to the formation,
 // so a scroll between the two readings does not count as a move. The previous version measured on every render and
 // stored the result: a render during a flight (a save settling, focus moving) recorded the seat where the animation
@@ -71,38 +72,60 @@ export function clearPickSource() {
   placed.from = null;
 }
 
-export class SeatMotion extends Component<{ teamId: string; seating: string }> {
-  getSnapshotBeforeUpdate(previous: {
-    teamId: string;
-    seating: string;
-  }): Seats | null {
+type Props = {
+  teamId: string;
+  /** Which form sits where. */
+  seating: string;
+  /** The picker is open beside the formation, which narrows it: opening or closing it moves every seat. */
+  narrowed: boolean;
+};
+
+export class SeatMotion extends Component<Props> {
+  getSnapshotBeforeUpdate(
+    previous: Props,
+  ): { boxes: Seats; reseated: boolean } | null {
     if (
       previous.teamId !== this.props.teamId ||
-      previous.seating === this.props.seating ||
+      (previous.seating === this.props.seating &&
+        previous.narrowed === this.props.narrowed) ||
       reducedMotion()
     )
       return null;
     const root = formation();
-    return root ? measure(root).boxes : null;
+    return root
+      ? {
+          boxes: measure(root).boxes,
+          reseated: previous.seating !== this.props.seating,
+        }
+      : null;
   }
 
   componentDidUpdate(
-    previous: { teamId: string },
+    previous: Props,
     _state: unknown,
-    before: Seats | null,
+    snapshot: { boxes: Seats; reseated: boolean } | null,
   ) {
     if (previous.teamId !== this.props.teamId) placed.from = null;
-    if (!before) return;
+    if (!snapshot) return;
     const root = formation();
     if (!root) return;
-    // Settle flights still running, so the new positions are read without their transform.
+    const before = snapshot.boxes;
+    // A new seating replaces flights still running (they are read where they are drawn, then restarted from there).
+    // When only the formation's width changed, a seat already in flight keeps its flight: its end point follows the
+    // new layout by itself, and a landing keeps its halo.
+    const busy = new Set<HTMLElement>();
     for (const seat of root.querySelectorAll<HTMLElement>("[data-flip]")) {
-      flights.get(seat)?.cancel();
-      flights.delete(seat);
+      const flight = flights.get(seat);
+      if (!flight) continue;
+      if (snapshot.reseated) {
+        flight.cancel();
+        flights.delete(seat);
+      } else busy.add(seat);
     }
     const { seats, boxes: after } = measure(root);
     const fresh: HTMLElement[] = [];
     for (const seat of seats) {
+      if (busy.has(seat)) continue;
       const id = seat.dataset.flip!;
       const to = after.get(id)!;
       const from = before.get(id);
