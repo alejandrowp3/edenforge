@@ -126,8 +126,12 @@ export async function checkDashboard({ origin, cookie, states }) {
       await page.locator("[data-skeleton]").waitFor();
       assert.equal(await page.getByRole("status").textContent(), "Loading the overview");
       assert.equal(
-        await page.locator("[data-skeleton] div div").first().evaluate((block) => getComputedStyle(block).animationName),
-        motion === "reduce" ? "none" : "pulse",
+        // The shared loading material: the sheen sweeps the plates and does not exist under reduced motion.
+        await page
+          .locator('[data-skeleton] [data-bone="plate"] > .ef-sheen')
+          .first()
+          .evaluate((sheen) => getComputedStyle(sheen).animationName),
+        motion === "reduce" ? "none" : "ef-sheen",
       );
       await shot(page, `loading-${width}-light`);
       release();
