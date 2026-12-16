@@ -40,11 +40,14 @@ export function PortraitArt({
   frameOpacity = 0.9,
   objectY = 18,
   stage = false,
+  load = "lazy",
   className,
   style,
 }: {
   name: string;
   element?: string;
+  /** "lead" for the one likely Largest Contentful Paint image, "eager" for the rest of the first visible row. */
+  load?: "lazy" | "eager" | "lead";
   src?: string | null;
   /** Used when the large rendition is missing, so a form never loses its art to a missing file. */
   fallbackSrc?: string | null;
@@ -142,7 +145,8 @@ export function PortraitArt({
           width={160}
           height={160}
           alt=""
-          loading="lazy"
+          loading={load === "lazy" ? "lazy" : "eager"}
+          fetchPriority={load === "lead" ? "high" : undefined}
           decoding="async"
           onError={() => setFailed((list) => [...list, shown!])}
           className={cn(

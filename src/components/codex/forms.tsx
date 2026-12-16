@@ -7,7 +7,7 @@ import {
 } from "../../features/collection/awakening";
 import { burst, bursts, pointOf, reducedMotion } from "../../lib/fx";
 
-import { Info, Plus, Check } from "lucide-react";
+import { Info, Plus, Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
 import type { FormProgress } from "../../features/collection/model";
@@ -262,21 +262,46 @@ function reflect(event: React.PointerEvent<HTMLElement>) {
   pendingReflection = requestAnimationFrame(() => {
     pendingReflection = undefined;
     if (!tile.isConnected || !tile.matches(":hover")) return;
-    const bounds = tile.getBoundingClientRect();
-    tile.style.setProperty("--glint-x", clientX - bounds.left + "px");
-    tile.style.setProperty("--glint-y", clientY - bounds.top + "px");
+    const glint = tile.querySelector<HTMLElement>(".ef-glint");
+    if (!glint) return;
+    // Read the glint's own containing box (the inspect face) and write only the glint: nothing else is restyled.
+    const bounds = (glint.offsetParent ?? tile).getBoundingClientRect();
+    glint.style.translate = `${clientX - bounds.left - 80}px ${clientY - bounds.top - 80}px`;
   });
 }
+/** Light or Shadow points recorded for the form's identity (shared by NS/AS/ES; an Alter has its own). Rendered only
+ *  for a recorded value, so 0 is shown and an absent record shows nothing. */
+function PointsMark({ form, points }: { form: Form; points: number }) {
+  const Icon =
+    form.lightShadow === "shadow"
+      ? Moon
+      : form.lightShadow === "light"
+        ? Sun
+        : SunMoon;
+  return (
+    <span className="ef-points" data-alignment={form.lightShadow ?? "unknown"}>
+      <Icon size={12} aria-hidden />
+      {points}
+    </span>
+  );
+}
+
 export function PortraitTile({
   form,
   progress,
+  points,
   portraitSrc,
   fallbackSrc,
   confirmed,
   actions,
+  load,
 }: {
   form: Form;
+  /** Loading priority of the portrait: see PortraitArt. */
+  load?: "lazy" | "eager" | "lead";
   progress?: FormProgress;
+  /** Recorded and shareable points of the identity; undefined when unrecorded or not shared. */
+  points?: number;
   portraitSrc: string | null;
   fallbackSrc?: string | null;
   confirmed: boolean;
@@ -308,7 +333,13 @@ export function PortraitTile({
       <button
         type="button"
         className="ef-inspect"
-        aria-label={"Details for " + label}
+        aria-label={
+          "Details for " +
+          label +
+          (points === undefined
+            ? ""
+            : ` · ${form.lightShadow === "shadow" ? "Shadow" : form.lightShadow === "light" ? "Light" : "Light / Shadow"} points ${points}`)
+        }
         data-details-id={form.id}
         onClick={(event) => actions.onDetails(form, event.currentTarget)}
       >
@@ -318,6 +349,7 @@ export function PortraitTile({
             element={element}
             src={portraitSrc}
             fallbackSrc={fallbackSrc}
+            load={load}
             stage
             initialSize={44}
             glyphSize={22}
@@ -331,11 +363,22 @@ export function PortraitTile({
           <span className="font-serif text-[18px] leading-tight">
             {form.name}
           </span>
-          <span className="flex items-center gap-1 text-[13px] leading-tight text-text-2">
+          <span
+            className="flex items-center gap-1 text-[13px] leading-tight text-text-2"
+            data-points={points === undefined ? undefined : ""}
+          >
             <ElementIcon element={key} size={14} />
-            {subtitle}
+            <span className="min-w-0 truncate">
+              {alter ? subtitle : subtitle.replace(/ Style$/, "")}
+              {/* A narrow card with points drops the word, which the ribbon on the art already implies. */}
+              {!alter && subtitle.endsWith(" Style") && (
+                <span className="ef-style-word"> Style</span>
+              )}
+            </span>
+            {points !== undefined && <PointsMark form={form} points={points} />}
           </span>
         </span>
+        <span className="ef-glint" aria-hidden="true" />
       </button>
       {actions.readOnly ? (
         <span

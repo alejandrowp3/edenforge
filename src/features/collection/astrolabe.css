@@ -62,6 +62,9 @@
     font-size: clamp(44px, 5.4cqw, 98px);
     letter-spacing: -0.045em;
     overflow-wrap: anywhere;
+    /* The title takes focus when the Astrolabe opens: its focus ring hugs the name instead of the whole column. */
+    width: fit-content;
+    max-width: 100%;
   }
   small,
   .style {
@@ -557,7 +560,7 @@
       display: none;
     }
     h1 {
-      margin: 0 0 9px;
+      margin: 0 auto 9px;
       font-size: clamp(40px, 6.5cqw, 62px);
     }
     .style,

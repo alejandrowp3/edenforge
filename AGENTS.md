@@ -7,6 +7,8 @@
 - Keep private research and assets with unresolved redistribution rights outside public builds and Git. Record provenance and permission for public assets.
 - Make ownership registration fast and accessible on small screens. Respect keyboard input and reduced motion.
 - Use Node.js 24 and pnpm 10. Check peer compatibility and run lint, type checks, focused tests, and a production build before release.
+- Before implementing or recommending a Next.js API, check the version pinned in the lockfile and read the matching guide and reference in `node_modules/next/dist/docs/`. If they are missing, use official documentation compatible with that version and record how it differs from Latest. Verify stability, flags, and the syntax of the installed CLI.
+- Every new capability needs a concrete benefit, its impact and cost, and verifiable acceptance criteria. Installs, upgrades, and diagnostics with external effects follow the project's approval process. Keep `agentRules` and `agentUpgrade` off, and do not install tools automatically.
 - Build UI with the EdenForge Design System: semantic tokens and the shared components described in `docs/design-system.md`. Edit `src/styles/edenforge.tokens.json` and run `pnpm tokens:build` instead of hard-coding colors, and reuse existing components before adding new ones.
 
 ## Browser validation

@@ -1,0 +1,189 @@
+/* Loading placeholders (components/ui/skeleton.tsx). One quiet material for every screen: tinted bones in the
+   placeholder's real geometry, controls drawn as empty frames, and a single slow pass of light over large plates only.
+   Nothing pulses, nothing animates its size or position, and text lines never shimmer. */
+/* Base material in the components layer, so a utility on one placeholder (size, radius, hidden) still applies. */
+@layer components {
+  .ef-bone {
+    display: block;
+    border-radius: 6px;
+    background: var(--ef-skeleton);
+  }
+  /* A text line: the box is the line box (inherits font-size and line-height), the bar inside is 0.62em tall. */
+  .ef-bone[data-bone="line"] {
+    height: 1lh;
+    border-radius: 0;
+    background: linear-gradient(var(--ef-skeleton), var(--ef-skeleton)) center /
+      100% 0.62em no-repeat;
+  }
+  /* A control whose frame is known before its label. */
+  .ef-bone[data-bone="outline"] {
+    background: none;
+    border: 1px solid var(--ef-border);
+    border-radius: 6px;
+  }
+  .ef-bone[data-bone="plate"] {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 10px;
+    background: var(--ef-skeleton);
+  }
+}
+
+/* The passing light. One composited layer per visible plate, moved only with transform, so a frame of the sweep costs
+   no style, layout or paint on the main thread. All plates share one delay and
+   sweep together: measured in Chrome, staggered delays kept a style pass and a commit on every frame. It waits 700ms before the first pass, so a fast load never shows any
+   movement, rests between passes, stops after ten passes (a load that long has a status to read, not a light to
+   watch), and is never set up when motion is reduced. Unmounting the placeholder ends it; hidden plates (display:
+   none variants below) never start it. */
+.ef-sheen {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ef-bone[data-bone="plate"] > .ef-sheen {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      104deg,
+      transparent 32%,
+      var(--ef-skeleton-sheen) 50%,
+      transparent 68%
+    );
+    transform: translateX(-100%);
+    animation: ef-sheen 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) 700ms 10 both;
+  }
+}
+@keyframes ef-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Collection: a proof of the print, same frame, art and caption as .ef-print, without any character. */
+.ef-proof {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 11px;
+  padding: 1px;
+  background: var(--ef-border);
+  box-shadow: 0 2px 2px var(--ef-folio-shadow);
+}
+.ef-proof > .ef-bone[data-bone="plate"] {
+  aspect-ratio: 1;
+  border-radius: 10px 10px 0 0;
+}
+.ef-proof > span:last-child {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-height: 72px;
+  padding: 8px 45px 8px 14px;
+  border-radius: 0 0 10px 10px;
+  border-top: 1px solid var(--ef-border);
+  background: var(--ef-folio-paper);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ef-proof > span:last-child::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: -1px;
+  width: 28px;
+  border-top: 2px solid var(--ef-border-deco);
+}
+.ef-proof > span:last-child > :first-child {
+  font-size: 20px;
+  line-height: 1.2;
+}
+@media (width < 40rem) {
+  .ef-proof > .ef-bone[data-bone="plate"] {
+    aspect-ratio: 1.1;
+  }
+  .ef-proof > span:last-child {
+    min-height: 61px;
+    padding-left: 9px;
+    padding-right: 37px;
+  }
+  .ef-proof > span:last-child::before {
+    left: 9px;
+  }
+  .ef-proof > span:last-child > :first-child {
+    font-size: 16px;
+  }
+}
+/* Only the rows a first screen shows: two rows of the widest grid, three on a phone. */
+.ef-skeleton .ef-gallery > li:nth-child(n + 13) {
+  display: none;
+}
+@media (width >= 100rem) {
+  .ef-skeleton .ef-gallery > li:nth-child(-n + 16) {
+    display: flex;
+  }
+}
+@media (width < 40rem) {
+  .ef-skeleton .ef-gallery > li:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+/* The Collection's persisted view decides which placeholder shows. An inline script in the root layout copies it to
+   <html data-ef-view> before the first paint, so a Codex reader never sees the grid placeholder flash first. */
+.ef-skeleton [data-view]:not([data-view="grid"]),
+:root:is([data-ef-view="codex-compact"], [data-ef-view="codex-comfortable"])
+  .ef-skeleton
+  [data-view="grid"] {
+  display: none;
+}
+:root[data-ef-view="codex-compact"] .ef-skeleton [data-view="codex-compact"],
+:root[data-ef-view="codex-comfortable"]
+  .ef-skeleton
+  [data-view="codex-comfortable"] {
+  display: grid;
+}
+.ef-skeleton .ef-entry {
+  min-height: 75px;
+  padding: 6px;
+  gap: 12px;
+}
+.ef-skeleton .ef-entry > .ef-bone:first-child {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 50%;
+}
+@media (width < 40rem) {
+  .ef-skeleton .ef-entry > .ef-bone:first-child {
+    width: 42px;
+    height: 42px;
+  }
+  .ef-skeleton .ef-entry > :nth-child(3) {
+    display: none;
+  }
+}
+.ef-skeleton .ef-index-layout > aside {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  border: 1px solid var(--ef-border);
+  border-left: 3px solid var(--ef-border-deco);
+  border-radius: 4px;
+  background: var(--ef-surface);
+}
+@media (width < 64rem) {
+  .ef-skeleton .ef-index-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ef-skeleton .ef-index-layout > aside {
+    display: none;
+  }
+}

@@ -79,6 +79,7 @@
   --ef-overlay: rgba(31,48,71,0.42);
   --ef-plate: #FFFEFBF5;
   --ef-skeleton: #E5E9E3;
+  --ef-skeleton-sheen: rgba(255,255,255,0.72);
   --ef-folio-rim: #A1AAA5;
   --ef-folio-paper: #FFFEF9;
   --ef-folio-shadow: #1C3E4017;
@@ -154,6 +155,7 @@
   --ef-overlay: rgba(6,14,28,0.66);
   --ef-plate: #142636F5;
   --ef-skeleton: #19303C;
+  --ef-skeleton-sheen: rgba(150,196,204,0.09);
   --ef-folio-rim: #607679;
   --ef-folio-paper: #142633;
   --ef-folio-shadow: #030D185C;

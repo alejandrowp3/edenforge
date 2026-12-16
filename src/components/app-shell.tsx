@@ -232,6 +232,10 @@ export function AppShell({
   const saved =
     storageLabel === "Saved on this device" ||
     storageLabel === "Saved to cloud";
+  // Shown while it lasts, without moving the page: see the status region below.
+  const passing =
+    storageLabel === "Loading cloud collection" ||
+    storageLabel === "Saving changes…";
   const fragment = useShareFragment();
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
@@ -391,17 +395,32 @@ export function AppShell({
               </div>
             </div>
           </header>
+          {/* One live region whose geometry never depends on hydration or on a save in flight. Settled states are
+              announced only. Passing states (the cloud collection loading, a save in flight) hang as a pill over the
+              content, so nothing below moves when they come and go. Problems (offline, expired, failed, uncertain,
+              not saved) keep an in-flow row: they persist and must not cover the toolbar. The session check that
+              precedes hydration is announced only, so the server render and the hydrated page have the same shape. */}
           {!onFeatureRoute && (
             <div
               role="status"
               className={
-                hostedOnly || saved
+                hostedOnly || saved || session.state === "loading"
                   ? "sr-only"
-                  : "flex items-center justify-center gap-2 bg-sunken px-4 py-1 text-sm text-text-2"
+                  : passing
+                    ? "relative z-40 h-0"
+                    : "flex items-center justify-center gap-2 bg-sunken px-4 py-1 text-sm text-text-2"
               }
             >
-              {saveIssue && <AlertTriangle size={14} aria-hidden="true" />}
-              {hostedOnly ? "Read-only snapshot" : storageLabel}
+              {passing && !hostedOnly ? (
+                <span className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-sunken px-3 py-1 text-sm text-text-2">
+                  {storageLabel}
+                </span>
+              ) : (
+                <>
+                  {saveIssue && <AlertTriangle size={14} aria-hidden="true" />}
+                  {hostedOnly ? "Read-only snapshot" : storageLabel}
+                </>
+              )}
             </div>
           )}
 
@@ -419,31 +438,36 @@ export function AppShell({
             </div>
           )}
 
-          <main
-            id="roster"
-            data-scroller
-            tabIndex={-1}
-            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
-          >
-            {(!onFeatureRoute || visitedCollection || fragment) && (
-              <div hidden={onFeatureRoute && !fragment}>
-                <CollectionEntry
-                  reference={reference}
-                  screen={current === "requests" ? "collection" : current}
-                  onScreen={go}
-                  onSaveIssue={setSaveIssue}
-                  onCloudStatus={reportCloudStatus}
-                  hostedOnly={hostedOnly}
-                />
-              </div>
-            )}
-            {onFeatureRoute && !fragment && (
-              <TeamCatalogReference.Provider value={reference}>
-                {children}
-              </TeamCatalogReference.Provider>
-            )}
-            <PolicyFooter className="justify-center px-4 pb-5 pt-2" />
-          </main>
+          {/* The positioned frame between the masthead (and its status rows) and the mobile tab bar. The Astrolabe
+              anchors to it with `absolute inset-0`, so it always covers exactly the content area at every breakpoint
+              and does not scroll with <main>, which stays unpositioned for that reason. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <main
+              id="roster"
+              data-scroller
+              tabIndex={-1}
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
+            >
+              {(!onFeatureRoute || visitedCollection || fragment) && (
+                <div hidden={onFeatureRoute && !fragment}>
+                  <CollectionEntry
+                    reference={reference}
+                    screen={current === "requests" ? "collection" : current}
+                    onScreen={go}
+                    onSaveIssue={setSaveIssue}
+                    onCloudStatus={reportCloudStatus}
+                    hostedOnly={hostedOnly}
+                  />
+                </div>
+              )}
+              {onFeatureRoute && !fragment && (
+                <TeamCatalogReference.Provider value={reference}>
+                  {children}
+                </TeamCatalogReference.Provider>
+              )}
+              <PolicyFooter className="justify-center px-4 pb-5 pt-2" />
+            </main>
+          </div>
 
           <nav
             aria-label="Primary"

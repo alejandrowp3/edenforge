@@ -216,3 +216,180 @@ export function transition(update: () => void) {
     return Promise.resolve();
   }
 }
+
+/*
+ * The portrait shared by a gallery tile and the Astrolabe. It used to ride a document View Transition, which captures
+ * the whole page before and after the change; with the gallery's content-visibility that capture cost 0.8–1.9 s of
+ * layout per open and close (Recovery R1/R2). Here only two boxes move, on transform and opacity: a clone of the tile
+ * art (outside the gallery, whose containment would clip it) and the real sphere, while the Astrolabe fades. One
+ * flight at a time: starting another, or any close, lands the one in the air at once.
+ */
+const glide = { duration: 520, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+let flight: { animations: Animation[]; land: () => void } | null = null;
+
+/** Ends the flight in the air (if any) in its final state. */
+export function landFlight() {
+  const current = flight;
+  flight = null;
+  current?.land();
+}
+
+const travel = (from: DOMRect, to: DOMRect) =>
+  `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+const onScreen = (rect: DOMRect) =>
+  rect.width > 0 &&
+  rect.bottom > 0 &&
+  rect.right > 0 &&
+  rect.top < window.innerHeight &&
+  rect.left < window.innerWidth;
+
+function ghostOf(art: Element, at: DOMRect) {
+  const ghost = art.cloneNode(true) as HTMLElement;
+  ghost.removeAttribute("data-art");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  Object.assign(ghost.style, {
+    position: "fixed",
+    left: `${at.left}px`,
+    top: `${at.top}px`,
+    width: `${at.width}px`,
+    height: `${at.height}px`,
+    margin: "0",
+    zIndex: "40",
+    pointerEvents: "none",
+    overflow: "hidden",
+    transformOrigin: "0 0",
+    viewTransitionName: "none",
+  });
+  document.body.append(ghost);
+  return ghost;
+}
+
+function fly(animations: Animation[], cleanup: () => void) {
+  let landed = false;
+  const land = () => {
+    if (landed) return;
+    landed = true;
+    if (flight?.land === land) flight = null;
+    cleanup();
+    for (const animation of animations) animation.cancel();
+  };
+  flight = { animations, land };
+  return Promise.all(animations.map((a) => a.finished))
+    .catch(() => undefined)
+    .then(land);
+}
+
+/**
+ * Opens the Astrolabe from a tile: `open` renders it (synchronously), then the art glides from the tile to the
+ * sphere. Without motion, or when the tile is not on screen, the Astrolabe simply appears.
+ */
+export function flyOpen(
+  art: HTMLElement | null,
+  open: () => void,
+  find: () => { sphere?: HTMLElement | null; surface?: HTMLElement | null },
+) {
+  landFlight();
+  const from = art?.getBoundingClientRect();
+  flushSync(open);
+  const { sphere, surface } = find();
+  if (
+    !art ||
+    !from ||
+    !sphere ||
+    !surface ||
+    reducedMotion() ||
+    !onScreen(from)
+  )
+    return Promise.resolve();
+  const to = sphere.getBoundingClientRect();
+  if (!to.width) return Promise.resolve();
+  const ghost = ghostOf(art, from);
+  art.style.visibility = "hidden";
+  return fly(
+    [
+      surface.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 320,
+        easing: glide.easing,
+      }),
+      sphere.animate(
+        [
+          { transformOrigin: "0 0", transform: travel(from, to) },
+          { transformOrigin: "0 0", transform: "none" },
+        ],
+        glide,
+      ),
+      ghost.animate(
+        [
+          { transform: "none", borderRadius: "0", opacity: 1 },
+          { opacity: 1, offset: 0.35 },
+          { transform: travel(to, from), borderRadius: "50%", opacity: 0 },
+        ],
+        glide,
+      ),
+    ],
+    () => {
+      ghost.remove();
+      art.style.visibility = "";
+    },
+  );
+}
+
+/**
+ * Closes the Astrolabe towards its tile: the sphere glides back while the Astrolabe fades, then `close` unmounts it.
+ * Without motion, or when the tile is not on screen, it closes at once.
+ */
+export function flyClose(
+  sphere: HTMLElement | null | undefined,
+  surface: HTMLElement | null | undefined,
+  art: HTMLElement | null,
+  close: () => void,
+) {
+  landFlight();
+  const from = sphere?.getBoundingClientRect();
+  const to = art?.getBoundingClientRect();
+  if (
+    !sphere ||
+    !surface ||
+    !art ||
+    !from?.width ||
+    !to ||
+    reducedMotion() ||
+    !onScreen(to)
+  ) {
+    flushSync(close);
+    return Promise.resolve();
+  }
+  const ghost = ghostOf(art, to);
+  art.style.visibility = "hidden";
+  surface.style.pointerEvents = "none";
+  return fly(
+    [
+      surface.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 320,
+        easing: glide.easing,
+        fill: "forwards",
+      }),
+      sphere.animate(
+        [
+          { transformOrigin: "0 0", transform: "none" },
+          { transformOrigin: "0 0", transform: travel(to, from) },
+        ],
+        { ...glide, fill: "forwards" },
+      ),
+      ghost.animate(
+        [
+          { transform: travel(from, to), borderRadius: "50%", opacity: 0 },
+          { opacity: 1, offset: 0.45 },
+          { transform: "none", borderRadius: "0", opacity: 1 },
+        ],
+        glide,
+      ),
+    ],
+    () => {
+      flushSync(close);
+      ghost.remove();
+      art.style.visibility = "";
+    },
+  );
+}

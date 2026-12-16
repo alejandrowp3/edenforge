@@ -90,9 +90,8 @@ import {
 import { awakeningStats } from "./stats";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
-import { useGridFlip } from "./grid-motion";
-import { flushSync } from "react-dom";
-import { transition } from "../../lib/fx";
+import { GridFlip } from "./grid-motion";
+import { flyClose, flyOpen, landFlight } from "../../lib/fx";
 import { snapshotOf } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
@@ -141,6 +140,21 @@ type Props = {
 const toolbarHeight = () =>
   document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
     ?.offsetHeight ?? 68;
+
+/** The first row of the gallery is fetched at once (six tiles: one desktop row, three mobile rows) and the very first
+ *  portrait, the likely Largest Contentful Paint, at high priority. Every other portrait stays lazy. */
+const EAGER_TILES = 6;
+function tileLoad(
+  sections: readonly { items: readonly unknown[] }[],
+  section: number,
+  index: number,
+): "lead" | "eager" | "lazy" {
+  let position = index;
+  for (let s = 0; s < section && position < EAGER_TILES; s += 1)
+    position += sections[s].items.length;
+  if (position === 0) return "lead";
+  return position < EAGER_TILES ? "eager" : "lazy";
+}
 
 export function CollectionScreen({
   variant,
@@ -333,9 +347,6 @@ export function CollectionScreen({
       );
     return list;
   }, [identities, visibleByIdentity, filters.sort, collection.forms]);
-  useGridFlip(
-    `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,
-  );
   const byName = filters.sort === "name";
   const sections = useMemo(
     () =>
@@ -354,6 +365,15 @@ export function CollectionScreen({
         ),
       })),
     [sections, visibleByIdentity],
+  );
+  // The grid glides only when what is shown, or its order, changes: the same number of results can be a different set.
+  const flipKey = useMemo(
+    () =>
+      `${view}|${density}|` +
+      gridSections
+        .map((section) => section.items.map((form) => form.id).join(","))
+        .join("/"),
+    [view, density, gridSections],
   );
   const letters = useMemo(
     () => new Set(sections.map((section) => section.letter)),
@@ -485,32 +505,41 @@ export function CollectionScreen({
   // The portrait glides between its tile and the detail stage. Only the tile involved carries the shared name.
   const tileArt = (id: string) =>
     document.querySelector<HTMLElement>(`[data-art="${CSS.escape(id)}"]`);
+  const astrolabe = () => document.querySelector<HTMLElement>(".ef-astrolabe");
   const openDetails = useCallback((form: Form, opener: HTMLButtonElement) => {
-    const tile = tileArt(form.id);
-    if (tile) tile.style.viewTransitionName = "ef-art";
     const shown = shownRef.current;
     const ids = shown.some((item) => item.id === form.id)
       ? shown.map((item) => item.id)
       : [form.id];
-    void transition(() => {
-      if (tile) tile.style.viewTransitionName = "";
-      setTrail({ origin: form.id, opener, ids });
-      setDetails(form);
-    }).then(() => {
-      if (tile) tile.style.viewTransitionName = "";
-    });
+    // A local shared element (fx.ts), not a document View Transition: see flyOpen.
+    void flyOpen(
+      tileArt(form.id),
+      () => {
+        setTrail({ origin: form.id, opener, ids });
+        setDetails(form);
+      },
+      () => {
+        const surface = astrolabe();
+        return {
+          surface,
+          sphere: surface?.querySelector<HTMLElement>(".sphere"),
+        };
+      },
+    );
   }, []);
+  // A flight still in the air when the screen goes away lands at once.
+  useEffect(() => landFlight, []);
   const closeDetails = (form: Form) => {
-    void transition(() => {
-      flushSync(() => {
+    const surface = astrolabe();
+    void flyClose(
+      surface?.querySelector<HTMLElement>(".sphere"),
+      surface,
+      tileArt(form.id),
+      () => {
         setDetails(null);
         setTrail(null);
-      });
-      const tile = tileArt(form.id);
-      if (tile) tile.style.viewTransitionName = "ef-art";
-    }).then(() => {
-      const tile = tileArt(form.id);
-      if (tile) tile.style.viewTransitionName = "";
+      },
+    ).then(() => {
       // Focus goes back to the control that opened the detail, wherever the player browsed meanwhile.
       const target = (id: string) =>
         document.querySelector<HTMLElement>(
@@ -653,6 +682,12 @@ export function CollectionScreen({
         main.scrollTop -
         toolbarHeight();
   }, [view, effectiveDensity]);
+  // Once shown, the first-visit notice stays until the screen is left. Removing it at the first registration moved
+  // the whole grid up by its height, under the pointer that had just pressed +.
+  const [onboarding, setOnboarding] = useState(false);
+  const firstVisit =
+    ready && variant === "mine" && stats.owned === 0 && !recoveryRequired;
+  if (firstVisit && !onboarding) setOnboarding(true);
 
   if (!ready)
     return (
@@ -680,8 +715,7 @@ export function CollectionScreen({
     />
   );
   const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} ${visible.length === 1 ? "form" : "forms"}`;
-  const emptyCodex =
-    variant === "mine" && stats.owned === 0 && !recoveryRequired;
+  const emptyCodex = firstVisit || (onboarding && !recoveryRequired);
   const summaryProps = {
     owned: stats.owned,
     total: forms.length,
@@ -696,6 +730,7 @@ export function CollectionScreen({
 
   return (
     <div className={collectionFrame}>
+      <GridFlip flipKey={flipKey} />
       <div className="ef-volume" inert={details ? true : undefined}>
         {recoveryRequired && (
           <InlineNotice
@@ -1068,7 +1103,7 @@ export function CollectionScreen({
               ))
             ) : (
               <ul className="ef-gallery">
-                {gridSections.map((section) =>
+                {gridSections.map((section, s) =>
                   section.items.map((form, i) => (
                     <li
                       key={form.id}
@@ -1082,7 +1117,13 @@ export function CollectionScreen({
                     >
                       <PortraitTile
                         form={form}
+                        load={tileLoad(gridSections, s, i)}
                         progress={visibleProgress(form.id)}
+                        points={
+                          !readOnly || sharedPrivacy?.points !== false
+                            ? pointsFor(collection, form.identityId)
+                            : undefined
+                        }
                         portraitSrc={portraitFor(form, "card")}
                         fallbackSrc={portraitFor(form)}
                         confirmed={
