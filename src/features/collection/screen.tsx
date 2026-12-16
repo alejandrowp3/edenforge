@@ -30,6 +30,7 @@ import { EditorialIndex } from "./editorial-index";
 import {
   lastAtOrAbove,
   letterStore,
+  onScreenBelow,
   type LetterStore,
 } from "./letter-tracking";
 import { CharacterRecord } from "../../components/codex/record";
@@ -142,6 +143,23 @@ type Props = {
   onRefreshCloud?: () => void;
   refreshDisabled?: boolean;
 };
+
+/** Keys that scroll the page: pressed during a jump, they take over from it. */
+const navigationKeys = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+const takeOverEvents = [
+  "wheel",
+  "touchstart",
+  "keydown",
+  "pointerdown",
+] as const;
 
 const toolbarHeight = () =>
   document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
@@ -267,7 +285,13 @@ export function CollectionScreen({
   const [reading] = useState(() => letterStore("A"));
   const [stuck, setStuck] = useState(false);
   /** A jump in progress: the tracker shows its letter until the scroll ends or the reader takes over. */
-  const flight = useRef<{ letter: string; release: () => void } | null>(null);
+  const flight = useRef<{
+    letter: string;
+    release: () => void;
+    cancel: () => void;
+  } | null>(null);
+  /** The letter the reader last chose; kept at the end of the list while its section is on screen. */
+  const pinned = useRef<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
   const anchor = useRef<string | null>(null);
@@ -672,12 +696,17 @@ export function CollectionScreen({
   const jump = useCallback(
     (letter: string, mode: "glide" | "direct" = "glide") => {
       const main = scroller();
-      const section = main?.querySelector<HTMLElement>(
-        `[data-sec="${letter}"]`,
-      );
-      if (!main || !section) return;
-      const target = () =>
-        Math.min(
+      if (!main) return;
+      // The destination is looked up again at every measure: search, filters, a view change or a resize can replace
+      // or move the section during the jump. A section that is gone or hidden (another screen) gives no target, and
+      // the jump then ends without moving the reader.
+      const target = () => {
+        const section = main.querySelector<HTMLElement>(
+          `[data-sec="${letter}"]`,
+        );
+        if (!main.isConnected || !section || !section.getClientRects().length)
+          return null;
+        return Math.min(
           main.scrollHeight - main.clientHeight,
           Math.max(
             0,
@@ -687,10 +716,13 @@ export function CollectionScreen({
               toolbarHeight(),
           ),
         );
+      };
+      const top = target();
+      if (top === null) return;
       flight.current?.release();
       reading.set(letter);
+      pinned.current = letter;
       document.getElementById(letterId(letter))?.focus({ preventScroll: true });
-      const top = target();
       const distance = top - main.scrollTop;
       if (reduced || mode === "direct" || Math.abs(distance) < 1) {
         main.scrollTo({ top, behavior: "instant" });
@@ -708,13 +740,14 @@ export function CollectionScreen({
       const land = () => {
         if (flight.current?.release !== release) return;
         const top = target();
-        if (Math.abs(top - main.scrollTop) > 1)
+        if (top !== null && Math.abs(top - main.scrollTop) > 1)
           main.scrollTo({ top, behavior: "instant" });
         release();
       };
       const check = () => {
         if (flight.current?.release !== release) return;
-        if (Math.abs(target() - main.scrollTop) > 1) {
+        const top = target();
+        if (top !== null && Math.abs(top - main.scrollTop) > 1) {
           if (!still || main.scrollTop !== seen) {
             still = main.scrollTop === seen;
             seen = main.scrollTop;
@@ -731,24 +764,45 @@ export function CollectionScreen({
         timer = window.setTimeout(check, ended ? 1200 : 140);
       };
       const glide = () => {
-        main.scrollTo({ top: target(), behavior: "smooth" });
+        const top = target();
+        if (top === null) return release();
+        main.scrollTo({ top, behavior: "smooth" });
         if (ended) main.addEventListener("scrollend", land);
         main.addEventListener("scroll", settle, { passive: true });
         settle();
       };
-      // The reader's own wheel, touch or keys end the glide at once (the browser stops it) and the tracker follows them.
-      const takeOver = () => release();
+      // Stopping a native smooth scroll takes another programmatic scroll: an instant one to where the reader is now.
+      // It runs inside the reader's own wheel, touch, scrollbar or navigation-key event, before the browser applies
+      // that input, so the input then moves the page from there. Other keys leave the jump alone.
+      const cancel = () => {
+        release();
+        main.scrollTo({ top: main.scrollTop, behavior: "instant" });
+      };
+      const takeOver = (event: Event) => {
+        if (event instanceof KeyboardEvent) {
+          const control =
+            event.target instanceof Element &&
+            event.target.closest(
+              "input, textarea, select, button, [contenteditable]",
+            );
+          if (!navigationKeys.has(event.key) || (event.key === " " && control))
+            return;
+        }
+        // Only a press on the scroll container itself (its scrollbar) is a scroll; presses on content are not.
+        if (event instanceof PointerEvent && event.target !== main) return;
+        cancel();
+      };
       function release() {
         if (flight.current?.release === release) flight.current = null;
         cancelAnimationFrame(frame);
         window.clearTimeout(timer);
         main!.removeEventListener("scrollend", land);
         main!.removeEventListener("scroll", settle);
-        for (const type of ["wheel", "touchstart", "keydown"] as const)
+        for (const type of takeOverEvents)
           main!.removeEventListener(type, takeOver);
       }
-      flight.current = { letter, release };
-      for (const type of ["wheel", "touchstart", "keydown"] as const)
+      flight.current = { letter, release, cancel };
+      for (const type of takeOverEvents)
         main.addEventListener(type, takeOver, { passive: true });
       const screen = main.clientHeight;
       if (Math.abs(distance) > 2 * screen) {
@@ -761,6 +815,8 @@ export function CollectionScreen({
     },
     [reduced, reading],
   );
+  // A change of search, filters or order replaces the list under a jump: the jump stops where the reader is.
+  useEffect(() => () => flight.current?.cancel(), [filters]);
   useEffect(() => {
     const main = scroller();
     if (!main) return;
@@ -771,19 +827,30 @@ export function CollectionScreen({
         frame = 0;
         setStuck(main.scrollTop > 40);
         if (flight.current) return;
-        // At the very end the last sections cannot reach the toolbar line: a letter chosen there stays chosen while
-        // its section is on screen, instead of falling back to the one above it.
-        if (main.scrollTop >= main.scrollHeight - main.clientHeight - 2) {
-          const chosen = main.querySelector(`[data-sec="${reading.get()}"]`);
+        // At the very end the last sections cannot reach the toolbar line. A letter the reader chose there stays
+        // chosen while its section is still on screen below the toolbar; otherwise the position decides.
+        const line = toolbarHeight() + 12;
+        const atEnd =
+          main.scrollTop >= main.scrollHeight - main.clientHeight - 2;
+        const chosen = atEnd && pinned.current;
+        if (chosen) {
+          const section = main.querySelector(`[data-sec="${chosen}"]`);
+          const box = section?.getBoundingClientRect();
+          const top = main.getBoundingClientRect().top;
           if (
-            chosen &&
-            chosen.getBoundingClientRect().top -
-              main.getBoundingClientRect().top <
-              main.clientHeight
-          )
+            box &&
+            onScreenBelow(
+              { top: box.top - top, bottom: box.bottom - top },
+              line,
+              main.clientHeight,
+            )
+          ) {
+            reading.set(chosen);
             return;
+          }
         }
-        const found = sectionAt(main, toolbarHeight() + 12);
+        if (!atEnd) pinned.current = null;
+        const found = sectionAt(main, line);
         if (found) reading.set(found);
       });
     };
@@ -795,6 +862,8 @@ export function CollectionScreen({
     };
   }, [reading]);
   function changeView(apply: () => void) {
+    // A view or density change re-anchors on the letter being read (the one asked for, during a jump).
+    flight.current?.cancel();
     anchor.current = stuck && byName ? reading.get() : null;
     apply();
   }

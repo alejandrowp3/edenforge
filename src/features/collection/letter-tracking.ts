@@ -41,3 +41,15 @@ export function lastAtOrAbove(
   }
   return found;
 }
+
+/**
+ * Whether a box (relative to the scroll container's top) still shows on screen below the toolbar line: some of it is
+ * under the line and its top is above the bottom edge.
+ */
+export function onScreenBelow(
+  box: { top: number; bottom: number },
+  line: number,
+  height: number,
+) {
+  return box.bottom > line && box.top < height;
+}
