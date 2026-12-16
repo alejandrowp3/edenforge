@@ -136,3 +136,30 @@ Artwork stays enabled: `NEXT_PUBLIC_ARTWORK_BASE_URL` (project variable) is kept
 - **Guest suite contents:** Requests in the navigation and `/requests` workspace (signed-out API 401, not the disabled 503); no Character Build; unconfirmed Stellar records labelled and clearable, no control to create new ones, Undo; import keeps legacy records; verified statistics; Recorded / Not yet filters; Lowest completion sort; guest link explanation and read-only view; a guest link created by the previous deployment opens on the new one; portraits from the Blob origin in collection, detail, Team Builder and Sidekick picker, fallback for forms without a portrait; Sidekick wording; no console errors, CSP violations, unexpected origins or overflow.
 - **Real Google sign-in (owner's account, visible browser):** Cloud collection loaded (133 forms); a Stellar Awakening on a confirmed form recorded, persisted across reload, cleared, restored by Undo and cleared again; collection digest identical before and after; Stellar controls only on the 153 confirmed forms; session cookie not readable from script. Hosted Collection link: created, opened by an anonymous visitor (resolve 200, no session), revoked, then "Collection link unavailable" (404). Cloud team: character placed and saved, Team Sharing published, opened anonymously (200, portraits), revoked ("This page has been closed"), team emptied again. Strategy Request: a temporary request published, its public page opened anonymously (200, portraits, "Sign in to contribute"), then deleted ("This request isn't available").
 - **Not verified on Production:** a proposal sent by a second account (needs another account); sign-out and failed-callback paths (unchanged by HF1).
+
+## Production release record: Recovery P0 (2026-12-16)
+
+**Released:** `87c32ef608a67ad65bce9becced90a6e4a8e54cd` (merge of PR 72, tree `70132f5feb85d3b4ee0ca8ec1773685cb4a04e65`, equal to the tree of the PR head `5e643e7`), as deployment `dpl_GnToxJBdiAyTZxNj4L8UNQ9FfVMQ`, promoted without rebuilding. Previous deployment and rollback target: `dpl_ByXAFi4cVU2PhMN4oE9DhQ1JebtW` (READY). No migration, seed, database, Blob, firewall, project setting or project variable was changed.
+
+**Scope.** Collector's Edition recovery: Astrolabe framing and a local shared-element (WAAPI) portrait transition instead of a document View Transition; Requests management panel scoping; Light/Shadow Points on cards; `content-visibility` on the gallery; GridFlip and SeatMotion measuring only what changed; stable status row and skeletons for Collection, Teams, Requests and shared views; hover cost; image priority for the first cards; AGENTS.md rule on version-pinned Next.js documentation. `vercel.json` now also excludes `recovery/p0` from automatic deployments.
+
+**Integration.** PR 72 CI (database suites on a throwaway PostgreSQL): first run 19/20, `admin-route` failed because its browser test still expected the pre-recovery pulse skeleton; the owner approved a test-only fix (`5e643e7`); second run 20/20. Local `--no-ff` merge with the noreply author and committer; `main` CI after the merge passed. The Git Production build of the merge was cancelled by the Ignored Build Step, as designed.
+
+**Build.** Uploaded from `git archive` of the merge SHA with `.vercelignore` and the 46 files it excludes removed (590 files, `public/data/characters.v1.json` kept), using the mandatory overrides:
+
+```
+vercel deploy --prod --skip-domain \
+  --build-env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --build-env EDENFORGE_REQUEST_CSP=enforce
+```
+
+Metadata `release=recovery-p0`, `source=git-archive-87c32ef`, `commitSha`, `tree`. Build 35 s on the basic machine. `NEXT_PUBLIC_ARTWORK_BASE_URL` kept; `NEXT_PUBLIC_ARTWORK_DISABLED` not set.
+
+### Verification
+
+- **Before promotion** (candidate URL through a temporary share link, 23-hour expiry): `ops/release-gate.mjs pre` passed (Production target, READY, no build or runtime variable name missing against live, both flags present). CSP enforced and byte-identical to live, no `unsafe-eval`, artwork origin in `img-src`. `/api/strategy-requests` and `/api/collection` 401, `/admin` 404 `private, no-store`, catalog 200, `/ui-lab` 404. Alias still on `dpl_ByXAFi…`.
+- **Guest smoke on the candidate**, synthetic local data only, 1440×900 light and dark, 390×844 light and dark with reduced motion: 75/75. Skeleton before content; Grid and Codex; portraits from the Blob origin; a local record and a synthetic 0 Light/Shadow Points value shown on the card; Stellar control; Astrolabe opens with focus inside, closes with focus back on the card and scroll kept, no leftover clone; Team Builder; Requests signed-out workspace (not disabled); no console errors, CSP violations, unexpected origins, failed requests or horizontal overflow.
+- **After promotion:** `edenforge.vercel.app` → `dpl_GnToxJBdiAyTZxNj4L8UNQ9FfVMQ`; `ops/release-gate.mjs post` passed; the smoke at 1440 light 27/27; no runtime error logs.
+- **Not verified on Production:** real Google sign-in and Cloud paths (unchanged server code; covered by the CI database suites); Safari, Firefox, real touch, Offline, real GPU.
+- **Known limitations:** FCP/LCP inconclusive in the lab; a residual ~60–70 ms long task when the Astrolabe closes; after a double click with reduced motion, Escape does not close the Astrolabe until it is focused; no pending-navigation feedback on slow CPUs; art refinement pending.
