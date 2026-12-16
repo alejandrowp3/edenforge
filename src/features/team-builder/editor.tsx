@@ -8,11 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  clearPickSource,
-  rememberPickSource,
-  useSeatMotion,
-} from "./seat-motion";
+import { clearPickSource, rememberPickSource, SeatMotion } from "./seat-motion";
 import { Copy, Pencil, Share, Trash2, Undo2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
@@ -854,7 +850,10 @@ export function TeamEditor({
       : null;
 
   const warnings = issues;
-  useSeatMotion(team.id);
+  // Which form sits where: seats are measured and glide only when this changes.
+  const seating = team.slots
+    .map((slot) => slot.assignment?.formId ?? "")
+    .join("|");
   const seatProps = (position: Position) => ({
     position,
     team,
@@ -880,6 +879,7 @@ export function TeamEditor({
       aria-labelledby="team-title"
       className="flex min-w-0 flex-col gap-4"
     >
+      <SeatMotion teamId={team.id} seating={seating} />
       <div
         data-save-recovery=""
         role="group"
@@ -1143,7 +1143,11 @@ export function TeamEditor({
 
       <TeamSummary team={team} catalog={catalog} source={source} />
 
-      <section aria-labelledby="purpose-title" data-paper="" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="purpose-title"
+        data-paper=""
+        className="flex flex-col gap-3"
+      >
         <h3 id="purpose-title" className="font-serif text-[20px]">
           Purpose and strategy
         </h3>

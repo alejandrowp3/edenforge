@@ -227,6 +227,8 @@
 .ef-gallery li {
   min-width: 0;
   display: flex;
+  /* Inline-size container only (no layout or paint containment), so the tile below can size its placeholder in cqi. */
+  container-type: inline-size;
 }
 .ef-print {
   position: relative;
@@ -256,6 +258,12 @@
   border-radius: 10px;
   background: var(--ef-folio-paper);
   text-align: left;
+  /* Off-screen tiles skip style, layout and paint (their lazy portraits wait too). The containment sits on this inner
+     face, not on .ef-print, so the lift, rim, shadow and focus outline of the print are never clipped. The placeholder
+     is the real geometry: square art at the tile's width minus the 1px rim, plus the 72px caption; `auto` then keeps the
+     measured size once a tile has rendered. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(100cqi - 2px + 72px);
 }
 .ef-illustration {
   position: relative;
@@ -312,6 +320,10 @@
         black 0
       )
       bottom/100% 19px no-repeat;
+}
+/* Pointer glint: only for a fine pointer with motion allowed (see the hover block below). */
+.ef-glint {
+  display: none;
 }
 .ef-ribbon {
   position: absolute;
@@ -558,6 +570,9 @@
   .ef-illustration {
     aspect-ratio: 1.1;
   }
+  .ef-inspect {
+    contain-intrinsic-block-size: auto calc((100cqi - 2px) / 1.1 + 61px);
+  }
   .ef-caption {
     min-height: 61px;
     padding-left: 9px;
@@ -716,7 +731,9 @@
     z-index: 1;
     translate: 0 calc(-5px * var(--signature));
   }
-  .ef-print:hover:after {
+  /* The hover layers always exist, invisible, so entering a print only changes opacity or starts an animation. Creating
+     them on :hover built three boxes with gradients on every print the pointer crossed. */
+  .ef-print:after {
     content: "";
     position: absolute;
     inset: -1px;
@@ -724,18 +741,23 @@
     pointer-events: none;
     border: 1px solid
       color-mix(in srgb, var(--element) 55%, var(--ef-folio-pearl));
-    opacity: var(--signature);
+    opacity: 0;
     box-shadow: 0 12px 22px -8px var(--ef-folio-shadow);
   }
-  .ef-print:hover .ef-illustration:before,
-  .ef-print:hover .ef-inspect:after {
+  .ef-print:hover:after {
+    opacity: var(--signature);
+  }
+  .ef-illustration:before {
     content: "";
+  }
+  .ef-illustration:before,
+  .ef-glint {
     pointer-events: none;
     position: absolute;
     z-index: 1;
-    opacity: var(--signature);
+    opacity: 0;
   }
-  .ef-print:hover .ef-illustration:before {
+  .ef-illustration:before {
     inset: -15%;
     background: linear-gradient(
       116deg,
@@ -743,9 +765,11 @@
       color-mix(in srgb, var(--ef-folio-pearl) 70%, transparent) 47%,
       transparent 61%
     );
+  }
+  .ef-print:hover .ef-illustration:before {
     animation: ef-satin var(--ef-spring-lift-d) var(--ef-ease-standard) both;
   }
-  .ef-print[data-foil]:hover .ef-illustration:before {
+  .ef-print[data-foil] .ef-illustration:before {
     background: linear-gradient(
       119deg,
       transparent 20%,
@@ -758,7 +782,11 @@
       transparent 74%
     );
   }
-  .ef-print:hover .ef-inspect:after {
+  /* The glint follows the pointer on its own leaf element and its own layer while hovered: reflect() writes only its
+     `translate`, so a move restyles one element and repaints nothing. The coordinates used to be inherited custom
+     properties on the article, which restyled the whole print and repainted its filtered portrait on every move. */
+  .ef-glint {
+    display: block;
     width: 160px;
     height: 160px;
     left: 0;
@@ -768,10 +796,10 @@
       color-mix(in srgb, var(--ef-folio-pearl) 54%, transparent),
       transparent
     );
-    transform: translate(
-      calc(var(--glint-x, 50%) - 50%),
-      calc(var(--glint-y, 50%) - 50%)
-    );
+  }
+  .ef-print:hover .ef-glint {
+    opacity: var(--signature);
+    will-change: translate;
   }
   .ef-inspect {
     position: relative;

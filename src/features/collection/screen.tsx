@@ -90,7 +90,7 @@ import {
 import { awakeningStats } from "./stats";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
-import { useGridFlip } from "./grid-motion";
+import { GridFlip } from "./grid-motion";
 import { flushSync } from "react-dom";
 import { transition } from "../../lib/fx";
 import { snapshotOf } from "./share";
@@ -141,6 +141,21 @@ type Props = {
 const toolbarHeight = () =>
   document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
     ?.offsetHeight ?? 68;
+
+/** The first row of the gallery is fetched at once (six tiles: one desktop row, three mobile rows) and the very first
+ *  portrait, the likely Largest Contentful Paint, at high priority. Every other portrait stays lazy. */
+const EAGER_TILES = 6;
+function tileLoad(
+  sections: readonly { items: readonly unknown[] }[],
+  section: number,
+  index: number,
+): "lead" | "eager" | "lazy" {
+  let position = index;
+  for (let s = 0; s < section && position < EAGER_TILES; s += 1)
+    position += sections[s].items.length;
+  if (position === 0) return "lead";
+  return position < EAGER_TILES ? "eager" : "lazy";
+}
 
 export function CollectionScreen({
   variant,
@@ -333,9 +348,6 @@ export function CollectionScreen({
       );
     return list;
   }, [identities, visibleByIdentity, filters.sort, collection.forms]);
-  useGridFlip(
-    `${view}|${density}|${filters.sort}|${visible.length}|${visible[0]?.id}`,
-  );
   const byName = filters.sort === "name";
   const sections = useMemo(
     () =>
@@ -354,6 +366,15 @@ export function CollectionScreen({
         ),
       })),
     [sections, visibleByIdentity],
+  );
+  // The grid glides only when what is shown, or its order, changes: the same number of results can be a different set.
+  const flipKey = useMemo(
+    () =>
+      `${view}|${density}|` +
+      gridSections
+        .map((section) => section.items.map((form) => form.id).join(","))
+        .join("/"),
+    [view, density, gridSections],
   );
   const letters = useMemo(
     () => new Set(sections.map((section) => section.letter)),
@@ -653,6 +674,12 @@ export function CollectionScreen({
         main.scrollTop -
         toolbarHeight();
   }, [view, effectiveDensity]);
+  // Once shown, the first-visit notice stays until the screen is left. Removing it at the first registration moved
+  // the whole grid up by its height, under the pointer that had just pressed +.
+  const [onboarding, setOnboarding] = useState(false);
+  const firstVisit =
+    ready && variant === "mine" && stats.owned === 0 && !recoveryRequired;
+  if (firstVisit && !onboarding) setOnboarding(true);
 
   if (!ready)
     return (
@@ -680,8 +707,7 @@ export function CollectionScreen({
     />
   );
   const resultLabel = `${ordered.length} ${ordered.length === 1 ? "companion" : "companions"} · ${visible.length} ${visible.length === 1 ? "form" : "forms"}`;
-  const emptyCodex =
-    variant === "mine" && stats.owned === 0 && !recoveryRequired;
+  const emptyCodex = firstVisit || (onboarding && !recoveryRequired);
   const summaryProps = {
     owned: stats.owned,
     total: forms.length,
@@ -696,6 +722,7 @@ export function CollectionScreen({
 
   return (
     <div className={collectionFrame}>
+      <GridFlip flipKey={flipKey} />
       <div className="ef-volume" inert={details ? true : undefined}>
         {recoveryRequired && (
           <InlineNotice
@@ -1068,7 +1095,7 @@ export function CollectionScreen({
               ))
             ) : (
               <ul className="ef-gallery">
-                {gridSections.map((section) =>
+                {gridSections.map((section, s) =>
                   section.items.map((form, i) => (
                     <li
                       key={form.id}
@@ -1082,6 +1109,7 @@ export function CollectionScreen({
                     >
                       <PortraitTile
                         form={form}
+                        load={tileLoad(gridSections, s, i)}
                         progress={visibleProgress(form.id)}
                         points={
                           !readOnly || sharedPrivacy?.points !== false

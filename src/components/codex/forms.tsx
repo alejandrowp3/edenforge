@@ -262,9 +262,11 @@ function reflect(event: React.PointerEvent<HTMLElement>) {
   pendingReflection = requestAnimationFrame(() => {
     pendingReflection = undefined;
     if (!tile.isConnected || !tile.matches(":hover")) return;
-    const bounds = tile.getBoundingClientRect();
-    tile.style.setProperty("--glint-x", clientX - bounds.left + "px");
-    tile.style.setProperty("--glint-y", clientY - bounds.top + "px");
+    const glint = tile.querySelector<HTMLElement>(".ef-glint");
+    if (!glint) return;
+    // Read the glint's own containing box (the inspect face) and write only the glint: nothing else is restyled.
+    const bounds = (glint.offsetParent ?? tile).getBoundingClientRect();
+    glint.style.translate = `${clientX - bounds.left - 80}px ${clientY - bounds.top - 80}px`;
   });
 }
 /** Light or Shadow points recorded for the form's identity (shared by NS/AS/ES; an Alter has its own). Rendered only
@@ -292,8 +294,11 @@ export function PortraitTile({
   fallbackSrc,
   confirmed,
   actions,
+  load,
 }: {
   form: Form;
+  /** Loading priority of the portrait: see PortraitArt. */
+  load?: "lazy" | "eager" | "lead";
   progress?: FormProgress;
   /** Recorded and shareable points of the identity; undefined when unrecorded or not shared. */
   points?: number;
@@ -344,6 +349,7 @@ export function PortraitTile({
             element={element}
             src={portraitSrc}
             fallbackSrc={fallbackSrc}
+            load={load}
             stage
             initialSize={44}
             glyphSize={22}
@@ -363,6 +369,7 @@ export function PortraitTile({
             {points !== undefined && <PointsMark form={form} points={points} />}
           </span>
         </span>
+        <span className="ef-glint" aria-hidden="true" />
       </button>
       {actions.readOnly ? (
         <span
