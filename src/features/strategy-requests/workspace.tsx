@@ -267,7 +267,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   if (openId)
     return (
       <div className="ef-correspondence ef-volume">
-        <aside aria-label="Request index">
+        <aside aria-label="Request index" className="ef-request-index">
           <ul>
             {api.overview?.requests.map((item) => (
               <li key={item.id}>

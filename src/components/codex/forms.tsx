@@ -7,7 +7,7 @@ import {
 } from "../../features/collection/awakening";
 import { burst, bursts, pointOf, reducedMotion } from "../../lib/fx";
 
-import { Info, Plus, Check } from "lucide-react";
+import { Info, Plus, Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
 import type { FormProgress } from "../../features/collection/model";
@@ -267,9 +267,27 @@ function reflect(event: React.PointerEvent<HTMLElement>) {
     tile.style.setProperty("--glint-y", clientY - bounds.top + "px");
   });
 }
+/** Light or Shadow points recorded for the form's identity (shared by NS/AS/ES; an Alter has its own). Rendered only
+ *  for a recorded value, so 0 is shown and an absent record shows nothing. */
+function PointsMark({ form, points }: { form: Form; points: number }) {
+  const Icon =
+    form.lightShadow === "shadow"
+      ? Moon
+      : form.lightShadow === "light"
+        ? Sun
+        : SunMoon;
+  return (
+    <span className="ef-points" data-alignment={form.lightShadow ?? "unknown"}>
+      <Icon size={12} aria-hidden />
+      {points}
+    </span>
+  );
+}
+
 export function PortraitTile({
   form,
   progress,
+  points,
   portraitSrc,
   fallbackSrc,
   confirmed,
@@ -277,6 +295,8 @@ export function PortraitTile({
 }: {
   form: Form;
   progress?: FormProgress;
+  /** Recorded and shareable points of the identity; undefined when unrecorded or not shared. */
+  points?: number;
   portraitSrc: string | null;
   fallbackSrc?: string | null;
   confirmed: boolean;
@@ -308,7 +328,13 @@ export function PortraitTile({
       <button
         type="button"
         className="ef-inspect"
-        aria-label={"Details for " + label}
+        aria-label={
+          "Details for " +
+          label +
+          (points === undefined
+            ? ""
+            : ` · ${form.lightShadow === "shadow" ? "Shadow" : form.lightShadow === "light" ? "Light" : "Light / Shadow"} points ${points}`)
+        }
         data-details-id={form.id}
         onClick={(event) => actions.onDetails(form, event.currentTarget)}
       >
@@ -333,7 +359,8 @@ export function PortraitTile({
           </span>
           <span className="flex items-center gap-1 text-[13px] leading-tight text-text-2">
             <ElementIcon element={key} size={14} />
-            {subtitle}
+            <span className="min-w-0 truncate">{subtitle}</span>
+            {points !== undefined && <PointsMark form={form} points={points} />}
           </span>
         </span>
       </button>

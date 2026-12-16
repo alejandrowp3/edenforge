@@ -1083,6 +1083,11 @@ export function CollectionScreen({
                       <PortraitTile
                         form={form}
                         progress={visibleProgress(form.id)}
+                        points={
+                          !readOnly || sharedPrivacy?.points !== false
+                            ? pointsFor(collection, form.identityId)
+                            : undefined
+                        }
                         portraitSrc={portraitFor(form, "card")}
                         fallbackSrc={portraitFor(form)}
                         confirmed={

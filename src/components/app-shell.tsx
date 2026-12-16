@@ -419,31 +419,36 @@ export function AppShell({
             </div>
           )}
 
-          <main
-            id="roster"
-            data-scroller
-            tabIndex={-1}
-            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
-          >
-            {(!onFeatureRoute || visitedCollection || fragment) && (
-              <div hidden={onFeatureRoute && !fragment}>
-                <CollectionEntry
-                  reference={reference}
-                  screen={current === "requests" ? "collection" : current}
-                  onScreen={go}
-                  onSaveIssue={setSaveIssue}
-                  onCloudStatus={reportCloudStatus}
-                  hostedOnly={hostedOnly}
-                />
-              </div>
-            )}
-            {onFeatureRoute && !fragment && (
-              <TeamCatalogReference.Provider value={reference}>
-                {children}
-              </TeamCatalogReference.Provider>
-            )}
-            <PolicyFooter className="justify-center px-4 pb-5 pt-2" />
-          </main>
+          {/* The positioned frame between the masthead (and its status rows) and the mobile tab bar. The Astrolabe
+              anchors to it with `absolute inset-0`, so it always covers exactly the content area at every breakpoint
+              and does not scroll with <main>, which stays unpositioned for that reason. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <main
+              id="roster"
+              data-scroller
+              tabIndex={-1}
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
+            >
+              {(!onFeatureRoute || visitedCollection || fragment) && (
+                <div hidden={onFeatureRoute && !fragment}>
+                  <CollectionEntry
+                    reference={reference}
+                    screen={current === "requests" ? "collection" : current}
+                    onScreen={go}
+                    onSaveIssue={setSaveIssue}
+                    onCloudStatus={reportCloudStatus}
+                    hostedOnly={hostedOnly}
+                  />
+                </div>
+              )}
+              {onFeatureRoute && !fragment && (
+                <TeamCatalogReference.Provider value={reference}>
+                  {children}
+                </TeamCatalogReference.Provider>
+              )}
+              <PolicyFooter className="justify-center px-4 pb-5 pt-2" />
+            </main>
+          </div>
 
           <nav
             aria-label="Primary"

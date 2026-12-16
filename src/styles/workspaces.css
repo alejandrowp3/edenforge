@@ -139,7 +139,8 @@
   border-bottom: 1px solid var(--ef-border);
   padding: 0;
 }
-.ef-mail [aria-pressed="true"] {
+/* Only the view tabs: a bare [aria-pressed] would also flatten every toggle inside the workspace (review filters, dialogs). */
+.ef-mail [aria-label="Requests view"] [aria-pressed="true"] {
   border-radius: 0;
   color: var(--ef-owned-ink);
   background: var(--ef-owned-tint);
@@ -174,7 +175,9 @@
   padding-block: 28px;
   align-items: start;
 }
-.ef-correspondence aside button {
+/* Scoped to the request index. A descendant selector on `.ef-correspondence aside` also reached the management
+   panel (also an <aside>): its buttons took this grid, padding and serif, and below 64rem the panel was hidden. */
+.ef-request-index button {
   display: grid;
   gap: 8px;
   text-align: left;
@@ -184,13 +187,13 @@
   font: 400 19px var(--ef-font-serif);
   overflow-wrap: anywhere;
 }
-.ef-correspondence aside button span {
+.ef-request-index button span {
   font: 600 12px var(--ef-font-sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ef-gold-ink);
 }
-.ef-correspondence aside button:is(:hover, [aria-current]) {
+.ef-request-index button:is(:hover, [aria-current]) {
   background: var(--ef-surface);
   box-shadow: inset 3px 0 var(--ef-owned);
 }
@@ -213,7 +216,8 @@
     display: block;
     padding-block: 14px;
   }
-  .ef-correspondence aside {
+  /* Only the index of requests folds away on narrow screens; the owner's management panel stays. */
+  .ef-request-index {
     display: none;
   }
 }

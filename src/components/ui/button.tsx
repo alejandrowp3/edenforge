@@ -48,7 +48,7 @@ export function PrimaryFrame() {
 }
 
 export const primaryClass =
-  "relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-sans text-[15px] font-semibold text-on-primary " +
+  "ef-primary relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-sans text-[15px] font-semibold text-on-primary " +
   "transition-[filter,transform] duration-fast hover:brightness-110 active:translate-y-px disabled:opacity-45";
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(

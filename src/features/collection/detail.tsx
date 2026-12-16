@@ -190,7 +190,7 @@ export function CharacterDetail({
             );
           }
         }}
-        className="ef-astrolabe fixed inset-x-0 top-[calc(56px+var(--ef-safe-top))] bottom-[calc(62px+var(--ef-safe-bottom))] z-30 overflow-y-auto overflow-x-hidden lg:inset-y-0 lg:left-[232px]"
+        className="ef-astrolabe absolute inset-0 z-30 overflow-y-auto overflow-x-hidden overscroll-contain"
       >
         <section
           className={cn(
