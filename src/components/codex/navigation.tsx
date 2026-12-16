@@ -342,10 +342,17 @@ export function AlphabetRail({
   available: Set<string>;
   current: string;
   top: number;
-  onJump: (letter: string) => void;
+  /** `direct` moves at once (scrubbing); the default lets the gallery choose how to travel. */
+  onJump: (letter: string, mode?: "direct") => void;
 }) {
   const rail = useRef<HTMLElement>(null);
   const [scrub, setScrub] = useState<string | null>(null);
+  /**
+   * A touch press on the rail. It jumps when the finger lifts (a tap) or as soon as it slides to another letter
+   * (scrubbing, which moves at once). The click the browser sends after the press would jump a second time: it is
+   * ignored, so one press asks for one jump. Mouse and keyboard use the letters' own click.
+   */
+  const press = useRef<{ moved: boolean; upAt?: number } | null>(null);
   const letterAt = (event: PointerEvent) => {
     const box = rail.current?.getBoundingClientRect();
     if (!box) return null;
@@ -370,20 +377,51 @@ export function AlphabetRail({
           }
           const letter = letterAt(event);
           if (letter) {
+            press.current = { moved: false };
             setScrub(letter);
-            if (available.has(letter)) onJump(letter);
           }
         }}
         onPointerMove={(event) => {
-          if (!scrub) return;
+          if (!scrub || !press.current) return;
           const letter = letterAt(event);
           if (letter && letter !== scrub) {
+            press.current.moved = true;
             setScrub(letter);
-            if (available.has(letter)) onJump(letter);
+            if (available.has(letter)) onJump(letter, "direct");
           }
         }}
-        onPointerUp={() => setScrub(null)}
-        onPointerCancel={() => setScrub(null)}
+        onPointerUp={(event) => {
+          if (
+            press.current &&
+            !press.current.moved &&
+            scrub &&
+            available.has(scrub)
+          )
+            onJump(scrub);
+          if (press.current) press.current.upAt = event.timeStamp;
+          setScrub(null);
+        }}
+        onPointerCancel={() => {
+          press.current = null;
+          setScrub(null);
+        }}
+        onClickCapture={(event) => {
+          // The click that ends a touch press: the press already jumped. A mouse or keyboard click always goes through.
+          const ended = press.current?.upAt;
+          press.current = null;
+          const kind = (event.nativeEvent as globalThis.PointerEvent)
+            .pointerType;
+          const fromPress =
+            kind === "touch" ||
+            kind === "pen" ||
+            (!kind &&
+              ended !== undefined &&
+              event.timeStamp - ended < 800 &&
+              event.detail > 0);
+          if (ended === undefined || !fromPress) return;
+          event.stopPropagation();
+          event.preventDefault();
+        }}
         className={cn(
           "sticky flex flex-none touch-none select-none flex-col items-center rounded-full bg-[color-mix(in_oklab,var(--ef-surface)_70%,transparent)] py-1",
           alphabetRailWidth,

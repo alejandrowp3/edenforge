@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
 } from "react";
 import { useReducedMotion } from "motion/react";
@@ -26,6 +27,11 @@ import {
   type ToastMessage,
 } from "../../components/ui/feedback";
 import { EditorialIndex } from "./editorial-index";
+import {
+  lastAtOrAbove,
+  letterStore,
+  type LetterStore,
+} from "./letter-tracking";
 import { CharacterRecord } from "../../components/codex/record";
 import {
   PortraitTile,
@@ -141,6 +147,40 @@ const toolbarHeight = () =>
   document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
     ?.offsetHeight ?? 68;
 
+const useLetter = (store: LetterStore) =>
+  useSyncExternalStore(store.subscribe, store.get, store.get);
+
+function TrackedRail({
+  store,
+  ...props
+}: { store: LetterStore } & Omit<
+  React.ComponentProps<typeof AlphabetRail>,
+  "current"
+>) {
+  return <AlphabetRail current={useLetter(store)} {...props} />;
+}
+function TrackedLetterSheet({
+  store,
+  ...props
+}: { store: LetterStore } & Omit<
+  React.ComponentProps<typeof LetterSheet>,
+  "current"
+>) {
+  return <LetterSheet current={useLetter(store)} {...props} />;
+}
+
+/** The section under the toolbar line (a binary search over the sections' tops). */
+function sectionAt(main: HTMLElement, line: number) {
+  const sections = main.querySelectorAll<HTMLElement>("[data-sec]");
+  const top = main.getBoundingClientRect().top;
+  const found = lastAtOrAbove(
+    sections.length,
+    (index) => sections[index].getBoundingClientRect().top - top,
+    line,
+  );
+  return found < 0 ? null : (sections[found].dataset.sec ?? null);
+}
+
 /** The first row of the gallery is fetched at once (six tiles: one desktop row, three mobile rows) and the very first
  *  portrait, the likely Largest Contentful Paint, at high priority. Every other portrait stays lazy. */
 const EAGER_TILES = 6;
@@ -224,8 +264,10 @@ export function CollectionScreen({
   );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [current, setCurrent] = useState("A");
+  const [reading] = useState(() => letterStore("A"));
   const [stuck, setStuck] = useState(false);
+  /** A jump in progress: the tracker shows its letter until the scroll ends or the reader takes over. */
+  const flight = useRef<{ letter: string; release: () => void } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
   const anchor = useRef<string | null>(null);
@@ -620,23 +662,104 @@ export function CollectionScreen({
   }
 
   const scroller = () => document.querySelector<HTMLElement>("[data-scroller]");
+  /**
+   * Jumps to a letter. Near letters glide with native smooth scrolling. Far ones (more than two screens) first move
+   * instantly to one screen before the section and glide the rest, so the sections in between are never rendered and
+   * their portraits never requested. `direct` (scrubbing) and reduced motion move at once. A new jump replaces the
+   * one in flight. When the glide ends the landing is measured again, because sections rendered on the way can
+   * change size, and corrected without animation.
+   */
   const jump = useCallback(
-    (letter: string) => {
+    (letter: string, mode: "glide" | "direct" = "glide") => {
       const main = scroller();
       const section = main?.querySelector<HTMLElement>(
         `[data-sec="${letter}"]`,
       );
       if (!main || !section) return;
-      const top =
-        section.getBoundingClientRect().top -
-        main.getBoundingClientRect().top +
-        main.scrollTop -
-        toolbarHeight();
-      main.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+      const target = () =>
+        Math.min(
+          main.scrollHeight - main.clientHeight,
+          Math.max(
+            0,
+            section.getBoundingClientRect().top -
+              main.getBoundingClientRect().top +
+              main.scrollTop -
+              toolbarHeight(),
+          ),
+        );
+      flight.current?.release();
+      reading.set(letter);
       document.getElementById(letterId(letter))?.focus({ preventScroll: true });
-      setCurrent(letter);
+      const top = target();
+      const distance = top - main.scrollTop;
+      if (reduced || mode === "direct" || Math.abs(distance) < 1) {
+        main.scrollTo({ top, behavior: "instant" });
+        return;
+      }
+      // The glide ends with `scrollend` (Baseline 2025); the landing is then measured again and any miss corrected
+      // without animation. A far jump starts its glide in the next frame: the browser fires scroll events, including
+      // the instant first leg's `scrollend`, before animation frame callbacks, so that event cannot end the glide.
+      // Without `scrollend`, the landing waits until the position has stopped changing across two quiet checks.
+      let frame = 0;
+      let timer = 0;
+      let seen = main.scrollTop;
+      let still = false;
+      const ended = "onscrollend" in window;
+      const land = () => {
+        if (flight.current?.release !== release) return;
+        const top = target();
+        if (Math.abs(top - main.scrollTop) > 1)
+          main.scrollTo({ top, behavior: "instant" });
+        release();
+      };
+      const check = () => {
+        if (flight.current?.release !== release) return;
+        if (Math.abs(target() - main.scrollTop) > 1) {
+          if (!still || main.scrollTop !== seen) {
+            still = main.scrollTop === seen;
+            seen = main.scrollTop;
+            timer = window.setTimeout(check, 140);
+            return;
+          }
+        }
+        land();
+      };
+      const settle = () => {
+        seen = main.scrollTop;
+        still = false;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(check, ended ? 1200 : 140);
+      };
+      const glide = () => {
+        main.scrollTo({ top: target(), behavior: "smooth" });
+        if (ended) main.addEventListener("scrollend", land);
+        main.addEventListener("scroll", settle, { passive: true });
+        settle();
+      };
+      // The reader's own wheel, touch or keys end the glide at once (the browser stops it) and the tracker follows them.
+      const takeOver = () => release();
+      function release() {
+        if (flight.current?.release === release) flight.current = null;
+        cancelAnimationFrame(frame);
+        window.clearTimeout(timer);
+        main!.removeEventListener("scrollend", land);
+        main!.removeEventListener("scroll", settle);
+        for (const type of ["wheel", "touchstart", "keydown"] as const)
+          main!.removeEventListener(type, takeOver);
+      }
+      flight.current = { letter, release };
+      for (const type of ["wheel", "touchstart", "keydown"] as const)
+        main.addEventListener(type, takeOver, { passive: true });
+      const screen = main.clientHeight;
+      if (Math.abs(distance) > 2 * screen) {
+        main.scrollTo({
+          top: top - Math.sign(distance) * screen,
+          behavior: "instant",
+        });
+        frame = requestAnimationFrame(glide);
+      } else glide();
     },
-    [reduced],
+    [reduced, reading],
   );
   useEffect(() => {
     const main = scroller();
@@ -646,27 +769,33 @@ export function CollectionScreen({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const top = main.getBoundingClientRect().top;
-        const threshold = toolbarHeight() + 12;
-        let found: string | null = null;
-        for (const section of main.querySelectorAll<HTMLElement>(
-          "[data-sec]",
-        )) {
-          if (section.getBoundingClientRect().top - top <= threshold)
-            found = section.dataset.sec ?? null;
-        }
-        if (found) setCurrent(found);
         setStuck(main.scrollTop > 40);
+        if (flight.current) return;
+        // At the very end the last sections cannot reach the toolbar line: a letter chosen there stays chosen while
+        // its section is on screen, instead of falling back to the one above it.
+        if (main.scrollTop >= main.scrollHeight - main.clientHeight - 2) {
+          const chosen = main.querySelector(`[data-sec="${reading.get()}"]`);
+          if (
+            chosen &&
+            chosen.getBoundingClientRect().top -
+              main.getBoundingClientRect().top <
+              main.clientHeight
+          )
+            return;
+        }
+        const found = sectionAt(main, toolbarHeight() + 12);
+        if (found) reading.set(found);
       });
     };
     main.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       main.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
+      flight.current?.release();
     };
-  }, []);
+  }, [reading]);
   function changeView(apply: () => void) {
-    anchor.current = stuck && byName ? current : null;
+    anchor.current = stuck && byName ? reading.get() : null;
     apply();
   }
   useLayoutEffect(() => {
@@ -1141,10 +1270,10 @@ export function CollectionScreen({
         </div>
         {stuck && byName && visible.length > 0 && (
           <div className="ef-rail">
-            <AlphabetRail
+            <TrackedRail
+              store={reading}
               top={0}
               available={letters}
-              current={current}
               onJump={jump}
             />
           </div>
@@ -1155,9 +1284,9 @@ export function CollectionScreen({
       <ToastRegion toast={toast} onDismiss={() => setToast(null)} />
 
       {sheet === "letters" && (
-        <LetterSheet
+        <TrackedLetterSheet
+          store={reading}
           available={letters}
-          current={current}
           onJump={jump}
           onClose={() => setSheet(null)}
         />
