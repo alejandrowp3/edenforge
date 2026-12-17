@@ -35,6 +35,26 @@ const mappedColumns = new Set([
   "Unreleased",
 ]);
 
+/**
+ * Reads an export file. Browsers' "raw data" views sometimes save JSON with the quotes around keys removed;
+ * a key at the start of a line is quoted again, and anything else that still does not parse is an error.
+ */
+export function parseExport(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (first) {
+    const repaired = text.replace(
+      /^(\s*)([A-Za-z_][A-Za-z0-9_]*):/gm,
+      '$1"$2":',
+    );
+    try {
+      return JSON.parse(repaired);
+    } catch {
+      throw first;
+    }
+  }
+}
+
 /** Accepts a Cargo export (a list of rows) or the API's `cargoquery` wrapper. */
 export function rowsOf(input: unknown): CargoRow[] {
   const list = Array.isArray(input)

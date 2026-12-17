@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { equipmentSchema } from "../src/features/catalog/equipment.ts";
 import {
   importGrastas,
+  parseExport,
   plain,
   reportText,
   rowsOf,
@@ -232,4 +233,11 @@ test("percent and decimal stat values are kept with their unit", () => {
 
 test("a row that is not an object stops the import so row numbers stay true", () => {
   assert.throws(() => rowsOf([row(), null, row()]), /Row 2/);
+});
+
+test("an export saved with unquoted keys is read, and broken files still fail", () => {
+  const loose = '[\n{\nName: "A",\nValue1: 10\n}\n]';
+  assert.deepEqual(parseExport(loose), [{ Name: "A", Value1: 10 }]);
+  assert.deepEqual(parseExport('[{"Name":"A"}]'), [{ Name: "A" }]);
+  assert.throws(() => parseExport("[{Name: }"));
 });

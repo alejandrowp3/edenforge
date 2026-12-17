@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { equipmentSchema } from "../src/features/catalog/equipment.ts";
-import { importGrastas, reportText, rowsOf } from "./equipment-import-lib.ts";
+import {
+  importGrastas,
+  parseExport,
+  reportText,
+  rowsOf,
+} from "./equipment-import-lib.ts";
 
 // Usage: node scripts/equipment-import.ts grastas <export.json> --game-version 3.18.0 [--date 2026-12-17]
 // Reads a file the owner downloaded. It never makes a network request. Output goes to research/equipment/, which is
@@ -30,7 +35,7 @@ try {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new Error("--date must look like 2026-12-17.");
   if (gameVersion.length > 20) throw new Error("--game-version is too long.");
-  const rows = rowsOf(JSON.parse(await readFile(resolve(file), "utf8")));
+  const rows = rowsOf(parseExport(await readFile(resolve(file), "utf8")));
   const result = importGrastas(rows, { observedOn: date });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
