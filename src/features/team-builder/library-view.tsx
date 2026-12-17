@@ -97,7 +97,7 @@ export function TeamLibrary({
     <section aria-labelledby="library-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+          <p className="font-sans text-[13px] font-medium text-gold-ink">
             {cloud ? "Cloud" : "On this device"}
           </p>
           <h2 id="library-title" className="font-serif text-h1">

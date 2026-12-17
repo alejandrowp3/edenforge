@@ -917,7 +917,7 @@ export function TeamEditor({
       </div>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+          <p className="font-sans text-[13px] font-medium text-gold-ink">
             {team.purpose ? `${team.purpose} · ` : ""}
             {status}
           </p>
@@ -1058,7 +1058,7 @@ export function TeamEditor({
             <div className="relative mb-2.5 flex items-center gap-3">
               <h3
                 id="formation-title"
-                className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-text-2"
+                className="font-sans text-[13px] font-medium text-text-2"
               >
                 Frontline · order of action
               </h3>
@@ -1091,7 +1091,7 @@ export function TeamEditor({
 
           <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[15px] font-normal uppercase tracking-[0.16em] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
@@ -1101,7 +1101,7 @@ export function TeamEditor({
               </ol>
             </div>
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[15px] font-normal uppercase tracking-[0.16em] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Sidekicks
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">

@@ -27,9 +27,7 @@ function Stat({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-raised p-3">
-      <dt className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.1em] text-text-3">
-        {label}
-      </dt>
+      <dt className="font-sans text-[13px] font-medium text-text-3">{label}</dt>
       <dd className="m-0 font-sans text-[14px] text-text [overflow-wrap:anywhere]">
         {children}
       </dd>

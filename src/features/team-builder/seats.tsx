@@ -168,7 +168,7 @@ export function FrontSeat(props: SeatProps) {
       </button>
       <span
         className={cn(
-          "mt-2 block px-1 text-center font-sans text-[11.5px] font-semibold uppercase leading-tight tracking-[0.16em] [overflow-wrap:anywhere]",
+          "mt-2 block px-1 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
           slot.intent ? "text-gold-ink" : "text-text-3",
         )}
       >
@@ -223,7 +223,7 @@ export function ReserveSeat(props: SeatProps) {
           )}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.1em] text-text-3">
+          <span className="font-sans text-[13px] font-medium text-text-3">
             {positionNumerals[position]} · {slot.intent || "No intent"}
           </span>
           <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
@@ -279,7 +279,7 @@ export function SidekickSeat({
           {name ? name.charAt(0).toLocaleUpperCase("en") : <Plus size={16} />}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-text-3">
+          <span className="font-sans text-[13px] font-medium text-text-3">
             {position === "main" ? "Main" : "Sub"}
           </span>
           <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
