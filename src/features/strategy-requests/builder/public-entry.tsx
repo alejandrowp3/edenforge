@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { buttonClass } from "../../../components/ui/button";
+import { primaryClass, PrimaryFrame } from "../../../components/ui/button";
 import { Button } from "../../../components/ui/button";
 import { catalogQuery, type CatalogReference } from "../../catalog/query";
 import type {
@@ -116,7 +116,8 @@ function PublicBuilder({
         stickyTop="top-[calc(52px+var(--ef-safe-top))]"
         done={() => (
           <>
-            <a href={contributionsHref} className={buttonClass("secondary")}>
+            <a href={contributionsHref} className={primaryClass}>
+              <PrimaryFrame />
               View my contributions
             </a>
             <Button

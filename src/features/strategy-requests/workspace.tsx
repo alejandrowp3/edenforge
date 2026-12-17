@@ -162,7 +162,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   // One of the author's own proposals, read by its id: no link token is involved.
   const proposalId = params.get("p");
   const editing = params.get("edit") === "1";
-  const { session } = useAccountSession();
+  const { session, openAccount } = useAccountSession();
   const account = session.state === "signed-in" ? session.account.id : null;
   const cloud = session.state === "signed-in" && session.cloud;
   const api = useStrategyRequests(account, !!account);
@@ -216,10 +216,15 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
               ? "Your session expired"
               : "Sign in to continue"
           }
+          actions={
+            <Button variant="primary" onClick={openAccount}>
+              Sign in
+            </Button>
+          }
         >
-          Requests are tied to your account. Sign in from the account control to
-          ask the community for a team, and your requests will be here when you
-          return.
+          Requests are tied to your account. Sign in to ask the community for a
+          team; your requests will be here when you return. You can still open a
+          link someone sent you and read it without an account.
         </InlineNotice>
       </Page>
     );

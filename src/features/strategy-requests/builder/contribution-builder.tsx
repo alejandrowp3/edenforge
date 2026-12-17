@@ -69,6 +69,7 @@ import {
   type Draft,
 } from "./draft";
 import { FormationStrip } from "./formation-strip";
+import { SentTeam } from "./sent-team";
 import { contributorMessage } from "./messages";
 import { actorOptions, formView, type FormView } from "./present";
 import { indexSnapshot } from "./snapshot-index";
@@ -965,6 +966,9 @@ export function ContributionBuilder({
           can edit or withdraw it from My contributions while the request is
           open.
         </p>
+        {!phase.laterKept && filled > 0 && (
+          <SentTeam slots={draft.slots} views={views} name={draft.name} />
+        )}
         {phase.laterKept && phase.notKept && (
           <p
             data-later-not-kept
