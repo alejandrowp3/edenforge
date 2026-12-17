@@ -377,9 +377,9 @@ test("an armor row becomes a reported record with facts only", () => {
 test("armor: bangle and necklace map, unknown types are flagged, repeats merge, clashes are left out", () => {
   const { records, flags } = importArmor(
     [
-      armor({ Type: "Bangle", Name: "A" }),
-      armor({ Type: "Crown", Name: "B" }),
-      armor({ Type: "Bangle", Name: "A" }),
+      armor({ Type: "Bangle", Name: "A", _pageName: "A" }),
+      armor({ Type: "Crown", Name: "B", _pageName: "B" }),
+      armor({ Type: "Bangle", Name: "A", _pageName: "A" }),
     ],
     options,
   );
@@ -391,4 +391,25 @@ test("armor: bangle and necklace map, unknown types are flagged, repeats merge, 
   const clash = importArmor([armor(), armor({ Def: 1 })], options);
   assert.equal(clash.records.length, 0);
   assert.equal(clash.skipped.length, 1);
+});
+
+test("armor: two items with the same name but different pages stay separate, and 'bracelet' is read as bangle with a flag", () => {
+  const { records, flags } = importArmor(
+    [
+      armor({ _pageName: "Spirit Ring", Name: "Spirit Ring" }),
+      armor({
+        _pageName: "Spirit Ring (Plainie Island)",
+        Name: "Spirit Ring",
+        Def: 170,
+      }),
+      armor({ _pageName: "Odd", Name: "Odd", Type: "Bracelet" }),
+    ],
+    options,
+  );
+  assert.deepEqual(
+    records.map((r) => r.id),
+    ["spirit-ring", "spirit-ring-plainie-island", "odd"],
+  );
+  assert.equal(records[2].armorType, "bangle");
+  assert.ok(flags.some((text) => /read as bangle/.test(text)));
 });

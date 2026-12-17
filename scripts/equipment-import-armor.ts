@@ -12,7 +12,7 @@ import {
 // Turns an export of the wiki's Cargo `Armor` table into candidate records. Offline, like the other importers.
 //
 // Kept: name, type (ring, bangle, necklace), DEF, MDEF, and whether it is unreleased. Left out on purpose: Obtain
-// (prose), Level, and Git (meaning not established). The table has no game ID, so the ID comes from the name.
+// (prose), Level, and Git (meaning not established). The table has no game ID, so the ID comes from the wiki page title.
 // Everything is `reported`; nothing is `verified`.
 
 const mapped = new Set([
@@ -54,9 +54,15 @@ export function importArmor(
         row: at,
         reason: `The name still has markup after cleaning: "${name.text.slice(0, 60)}".`,
       });
-    const id = slug(name.text);
+    // The wiki page title is unique per item (two different "Spirit Ring" items have different pages), so it is the
+    // identity. The name is the fallback when the export has no page.
+    const pageTitle = plain(row._pageName ?? row.Page).text;
+    const id = slug(pageTitle) || slug(name.text);
     if (!id) return result.skipped.push({ row: at, reason: "No usable ID." });
-    const rawType = plain(row.Type).text.toLowerCase().replace(/\s+/g, "");
+    const typed = plain(row.Type).text.toLowerCase().replace(/\s+/g, "");
+    const rawType = typed === "bracelet" ? "bangle" : typed;
+    if (typed === "bracelet")
+      result.flags.push(`Row ${at}: type "bracelet" was read as bangle.`);
     const armorType = (types as readonly string[]).includes(rawType)
       ? (rawType as (typeof types)[number])
       : undefined;
@@ -95,7 +101,7 @@ export function importArmor(
     built.push({ row: at, record: parsed.data });
   });
 
-  // Identical rows merge. Different armor under one name is left out for the owner to resolve.
+  // Identical rows merge. Different armor under one page title is left out for the owner to resolve.
   const byId = new Map<string, typeof built>();
   for (const entry of built)
     byId.set(entry.record.id, [...(byId.get(entry.record.id) ?? []), entry]);
@@ -109,7 +115,7 @@ export function importArmor(
       const rowsList = group.map((entry) => entry.row);
       result.skipped.push({
         row: rowsList[0],
-        reason: `"${group[0].record.name}": ${group.length} rows (${rowsList.slice(0, 8).join(", ")}) share a name but differ; all were left out for you to resolve.`,
+        reason: `"${group[0].record.name}": ${group.length} rows (${rowsList.slice(0, 8).join(", ")}) share a page but differ; all were left out for you to resolve.`,
       });
     } else result.records.push(group[0].record);
   }
