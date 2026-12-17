@@ -1,4 +1,5 @@
 import { oreSchema, type Ore } from "../src/features/catalog/equipment.ts";
+import { oreEffects } from "./ore-effects.ts";
 import {
   fingerprint,
   plain,
@@ -11,8 +12,8 @@ import {
 // Turns an export of the wiki's Cargo `InventoryItems` table, filtered to Type "Grasta Upgrade Item", into candidate
 // ore records. Offline, like the other importers.
 //
-// Kept: the name and the page it came from. Left out on purpose: Description (wiki prose; the effect of each ore is
-// written in our own words later), Obtain (prose), Image, Id and Class (empty in the export). The wiki does not say
+// Kept: the name and the page it came from. The effect comes from scripts/ore-effects.ts, written in our own words.
+// Left out on purpose: Description (wiki prose), Obtain (prose), Image, Id and Class (empty in the export). The wiki does not say
 // which Grasta types an ore applies to, so no restriction is recorded. Everything is `reported`.
 
 const mapped = new Set([
@@ -91,6 +92,7 @@ export function importOres(
       name: name.text,
       verification: "reported",
       evidence: [{ kind: "community", url, observedOn }],
+      ...(oreEffects[id] ? { effect: oreEffects[id] } : {}),
     });
     if (!parsed.success)
       return result.skipped.push({
@@ -98,6 +100,8 @@ export function importOres(
         reason: parsed.error.issues[0]?.message ?? "Does not fit the schema.",
       });
     seen.set(id, at);
+    if (!oreEffects[id])
+      result.flags.push(`Row ${at}: ${name.text} has no effect written yet.`);
     result.records.push(parsed.data);
   });
   return result;

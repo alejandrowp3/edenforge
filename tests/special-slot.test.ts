@@ -46,3 +46,31 @@ test("Dormant Ore leads the ore list", () => {
     ["dormant-ore", "a-ore", "b-ore"],
   );
 });
+
+test("every published ore has an effect, none is orphaned, and each ore gets a family", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { oreEffects } = await import("../scripts/ore-effects.ts");
+  const { oreFamily } =
+    await import("../src/features/team-builder/ore-family.ts");
+  const catalog = JSON.parse(
+    await readFile("public/data/equipment.v1.json", "utf8"),
+  ) as { ores: { id: string; effect?: string }[] };
+  const ids = new Set(catalog.ores.map((ore) => ore.id));
+  assert.deepEqual(
+    catalog.ores.filter((ore) => !ore.effect).map((ore) => ore.id),
+    [],
+  );
+  assert.deepEqual(
+    Object.keys(oreEffects).filter((id) => !ids.has(id)),
+    [],
+  );
+  const families = new Map<string, string[]>();
+  for (const ore of catalog.ores)
+    families.set(oreFamily(ore.id), [
+      ...(families.get(oreFamily(ore.id)) ?? []),
+      ore.id,
+    ]);
+  assert.deepEqual(families.get("default"), ["dormant-ore"]);
+  assert.equal(families.get("stance")?.length, 11);
+  assert.equal(families.get("light-shadow")?.length, 17);
+});

@@ -60,7 +60,7 @@ export function describe(
       id: o.id,
       name: o.name,
       released: o.released,
-      detail: "",
+      detail: o.effect ?? "",
     }));
   return catalog.grastas.map((g) => ({
     id: g.id,

@@ -4,17 +4,24 @@ import { command, isLocalDocker, runSuites } from "./local/runner.mjs";
 import { selectSuites } from "./local/select.mjs";
 import { isDatabaseDriver } from "./local/env.mjs";
 
-const node = (script: string) => command(process.execPath, ["-e", script], { capture: true });
+const node = (script: string) =>
+  command(process.execPath, ["-e", script], { capture: true });
 
 test("only exit status 0 counts as success", async () => {
   assert.equal(await node("process.stdout.write('done')"), "done");
   await assert.rejects(node("process.exit(3)"), /exit status 3/);
   await assert.rejects(command("edenforge-no-such-program", []), /ENOENT/);
-  await assert.rejects(node("process.kill(process.pid, 'SIGKILL')"), /terminated by|exit status/);
+  await assert.rejects(
+    node("process.kill(process.pid, 'SIGKILL')"),
+    /terminated by|exit status/,
+  );
 });
 
 test("a run succeeds only when every suite, setup and cleanup succeeded", async () => {
-  const run = async (fail: { setup?: string; test?: string; teardown?: string }, interruptAt?: "setup" | "test") => {
+  const run = async (
+    fail: { setup?: string; test?: string; teardown?: string },
+    interruptAt?: "setup" | "test",
+  ) => {
     const interrupt = new AbortController();
     const calls: string[] = [];
     let suite = "";
@@ -64,36 +71,64 @@ test("a run succeeds only when every suite, setup and cleanup succeeded", async 
 test("an existing server is accepted only in GitHub Actions", async () => {
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.GITHUB_ACTIONS;
-  const run = command(process.execPath, ["tests/local/run.mjs", "--server=5432", "tests/database.integration.ts"], {
-    capture: true,
-    env,
-  });
+  const run = command(
+    process.execPath,
+    ["tests/local/run.mjs", "--server=5432", "tests/database.integration.ts"],
+    {
+      capture: true,
+      env,
+    },
+  );
   await assert.rejects(run, /exit status 1/);
 });
 
 test("only a Docker engine on this machine is accepted", () => {
-  for (const host of ["npipe:////./pipe/dockerDesktopLinuxEngine", "unix:///var/run/docker.sock"])
+  for (const host of [
+    "npipe:////./pipe/dockerDesktopLinuxEngine",
+    "unix:///var/run/docker.sock",
+  ])
     assert.ok(isLocalDocker(host), host);
-  for (const host of ["tcp://10.0.0.5:2375", "tcp://127.0.0.1:2375", "ssh://user@host", "npipe:////server/pipe/docker", ""])
+  for (const host of [
+    "tcp://10.0.0.5:2375",
+    "tcp://127.0.0.1:2375",
+    "ssh://user@host",
+    "npipe:////server/pipe/docker",
+    "",
+  ])
     assert.ok(!isLocalDocker(host), host);
 });
 
 test("suites are skipped only when nothing but other suites changed", () => {
   const all = ["database", "operator-revoke", "strategy-requests-p3"];
   const file = "tests/operator-revoke.integration.ts";
-  assert.deepEqual(selectSuites([file, "README.md", ""], all), ["operator-revoke"]);
-  for (const changed of [[], [""], ["docs/a.md"], [file, "src/server/db/teams.ts"], ["tests/local/run.mjs"]])
+  assert.deepEqual(selectSuites([file, "README.md", ""], all), [
+    "operator-revoke",
+  ]);
+  for (const changed of [
+    [],
+    [""],
+    ["docs/a.md"],
+    [file, "src/server/db/teams.ts"],
+    ["tests/local/run.mjs"],
+  ])
     assert.deepEqual(selectSuites(changed, all), all, changed.join());
 });
 
 test("the preload replaces the driver under any name and ends a process that would reach Neon", async () => {
-  for (const name of ["@neondatabase/serverless", "@neondatabase/serverless-a6d2971554ad11ec"])
+  for (const name of [
+    "@neondatabase/serverless",
+    "@neondatabase/serverless-a6d2971554ad11ec",
+  ])
     assert.ok(isDatabaseDriver(name), name);
   assert.ok(!isDatabaseDriver("@neondatabase/auth"));
   // Caught by the caller, as the application catches database errors: the process must still end.
   const run = command(
     process.execPath,
-    ["--import=./tests/local/register.mjs", "-e", "try { new WebSocket('wss://db.local-test.neon.tech/v2') } catch {}"],
+    [
+      "--import=./tests/local/register.mjs",
+      "-e",
+      "try { new WebSocket('wss://db.local-test.neon.tech/v2') } catch {}",
+    ],
     { capture: true },
   );
   await assert.rejects(run, /exit status 70/);

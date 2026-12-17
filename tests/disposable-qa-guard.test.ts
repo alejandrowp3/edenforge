@@ -333,7 +333,11 @@ test("the disposable PostgreSQL mode accepts only its own placeholder target", (
   // A real Neon target, Production included, declared in this mode is refused before connecting.
   for (const endpoint of [...deniedEndpoints, compute])
     assert.throws(
-      () => evaluateDisposableTarget({ ...target(endpoint), EDENFORGE_TEST_TARGET: disposableTarget }),
+      () =>
+        evaluateDisposableTarget({
+          ...target(endpoint),
+          EDENFORGE_TEST_TARGET: disposableTarget,
+        }),
       /not the local placeholders|QA project/,
       endpoint,
     );
@@ -341,15 +345,42 @@ test("the disposable PostgreSQL mode accepts only its own placeholder target", (
     { EDENFORGE_TEST_TARGET: undefined },
     { EDENFORGE_TEST_TARGET: "disposable" },
     { EDENFORGE_QA_PROJECT_ID: authorizedQaProjectId },
-    { EDENFORGE_TEST_MIGRATION_DATABASE_URL: throwaway.EDENFORGE_TEST_MIGRATION_DATABASE_URL.replace("local-test", "local-tests") },
+    {
+      EDENFORGE_TEST_MIGRATION_DATABASE_URL:
+        throwaway.EDENFORGE_TEST_MIGRATION_DATABASE_URL.replace(
+          "local-test",
+          "local-tests",
+        ),
+    },
     { EDENFORGE_TEST_DATABASE_URL: good.EDENFORGE_TEST_DATABASE_URL },
-    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace(":5432", ":5433") },
-    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace("edenforge_runtime", "neondb_owner") },
-    { EDENFORGE_TEST_DATABASE_URL: throwaway.EDENFORGE_TEST_DATABASE_URL.replace("/edenforge_test", "/neondb") },
+    {
+      EDENFORGE_TEST_DATABASE_URL:
+        throwaway.EDENFORGE_TEST_DATABASE_URL.replace(":5432", ":5433"),
+    },
+    {
+      EDENFORGE_TEST_DATABASE_URL:
+        throwaway.EDENFORGE_TEST_DATABASE_URL.replace(
+          "edenforge_runtime",
+          "neondb_owner",
+        ),
+    },
+    {
+      EDENFORGE_TEST_DATABASE_URL:
+        throwaway.EDENFORGE_TEST_DATABASE_URL.replace(
+          "/edenforge_test",
+          "/neondb",
+        ),
+    },
   ])
-    assert.throws(() => evaluateDisposableTarget({ ...throwaway, ...wrong }), /refuses this target/);
+    assert.throws(
+      () => evaluateDisposableTarget({ ...throwaway, ...wrong }),
+      /refuses this target/,
+    );
   // The QA checks are untouched by the new mode: a placeholder is no QA target.
-  assert.throws(() => evaluateTarget(throwaway, "strategy-p4"), /refuses this target/);
+  assert.throws(
+    () => evaluateTarget(throwaway, "strategy-p4"),
+    /refuses this target/,
+  );
 });
 
 test("the disposable mode refuses a Neon server and an unmarked database", () => {
@@ -362,5 +393,8 @@ test("the disposable mode refuses a Neon server and an unmarked database", () =>
     { ...plain, marker: null },
     { ...plain, marker: served.marker },
   ])
-    assert.throws(() => assertDisposableAttestation(reported), /refuses this target/);
+    assert.throws(
+      () => assertDisposableAttestation(reported),
+      /refuses this target/,
+    );
 });
