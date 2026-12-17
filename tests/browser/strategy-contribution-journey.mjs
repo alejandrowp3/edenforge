@@ -341,6 +341,13 @@ if (p7) {
   await page.getByRole("button", { name: "Clear team" }).click();
   names = await filled(page);
   check(names.every((n) => n === "empty"), "builder: Clear team empties the formation");
+  // Undo is offered right after Clear team, and only while the formation is still empty.
+  await page.getByRole("button", { name: "Undo clear" }).click();
+  names = await filled(page);
+  check(names.some((n) => n !== "empty"), "builder: Undo clear brings the cleared team back");
+  check((await page.getByRole("button", { name: "Undo clear" }).count()) === 0, "builder: Undo clear is gone once the team is back");
+  await slot(page, 0).click();
+  await page.getByRole("button", { name: "Clear team" }).click();
   await slot(page, 0).click();
   await tile(page, f1).focus();
   await page.keyboard.press("Enter");
@@ -1168,6 +1175,16 @@ if (p7) for (const [width, height] of [[320, 740], [390, 844], [1280, 900]]) {
   check(bar && bar.y + bar.height <= height + 1, `${width}px: the send action stays on screen (sticky)`);
   await page.screenshot({ path: path.join(shots, `builder-${width}.png`) });
   await page.screenshot({ path: path.join(shots, `builder-${width}-full.png`), fullPage: true });
+  // The challenge stays one tap away: description and constraints without leaving the builder.
+  const challenge = page.getByText("What they asked for");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const scroller = page.locator("[data-scroller]");
+  if (await scroller.count()) await scroller.evaluate((el) => { el.scrollTop = 0; });
+  check((await challenge.count()) === 1, `${width}px: the builder offers "What they asked for"`);
+  await challenge.click();
+  check((await page.locator("details[open] p").first().textContent())?.length > 0, `${width}px: opening it shows the request description`);
+  await page.screenshot({ path: path.join(shots, `builder-${width}-challenge.png`) });
+  await challenge.click();
   await finish(ctx, `${width}px`);
 }
 

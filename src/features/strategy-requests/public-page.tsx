@@ -24,10 +24,7 @@ import {
 } from "lucide-react";
 import { Symbol } from "../../components/brand/brand";
 import { PortraitArt } from "../../components/codex/portrait";
-import {
-  Button,
-  buttonClass,
-} from "../../components/ui/button";
+import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
@@ -559,8 +556,8 @@ function Collection({
           )}
           {visible && visible.length === 0 && (
             <p className="rounded-md border border-dashed border-border-control p-4 text-center font-sans text-[14px] text-text-2">
-              No shared character matches. A form that isn’t listed says
-              nothing about whether the requester owns it.
+              No shared character matches. A form that isn’t listed says nothing
+              about whether the requester owns it.
             </p>
           )}
           <ul
@@ -665,6 +662,7 @@ function OpenView({
       account: contributing.account,
       token,
       request,
+      constraints,
       exit: () => setStarted(null),
     });
     if (builder) return <>{builder}</>;

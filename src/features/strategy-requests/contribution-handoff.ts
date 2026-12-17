@@ -23,6 +23,8 @@ export type ContributionHandoff = {
   account: string;
   token: string;
   request: OpenRequest;
+  /** The requester's constraints, one per line as they wrote them. */
+  constraints?: readonly string[];
   exit: () => void;
 };
 

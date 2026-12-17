@@ -22,6 +22,8 @@ export function FormationStrip({
   onSelect,
   onRemove,
   onClear,
+  canUndo = false,
+  onUndo,
 }: {
   slots: readonly (string | null)[];
   selected: Position;
@@ -32,12 +34,24 @@ export function FormationStrip({
   onSelect: (position: Position) => void;
   onRemove: (position: Position) => void;
   onClear: () => void;
+  /** Right after "Clear team", while the formation is still empty. */
+  canUndo?: boolean;
+  onUndo?: () => void;
 }) {
   const filled = slots.filter(Boolean).length;
   const current = slots[selected];
   const view = current ? views.get(current) : undefined;
   return (
     <div className="flex flex-col gap-2">
+      <div
+        aria-hidden="true"
+        className="grid grid-cols-6 gap-1 font-sans text-[12px] font-semibold uppercase tracking-[0.1em] text-text-3 min-[360px]:gap-1.5 md:gap-2"
+      >
+        <span className="col-span-4 border-b border-border pb-0.5">Front</span>
+        <span className="col-span-2 border-b border-dashed border-border-control pb-0.5">
+          Reserve
+        </span>
+      </div>
       <div
         role="group"
         aria-label="Formation"
@@ -110,7 +124,7 @@ export function FormationStrip({
         })}
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 font-sans text-[14px]">
-        <div className="min-w-0 flex-[1_1_100%] sm:flex-1">
+        <div className="min-w-0 flex-[1_1_9rem]">
           <b className="font-semibold">{positionLabels[selected]}</b>
           {" · "}
           {view ? (
@@ -118,12 +132,12 @@ export function FormationStrip({
           ) : (
             <span className="text-text-2">empty</span>
           )}
-          <p className="text-[13px] text-text-3">
+          <p className="hidden text-[13px] text-text-3 lg:block">
             {view
               ? "Choose another character below to replace it."
               : "Choose a character below to place it here."}
           </p>
-          <p role="status" className="text-[13px] text-text-2 empty:hidden">
+          <p role="status" className="sr-only">
             {announcement}
           </p>
         </div>
@@ -139,6 +153,11 @@ export function FormationStrip({
         {filled > 1 && (
           <Button variant="tertiary" onClick={onClear}>
             Clear team
+          </Button>
+        )}
+        {canUndo && onUndo && (
+          <Button variant="secondary" onClick={onUndo}>
+            Undo clear
           </Button>
         )}
       </div>

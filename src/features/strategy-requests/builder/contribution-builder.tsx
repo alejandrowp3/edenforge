@@ -9,7 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { ArrowLeft, ListOrdered, PlaySquare, Send } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ListOrdered,
+  PlaySquare,
+  Send,
+} from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { InlineNotice } from "../../../components/ui/feedback";
 import { cn } from "../../../lib/cn";
@@ -60,6 +66,7 @@ import {
   needsReview,
   pick,
   teamNameLimit,
+  type Draft,
 } from "./draft";
 import { FormationStrip } from "./formation-strip";
 import { contributorMessage } from "./messages";
@@ -199,6 +206,7 @@ export function ContributionBuilder({
   exitLabel,
   contributionsHref,
   stickyTop = "top-0",
+  challenge,
   done,
   onReloadLatest,
   onOpenHeld,
@@ -216,6 +224,8 @@ export function ContributionBuilder({
   /** A plain link: on /r every way out is a full navigation. */
   contributionsHref: string;
   stickyTop?: string;
+  /** What the requester asked for, shown on demand so the helper never has to leave to re-read it. */
+  challenge?: { description: string; constraints: readonly string[] };
   /** What to offer once the proposal is saved. */
   done: (proposalId: string) => ReactNode;
   /** Edit only: read the proposal again after a conflict, keeping the author's changes for review. */
@@ -262,6 +272,8 @@ export function ContributionBuilder({
       : null,
   );
   const [announcement, setAnnouncement] = useState("");
+  /** The draft as it was just before "Clear team", offered back only while the formation is still empty. */
+  const [undoClear, setUndoClear] = useState<Draft | null>(null);
   const [tried, setTried] = useState(false);
   /** A review the author owes although the shared list kept its version (the service was restored). */
   const [forced, setForced] = useState(false);
@@ -1029,7 +1041,7 @@ export function ContributionBuilder({
                 : filled === 0
                   ? "No characters placed yet · choose one to send"
                   : storageOk
-                    ? `${filled} of ${draft.slots.length} places filled · draft kept on this device · private to the requester`
+                    ? `${filled} ${filled === 1 ? "character" : "characters"} placed · draft kept on this device · private to the requester`
                     : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
@@ -1061,6 +1073,41 @@ export function ContributionBuilder({
             character. Nothing is sent until you choose to.
           </p>
         </div>
+
+        {challenge && (
+          <details className="group max-w-[68ch] rounded-md border border-border bg-surface">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2 font-sans text-[14px] font-semibold text-text [&::-webkit-details-marker]:hidden">
+              <span>
+                What they asked for
+                {challenge.constraints.length > 0 && (
+                  <span className="ml-2 font-normal text-text-2">
+                    {challenge.constraints.length}{" "}
+                    {challenge.constraints.length === 1
+                      ? "constraint"
+                      : "constraints"}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                size={18}
+                aria-hidden="true"
+                className="shrink-0 text-text-3 transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <div className="flex flex-col gap-2 border-t border-border px-3.5 py-3 font-sans text-[14px] leading-[1.55] text-text-2">
+              <p className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">
+                {challenge.description}
+              </p>
+              {challenge.constraints.length > 0 && (
+                <ul className="m-0 list-disc pl-5 [overflow-wrap:anywhere]">
+                  {challenge.constraints.map((c, i) => (
+                    <li key={i}>{c}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </details>
+        )}
 
         {!storageOk && (
           <InlineNotice tone="info" live={false}>
@@ -1345,8 +1392,16 @@ export function ContributionBuilder({
                   );
               }}
               onClear={() => {
+                setUndoClear(latest.current);
                 edit({ type: "clear" });
                 setAnnouncement("Team cleared.");
+              }}
+              canUndo={undoClear !== null && filled === 0}
+              onUndo={() => {
+                if (!undoClear) return;
+                edit({ type: "replace", draft: undoClear });
+                setUndoClear(null);
+                setAnnouncement("Team restored.");
               }}
             />
           </div>
