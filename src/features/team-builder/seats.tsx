@@ -263,7 +263,7 @@ export function SidekickSeat({
         aria-label={`${sidekickLabels[position]}: ${name ?? "not set"}. ${sidekickStatus(reference)}.`}
         onClick={() => onSelect(position)}
         className={cn(
-          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-full border border-transparent py-1 pl-1 pr-4 text-left transition-[border-color,box-shadow] duration-fast",
+          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-[34px] border border-transparent py-1 pl-1 pr-4 text-left transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
             : "hover:bg-secondary/60",
@@ -272,7 +272,7 @@ export function SidekickSeat({
         <span
           aria-hidden="true"
           className={cn(
-            "grid size-[60px] shrink-0 place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
+            "grid aspect-square size-[60px] shrink-0 self-center place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
             !reference && "border-dashed",
           )}
         >
