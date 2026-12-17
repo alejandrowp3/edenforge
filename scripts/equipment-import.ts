@@ -7,6 +7,7 @@ import {
   reportText,
   rowsOf,
 } from "./equipment-import-lib.ts";
+import { formResolver } from "./equipment-import-forms.ts";
 import { importArmor } from "./equipment-import-armor.ts";
 import { importWeapons } from "./equipment-import-weapons.ts";
 
@@ -22,6 +23,20 @@ const option = (name: string) => {
     throw new Error(`${name} needs a value.`);
   return value;
 };
+
+async function charactersResolver() {
+  const file = resolve(
+    import.meta.dirname,
+    "..",
+    "public",
+    "data",
+    "characters.v1.json",
+  );
+  const { forms } = JSON.parse(await readFile(file, "utf8")) as {
+    forms: { id: string; name: string; style: string }[];
+  };
+  return formResolver(forms);
+}
 
 try {
   if (!["grastas", "weapons", "armor"].includes(domain ?? "") || !file)
@@ -43,7 +58,10 @@ try {
       ? importWeapons(rows, { observedOn: date })
       : domain === "armor"
         ? importArmor(rows, { observedOn: date })
-        : importGrastas(rows, { observedOn: date });
+        : importGrastas(rows, {
+            observedOn: date,
+            resolveForm: await charactersResolver(),
+          });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
     version: `import-${domain}-${date.replaceAll("-", "")}`,
