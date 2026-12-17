@@ -12,6 +12,8 @@ const candidateSchema = z.strictObject({
   recruitability: z.enum(["unknown", "available", "ended"]),
   sources: z.array(z.url({ protocol: /^https?$/ })).min(1),
   ownerObservation: z.literal("batch-1").optional(),
+  /** Set when the wiki splits this entry into several. The old ID keeps resolving for saved teams but is no longer offered. */
+  replacedBy: z.array(stableId).min(1).optional(),
 });
 export type SidekickCandidate = z.infer<typeof candidateSchema>;
 
@@ -22,6 +24,12 @@ export const sidekickCandidates: readonly SidekickCandidate[] = z
     sidekicks: z.array(candidateSchema).min(1),
   })
   .parse(candidateFile).sidekicks;
+
+/** What a picker offers: every candidate except a replaced entry, which stays only while it is the current choice. */
+export const listedSidekicks = (current?: string): SidekickCandidate[] =>
+  sidekickCandidates.filter(
+    (candidate) => !candidate.replacedBy || candidate.id === current,
+  );
 
 export const sidekickById: ReadonlyMap<string, SidekickCandidate> = new Map(
   sidekickCandidates.map((candidate) => [candidate.id, candidate]),
@@ -48,6 +56,8 @@ export function sidekickStatus(reference: SidekickReference | null) {
   if (reference.kind === "user-defined") return "Custom name · this team only";
   const candidate = sidekickById.get(reference.formId);
   if (!candidate) return "Not in the Sidekick list";
+  if (candidate.replacedBy)
+    return "Replaced by three entries. Choose Iridian (Attack), (Defense) or (Heal)";
   if (candidate.availability === "historical") return "Historical";
   return "Sidekick";
 }

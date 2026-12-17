@@ -56,7 +56,29 @@
       "name": "Iridian",
       "availability": "released",
       "recruitability": "unknown",
-      "sources": ["https://www.youtube.com/watch?v=XPeu5scmDyM"]
+      "sources": ["https://www.youtube.com/watch?v=XPeu5scmDyM"],
+      "replacedBy": ["iridian-attack", "iridian-defense", "iridian-heal"]
+    },
+    {
+      "id": "iridian-attack",
+      "name": "Iridian (Attack)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Attack)"]
+    },
+    {
+      "id": "iridian-defense",
+      "name": "Iridian (Defense)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Defense)"]
+    },
+    {
+      "id": "iridian-heal",
+      "name": "Iridian (Heal)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Heal)"]
     },
     {
       "id": "jilya",

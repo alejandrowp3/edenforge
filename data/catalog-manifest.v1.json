@@ -163,7 +163,7 @@
     "unresolved": []
   },
   "sidekicks": {
-    "digest": "sha256-0259b54eb7ce2619c789437566cd4b343240cf0d99f1e5c3cb6b585ca5379f4a",
+    "digest": "sha256-f68bf99ed7d855dd51aa4688e8a05a9fadc4e19df7b8166e30cc68078f1c0c41",
     "additions": [
       "choco",
       "gunce",
@@ -172,6 +172,9 @@
       "hazama",
       "hyuga",
       "iridian",
+      "iridian-attack",
+      "iridian-defense",
+      "iridian-heal",
       "jilya",
       "korobo",
       "kumos",
