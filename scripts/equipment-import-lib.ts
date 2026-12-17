@@ -1,0 +1,278 @@
+import {
+  grastaSchema,
+  type Grasta,
+} from "../src/features/catalog/equipment.ts";
+
+// Turns an export of the wiki's Cargo `Grasta` table into candidate records. Pure: it reads rows it is given and
+// never touches the network. The owner downloads the export in their own browser.
+//
+// What it keeps: names, numbers and flags (facts). What it leaves out on purpose: the prose columns (Effect, Upgrade,
+// Obtain), the image, and the columns whose meaning is not yet established (Connection, Personality). Everything it
+// produces is `reported` with a community source; nothing becomes `verified` without the owner checking the game.
+
+export type CargoRow = Record<string, unknown>;
+export type ImportOptions = { observedOn: string; baseUrl?: string };
+export type ImportResult = {
+  records: Grasta[];
+  skipped: { row: number; reason: string }[];
+  flags: string[];
+  unmapped: string[];
+};
+
+const defaultBase = "https://anothereden.wiki";
+const mappedColumns = new Set([
+  "_pageName",
+  "Page",
+  "Name",
+  "Stat1",
+  "Value1",
+  "Stat2",
+  "Value2",
+  "Type",
+  "Tier",
+  "Awakened",
+  "Shareable",
+  "Unreleased",
+]);
+
+/** Accepts a Cargo export (a list of rows) or the API's `cargoquery` wrapper. */
+export function rowsOf(input: unknown): CargoRow[] {
+  const list = Array.isArray(input)
+    ? input
+    : input &&
+        typeof input === "object" &&
+        Array.isArray((input as { cargoquery?: unknown }).cargoquery)
+      ? (input as { cargoquery: { title?: CargoRow }[] }).cargoquery.map(
+          (entry) => entry.title ?? {},
+        )
+      : null;
+  if (!list) throw new Error("Expected a list of rows or a cargoquery result.");
+  list.forEach((row, index) => {
+    if (!row || typeof row !== "object" || Array.isArray(row))
+      throw new Error(
+        `Row ${index + 1} is not an object. Fix the export so row numbers stay true.`,
+      );
+  });
+  return list as CargoRow[];
+}
+
+const entities: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&#039;": "'",
+  "&nbsp;": " ",
+};
+
+/** Wikitext to plain text. Returns the text and whether markup was left over. */
+export function plain(value: unknown): { text: string; leftover: boolean } {
+  const text = String(value ?? "")
+    .replace(/\[\[(?:File|Image):[^\]]*\]\]/gi, "")
+    .replace(/\{\{[^{}]*\}\}/g, "")
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/'{2,}/g, "")
+    .replace(/&(?:amp|lt|gt|quot|#0?39|nbsp);/g, (m) => entities[m] ?? m)
+    .replace(/\s+/g, " ")
+    .trim();
+  return { text, leftover: /[[\]{}<>|]|&\w+;|&#\d+;/.test(text) };
+}
+
+const slug = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+
+/** Short stable fingerprint, for names with no Latin letters or digits to build an ID from. */
+function fingerprint(value: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of value) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36).padStart(7, "0");
+}
+
+function flag(
+  value: unknown,
+  column: string,
+  at: number,
+  flags: string[],
+): boolean | undefined {
+  const text = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  if (["yes", "1", "true"].includes(text)) return true;
+  if (["no", "0", "false"].includes(text)) return false;
+  if (text !== "")
+    flags.push(
+      `Row ${at}: ${column} has the unrecognised value "${text.slice(0, 30)}" and was left out.`,
+    );
+  return undefined;
+}
+
+function whole(value: unknown): number | undefined {
+  const text = String(value ?? "").trim();
+  return /^-?\d+$/.test(text) ? Number(text) : undefined;
+}
+
+/** A stat number: whole or decimal, optionally signed, optionally a percentage. */
+function amount(
+  value: unknown,
+): { value: number; unit?: "percent" } | undefined {
+  const match = /^([+-]?\d+(?:\.\d+)?)\s*(%?)$/.exec(
+    String(value ?? "").trim(),
+  );
+  if (!match) return undefined;
+  return {
+    value: Number(match[1]),
+    ...(match[2] ? { unit: "percent" as const } : {}),
+  };
+}
+
+export function importGrastas(
+  rows: CargoRow[],
+  { observedOn, baseUrl = defaultBase }: ImportOptions,
+): ImportResult {
+  const result: ImportResult = {
+    records: [],
+    skipped: [],
+    flags: [],
+    unmapped: [
+      ...new Set(
+        rows.flatMap((row) =>
+          Object.keys(row).filter((key) => !mappedColumns.has(key)),
+        ),
+      ),
+    ].sort(),
+  };
+  const seen = new Map<string, { content: string; index: number }>();
+  const conflicting = new Set<string>();
+  const built: { row: number; record: Grasta; content: string }[] = [];
+
+  rows.forEach((row, index) => {
+    const at = index + 1;
+    const name = plain(row.Name);
+    if (!name.text) return result.skipped.push({ row: at, reason: "No name." });
+    if (name.leftover)
+      return result.skipped.push({
+        row: at,
+        reason: `The name still has markup after cleaning: "${name.text.slice(0, 60)}".`,
+      });
+    const type = plain(row.Type).text;
+    const tier = whole(row.Tier);
+    const validTier =
+      tier !== undefined && tier >= 1 && tier <= 9 ? tier : undefined;
+    if (String(row.Tier ?? "").trim() && validTier === undefined)
+      result.flags.push(
+        `Row ${at}: Tier "${String(row.Tier).slice(0, 12)}" is not a whole number from 1 to 9 and was left out.`,
+      );
+    // The ID comes from the name only, so a wiki correction to type or tier does not break saved builds.
+    const id = slug(name.text) || `g-${fingerprint(name.text)}`;
+
+    const stats = [1, 2].flatMap((n) => {
+      const stat = plain(row[`Stat${n}`]).text;
+      const value = amount(row[`Value${n}`]);
+      if (!stat && String(row[`Value${n}`] ?? "").trim() === "") return [];
+      if (!stat || value === undefined) {
+        result.flags.push(
+          `Row ${at}: Stat${n}/Value${n} is incomplete and was left out.`,
+        );
+        return [];
+      }
+      return [{ stat: stat.slice(0, 40), ...value }];
+    });
+    const page = plain(row._pageName ?? row.Page).text;
+    const url = page
+      ? `${baseUrl}/w/${encodeURIComponent(page.replace(/ /g, "_"))}`
+      : `${baseUrl}/w/Special:CargoTables/Grasta`;
+    const unreleased = flag(row.Unreleased, "Unreleased", at, result.flags);
+    const shared = flag(row.Shareable, "Shareable", at, result.flags);
+    const awakened = flag(row.Awakened, "Awakened", at, result.flags);
+    const candidate = {
+      id,
+      name: name.text,
+      verification: "reported",
+      evidence: [{ kind: "community", url, observedOn }],
+      ...(type ? { category: slug(type) } : {}),
+      ...(validTier === undefined ? {} : { tier: validTier }),
+      ...(stats.length ? { stats } : {}),
+      ...(shared === undefined ? {} : { shared }),
+      ...(awakened === undefined ? {} : { awakened }),
+      ...(unreleased === undefined ? {} : { released: !unreleased }),
+    };
+    const parsed = grastaSchema.safeParse(candidate);
+    if (!parsed.success)
+      return result.skipped.push({
+        row: at,
+        reason: parsed.error.issues[0]?.message ?? "Does not fit the schema.",
+      });
+    const content = JSON.stringify(parsed.data);
+    const earlier = seen.get(id);
+    if (!earlier) {
+      seen.set(id, { content, index: at });
+      built.push({ row: at, record: parsed.data, content });
+    } else if (earlier.content === content) {
+      result.flags.push(
+        `Row ${at} repeats row ${earlier.index} and was merged.`,
+      );
+    } else {
+      conflicting.add(id);
+      result.skipped.push({
+        row: at,
+        reason: `ID ${id} is shared with different content in row ${earlier.index}.`,
+      });
+    }
+  });
+  for (const entry of built) {
+    if (conflicting.has(entry.record.id))
+      result.skipped.push({
+        row: entry.row,
+        reason: `ID ${entry.record.id} is shared with different content; both were left out for you to resolve.`,
+      });
+    else result.records.push(entry.record);
+  }
+  return result;
+}
+
+export function reportText(result: ImportResult, total: number): string {
+  const lines = [
+    "# Grasta import report",
+    "",
+    `Rows read: ${total}. Candidate records: ${result.records.length}. Skipped: ${result.skipped.length}. Flags: ${result.flags.length}.`,
+    "",
+    "Every record is `reported` with a community source. None is `verified`.",
+    "",
+    "## Columns left out on purpose",
+    "",
+    result.unmapped.length
+      ? result.unmapped.map((name) => `- ${name}`).join("\n")
+      : "- none",
+    "",
+    "Prose columns (Effect, Upgrade, Obtain) are not copied. Connection and Personality are not mapped until their meaning is confirmed in the game.",
+    "",
+    "## Skipped rows",
+    "",
+    result.skipped.length
+      ? result.skipped
+          .map((entry) => `- Row ${entry.row}: ${entry.reason}`)
+          .join("\n")
+      : "- none",
+    "",
+    "## Flags",
+    "",
+    result.flags.length
+      ? result.flags.map((text) => `- ${text}`).join("\n")
+      : "- none",
+    "",
+  ];
+  return lines.join("\n");
+}

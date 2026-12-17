@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { equipmentSchema } from "../src/features/catalog/equipment.ts";
+import {
+  importGrastas,
+  plain,
+  reportText,
+  rowsOf,
+} from "../scripts/equipment-import-lib.ts";
+
+// Synthetic rows shaped like the table's columns. The names and numbers are invented.
+const row = (patch: Record<string, unknown> = {}) => ({
+  _pageName: "Test Page",
+  Image: "x.png",
+  Name: "Test Power",
+  Stat1: "AAA",
+  Value1: "10",
+  Stat2: "BBB",
+  Value2: "5",
+  Effect: "Prose that must not be copied",
+  Upgrade: "More prose",
+  Type: "Attack",
+  Obtain: "Some prose",
+  Tier: "3",
+  Connection: "",
+  Awakened: "No",
+  Personality: "Some-Style",
+  Shareable: "Yes",
+  Unreleased: "No",
+  ...patch,
+});
+const options = { observedOn: "2026-12-17" };
+
+test("a row becomes a reported record with facts only", () => {
+  const { records, skipped, unmapped } = importGrastas([row()], options);
+  assert.equal(skipped.length, 0);
+  assert.deepEqual(records[0], {
+    id: "test-power",
+    name: "Test Power",
+    verification: "reported",
+    evidence: [
+      {
+        kind: "community",
+        url: "https://anothereden.wiki/w/Test_Page",
+        observedOn: "2026-12-17",
+      },
+    ],
+    category: "attack",
+    tier: 3,
+    stats: [
+      { stat: "AAA", value: 10 },
+      { stat: "BBB", value: 5 },
+    ],
+    shared: true,
+    awakened: false,
+    released: true,
+  });
+  assert.deepEqual(unmapped, [
+    "Connection",
+    "Effect",
+    "Image",
+    "Obtain",
+    "Personality",
+    "Upgrade",
+  ]);
+  assert.ok(!JSON.stringify(records).includes("prose"));
+});
+
+test("empty columns stay unknown instead of becoming false or zero", () => {
+  const { records } = importGrastas(
+    [
+      row({
+        Tier: "",
+        Shareable: "",
+        Awakened: "",
+        Unreleased: "",
+        Stat2: "",
+        Value2: "",
+      }),
+    ],
+    options,
+  );
+  const record = records[0];
+  assert.equal("tier" in record, false);
+  assert.equal("shared" in record, false);
+  assert.equal("awakened" in record, false);
+  assert.equal("released" in record, false);
+  assert.equal(record.stats?.length, 1);
+});
+
+test("unreleased flips to released, and wikitext is cleaned", () => {
+  const { records } = importGrastas(
+    [row({ Unreleased: "Yes", Name: "[[Link|Shown Name]]<br>'''Two'''" })],
+    options,
+  );
+  assert.equal(records[0].released, false);
+  assert.equal(records[0].name, "Shown Name Two");
+  assert.equal(plain("{{unclosed").leftover, true);
+});
+
+test("an exact repeat is merged, a different row with the same ID is left out and reported", () => {
+  const merged = importGrastas([row(), row()], options);
+  assert.equal(merged.records.length, 1);
+  assert.match(merged.flags[0], /repeats row 1/);
+  const clash = importGrastas([row(), row({ Value1: "99" })], options);
+  assert.equal(clash.records.length, 0);
+  assert.equal(clash.skipped.length, 2);
+});
+
+test("rows without a name, and half-filled stats, are reported not guessed", () => {
+  const result = importGrastas(
+    [row({ Name: "" }), row({ Name: "Other", Value1: "abc" })],
+    options,
+  );
+  assert.equal(result.skipped.length, 1);
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].stats?.length, 1);
+  assert.ok(
+    result.flags.some((text) => /Stat1\/Value1 is incomplete/.test(text)),
+  );
+});
+
+test("both export shapes are read, and the output fits the catalog schema", () => {
+  assert.equal(rowsOf([row()]).length, 1);
+  assert.equal(rowsOf({ cargoquery: [{ title: row() }] }).length, 1);
+  assert.throws(() => rowsOf({ nope: 1 }));
+  const { records } = importGrastas(
+    [row(), row({ Name: "Another", Tier: "1" })],
+    options,
+  );
+  const file = equipmentSchema.parse({
+    schemaVersion: 1,
+    version: "import-test",
+    scope: "local",
+    reviewedThrough: "3.18.0",
+    reviewDate: "2026-12-17",
+    grastas: records,
+    ores: [],
+    weapons: [],
+    armor: [],
+    badges: [],
+  });
+  assert.equal(file.grastas.length, 2);
+  assert.match(
+    reportText(importGrastas([row()], options), 1),
+    /None is `verified`/,
+  );
+});
+
+test("the ID comes from the name only, so a type or tier correction keeps it", () => {
+  const a = importGrastas([row({ Tier: "3" })], options).records[0];
+  const b = importGrastas([row({ Tier: "4", Type: "Defense" })], options)
+    .records[0];
+  assert.equal(a.id, b.id);
+});
+
+test("names with no Latin letters still get distinct stable IDs", () => {
+  const { records, skipped } = importGrastas(
+    [row({ Name: "炎の石" }), row({ Name: "氷の石" })],
+    options,
+  );
+  assert.equal(skipped.length, 0);
+  assert.equal(records.length, 2);
+  assert.notEqual(records[0].id, records[1].id);
+  assert.equal(
+    records[0].id,
+    importGrastas([row({ Name: "炎の石" })], options).records[0].id,
+  );
+});
+
+test("entities are decoded and markup in a name skips the row instead of leaking into an ID", () => {
+  assert.equal(
+    importGrastas([row({ Name: "Fire &amp; Ice" })], options).records[0].name,
+    "Fire & Ice",
+  );
+  const gem = importGrastas(
+    [row({ Name: "{{Foo|bar}} Gem [[File:a.png]]" })],
+    options,
+  );
+  assert.equal(gem.records[0].name, "Gem");
+  const broken = importGrastas([row({ Name: "Odd {{unclosed" })], options);
+  assert.equal(broken.records.length, 0);
+  assert.match(broken.skipped[0].reason, /markup/);
+});
+
+test("out-of-range tiers are left out with a flag, the record stays", () => {
+  for (const Tier of ["0", "10"]) {
+    const { records, flags } = importGrastas([row({ Tier })], options);
+    assert.equal("tier" in records[0], false);
+    assert.ok(flags.some((text) => /from 1 to 9/.test(text)));
+  }
+});
+
+test("unrecognised flag values are reported, not silently dropped", () => {
+  const { records, flags } = importGrastas(
+    [row({ Shareable: "Partial", Awakened: "Y" })],
+    options,
+  );
+  assert.equal("shared" in records[0], false);
+  assert.equal("awakened" in records[0], false);
+  assert.equal(flags.length, 2);
+});
+
+test("percent and decimal stat values are kept with their unit", () => {
+  const { records, flags } = importGrastas(
+    [row({ Value1: "10%", Value2: "+2.5" })],
+    options,
+  );
+  assert.deepEqual(records[0].stats, [
+    { stat: "AAA", value: 10, unit: "percent" },
+    { stat: "BBB", value: 2.5 },
+  ]);
+  assert.equal(flags.length, 0);
+});
+
+test("a row that is not an object stops the import so row numbers stay true", () => {
+  assert.throws(() => rowsOf([row(), null, row()]), /Row 2/);
+});
