@@ -98,13 +98,30 @@ test("unreleased flips to released, and wikitext is cleaned", () => {
   assert.equal(plain("{{unclosed").leftover, true);
 });
 
-test("an exact repeat is merged, a different row with the same ID is left out and reported", () => {
-  const merged = importGrastas([row(), row()], options);
-  assert.equal(merged.records.length, 1);
-  assert.match(merged.flags[0], /repeats row 1/);
-  const clash = importGrastas([row(), row({ Value1: "99" })], options);
-  assert.equal(clash.records.length, 0);
-  assert.equal(clash.skipped.length, 2);
+test("exact repeats merge into one record, with one summary flag", () => {
+  const result = importGrastas([row(), row(), row()], options);
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].id, "test-power");
+  assert.deepEqual(result.flags, [
+    "2 rows repeated an earlier row exactly and were merged.",
+  ]);
+});
+
+test("same name with different stats becomes distinct variants with stable IDs", () => {
+  const rows = [row(), row({ Stat2: "LCK" })];
+  const a = importGrastas(rows, options).records;
+  const b = importGrastas([...rows].reverse(), options).records;
+  assert.equal(a.length, 2);
+  assert.notEqual(a[0].id, a[1].id);
+  assert.deepEqual(a.map((r) => r.id).sort(), b.map((r) => r.id).sort());
+  assert.ok(a.every((r) => r.id.startsWith("test-power-")));
+});
+
+test("same stats, tier and type but different flags are left out for the owner to resolve", () => {
+  const result = importGrastas([row(), row({ Shareable: "No" })], options);
+  assert.equal(result.records.length, 0);
+  assert.equal(result.skipped.length, 1);
+  assert.match(result.skipped[0].reason, /2 rows/);
 });
 
 test("rows without a name, and half-filled stats, are reported not guessed", () => {

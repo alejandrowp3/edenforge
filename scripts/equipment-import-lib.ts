@@ -154,9 +154,7 @@ export function importGrastas(
       ),
     ].sort(),
   };
-  const seen = new Map<string, { content: string; index: number }>();
-  const conflicting = new Set<string>();
-  const built: { row: number; record: Grasta; content: string }[] = [];
+  const built: { row: number; record: Grasta }[] = [];
 
   rows.forEach((row, index) => {
     const at = index + 1;
@@ -215,31 +213,77 @@ export function importGrastas(
         row: at,
         reason: parsed.error.issues[0]?.message ?? "Does not fit the schema.",
       });
-    const content = JSON.stringify(parsed.data);
-    const earlier = seen.get(id);
-    if (!earlier) {
-      seen.set(id, { content, index: at });
-      built.push({ row: at, record: parsed.data, content });
-    } else if (earlier.content === content) {
-      result.flags.push(
-        `Row ${at} repeats row ${earlier.index} and was merged.`,
-      );
-    } else {
-      conflicting.add(id);
-      result.skipped.push({
-        row: at,
-        reason: `ID ${id} is shared with different content in row ${earlier.index}.`,
-      });
-    }
+    built.push({ row: at, record: parsed.data });
   });
-  for (const entry of built) {
-    if (conflicting.has(entry.record.id))
-      result.skipped.push({
-        row: entry.row,
-        reason: `ID ${entry.record.id} is shared with different content; both were left out for you to resolve.`,
-      });
-    else result.records.push(entry.record);
+
+  // Different Grastas share a name (same name, different stats). Identical rows are the same item listed again.
+  // Variants get an ID from the name plus what tells them apart: the stats, tier and awakened state.
+  const byName = new Map<string, typeof built>();
+  for (const entry of built)
+    byName.set(entry.record.id, [
+      ...(byName.get(entry.record.id) ?? []),
+      entry,
+    ]);
+  let merged = 0;
+  for (const [base, entries] of byName) {
+    const variants = new Map<string, typeof built>();
+    for (const entry of entries) {
+      const key = JSON.stringify([
+        entry.record.stats,
+        entry.record.tier,
+        entry.record.awakened,
+        entry.record.category,
+      ]);
+      variants.set(key, [...(variants.get(key) ?? []), entry]);
+    }
+    for (const group of variants.values()) {
+      const contents = new Set(
+        group.map((entry) => JSON.stringify({ ...entry.record, id: "" })),
+      );
+      if (contents.size > 1) {
+        const rowsList = group.map((entry) => entry.row);
+        result.skipped.push({
+          row: rowsList[0],
+          reason: `"${group[0].record.name}": ${group.length} rows (${rowsList.slice(0, 8).join(", ")}${rowsList.length > 8 ? ", …" : ""}) have the same stats, tier and type but different flags; all were left out for you to resolve.`,
+        });
+        continue;
+      }
+      merged += group.length - 1;
+      const first = group[0].record;
+      const suffix =
+        variants.size === 1
+          ? ""
+          : slug(
+              [
+                ...(first.stats ?? []).map(
+                  (entry) =>
+                    `${entry.stat} ${entry.value}${entry.unit === "percent" ? "p" : ""}`,
+                ),
+                first.tier === undefined ? "" : `t${first.tier}`,
+                first.awakened ? "awakened" : "",
+              ].join(" "),
+            );
+      const id = suffix
+        ? `${base.slice(0, 40).replace(/-+$/, "")}-${suffix}`
+            .slice(0, 80)
+            .replace(/-+$/, "")
+        : base;
+      result.records.push({ ...first, id });
+    }
   }
+  if (merged)
+    result.flags.push(
+      `${merged} rows repeated an earlier row exactly and were merged.`,
+    );
+  const ids = new Set<string>();
+  result.records = result.records.filter((record) => {
+    if (!ids.has(record.id)) return (ids.add(record.id), true);
+    result.skipped.push({
+      row: 0,
+      reason: `ID ${record.id} came out twice after variants were told apart; left out.`,
+    });
+    return false;
+  });
   return result;
 }
 
