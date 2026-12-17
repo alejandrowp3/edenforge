@@ -405,6 +405,7 @@ if (p7) {
   const envelope = first.command.operation.content;
   check(envelope?.version === 1 && envelope.team?.slots?.filter(Boolean).length >= 2, "send: a v1 envelope with the team");
   check(Object.keys(await draftStorage(page)).length === 0, "sent: the local draft is removed");
+  check((await page.getByRole("region", { name: "The team you sent" }).locator("li").count()) === 6, "sent: the confirmation shows the six places of the team that was sent");
   await page.screenshot({ path: path.join(shots, "sent-1280.png") });
   check(await page.getByRole("link", { name: "View my contributions" }).isVisible(), "sent: a plain link to My contributions");
   await finish(ctx, "build and send", { console: true });
