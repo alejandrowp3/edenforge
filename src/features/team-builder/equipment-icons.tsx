@@ -1,6 +1,10 @@
 import { createElement, type ComponentType } from "react";
 import {
+  Award,
+  BookOpen,
   Compass,
+  Droplets,
+  Medal,
   Crosshair,
   Flame,
   Gem,
@@ -68,6 +72,29 @@ export function OreMark({
   className,
 }: MarkProps & { id: string | undefined }) {
   return createElement(id ? oreIconFor(id) : Gem, {
+    size,
+    "aria-hidden": true,
+    className,
+  });
+}
+
+const badgeIcons: Record<string, Icon> = {
+  stat: Zap,
+  skill: BookOpen,
+  ore: Gem,
+  "exp-git": Award,
+  resist: ShieldHalf,
+  "element-resist": Droplets,
+  other: Medal,
+};
+
+/** The icon for a badge category from the wiki's filter. */
+export function BadgeMark({
+  category,
+  size = 18,
+  className,
+}: MarkProps & { category: string | undefined }) {
+  return createElement((category && badgeIcons[category]) || Medal, {
     size,
     "aria-hidden": true,
     className,

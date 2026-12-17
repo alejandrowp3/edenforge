@@ -1,11 +1,12 @@
 import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
 
-export type PickDomain = "grastas" | "weapons" | "armor" | "ores";
+export type PickDomain = "grastas" | "weapons" | "armor" | "ores" | "badges";
 export const domainOf: Partial<Record<BuildField, PickDomain>> = {
   grastas: "grastas",
   special: "grastas",
   ores: "ores",
+  badges: "badges",
   weapon: "weapons",
   armor: "armor",
 };
@@ -54,6 +55,14 @@ export function describe(
       ]
         .filter(Boolean)
         .join(" · "),
+    }));
+  if (domain === "badges")
+    return catalog.badges.map((b) => ({
+      id: b.id,
+      name: b.name,
+      category: b.category,
+      released: b.released,
+      detail: b.effect ?? "The wiki does not list its value yet.",
     }));
   if (domain === "ores")
     return catalog.ores.map((o) => ({
@@ -127,3 +136,13 @@ export function oresFirst(entries: Entry[]): Entry[] {
     ...entries.filter((entry) => entry.id !== "dormant-ore"),
   ];
 }
+
+export const badgeFilters = [
+  { value: "stat", label: "Stats" },
+  { value: "skill", label: "Skill" },
+  { value: "ore", label: "Like an ore" },
+  { value: "exp-git", label: "EXP / Git" },
+  { value: "resist", label: "Status resist" },
+  { value: "element-resist", label: "Element resist" },
+  { value: "other", label: "Others" },
+] as const;

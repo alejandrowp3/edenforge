@@ -26,7 +26,7 @@ import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { WeaponIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
-import { GrastaMark, OreMark } from "./equipment-icons";
+import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import type { EquipmentCatalog } from "../catalog/equipment";
 import { equipmentQuery } from "../catalog/equipment-query";
 import {
@@ -38,6 +38,7 @@ import {
   type EquipmentReference,
 } from "./build";
 import {
+  badgeFilters,
   describe,
   equippableBy,
   slotLocked,
@@ -126,6 +127,7 @@ const badges: Group = {
   Icon: Medal,
   slots: 2,
   unlocks: [0, 120],
+  browse: true,
 };
 const grastas: Group = {
   field: "grastas",
@@ -195,7 +197,13 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   const lookup = useMemo(() => {
     const map = new Map<string, Entry>();
     if (query.data)
-      for (const domain of ["grastas", "weapons", "armor", "ores"] as const)
+      for (const domain of [
+        "grastas",
+        "weapons",
+        "armor",
+        "ores",
+        "badges",
+      ] as const)
         for (const entry of describe(query.data, domain))
           map.set(`${domain}:${entry.id}`, entry);
     return map;
@@ -318,7 +326,13 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   const lookup = useMemo(() => {
     const map = new Map<string, Entry>();
     if (query.data)
-      for (const domain of ["grastas", "weapons", "armor", "ores"] as const)
+      for (const domain of [
+        "grastas",
+        "weapons",
+        "armor",
+        "ores",
+        "badges",
+      ] as const)
         for (const entry of describe(query.data, domain))
           map.set(`${domain}:${entry.id}`, entry);
     return map;
@@ -481,6 +495,8 @@ function SlotGroup({
                 >
                   {group.field === "weapon" && info?.type ? (
                     <WeaponIcon weapon={info.type} size={20} />
+                  ) : group.field === "badges" ? (
+                    <BadgeMark category={info?.category} />
                   ) : group.field === "grastas" || group.field === "special" ? (
                     <GrastaMark category={info?.category} />
                   ) : (
@@ -494,6 +510,10 @@ function SlotGroup({
                   <span className="mt-1 flex flex-wrap gap-1">
                     {entry.kind === "user-defined" ? (
                       <Chip>Typed name</Chip>
+                    ) : group.field === "badges" ? (
+                      <span className="line-clamp-2 block text-[13px] leading-snug text-text-2">
+                        {info?.detail ?? "Catalog"}
+                      </span>
                     ) : (
                       (info?.detail
                         ? info.detail.split(" · ")
@@ -695,18 +715,31 @@ function SlotPicker<Token>({
         : undefined;
   const [showAll, setShowAll] = useState(false);
   const [showSpecial, setShowSpecial] = useState(false);
+  const [badgeFilter, setBadgeFilter] = useState<string | null>(null);
   const restricted = !!limit && !showAll;
   const entries = useMemo(() => {
     if (!data || !domain) return [];
     const all = describe(data, domain);
     if (group.field === "special") return specialGrastas(all, formId);
     if (group.field === "ores") return oresFirst(all);
+    if (group.field === "badges")
+      return badgeFilter ? all.filter((e) => e.category === badgeFilter) : all;
     if (group.field === "grastas" && !showSpecial) return regularGrastas(all);
     return equippableBy(all, restricted ? limit : undefined);
-  }, [data, domain, restricted, limit, group.field, formId, showSpecial]);
+  }, [
+    data,
+    domain,
+    restricted,
+    limit,
+    group.field,
+    formId,
+    showSpecial,
+    badgeFilter,
+  ]);
   const needle = text.trim().toLowerCase();
   const results = useMemo(() => {
     if (!needle && !restricted && !group.browse) return [];
+    const searchesEffect = group.field === "ores" || group.field === "badges";
     // A Grasta can only be in the build once. An ore can sit in many Grastas, so none is hidden.
     const taken = new Set(
       oreOf !== undefined || group.single
@@ -718,7 +751,9 @@ function SlotPicker<Token>({
     return entries
       .filter(
         (entry) =>
-          !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
+          !taken.has(entry.id) &&
+          (entry.name.toLowerCase().includes(needle) ||
+            (searchesEffect && entry.detail.toLowerCase().includes(needle))),
       )
       .slice(0, needle ? maxResults : browseLimit);
   }, [
@@ -848,6 +883,30 @@ function SlotPicker<Token>({
             No ore
           </button>
         )}
+        {group.field === "badges" && (
+          <div
+            role="group"
+            aria-label="Badge type"
+            className="flex flex-wrap gap-1.5"
+          >
+            {[{ value: null, label: "All" }, ...badgeFilters].map((filter) => (
+              <button
+                key={filter.label}
+                type="button"
+                aria-pressed={badgeFilter === filter.value}
+                onClick={() => setBadgeFilter(filter.value)}
+                className={cn(
+                  "min-h-11 rounded-md border px-3 font-sans text-[14px] focus-visible:outline-2 focus-visible:outline-focus",
+                  badgeFilter === filter.value
+                    ? "border-gold-ink bg-secondary text-text"
+                    : "border-border-control bg-surface text-text-2 hover:bg-secondary",
+                )}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        )}
         {group.field === "special" && (
           <p className="m-0 font-sans text-[13.5px] text-text-2">
             {name}&apos;s own Valor Chant Grasta comes first, then the special
@@ -929,6 +988,12 @@ function SlotPicker<Token>({
                       className="shrink-0 text-text-2"
                     />
                   )}
+                  {domain === "badges" && (
+                    <BadgeMark
+                      category={entry.category}
+                      className="shrink-0 text-text-2"
+                    />
+                  )}
                   {domain === "grastas" && (
                     <GrastaMark
                       category={entry.category}
@@ -944,7 +1009,9 @@ function SlotPicker<Token>({
                       <span
                         className={cn(
                           "block text-[13px] text-text-2",
-                          domain === "ores" ? "line-clamp-2" : "truncate",
+                          domain === "ores" || domain === "badges"
+                            ? "line-clamp-2"
+                            : "truncate",
                         )}
                       >
                         {entry.detail}
