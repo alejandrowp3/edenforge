@@ -560,3 +560,24 @@ test("the ore import keeps names only, tells + and - apart, and leaves out what 
     }),
   );
 });
+
+test("an export with bare keys and a text value that spans lines still parses", () => {
+  const saved = `[
+{
+_pageName: "Sample Ore",
+Description: "First line
+* Second: line with a colon
+* Third",
+Obtain: [
+"a",
+"b"
+]
+}
+]`;
+  const rows = rowsOf(parseExport(saved));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]._pageName, "Sample Ore");
+  assert.match(String(rows[0].Description), /^First line\n\* Second: line/);
+  assert.deepEqual(rows[0].Obtain, ["a", "b"]);
+  assert.throws(() => parseExport("[{ not json"));
+});
