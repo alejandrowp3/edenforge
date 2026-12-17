@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { reducedMotion, transition } from "../lib/fx";
 import { useTheme } from "next-themes";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -24,6 +24,26 @@ import { JumpLink } from "./jump-link";
 import { Symbol } from "./brand/brand";
 import { NavIcon, PathIcon } from "./icons";
 import { paths } from "./icon-paths";
+
+function DestinationPending() {
+  const { pending } = useLinkStatus();
+
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        data-route-pending={pending || undefined}
+        className={cn(
+          "pointer-events-none absolute inset-x-3 bottom-1 h-0.5 rounded-full bg-focus",
+          pending ? "visible" : "invisible",
+        )}
+      />
+      <span role="status" className="sr-only">
+        {pending ? "Opening destination…" : ""}
+      </span>
+    </>
+  );
+}
 
 const subscribe = () => () => {};
 const useMounted = () =>
@@ -319,6 +339,7 @@ export function AppShell({
         className={className}
       >
         {children}
+        {current !== item.key && <DestinationPending />}
       </Link>
     ) : (
       <button
