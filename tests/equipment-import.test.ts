@@ -413,3 +413,25 @@ test("armor: two items with the same name but different pages stay separate, and
   assert.equal(records[2].armorType, "bangle");
   assert.ok(flags.some((text) => /read as bangle/.test(text)));
 });
+
+test("armor: markup in a page title skips the row, non-Latin titles still get an ID, null stats with Unreleased stay unknown", () => {
+  const markup = importArmor(
+    [armor({ _pageName: "Foo &eacute; [[x]]", Name: "Foo" })],
+    options,
+  );
+  assert.equal(markup.records.length, 0);
+  assert.match(markup.skipped[0].reason, /page title/);
+  const cjk = importArmor(
+    [armor({ _pageName: "指輪", Name: "指輪" })],
+    options,
+  );
+  assert.equal(cjk.records.length, 1);
+  assert.match(cjk.records[0].id, /^a-/);
+  const unreleased = importArmor(
+    [armor({ Def: null, MDef: null, Unreleased: 1 })],
+    options,
+  ).records[0];
+  assert.equal("def" in unreleased, false);
+  assert.equal(unreleased.released, false);
+  assert.equal(importArmor([armor({ Def: 0 })], options).records[0].def, 0);
+});

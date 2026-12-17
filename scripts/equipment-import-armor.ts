@@ -1,5 +1,6 @@
 import { armorSchema, type Armor } from "../src/features/catalog/equipment.ts";
 import {
+  fingerprint,
   flag,
   plain,
   slug,
@@ -56,9 +57,17 @@ export function importArmor(
       });
     // The wiki page title is unique per item (two different "Spirit Ring" items have different pages), so it is the
     // identity. The name is the fallback when the export has no page.
-    const pageTitle = plain(row._pageName ?? row.Page).text;
-    const id = slug(pageTitle) || slug(name.text);
-    if (!id) return result.skipped.push({ row: at, reason: "No usable ID." });
+    const title = plain(row._pageName ?? row.Page);
+    if (title.leftover)
+      return result.skipped.push({
+        row: at,
+        reason: `The page title still has markup after cleaning: "${title.text.slice(0, 60)}".`,
+      });
+    const pageTitle = title.text;
+    const id =
+      slug(pageTitle) ||
+      slug(name.text) ||
+      `a-${fingerprint(pageTitle || name.text)}`;
     const typed = plain(row.Type).text.toLowerCase().replace(/\s+/g, "");
     const rawType = typed === "bracelet" ? "bangle" : typed;
     if (typed === "bracelet")
@@ -115,7 +124,7 @@ export function importArmor(
       const rowsList = group.map((entry) => entry.row);
       result.skipped.push({
         row: rowsList[0],
-        reason: `"${group[0].record.name}": ${group.length} rows (${rowsList.slice(0, 8).join(", ")}) share a page but differ; all were left out for you to resolve.`,
+        reason: `"${group[0].record.name}": ${group.length} rows (${rowsList.slice(0, 8).join(", ")}) share an ID but differ; all were left out for you to resolve.`,
       });
     } else result.records.push(group[0].record);
   }

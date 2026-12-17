@@ -112,7 +112,7 @@ export const slug = (value: string) =>
     .replace(/-+$/, "");
 
 /** Short stable fingerprint, for names with no Latin letters or digits to build an ID from. */
-function fingerprint(value: string): string {
+export function fingerprint(value: string): string {
   let hash = 0x811c9dc5;
   for (const char of value) {
     hash ^= char.codePointAt(0)!;
