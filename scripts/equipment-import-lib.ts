@@ -7,11 +7,16 @@ import {
 // never touches the network. The owner downloads the export in their own browser.
 //
 // What it keeps: names, numbers and flags (facts). What it leaves out on purpose: the prose columns (Effect, Upgrade,
-// Obtain), the image, and the columns whose meaning is not yet established (Connection, Personality). Everything it
+// Obtain), the image, and the Personality column, whose meaning is not yet established. Everything it
 // produces is `reported` with a community source; nothing becomes `verified` without the owner checking the game.
 
 export type CargoRow = Record<string, unknown>;
-export type ImportOptions = { observedOn: string; baseUrl?: string };
+export type ImportOptions = {
+  observedOn: string;
+  baseUrl?: string;
+  /** Finds the character form a Valor Chant (VC) Grasta belongs to. Without it the Connection column is left out. */
+  resolveForm?: (connection: string) => { formId?: string; reason?: string };
+};
 export type ImportResult<T = Grasta> = {
   records: T[];
   skipped: { row: number; reason: string }[];
@@ -22,6 +27,7 @@ export type ImportResult<T = Grasta> = {
 const defaultBase = "https://anothereden.wiki";
 const mappedColumns = new Set([
   "_pageName",
+  "Connection",
   "Page",
   "Name",
   "Stat1",
@@ -160,7 +166,7 @@ function amount(
 
 export function importGrastas(
   rows: CargoRow[],
-  { observedOn, baseUrl = defaultBase }: ImportOptions,
+  { observedOn, baseUrl = defaultBase, resolveForm }: ImportOptions,
 ): ImportResult {
   const result: ImportResult = {
     records: [],
@@ -215,6 +221,16 @@ export function importGrastas(
     const unreleased = flag(row.Unreleased, "Unreleased", at, result.flags);
     const shared = flag(row.Shareable, "Shareable", at, result.flags);
     const awakened = flag(row.Awakened, "Awakened", at, result.flags);
+    // Only a Valor Chant Grasta belongs to one character. The other types use Connection for a skill or stance.
+    const connection = plain(row.Connection).text;
+    const owner =
+      resolveForm && connection && type.toLowerCase() === "vc"
+        ? resolveForm(connection)
+        : undefined;
+    if (owner?.reason)
+      result.flags.push(
+        `Row ${at}: ${name.text} is tied to ${owner.reason}, so it has no character link.`,
+      );
     const candidate = {
       id,
       name: name.text,
@@ -226,6 +242,7 @@ export function importGrastas(
       ...(shared === undefined ? {} : { shared }),
       ...(awakened === undefined ? {} : { awakened }),
       ...(unreleased === undefined ? {} : { released: !unreleased }),
+      ...(owner?.formId ? { restrictions: { forms: [owner.formId] } } : {}),
     };
     const parsed = grastaSchema.safeParse(candidate);
     if (!parsed.success)
@@ -325,7 +342,7 @@ export function reportText(
       ? result.unmapped.map((name) => `- ${name}`).join("\n")
       : "- none",
     "",
-    "Prose columns (Effect, Upgrade, Obtain) are not copied. Connection and Personality are not mapped until their meaning is confirmed in the game.",
+    "Prose columns (Effect, Upgrade, Obtain) are not copied. Personality is not mapped until its meaning is confirmed in the game. Connection is used only for Valor Chant Grastas, to find the character form; for other types it names a skill or stance and is ignored.",
     "",
     "## Skipped rows",
     "",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { equipmentSchema } from "../src/features/catalog/equipment.ts";
+import { formResolver } from "../scripts/equipment-import-forms.ts";
 import {
   importGrastas,
   parseExport,
@@ -57,7 +58,6 @@ test("a row becomes a reported record with facts only", () => {
     released: true,
   });
   assert.deepEqual(unmapped, [
-    "Connection",
     "Effect",
     "Image",
     "Obtain",
@@ -434,4 +434,51 @@ test("armor: markup in a page title skips the row, non-Latin titles still get an
   assert.equal("def" in unreleased, false);
   assert.equal(unreleased.released, false);
   assert.equal(importArmor([armor({ Def: 0 })], options).records[0].def, 0);
+});
+
+test("a Valor Chant Grasta is tied to the character form its Connection names", () => {
+  const resolveForm = formResolver([
+    { id: "yuna", name: "Yuna", style: "NS" },
+    { id: "yuna-as", name: "Yuna", style: "AS" },
+    { id: "yukino-ac", name: "Yukino", style: "AC" },
+    { id: "dun-ac-as", name: "Dunarith", style: "AC AS" },
+    { id: "thill-es", name: "Thillelille", style: "ES" },
+  ]);
+  const options = { observedOn: "2026-12-17", resolveForm };
+  const vc = (name: string, Connection: string, Type = "VC") =>
+    row({ Name: name, Connection, Type });
+  const result = importGrastas(
+    [
+      vc("One Proof", "Yuna"),
+      vc("Two Proof", "Yuna (Another Style)"),
+      vc("Three Proof", "Yukino (Alter)"),
+      vc("Four Proof", "Dunarith (Alter) (Another Style)"),
+      vc("Five Proof", "Thillelille (Extra Style)"),
+      vc("Six Proof", "Nobody"),
+      vc("Seven Proof", "Yuna (Mystery)"),
+      // Other types use Connection for a skill or stance, so it never becomes a character link.
+      vc("Eight Support", "Deploy: Crystalline Stance", "Support"),
+    ],
+    options,
+  );
+  const forms = (name: string) =>
+    result.records.find((record) => record.name === name)?.restrictions?.forms;
+  assert.deepEqual(forms("One Proof"), ["yuna"]);
+  assert.deepEqual(forms("Two Proof"), ["yuna-as"]);
+  assert.deepEqual(forms("Three Proof"), ["yukino-ac"]);
+  assert.deepEqual(forms("Four Proof"), ["dun-ac-as"]);
+  assert.deepEqual(forms("Five Proof"), ["thill-es"]);
+  assert.equal(forms("Six Proof"), undefined);
+  assert.equal(forms("Seven Proof"), undefined);
+  assert.equal(forms("Eight Support"), undefined);
+  assert.equal(result.records.length, 8);
+  assert.equal(
+    result.flags.filter((flag) => flag.includes("no character link")).length,
+    2,
+  );
+  // Without a resolver the column is ignored, as before.
+  const plainRun = importGrastas([vc("One Proof", "Yuna")], {
+    observedOn: "2026-12-17",
+  });
+  assert.equal(plainRun.records[0].restrictions, undefined);
 });
