@@ -9,9 +9,10 @@ import {
 } from "./equipment-import-lib.ts";
 import { formResolver, wikiNameOverrides } from "./equipment-import-forms.ts";
 import { importArmor } from "./equipment-import-armor.ts";
+import { importOres } from "./equipment-import-ores.ts";
 import { importWeapons } from "./equipment-import-weapons.ts";
 
-// Usage: node scripts/equipment-import.ts grastas|weapons|armor <export.json> --game-version 3.18.0 [--date 2026-12-17]
+// Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores <export.json> --game-version 3.18.0 [--date 2026-12-17]
 // Reads a file the owner downloaded. It never makes a network request. Output goes to research/equipment/, which is
 // ignored by Git, so unreviewed wiki-derived data cannot reach a commit or a public build by accident.
 const [domain, file, ...rest] = process.argv.slice(2);
@@ -39,9 +40,9 @@ async function charactersResolver() {
 }
 
 try {
-  if (!["grastas", "weapons", "armor"].includes(domain ?? "") || !file)
+  if (!["grastas", "weapons", "armor", "ores"].includes(domain ?? "") || !file)
     throw new Error(
-      "Usage: node scripts/equipment-import.ts grastas|weapons|armor <export.json> --game-version <version> [--date YYYY-MM-DD]",
+      "Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores <export.json> --game-version <version> [--date YYYY-MM-DD]",
     );
   const gameVersion = option("--game-version");
   if (!gameVersion)
@@ -56,12 +57,14 @@ try {
   const result =
     domain === "weapons"
       ? importWeapons(rows, { observedOn: date })
-      : domain === "armor"
-        ? importArmor(rows, { observedOn: date })
-        : importGrastas(rows, {
-            observedOn: date,
-            resolveForm: await charactersResolver(),
-          });
+      : domain === "ores"
+        ? importOres(rows, { observedOn: date })
+        : domain === "armor"
+          ? importArmor(rows, { observedOn: date })
+          : importGrastas(rows, {
+              observedOn: date,
+              resolveForm: await charactersResolver(),
+            });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
     version: `import-${domain}-${date.replaceAll("-", "")}`,
@@ -69,7 +72,7 @@ try {
     reviewedThrough: gameVersion,
     reviewDate: date,
     grastas: domain === "grastas" ? result.records : [],
-    ores: [],
+    ores: domain === "ores" ? result.records : [],
     weapons: domain === "weapons" ? result.records : [],
     armor: domain === "armor" ? result.records : [],
     badges: [],
@@ -85,7 +88,13 @@ try {
     reportText(
       result,
       rows.length,
-      domain === "weapons" ? "Weapon" : domain === "armor" ? "Armor" : "Grasta",
+      domain === "weapons"
+        ? "Weapon"
+        : domain === "armor"
+          ? "Armor"
+          : domain === "ores"
+            ? "Ore"
+            : "Grasta",
     ),
   );
   console.log(

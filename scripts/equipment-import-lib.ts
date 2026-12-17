@@ -42,23 +42,60 @@ const mappedColumns = new Set([
 ]);
 
 /**
- * Reads an export file. Browsers' "raw data" views sometimes save JSON with the quotes around keys removed;
- * a key at the start of a line is quoted again, and anything else that still does not parse is an error.
+ * Reads an export file. Browsers' "raw data" views sometimes save JSON with the quotes around keys removed, and a
+ * long text value can run over several lines. When strict parsing fails, one pass outside the text values quotes bare
+ * keys, and inside them turns a raw line break into \\n. Anything that still does not parse is an error.
  */
 export function parseExport(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (first) {
-    const repaired = text.replace(
-      /^(\s*)([A-Za-z_][A-Za-z0-9_]*):/gm,
-      '$1"$2":',
-    );
     try {
-      return JSON.parse(repaired);
+      return JSON.parse(repairExport(text));
     } catch {
       throw first;
     }
   }
+}
+
+function repairExport(text: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      else if (char === "\n") {
+        out += "\\n";
+        continue;
+      } else if (char === "\r") continue;
+      else if (char === "\t") {
+        out += "\\t";
+        continue;
+      }
+      out += char;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      out += char;
+      continue;
+    }
+    // A bare key: a word followed by a colon, right after a line start, "{" or ",".
+    if (/[A-Za-z_]/.test(char) && /(^|[\n{,])\s*$/.test(out.slice(-40))) {
+      const key = /^[A-Za-z_][A-Za-z0-9_]*(?=\s*:)/.exec(text.slice(i));
+      if (key) {
+        out += '"' + key[0] + '"';
+        i += key[0].length - 1;
+        continue;
+      }
+    }
+    out += char;
+  }
+  return out;
 }
 
 /** Accepts a Cargo export (a list of rows) or the API's `cargoquery` wrapper. */
