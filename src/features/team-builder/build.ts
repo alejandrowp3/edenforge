@@ -188,5 +188,15 @@ export function withTypedLines(
     if (list.length) next[field] = list;
     else delete next[field];
   }
-  return buildSchema.parse(next);
+  const checked = buildSchema.safeParse(next);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    // Our own checks carry a sentence for the player; a bare schema limit does not.
+    throw new Error(
+      issue?.code === "custom"
+        ? issue.message
+        : `Too many entries for ${field}. Remove some and try again.`,
+    );
+  }
+  return checked.data;
 }

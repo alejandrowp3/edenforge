@@ -556,10 +556,13 @@ function BuildSection({
   const filled = buildOrder.some(
     (field) => typedLines(build, field) || catalogCount(build, field),
   );
+  // Open state is kept here so emptying the last field does not collapse the section under the focus.
+  const [open, setOpen] = useState(filled);
   return (
     <details
       className="group rounded-md border border-border bg-surface-2 px-3 py-2"
-      open={filled || undefined}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer select-none font-sans text-[14px] font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         Build for {name}
@@ -568,9 +571,9 @@ function BuildSection({
       <div className="mt-2 flex flex-col gap-3">
         <p className="font-sans text-[13px] text-text-2">
           Write what this character carries, in your own words, one name per
-          line. Ctrl+Enter saves a field. EdenForge does not check these names
-          against the game yet. The build travels with the character and is
-          included when you share the team.
+          line. Ctrl+Enter, or leaving the field, saves it. EdenForge does not
+          check these names against the game yet. The build travels with the
+          character and is included when you share the team.
         </p>
         {buildOrder.map((field) => {
           const kept = catalogCount(build, field);
@@ -580,7 +583,9 @@ function BuildSection({
               label={buildLabels[field].label}
               hint={
                 kept
-                  ? `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
+                  ? field === "weapon"
+                    ? "A weapon from the catalog is set. Typing a name replaces it."
+                    : `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
                   : undefined
               }
               value={typedLines(build, field)}

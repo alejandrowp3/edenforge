@@ -306,3 +306,35 @@ test("saving a build sets it on the assignment and clearing it removes the key",
   // A copy of the slot made before the build was saved is refused.
   assert.throws(() => editAssignmentBuild(built, 0, assignment, {}), /changed/);
 });
+
+test("a list over its limit gives a sentence for the player, not a schema dump", () => {
+  const nine = Array.from({ length: 9 }, (_, index) => "Name " + index).join(
+    "\n",
+  );
+  assert.throws(
+    () => withTypedLines(undefined, "badges", nine),
+    (error: Error) =>
+      /Too many entries for badges/.test(error.message) &&
+      !error.message.includes("["),
+  );
+  const heavy = Array.from(
+    { length: 40 },
+    (_, index) => String(index).padStart(3, "0") + "x".repeat(117),
+  ).join("\n");
+  assert.throws(
+    () => withTypedLines(undefined, "grastas", heavy),
+    /too large to share/,
+  );
+});
+
+test("typing a weapon name replaces a catalog weapon, clearing the field keeps it", () => {
+  const build: Build = {
+    catalogVersion: "v1",
+    weapon: catalogItem("weapons", "test-blade"),
+  };
+  assert.equal(withTypedLines(build, "weapon", "").weapon?.kind, "catalog");
+  assert.equal(
+    withTypedLines(build, "weapon", "Mine").weapon?.kind,
+    "user-defined",
+  );
+});
