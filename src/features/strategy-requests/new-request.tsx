@@ -579,8 +579,10 @@ export function NewRequestDialog({
               </p>
             )}
             <InlineNotice tone="info" live={false}>
-              Paste it in Discord, Reddit or a chat. You can replace the link
-              later, which retires the current one.
+              Paste the link or the message in Discord, Reddit, Facebook or a
+              chat. The link alone shows no preview, so the message says what it
+              is for. You can replace the link later, which retires the current
+              one.
             </InlineNotice>
           </SheetBody>
           <SheetFooter>

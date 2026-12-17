@@ -289,8 +289,11 @@ for (const width of widths)
   }
   const names = forward.filter((s) => s.interactive).map((s) => s.name);
   const idx = (re) => names.findIndex((n) => re.test(n));
-  check(idx(/^Play video/) === 0, `keyboard: the first stop after the heading is Play (${names.join(" > ")})`);
-  if (engine !== "webkit") check(idx(/Open on YouTube/) === 1, "keyboard: the external link follows Play");
+  // The collection comes before the videos, so its "Show more characters" control (when it has one) is the first stop.
+  const play = idx(/^Play video/);
+  const lead = idx(/^Show more characters/) === 0 ? 1 : 0;
+  check(play === lead, `keyboard: Play is the first video stop after the collection (${names.join(" > ")})`);
+  if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
   else results.notes.push("webkit: links are not Tab stops by default; link order not asserted");
   check(idx(/Show more characters/) >= 0 && idx(/Sign in to contribute/) > idx(/Show more characters/), `keyboard: Show more precedes the entry action (${names.join(" > ")})`);
   check(forward.filter((s) => s.interactive).every((s) => s.visible && s.ring), `keyboard: every stop shows a focus indicator (${JSON.stringify(forward.filter((s) => s.interactive && !(s.visible && s.ring)))})`);
