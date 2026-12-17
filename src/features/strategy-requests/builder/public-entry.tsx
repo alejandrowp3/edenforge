@@ -57,7 +57,7 @@ function PublicBuilder({
   handoff: ContributionHandoff;
   reference: CatalogReference;
 }) {
-  const { account, token, request, exit } = handoff;
+  const { account, token, request, constraints, exit } = handoff;
   const catalog = useQuery(catalogQuery(reference));
   // The current authorized read is the public resolve of the same link: the same contract the page used.
   const reload: Reload = async (signal) => {
@@ -92,6 +92,10 @@ function PublicBuilder({
     <Page state="contributing" action>
       <ContributionBuilder
         account={account}
+        challenge={{
+          description: request.description,
+          constraints: constraints ?? [],
+        }}
         target={{
           mode: "new",
           requestId: request.id,

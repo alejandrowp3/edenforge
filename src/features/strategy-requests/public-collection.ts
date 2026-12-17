@@ -93,7 +93,11 @@ export function filterTiles(
   tiles: readonly CollectionTile[],
   query: string,
 ): CollectionTile[] {
-  const terms = query.trim().toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
+  const terms = query
+    .trim()
+    .toLocaleLowerCase("en")
+    .split(/\s+/)
+    .filter(Boolean);
   if (terms.length === 0) return [...tiles];
   return tiles.filter((tile) => {
     const text = `${tile.name} ${tile.detail}`.toLocaleLowerCase("en");

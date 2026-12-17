@@ -284,7 +284,9 @@ export function LinkField({
           </p>
           <p className="m-0">
             {messageIntro}{" "}
-            <em className="not-italic text-text-3">(the link above)</em>
+            <span className="rounded-sm bg-surface px-1.5 py-px text-text-3">
+              your link
+            </span>
           </p>
         </div>
         {!onMessage && (
