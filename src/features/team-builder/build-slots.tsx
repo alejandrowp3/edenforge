@@ -36,6 +36,9 @@ type Edit =
 
 export type BuildBoardProps<Token> = {
   name: string;
+  /** What this character can equip, from the character catalog. Absent when the catalog does not say. */
+  weaponType?: string;
+  armorType?: string;
   build: Build | undefined;
   writable: boolean;
   begin: () => Token;
@@ -318,6 +321,9 @@ function SlotGroup({
 }
 
 function SlotPicker<Token>({
+  name,
+  weaponType,
+  armorType,
   picking,
   catalog,
   build,
@@ -353,13 +359,26 @@ function SlotPicker<Token>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropOld]);
   const data = catalog.data;
+  const limit =
+    group.field === "weapon"
+      ? weaponType
+      : group.field === "armor"
+        ? armorType
+        : undefined;
+  const [showAll, setShowAll] = useState(false);
+  const restricted = !!limit && !showAll;
   const entries = useMemo(
-    () => (data && domain ? describe(data, domain) : []),
-    [data, domain],
+    () =>
+      data && domain
+        ? describe(data, domain).filter(
+            (entry) => !restricted || entry.type === limit,
+          )
+        : [],
+    [data, domain, restricted, limit],
   );
   const needle = text.trim().toLowerCase();
   const results = useMemo(() => {
-    if (!needle) return [];
+    if (!needle && !restricted) return [];
     const taken = new Set(
       buildEntries(build, group.field).flatMap((e) =>
         e.kind === "catalog" ? [e.id] : [],
@@ -370,8 +389,8 @@ function SlotPicker<Token>({
         (entry) =>
           !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
       )
-      .slice(0, maxResults);
-  }, [entries, needle, build, group.field]);
+      .slice(0, needle ? maxResults : 200);
+  }, [entries, needle, build, group.field, restricted]);
 
   async function finish(result: TeamResult, replaced = false) {
     if (result.status !== "saved" && "message" in result && result.message) {
@@ -441,6 +460,20 @@ function SlotPicker<Token>({
           }
           className="h-12 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[16px] focus-visible:outline-2 focus-visible:outline-focus"
         />
+        {limit && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            {restricted
+              ? `Showing ${limit} only, the type ${name} equips. `
+              : `Showing every type. ${name} equips ${limit}. `}
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {restricted ? "Show all types" : `Show ${limit} only`}
+            </button>
+          </p>
+        )}
         {domain && catalog.isPending && (
           <p role="status" className="m-0 font-sans text-[13.5px] text-text-2">
             Loading the catalog…
@@ -462,14 +495,14 @@ function SlotPicker<Token>({
             {message}
           </p>
         )}
-        {domain && data && !needle && (
+        {domain && data && !needle && !restricted && (
           <p className="m-0 font-sans text-[13.5px] text-text-2">
             Type part of a name to search{" "}
             {entries.length.toLocaleString("en-US")} {group.label.toLowerCase()}
             .
           </p>
         )}
-        {domain && data && needle && (
+        {domain && data && (needle || restricted) && (
           <ul
             aria-label={`${group.label} results`}
             className="m-0 flex max-h-[min(50dvh,420px)] list-none flex-col gap-1 overflow-y-auto p-0"

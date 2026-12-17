@@ -307,6 +307,8 @@ export function SeatConsole(props: SeatConsoleProps) {
       {assignment && (
         <BuildBoard
           name={form?.name ?? "this character"}
+          weaponType={form?.weapon}
+          armorType={form?.armor}
           build={assignment.build}
           writable={writable}
           begin={props.begin}

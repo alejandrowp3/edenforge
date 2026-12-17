@@ -13,6 +13,8 @@ export type Entry = {
   id: string;
   name: string;
   detail: string;
+  /** Weapon or armor type, for filtering to what a character can equip. */
+  type?: string;
   released?: boolean;
 };
 
@@ -23,6 +25,7 @@ export function describe(
   if (domain === "weapons")
     return catalog.weapons.map((w) => ({
       id: w.id,
+      type: w.weaponType,
       name: w.name,
       released: w.released,
       detail: [
@@ -36,6 +39,7 @@ export function describe(
   if (domain === "armor")
     return catalog.armor.map((a) => ({
       id: a.id,
+      type: a.armorType,
       name: a.name,
       released: a.released,
       detail: [
