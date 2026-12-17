@@ -125,8 +125,20 @@ export const armorSchema = z.strictObject({
   effect: note.optional(),
 });
 
+/** What the wiki files a badge under. Used to filter the picker; "other" covers the mixed ones. */
+export const badgeCategories = [
+  "stat",
+  "skill",
+  "ore",
+  "exp-git",
+  "resist",
+  "element-resist",
+  "other",
+] as const;
+
 export const badgeSchema = z.strictObject({
   ...recordBase,
+  category: z.enum(badgeCategories).optional(),
   effect: note.optional(),
 });
 
@@ -198,6 +210,7 @@ export type Grasta = z.infer<typeof grastaSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Armor = z.infer<typeof armorSchema>;
 export type Ore = z.infer<typeof oreSchema>;
+export type Badge = z.infer<typeof badgeSchema>;
 export type EquipmentCatalog = z.infer<typeof equipmentSchema>;
 
 /** Cross-catalog references that the schema cannot see. Returns a message for each dangling one. */

@@ -9,10 +9,11 @@ import {
 } from "./equipment-import-lib.ts";
 import { formResolver, wikiNameOverrides } from "./equipment-import-forms.ts";
 import { importArmor } from "./equipment-import-armor.ts";
+import { importBadges } from "./equipment-import-badges.ts";
 import { importOres } from "./equipment-import-ores.ts";
 import { importWeapons } from "./equipment-import-weapons.ts";
 
-// Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores <export.json> --game-version 3.18.0 [--date 2026-12-17]
+// Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores|badges <export.json> --game-version 3.18.0 [--date 2026-12-17]
 // Reads a file the owner downloaded. It never makes a network request. Output goes to research/equipment/, which is
 // ignored by Git, so unreviewed wiki-derived data cannot reach a commit or a public build by accident.
 const [domain, file, ...rest] = process.argv.slice(2);
@@ -40,9 +41,12 @@ async function charactersResolver() {
 }
 
 try {
-  if (!["grastas", "weapons", "armor", "ores"].includes(domain ?? "") || !file)
+  if (
+    !["grastas", "weapons", "armor", "ores", "badges"].includes(domain ?? "") ||
+    !file
+  )
     throw new Error(
-      "Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores <export.json> --game-version <version> [--date YYYY-MM-DD]",
+      "Usage: node scripts/equipment-import.ts grastas|weapons|armor|ores|badges <export.json> --game-version <version> [--date YYYY-MM-DD]",
     );
   const gameVersion = option("--game-version");
   if (!gameVersion)
@@ -53,18 +57,22 @@ try {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new Error("--date must look like 2026-12-17.");
   if (gameVersion.length > 20) throw new Error("--game-version is too long.");
-  const rows = rowsOf(parseExport(await readFile(resolve(file), "utf8")));
+  const text = await readFile(resolve(file), "utf8");
+  // The badge list is page text in a MediaWiki export, not a Cargo table.
+  const rows = domain === "badges" ? [] : rowsOf(parseExport(text));
   const result =
-    domain === "weapons"
-      ? importWeapons(rows, { observedOn: date })
-      : domain === "ores"
-        ? importOres(rows, { observedOn: date })
-        : domain === "armor"
-          ? importArmor(rows, { observedOn: date })
-          : importGrastas(rows, {
-              observedOn: date,
-              resolveForm: await charactersResolver(),
-            });
+    domain === "badges"
+      ? importBadges(text, { observedOn: date })
+      : domain === "weapons"
+        ? importWeapons(rows, { observedOn: date })
+        : domain === "ores"
+          ? importOres(rows, { observedOn: date })
+          : domain === "armor"
+            ? importArmor(rows, { observedOn: date })
+            : importGrastas(rows, {
+                observedOn: date,
+                resolveForm: await charactersResolver(),
+              });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
     version: `import-${domain}-${date.replaceAll("-", "")}`,
@@ -75,7 +83,7 @@ try {
     ores: domain === "ores" ? result.records : [],
     weapons: domain === "weapons" ? result.records : [],
     armor: domain === "armor" ? result.records : [],
-    badges: [],
+    badges: domain === "badges" ? result.records : [],
   });
   const out = resolve(import.meta.dirname, "..", "research", "equipment");
   await mkdir(out, { recursive: true });
@@ -87,14 +95,16 @@ try {
     join(out, `${domain}.report.md`),
     reportText(
       result,
-      rows.length,
+      (result as { total?: number }).total ?? rows.length,
       domain === "weapons"
         ? "Weapon"
         : domain === "armor"
           ? "Armor"
           : domain === "ores"
             ? "Ore"
-            : "Grasta",
+            : domain === "badges"
+              ? "Badge"
+              : "Grasta",
     ),
   );
   console.log(

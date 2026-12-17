@@ -18,19 +18,25 @@ const date =
 try {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? ""))
     throw new Error("--date must look like 2026-12-17.");
-  const part = async (domain: "grastas" | "weapons" | "armor" | "ores") => {
+  const part = async (
+    domain: "grastas" | "weapons" | "armor" | "ores" | "badges",
+  ) => {
     const file = JSON.parse(
       await readFile(join(input, `${domain}.candidates.json`), "utf8"),
     ) as Record<string, unknown[]> & { reviewedThrough: string };
     return file;
   };
-  const [grastas, weapons, armor, ores] = await Promise.all([
+  const [grastas, weapons, armor, ores, badges] = await Promise.all([
     part("grastas"),
     part("weapons"),
     part("armor"),
     // Ores are optional: a release made before the first ore import simply has none.
     part("ores").catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return { ores: [], reviewedThrough: "" };
+      throw error;
+    }),
+    part("badges").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return { badges: [], reviewedThrough: "" };
       throw error;
     }),
   ]);
@@ -43,7 +49,7 @@ try {
     ores: ores.ores,
     weapons: weapons.weapons,
     armor: armor.armor,
-    badges: [],
+    badges: badges.badges,
   };
   const digest = createHash("sha256")
     .update(JSON.stringify(body))
@@ -53,7 +59,7 @@ try {
   await mkdir(join(root, "public", "data"), { recursive: true });
   await writeFile(output, JSON.stringify(checked));
   console.log(
-    `${checked.grastas.length} grastas, ${checked.weapons.length} weapons, ${checked.armor.length} armor, ${checked.ores.length} ores. Version ${checked.version}. Written to public/data/equipment.v1.json.`,
+    `${checked.grastas.length} grastas, ${checked.weapons.length} weapons, ${checked.armor.length} armor, ${checked.ores.length} ores, ${checked.badges.length} badges. Version ${checked.version}. Written to public/data/equipment.v1.json.`,
   );
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
