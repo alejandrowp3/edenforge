@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
 import { buildSchema, isEmptyBuild } from "../team-builder/build.ts";
-import { teamSchema } from "../team-builder/model.ts";
+import { maxTeamBytes, teamSchema } from "../team-builder/model.ts";
 
-// Provisional defensive ceiling; publication quotas and final limits require measurement.
-export const maxPublicTeamBytes = 81_920;
+export const maxPublicTeamBytes = maxTeamBytes;
 
 const publicSidekickReference = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("catalog"), formId: stableId }),

@@ -188,3 +188,47 @@ test("a build over the size ceiling is refused, and the largest allowed team sti
   };
   assert.doesNotThrow(() => projectPublicTeam(heavy));
 });
+
+test("a team the schema accepts can always be shared, even with characters JSON escapes to six bytes", () => {
+  // U+0001 is one UTF-16 unit and six bytes once JSON escapes it.
+  const control = "\u0001";
+  const heavy = (unit: string) => ({
+    version: 1,
+    id: "team-1",
+    name: unit.repeat(120),
+    purpose: unit.repeat(120),
+    strategyNotes: unit.repeat(4000),
+    slots: Array.from({ length: 6 }, (_, index) => ({
+      intent: unit.repeat(120),
+      assignment: {
+        id: `a-${index}`,
+        formId: "form-1",
+        notes: unit.repeat(1000),
+        build: {
+          notes: unit.repeat(500),
+          badges: [{ kind: "user-defined", name: unit.repeat(120) }],
+        },
+      },
+    })),
+    sidekicks: {
+      main: {
+        kind: "user-defined",
+        name: unit.repeat(120),
+        style: unit.repeat(120),
+      },
+      sub: {
+        kind: "user-defined",
+        name: unit.repeat(120),
+        style: unit.repeat(120),
+      },
+    },
+  });
+  const tooBig = teamSchema.safeParse(heavy(control));
+  assert.equal(tooBig.success, false);
+  assert.match(JSON.stringify(tooBig.error?.issues), /too large to share/);
+  for (const unit of ["漢", "😀", '"', "a"]) {
+    const parsed = teamSchema.safeParse(heavy(unit));
+    if (parsed.success)
+      assert.doesNotThrow(() => projectPublicTeam(parsed.data), unit);
+  }
+});

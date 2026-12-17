@@ -92,8 +92,8 @@ export const buildSchema = z
       });
   });
 
-// A team is shared as one public snapshot of at most 81,920 bytes. Text can take three bytes a character, so six builds
-// at this size, plus the longest possible team text, still fit. Without this ceiling a valid team could fail to share.
+// A readable bound on one build. The guarantee that a team can be shared is the total size check in `teamSchema`,
+// not this number.
 export const maxBuildBytes = 5000;
 
 export type Build = z.infer<typeof buildSchema>;
