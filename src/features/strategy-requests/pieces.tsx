@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Copy, Share2 } from "lucide-react";
+import { Check, Copy, MessageSquareText, Share2 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { statusLabel, type RequestStatus } from "./format";
@@ -117,6 +117,15 @@ const useMounted = () =>
     () => false,
   );
 
+/**
+ * The line a requester pastes next to the link in a group or chat. The link itself keeps the request's capability in
+ * its fragment, so no site can build a preview card from it: this line is what tells readers what the link is for.
+ */
+export function shareMessage(title: string, url: string) {
+  const name = title.trim();
+  return `${name ? `I need help with "${name}" in Another Eden. ` : "I need help with a challenge in Another Eden. "}See my collection and suggest a team here: ${url}`;
+}
+
 /** Selects the link's text, so a blocked clipboard still leaves one keystroke. */
 function selectText(element: HTMLElement | null) {
   const selection = window.getSelection();
@@ -167,6 +176,23 @@ export function LinkField({
     else setStatus(message);
   };
 
+  const message = shareMessage(title, url);
+  const [copiedMessage, setCopiedMessage] = useState(false);
+
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      report("Message copied. Paste it where you are asking for help.");
+      window.clearTimeout(timer.current);
+      setCopiedMessage(true);
+      timer.current = window.setTimeout(() => setCopiedMessage(false), 2400);
+    } catch {
+      report(
+        "Copying was blocked. Copy the link instead and write your own line.",
+      );
+    }
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -184,7 +210,7 @@ export function LinkField({
 
   const shareLink = () => {
     navigator
-      .share({ title, url })
+      .share({ title, text: message, url })
       .then(() => report("Link shared."))
       .catch((error: unknown) => {
         // Dismissing the sheet is not a failure worth reporting.
@@ -221,6 +247,23 @@ export function LinkField({
           >
             {copied ? "Copied" : "Copy link"}
           </Button>
+          <Button
+            className="w-full md:w-auto"
+            icon={
+              copiedMessage ? (
+                <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <MessageSquareText
+                  size={16}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              )
+            }
+            onClick={() => void copyMessage()}
+          >
+            {copiedMessage ? "Copied" : "Copy message"}
+          </Button>
           {share && (
             <Button
               className="w-full md:w-auto"
@@ -231,6 +274,9 @@ export function LinkField({
             </Button>
           )}
         </div>
+        <p className="m-0 rounded-md bg-sunken px-3 py-2 font-sans text-[13.5px] leading-[1.5] text-text-2 [overflow-wrap:anywhere]">
+          {message}
+        </p>
         {!onMessage && (
           <p
             role="status"

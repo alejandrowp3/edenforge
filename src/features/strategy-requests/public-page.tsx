@@ -706,6 +706,12 @@ function OpenView({
             </ul>
           )}
         </Section>
+        <Collection
+          request={request}
+          catalog={catalog}
+          failed={catalogFailed}
+          retry={retryCatalog}
+        />
         {request.videos.length > 0 && (
           <Section
             id="videos"
@@ -723,12 +729,6 @@ function OpenView({
             </div>
           </Section>
         )}
-        <Collection
-          request={request}
-          catalog={catalog}
-          failed={catalogFailed}
-          retry={retryCatalog}
-        />
         <PolicyFooter className="-mx-1.5" />
       </main>
       <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
