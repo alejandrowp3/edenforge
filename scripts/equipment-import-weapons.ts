@@ -111,11 +111,12 @@ export function importWeapons(
   });
 
   // The wiki's game ID is not unique: a Reforged version, an "II" upgrade or a sibling weapon can reuse it. Identical
-  // rows merge. Distinct weapons that share an ID get the name in the ID, so each stays separate and stable.
+  // rows merge. Every ID carries the name, so each weapon stays separate and a new sibling never renames another.
   const byId = new Map<string, typeof built>();
   for (const entry of built)
     byId.set(entry.record.id, [...(byId.get(entry.record.id) ?? []), entry]);
   const ids = new Set<string>();
+  const sharedIds = new Set<string>();
   for (const [base, group] of byId) {
     const distinct = new Map<string, (typeof built)[number]>();
     for (const entry of group) {
@@ -124,12 +125,11 @@ export function importWeapons(
       else distinct.set(key, entry);
     }
     for (const entry of distinct.values()) {
-      const id =
-        distinct.size === 1
-          ? base
-          : `${base}-${slug(entry.record.name)}`
-              .slice(0, 80)
-              .replace(/-+$/, "");
+      // Always name-qualified: a sibling released later must not rename an existing weapon's ID.
+      const id = `${base}-${slug(entry.record.name)}`
+        .slice(0, 80)
+        .replace(/-+$/, "");
+      if (distinct.size > 1) sharedIds.add(base);
       if (ids.has(id)) {
         result.skipped.push({
           row: entry.row,
@@ -144,6 +144,10 @@ export function importWeapons(
   if (merged)
     result.flags.push(
       `${merged} rows repeated an earlier row exactly and were merged.`,
+    );
+  if (sharedIds.size)
+    result.flags.push(
+      `${sharedIds.size} game IDs are shared by more than one weapon (Reforged versions, upgrades, siblings): ${[...sharedIds].slice(0, 6).join(", ")}${sharedIds.size > 6 ? ", …" : ""}.`,
     );
   for (const [type, count] of badTypes)
     result.flags.push(

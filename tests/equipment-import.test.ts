@@ -268,7 +268,7 @@ const weapon = (patch: Record<string, unknown> = {}) => ({
 test("a weapon row becomes a reported record keyed by the game's ID", () => {
   const { records, unmapped } = importWeapons([weapon()], options);
   assert.deepEqual(records[0], {
-    id: "100000001",
+    id: "100000001-test-blade",
     name: "Test Blade",
     verification: "reported",
     evidence: [
@@ -315,18 +315,16 @@ test("empty stats stay unknown, repeats merge, clashes are left out", () => {
   assert.equal(clash.skipped.length, 1);
 });
 
-test("weapons that share a game ID are told apart by name; the unique ones keep the bare ID", () => {
-  const { records, skipped } = importWeapons(
-    [
-      weapon(),
-      weapon({ Name: "Test Blade (Reforged)", Atk: 200 }),
-      weapon({ Id: "5", Name: "Solo", Atk: 1 }),
-    ],
+test("weapon IDs carry the name, so a sibling appearing later renames nothing", () => {
+  const plain = importWeapons([weapon()], options).records[0];
+  const both = importWeapons(
+    [weapon(), weapon({ Name: "Test Blade (Reforged)", Atk: 200 })],
     options,
   );
-  assert.equal(skipped.length, 0);
+  assert.equal(plain.id, "100000001-test-blade");
   assert.deepEqual(
-    records.map((r) => r.id),
-    ["100000001-test-blade", "100000001-test-blade-reforged", "5"],
+    both.records.map((r) => r.id),
+    ["100000001-test-blade", "100000001-test-blade-reforged"],
   );
+  assert.ok(both.flags.some((text) => /1 game IDs are shared/.test(text)));
 });
