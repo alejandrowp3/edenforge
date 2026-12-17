@@ -37,7 +37,10 @@ test("nothing the site ships points at the project repository", () => {
       const path = dir + "/" + name;
       return statSync(path).isDirectory() ? files(path) : [path];
     });
-  const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const root = new URL("..", import.meta.url).pathname.replace(
+    /^\/([A-Za-z]:)/,
+    "$1",
+  );
   for (const path of [...files(root + "src"), ...files(root + "public")])
     assert.doesNotMatch(
       readFileSync(path, "utf8"),
@@ -49,7 +52,10 @@ test("nothing the site ships points at the project repository", () => {
 test("the private channel is a real Reddit username and no email address is published", () => {
   assert.match(ownerReddit, /^[A-Za-z0-9_-]{3,20}$/);
   assert.equal(ownerRedditUrl, `https://www.reddit.com/user/${ownerReddit}/`);
-  assert.equal(new URL(ownerRedditMessageUrl).searchParams.get("to"), ownerReddit);
+  assert.equal(
+    new URL(ownerRedditMessageUrl).searchParams.get("to"),
+    ownerReddit,
+  );
   for (const file of ["privacy", "guidelines", "contact", "credits"]) {
     const source = readFileSync(
       new URL(`../src/app/(policy)/${file}/page.tsx`, import.meta.url),

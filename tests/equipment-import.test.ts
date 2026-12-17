@@ -503,7 +503,7 @@ test("the form resolver also finds a form by its alias and honors explicit overr
   );
 });
 
-test("the ore import keeps names only, tells + and - apart, and leaves out what is not equipped", () => {
+test("the ore import keeps names and our own effect text only, tells + and - apart, and leaves out what is not equipped", () => {
   const ore = (patch: Record<string, unknown> = {}) => ({
     _pageName: "Sample Ore",
     Id: null,
@@ -535,7 +535,9 @@ test("the ore import keeps names only, tells + and - apart, and leaves out what 
   assert.equal(result.records[3].name, "Bull's Eye Ore");
   for (const record of result.records) {
     assert.equal(record.verification, "reported");
-    assert.equal("effect" in record, false);
+    // Only an ore with a written effect carries one, and never the wiki text.
+    assert.equal("effect" in record, record.id === "bull-s-eye-ore");
+    assert.doesNotMatch(record.effect ?? "", /wiki prose/);
     assert.match(
       record.evidence[0]!.url ?? "",
       /^https:\/\/anothereden\.wiki\/w\//,

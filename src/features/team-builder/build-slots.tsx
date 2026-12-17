@@ -26,6 +26,7 @@ import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { WeaponIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
+import { GrastaMark, OreMark } from "./equipment-icons";
 import type { EquipmentCatalog } from "../catalog/equipment";
 import { equipmentQuery } from "../catalog/equipment-query";
 import {
@@ -480,6 +481,8 @@ function SlotGroup({
                 >
                   {group.field === "weapon" && info?.type ? (
                     <WeaponIcon weapon={info.type} size={20} />
+                  ) : group.field === "grastas" || group.field === "special" ? (
+                    <GrastaMark category={info?.category} />
                   ) : (
                     <group.Icon size={18} aria-hidden />
                   )}
@@ -589,28 +592,40 @@ function OreRow({
   writable: boolean;
   onPick: (index: number, hadOre: boolean) => void;
 }) {
+  const info =
+    ore?.kind === "catalog" ? lookup.get(`ores:${ore.id}`) : undefined;
   const label = !ore
     ? "No ore"
     : ore.kind === "user-defined"
       ? ore.name
-      : (lookup.get(`ores:${ore.id}`)?.name ?? ore.id);
+      : (info?.name ?? ore.id);
   return (
     <button
       type="button"
       disabled={!writable}
       onClick={() => onPick(index, !!ore)}
       aria-label={`Ore for ${title}: ${label}. Change`}
-      className="flex min-h-11 w-full items-center gap-2 rounded-none border-t border-border bg-surface-2 px-3 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+      className="flex min-h-11 w-full items-center gap-2.5 rounded-none border-t border-border bg-surface-2 px-3 py-2 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
     >
       {ore ? (
-        <Gem size={14} aria-hidden="true" className="shrink-0 text-text-2" />
+        <OreMark
+          id={ore.kind === "catalog" ? ore.id : undefined}
+          className="shrink-0 text-text-2"
+        />
       ) : (
-        <Plus size={14} aria-hidden="true" className="shrink-0 text-text-2" />
+        <Plus size={16} aria-hidden="true" className="shrink-0 text-text-2" />
       )}
-      <span
-        className={cn("min-w-0 truncate", ore ? "text-text" : "text-text-2")}
-      >
-        {label}
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn("block truncate", ore ? "text-text" : "text-text-2")}
+        >
+          {label}
+        </span>
+        {info?.detail && (
+          <span className="line-clamp-2 block text-[12.5px] leading-snug text-text-2">
+            {info.detail}
+          </span>
+        )}
       </span>
       {ore?.kind === "user-defined" && <Chip>Typed name</Chip>}
     </button>
@@ -907,13 +922,31 @@ function SlotPicker<Token>({
                   onClick={() => void pick(entry)}
                   className="flex min-h-12 w-full items-center gap-3 rounded-md border border-border bg-surface px-3 text-left font-sans hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
                 >
-                  <span className="min-w-0 flex-1">
+                  {domain === "ores" && (
+                    <OreMark
+                      id={entry.id}
+                      size={18}
+                      className="shrink-0 text-text-2"
+                    />
+                  )}
+                  {domain === "grastas" && (
+                    <GrastaMark
+                      category={entry.category}
+                      className="shrink-0 text-text-2"
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 py-1.5">
                     <span className="block truncate text-[15px]">
                       {entry.name}
                       {entry.released === false ? " (unreleased)" : ""}
                     </span>
                     {entry.detail && (
-                      <span className="block truncate text-[13px] text-text-2">
+                      <span
+                        className={cn(
+                          "block text-[13px] text-text-2",
+                          domain === "ores" ? "line-clamp-2" : "truncate",
+                        )}
+                      >
                         {entry.detail}
                       </span>
                     )}

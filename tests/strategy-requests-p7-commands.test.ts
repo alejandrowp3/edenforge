@@ -604,7 +604,10 @@ test("F38-6: retry and reconcile do nothing for an account that is no longer in 
   const posts = h.posts.length;
   const retried = await h.commandsFor("acct-a").retry(intent);
   assert.equal(retried.status, "not-sent");
-  assert.equal((await h.commandsFor("acct-a").reconcile(intent)).status, "none");
+  assert.equal(
+    (await h.commandsFor("acct-a").reconcile(intent)).status,
+    "none",
+  );
   assert.equal(h.posts.length, posts, "nothing is posted");
   assert.deepEqual(h.session.expired, []);
 });
@@ -617,17 +620,31 @@ test("F38-8: a posted command finishes for its account after its screen is gone"
   const op = revise(a, "left");
   const answer = deferred<Receipt>();
   h.net.post = async () => answer.promise;
-  const sent = h.commandsFor("acct-a").run(intentFor("revise", a), prepared(op));
+  const sent = h
+    .commandsFor("acct-a")
+    .run(intentFor("revise", a), prepared(op));
   await new Promise((r) => setTimeout(r, 0));
   h.session.screen = false;
   answer.resolve(receiptFor(op, JSON.parse(h.posts[0].raw).commandId, 2));
   assert.equal((await sent).status, "ok");
-  assert.equal(h.store.get(contributorWorkKey("acct-a")), null, "the slot is released");
+  assert.equal(
+    h.store.get(contributorWorkKey("acct-a")),
+    null,
+    "the slot is released",
+  );
   // A new screen of the same account can start other work.
   h.session.screen = true;
-  h.net.post = async (_account, command) => receiptFor(command.operation, command.commandId, 2);
+  h.net.post = async (_account, command) =>
+    receiptFor(command.operation, command.commandId, 2);
   const b = newStrategyCommandId();
-  assert.equal((await h.commandsFor("acct-a").run(intentFor("revise", b), prepared(revise(b, "next")))).status, "ok");
+  assert.equal(
+    (
+      await h
+        .commandsFor("acct-a")
+        .run(intentFor("revise", b), prepared(revise(b, "next")))
+    ).status,
+    "ok",
+  );
 });
 
 test("F38-8: a transport failure after the screen is gone leaves the exact attempt uncertain", async () => {
@@ -636,7 +653,9 @@ test("F38-8: a transport failure after the screen is gone leaves the exact attem
   const intent = intentFor("revise", a);
   const answer = deferred<Receipt>();
   h.net.post = async () => answer.promise;
-  const sent = h.commandsFor("acct-a").run(intent, prepared(revise(a, "dropped")));
+  const sent = h
+    .commandsFor("acct-a")
+    .run(intent, prepared(revise(a, "dropped")));
   await new Promise((r) => setTimeout(r, 0));
   h.session.screen = false;
   answer.reject(new TypeError("Failed to fetch"));
@@ -646,7 +665,8 @@ test("F38-8: a transport failure after the screen is gone leaves the exact attem
   assert.equal(work?.controller, undefined, "no longer sending");
   // Back on the screen: the retry replays the same bytes.
   h.session.screen = true;
-  h.net.post = async (_account, command) => receiptFor(command.operation, command.commandId, 2);
+  h.net.post = async (_account, command) =>
+    receiptFor(command.operation, command.commandId, 2);
   assert.equal((await h.commandsFor("acct-a").retry(intent)).status, "ok");
   assert.equal(h.posts[0].raw, h.posts[1].raw);
 });
@@ -664,7 +684,13 @@ test("F38-8: a reconciliation whose screen is gone never leaves the slot settlin
     await new Promise((r) => setTimeout(r, 0));
     h.session.screen = false;
     if (ending === "read")
-      answer.resolve({ alias: op.alias, content: op.content, revision: 1, snapshotVersion: 3, state: "active" });
+      answer.resolve({
+        alias: op.alias,
+        content: op.content,
+        revision: 1,
+        snapshotVersion: 3,
+        state: "active",
+      });
     else answer.reject(new TypeError("Failed to fetch"));
     const outcome = await settling;
     const work = h.store.get(contributorWorkKey("acct-a"));
@@ -686,7 +712,9 @@ test("F38-8: leaving a screen does not move session ownership: a current 401 sti
     await new Promise((r) => setTimeout(r, 5));
     throw new ContributorError("unauthorized", 401);
   };
-  const sent = h.commandsFor("acct-a").run(intentFor("submit", a), prepared(submit(a)));
+  const sent = h
+    .commandsFor("acct-a")
+    .run(intentFor("submit", a), prepared(submit(a)));
   await new Promise((r) => setTimeout(r, 0));
   h.session.screen = false;
   await sent;
@@ -695,7 +723,9 @@ test("F38-8: leaving a screen does not move session ownership: a current 401 sti
   const h2 = harness();
   const answer = deferred<Receipt>();
   h2.net.post = async () => answer.promise;
-  const late = h2.commandsFor("acct-a").run(intentFor("submit", a), prepared(submit(a)));
+  const late = h2
+    .commandsFor("acct-a")
+    .run(intentFor("submit", a), prepared(submit(a)));
   await new Promise((r) => setTimeout(r, 0));
   h2.session.screen = false;
   clearStrategyAccount(h2.client as never, "acct-a");
