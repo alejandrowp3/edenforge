@@ -18,9 +18,28 @@ const sans = Source_Sans_3({
   variable: "--font-ef-sans",
 });
 
+const description =
+  "A free, unofficial collection tracker and team builder for Another Eden. Record your characters, plan teams and share them with other players.";
+const cardTitle =
+  "EdenForge · Another Eden collection tracker and team builder";
+
 export const metadata: Metadata = {
+  // Absolute address for the card image. A preview build links to its own address, production to the public one.
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "https://edenforge.vercel.app",
+  ),
   title: "EdenForge · Character Collection",
-  description: "Track and share your Another Eden character collection.",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "EdenForge",
+    title: cardTitle,
+    description,
+    locale: "en_US",
+  },
+  twitter: { card: "summary_large_image", title: cardTitle, description },
   manifest: "/brand/manifest.webmanifest",
   icons: {
     icon: [
