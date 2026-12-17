@@ -139,11 +139,14 @@ export function EditorialIndex({
                   {element(f)}
                   {attunement(f)}
                 </button>
-                <CollectionStar
-                  form={f}
-                  stellar={owned(f.id) ? stellar(f.id) : undefined}
-                  actions={actions}
-                />
+                {/* The star is absent for unconfirmed forms; its slot is not, so the columns line up on every row. */}
+                <span className="grid size-11 shrink-0 place-items-center">
+                  <CollectionStar
+                    form={f}
+                    stellar={owned(f.id) ? stellar(f.id) : undefined}
+                    actions={actions}
+                  />
+                </span>
                 {seal(f)}
                 <button
                   type="button"
@@ -208,6 +211,15 @@ export function EditorialIndex({
               initialSize={54}
               glyphSize={24}
               className="aspect-square rounded-full"
+            />
+            {/* The plate previews; the portrait itself opens the Astrolabe, like Details and the row chevron. */}
+            <button
+              type="button"
+              className="absolute inset-0 cursor-pointer rounded-full outline-2 outline-offset-2 outline-transparent transition-[outline-color] duration-base hover:outline-border-deco"
+              aria-label={"Open " + labelFor(active) + " in the Astrolabe"}
+              onClick={(event) =>
+                actions.onDetails(active, event.currentTarget)
+              }
             />
           </div>
           <h2

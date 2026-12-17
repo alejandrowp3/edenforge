@@ -231,6 +231,16 @@
       "dark": "rgba(150,196,204,0.09)",
       "usage": "Light passing over a skeleton plate while it waits"
     },
+    "glint": {
+      "light": "rgba(255,253,246,0.54)",
+      "dark": "rgba(239,212,148,0.2)",
+      "usage": "Light that follows the pointer over a hovered print"
+    },
+    "satin": {
+      "light": "rgba(255,253,246,0.7)",
+      "dark": "rgba(239,212,148,0.22)",
+      "usage": "Light band that crosses a hovered print once"
+    },
     "folio-rim": {
       "light": "#A1AAA5",
       "dark": "#607679",

@@ -305,14 +305,10 @@
   inset: 7px;
   border: 1px solid var(--ef-folio-pearl);
   opacity: 0.65;
+  /* Three corners only: the top-left one is where the style ribbon hangs, and the hairline used to run over it. */
   mask:
-    linear-gradient(
-        90deg,
-        black 19px,
-        transparent 19px calc(100% - 19px),
-        black 0
-      )
-      top/100% 19px no-repeat,
+    linear-gradient(90deg, transparent calc(100% - 19px), black 0) top/100% 19px
+      no-repeat,
     linear-gradient(
         90deg,
         black 19px,
@@ -765,7 +761,7 @@
     background: linear-gradient(
       116deg,
       transparent 32%,
-      color-mix(in srgb, var(--ef-folio-pearl) 70%, transparent) 47%,
+      var(--ef-satin) 47%,
       transparent 61%
     );
   }
@@ -794,11 +790,7 @@
     height: 160px;
     left: 0;
     top: 0;
-    background: radial-gradient(
-      closest-side,
-      color-mix(in srgb, var(--ef-folio-pearl) 54%, transparent),
-      transparent
-    );
+    background: radial-gradient(closest-side, var(--ef-glint), transparent);
   }
   .ef-print:hover .ef-glint {
     opacity: var(--signature);
