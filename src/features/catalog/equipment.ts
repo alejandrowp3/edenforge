@@ -8,6 +8,9 @@ import { elements, stableId, weapons } from "./schema.ts";
 // - An omitted optional field means unknown. `false`, `[]` and `0` are claims and need evidence.
 // - Every record carries at least one evidence entry, and a `verification` that says how far it was checked.
 // - Text is short and written in our own words. Do not paste page text, skill descriptions or images.
+// - IDs are unique per domain only. A build refers to a record as `{ domain, id }`.
+// - Category, tier and Manifest level are bounded labels, not enums: the game's real lists were not verified when
+//   this was written, so a value outside any list we guessed must not fail validation or be coerced to the nearest one.
 
 const text = z.string().trim().min(1).max(120);
 const note = z.string().trim().min(1).max(300);
@@ -27,9 +30,26 @@ export const evidenceSchema = z
     gameVersion: z.string().trim().min(1).max(20).optional(),
     note: note.optional(),
   })
-  .refine((entry) => entry.kind === "client" || entry.url !== undefined, {
-    message: "An official or community source needs a URL",
-    path: ["url"],
+  .superRefine((entry, ctx) => {
+    if (entry.kind !== "client" && entry.url === undefined)
+      ctx.addIssue({
+        code: "custom",
+        message: "An official or community source needs a URL",
+        path: ["url"],
+      });
+    if (entry.kind === "client" && entry.note === undefined)
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "A client observation needs a note: which screen, what was seen",
+        path: ["note"],
+      });
+    if (entry.kind !== "community" && entry.gameVersion === undefined)
+      ctx.addIssue({
+        code: "custom",
+        message: "A client or official source needs the game version",
+        path: ["gameVersion"],
+      });
   });
 
 const recordBase = {
@@ -51,19 +71,11 @@ const stat = z.strictObject({
 
 const personalityTags = z.array(text).max(20);
 
-export const grastaCategories = [
-  "attack",
-  "life",
-  "support",
-  "special",
-  "valor-chant",
-] as const;
-
 export const grastaSchema = z.strictObject({
   ...recordBase,
   /** Omitted when the category was not established. */
-  category: z.enum(grastaCategories).optional(),
-  tier: z.number().int().min(1).max(3).optional(),
+  category: stableId.optional(),
+  tier: z.number().int().min(1).max(9).optional(),
   stats: z.array(stat).max(4).optional(),
   /** A short summary in our own words. */
   effect: note.optional(),
@@ -87,15 +99,13 @@ export const oreSchema = z.strictObject({
   effect: note.optional(),
 });
 
-export const manifestLevels = ["manifest", "true-manifest"] as const;
-
 export const weaponSchema = z.strictObject({
   ...recordBase,
   weaponType: z.enum(weapons).optional(),
   /** Set for a weapon that belongs to one character form. An ID in the character catalog. */
   formId: stableId.optional(),
   /** The Manifest level this weapon is. Omitted for a regular weapon whose level is unknown. */
-  manifest: z.enum(manifestLevels).optional(),
+  manifest: stableId.optional(),
   /** Whether Weapon Tempering applies to this weapon. */
   tempering: z.boolean().optional(),
   atk: z.number().int().min(0).max(99999).optional(),
@@ -141,6 +151,13 @@ export const equipmentSchema = z
     badges: z.array(badgeSchema).max(2000),
   })
   .superRefine((file, ctx) => {
+    for (const weapon of file.weapons)
+      if (weapon.manifest && !weapon.formId)
+        ctx.addIssue({
+          code: "custom",
+          message: "A Manifest weapon needs the form it belongs to",
+          path: ["weapons", weapon.id, "formId"],
+        });
     for (const domain of equipmentDomains) {
       const seen = new Set<string>();
       for (const record of file[domain]) {
@@ -151,6 +168,12 @@ export const equipmentSchema = z
             path: [domain, record.id],
           });
         seen.add(record.id);
+        if (record.released === false && record.releasedIn)
+          ctx.addIssue({
+            code: "custom",
+            message: "releasedIn contradicts released: false",
+            path: [domain, record.id, "releasedIn"],
+          });
         // A verified record needs evidence that can be checked: a client observation or an official page.
         if (
           record.verification === "verified" &&

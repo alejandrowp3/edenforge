@@ -5,7 +5,7 @@ The pilot file is `data/equipment.pilot.v1.json`. It starts empty on purpose. Ev
 ## Rules
 
 - **Omitted means unknown.** Leave a field out when you did not check it. `false`, `[]` and `0` are claims and need evidence.
-- **Every record has at least one `evidence` entry.** Use `kind: "client"` for something seen in the Global game client (no URL needed), `official` for a WFS page, `community` for any other page (a URL is required for both).
+- **Every record has at least one `evidence` entry.** Use `kind: "client"` for something seen in the Global game client (no URL, but a note and the game version are required), `official` for a WFS page, `community` for any other page (a URL is required for both).
 - **`verified`** needs a `client` or `official` entry. A record backed only by a community page is `reported`.
 - **Write short text in your own words.** No pasted page text, no skill prose, no images.
 - **IDs** are lowercase letters, digits and hyphens, up to 80 characters, and never change once published.
@@ -19,11 +19,16 @@ The pilot file is `data/equipment.pilot.v1.json`. It starts empty on purpose. Ev
   "name": "Example Grasta",
   "verification": "verified",
   "evidence": [
-    { "kind": "client", "observedOn": "2026-12-16", "gameVersion": "3.18.0" }
+    {
+      "kind": "client",
+      "observedOn": "2026-12-16",
+      "gameVersion": "3.18.0",
+      "note": "Which screen, what was seen"
+    }
   ],
   "category": "attack",
-  "tier": 3,
-  "stats": [{ "stat": "PWR", "value": 10 }],
+  "tier": 1,
+  "stats": [{ "stat": "example-stat", "value": 1 }],
   "restrictions": { "weapons": ["staff"] }
 }
 ```

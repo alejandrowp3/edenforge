@@ -154,8 +154,8 @@ export default function CreditsPage() {
           equipment, Grasta or weapon information added later. If you own or
           administer material that appears here and you want it credited
           differently, changed or removed, <Link href="/contact">tell us</Link>.
-          We will review it and act promptly, and we would rather hear it from
-          you first.
+          We will review each request, and we would rather hear it from you
+          first.
         </p>
       </PolicySection>
 
