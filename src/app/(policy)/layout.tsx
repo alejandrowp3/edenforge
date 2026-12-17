@@ -21,8 +21,10 @@ export default function PolicyLayout({
       </a>
       <header className="border-b border-border bg-sunken pt-[var(--ef-safe-top)]">
         <div className="mx-auto flex min-h-14 w-full max-w-[760px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 md:px-6">
+          {/* Avoid loading the player shell while someone reads a policy. */}
           <Link
             href="/"
+            prefetch={false}
             className="mr-auto flex items-center gap-2.5 rounded-md py-1.5 pr-2"
           >
             <Symbol size={26} gold />
@@ -48,6 +50,7 @@ export default function PolicyLayout({
           </span>
           <Link
             href="/"
+            prefetch={false}
             className="font-medium text-gold-ink underline underline-offset-2"
           >
             Back to EdenForge
