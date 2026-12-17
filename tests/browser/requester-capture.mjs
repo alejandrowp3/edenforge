@@ -179,7 +179,7 @@ for (const [width, theme] of [
     query: "scenario=workspace&forms=large",
   });
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByRole("button", { name: /Preview what helpers will see/ }).click();
   await dialog.getByText(/Visitors see \d+ forms/).waitFor();
   await page.waitForTimeout(400);
   metrics[`inspector-${width}-${theme}`] = await body(page).evaluate((el) => ({

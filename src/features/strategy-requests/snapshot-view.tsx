@@ -67,7 +67,7 @@ const noCatalog: ReadonlyMap<string, Form> = new Map();
 
 const awakeningLabel: Record<string, string> = {
   awakened: "Awakened",
-  "awakened-unconfirmed": "Awakening recorded, not listed",
+  "awakened-unconfirmed": "Awakened, not confirmed",
   "awakened-not-eligible": "Awakening recorded, catalog lists none",
   "eligible-not-awakened": "Not awakened",
   "not-awakened-eligibility-unknown": "Not awakened",
@@ -289,7 +289,7 @@ export function SnapshotInspector({
             {byIdentifier && !searching && " · by identifier"}
             {retired > 0 &&
               !searching &&
-              ` · ${retired} not in this catalog version`}
+              ` · ${retired} not in the current catalog`}
           </p>
           {shown.length > 0 ? (
             <ul
@@ -309,8 +309,8 @@ export function SnapshotInspector({
           {retired > 0 && (
             <p className="font-sans text-[13px] text-text-3">
               {retired === 1
-                ? "1 form is shared but not in this catalog version."
-                : `${retired} forms are shared but not in this catalog version.`}{" "}
+                ? "1 form is shared but not in the current catalog."
+                : `${retired} forms are shared but not in the current catalog.`}{" "}
               They stay in the snapshot.
             </p>
           )}
