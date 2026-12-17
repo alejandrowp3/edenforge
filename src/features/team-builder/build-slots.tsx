@@ -325,10 +325,6 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
           {message}
         </p>
       )}
-      <p className="m-0 font-sans text-[13px] text-text-2">
-        Catalog data comes from a community wiki and is not checked in the game
-        yet.
-      </p>
     </div>
   );
 }
