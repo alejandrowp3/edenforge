@@ -1,0 +1,113 @@
+import { z } from "zod";
+import { stableId } from "../catalog/schema.ts";
+import { equipmentDomains } from "../catalog/equipment.ts";
+
+// What one character carries in a team: Grastas, ores, weapon, armor and badges.
+//
+// A build is a player's plan, not game data. It never says how many Grasta slots a character has or what an item
+// does; those facts live in the equipment catalog, and only as far as the owner verified them. The limits below are
+// defensive ceilings against oversized input, not game rules.
+//
+// Like Sidekicks, an item is either a reference into the equipment catalog or a name the player typed. A typed name
+// never resolves as a catalog ID. That lets a build be written and shared before the catalog has the item, and a
+// reference to an item the catalog later drops stays readable as a historical reference.
+
+const label = z.string().trim().min(1).max(120);
+const note = z.string().trim().min(1).max(1000);
+
+export const equipmentReferenceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("catalog"),
+    domain: z.enum(equipmentDomains),
+    id: stableId,
+  }),
+  z.strictObject({
+    kind: z.literal("user-defined"),
+    name: label,
+    note: note.optional(),
+  }),
+]);
+
+const items = (max: number) => z.array(equipmentReferenceSchema).max(max);
+
+export const buildSchema = z
+  .strictObject({
+    /** The equipment catalog version the catalog references were picked from. */
+    catalogVersion: stableId.optional(),
+    grastas: items(40).optional(),
+    ores: items(20).optional(),
+    weapon: equipmentReferenceSchema.nullable().optional(),
+    armor: items(8).optional(),
+    badges: items(8).optional(),
+    notes: note.optional(),
+  })
+  .superRefine((build, ctx) => {
+    const references = [
+      ...(build.grastas ?? []),
+      ...(build.ores ?? []),
+      ...(build.weapon ? [build.weapon] : []),
+      ...(build.armor ?? []),
+      ...(build.badges ?? []),
+    ];
+    if (
+      new TextEncoder().encode(JSON.stringify(build)).byteLength > maxBuildBytes
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "This build is too large to share. Shorten the notes or the lists.",
+      });
+    if (
+      !build.catalogVersion &&
+      references.some((reference) => reference.kind === "catalog")
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Catalog references need the catalog version they came from",
+        path: ["catalogVersion"],
+      });
+    const domainOf: [keyof typeof build, (typeof equipmentDomains)[number]][] =
+      [
+        ["grastas", "grastas"],
+        ["ores", "ores"],
+        ["armor", "armor"],
+        ["badges", "badges"],
+      ];
+    for (const [field, domain] of domainOf)
+      for (const [index, reference] of (
+        (build[field] as
+          z.infer<typeof equipmentReferenceSchema>[] | undefined) ?? []
+      ).entries())
+        if (reference.kind === "catalog" && reference.domain !== domain)
+          ctx.addIssue({
+            code: "custom",
+            message: `A ${field} entry cannot reference ${reference.domain}`,
+            path: [field, index, "domain"],
+          });
+    if (build.weapon?.kind === "catalog" && build.weapon.domain !== "weapons")
+      ctx.addIssue({
+        code: "custom",
+        message: "The weapon must reference the weapons domain",
+        path: ["weapon", "domain"],
+      });
+  });
+
+// A readable bound on one build. The guarantee that a team can be shared is the total size check in `teamSchema`,
+// not this number.
+export const maxBuildBytes = 5000;
+
+export type Build = z.infer<typeof buildSchema>;
+export type EquipmentReference = z.infer<typeof equipmentReferenceSchema>;
+
+/** An empty build is no build. Keeps saved teams free of `build: {}`. */
+export function isEmptyBuild(build: Build | undefined): boolean {
+  if (!build) return true;
+  return !(
+    build.grastas?.length ||
+    build.ores?.length ||
+    build.weapon ||
+    build.armor?.length ||
+    build.badges?.length ||
+    build.notes
+  );
+}

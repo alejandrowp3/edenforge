@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
+import { buildSchema } from "./build.ts";
+
+// Provisional defensive ceiling; publication quotas and final limits require measurement.
+export const maxTeamBytes = 81_920;
 
 export const frontlinePositions = [0, 1, 2, 3] as const;
 export const reservePositions = [4, 5] as const;
@@ -13,6 +17,7 @@ export const assignmentSchema = z.strictObject({
   id: stableId,
   formId: stableId,
   notes: z.string().trim().min(1).max(1000).optional(),
+  build: buildSchema.optional(),
 });
 export const slotSchema = z.strictObject({
   intent: z.string().trim().min(1).max(120).optional(),
@@ -49,7 +54,18 @@ export const teamSchema = z
       sub: sidekickReferenceSchema.nullable(),
     }),
   })
-  .superRefine(({ slots }, ctx) => {
+  .superRefine((team, ctx) => {
+    const { slots } = team;
+    // A team that cannot be shared is not a valid team. The public snapshot is made of the same fields minus IDs,
+    // so measuring the stored JSON is a safe upper bound, whatever the characters (JSON escapes some to six bytes).
+    if (
+      new TextEncoder().encode(JSON.stringify(team)).byteLength > maxTeamBytes
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "This team is too large to share. Shorten the notes or the builds.",
+      });
     const ids = new Set<string>();
     for (const [index, { assignment }] of slots.entries()) {
       if (!assignment) continue;

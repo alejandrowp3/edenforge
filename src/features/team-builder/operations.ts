@@ -57,6 +57,17 @@ export function duplicateTeam(
   return teamSchema.parse(copy);
 }
 
+// Key order must not decide whether two builds match.
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : item,
+  );
+}
+
 function expectAssignment(
   current: Assignment | null,
   expected: Assignment | null,
@@ -64,7 +75,8 @@ function expectAssignment(
   if (
     current?.id !== expected?.id ||
     current?.formId !== expected?.formId ||
-    current?.notes !== expected?.notes
+    current?.notes !== expected?.notes ||
+    canonical(current?.build) !== canonical(expected?.build)
   ) {
     throw new Error(
       "The slot has changed. Confirm the current assignment first.",
@@ -126,7 +138,7 @@ export function replaceStyle(
   return assignCharacter(
     team,
     position,
-    { ...expected, formId },
+    { ...(team.slots[position].assignment ?? expected), formId },
     expected,
     catalog,
   );
@@ -148,7 +160,11 @@ export function editAssignmentNotes(
   notes?: string,
 ): Team {
   expectAssignment(team.slots[position].assignment, expected);
-  return setAssignment(team, position, { ...expected, notes });
+  // Build on the slot as it is now, not on the caller's copy, so nothing the caller did not read is overwritten.
+  return setAssignment(team, position, {
+    ...(team.slots[position].assignment as Assignment),
+    notes,
+  });
 }
 
 export function editSlotIntent(
