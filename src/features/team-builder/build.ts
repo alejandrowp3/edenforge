@@ -50,6 +50,14 @@ export const buildSchema = z
       ...(build.badges ?? []),
     ];
     if (
+      new TextEncoder().encode(JSON.stringify(build)).byteLength > maxBuildBytes
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "This build is too large to share. Shorten the notes or the lists.",
+      });
+    if (
       !build.catalogVersion &&
       references.some((reference) => reference.kind === "catalog")
     )
@@ -83,6 +91,10 @@ export const buildSchema = z
         path: ["weapon", "domain"],
       });
   });
+
+// A team is shared as one public snapshot of at most 81,920 bytes. Text can take three bytes a character, so six builds
+// at this size, plus the longest possible team text, still fit. Without this ceiling a valid team could fail to share.
+export const maxBuildBytes = 5000;
 
 export type Build = z.infer<typeof buildSchema>;
 export type EquipmentReference = z.infer<typeof equipmentReferenceSchema>;

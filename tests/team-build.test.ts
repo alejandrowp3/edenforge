@@ -5,6 +5,7 @@ import {
   isEmptyBuild,
 } from "../src/features/team-builder/build.ts";
 import { teamSchema } from "../src/features/team-builder/model.ts";
+import { editAssignmentNotes } from "../src/features/team-builder/operations.ts";
 import { copyPublicTeam } from "../src/features/team-sharing/copy.ts";
 import { projectPublicTeam } from "../src/features/team-sharing/projection.ts";
 
@@ -18,7 +19,7 @@ const typed = {
   kind: "user-defined",
   name: "Typed by the player",
   note: "my note",
-};
+} as const;
 const empty = { intent: undefined, assignment: null };
 const team = (build?: unknown) => ({
   version: 1,
@@ -117,4 +118,73 @@ test("a shared snapshot made before builds existed still copies", () => {
   const old = projectPublicTeam(team());
   const copy = copyPublicTeam(old, () => "fresh-id");
   assert.equal(copy.slots[0].assignment?.build, undefined);
+});
+
+test("editing notes keeps the build, and a stale copy without the build is refused", () => {
+  const build = { notes: "plan", grastas: [typed] };
+  const current = teamSchema.parse(team(build));
+  const assignment = current.slots[0].assignment!;
+  const edited = editAssignmentNotes(current, 0, assignment, "new note");
+  assert.deepEqual(edited.slots[0].assignment?.build, build);
+  const stale = { id: assignment.id, formId: assignment.formId };
+  assert.throws(() => editAssignmentNotes(current, 0, stale, "x"), /changed/);
+});
+
+test("key order does not make a build look changed", () => {
+  const current = teamSchema.parse(team({ notes: "a", grastas: [typed] }));
+  const reordered = {
+    ...current.slots[0].assignment!,
+    build: { grastas: [typed], notes: "a" },
+  };
+  assert.doesNotThrow(() => editAssignmentNotes(current, 0, reordered, "n"));
+});
+
+test("a build over the size ceiling is refused, and the largest allowed team still projects", () => {
+  const big = {
+    notes: "x".repeat(1000),
+    grastas: Array.from({ length: 10 }, () => ({
+      ...typed,
+      note: "y".repeat(1000),
+    })),
+  };
+  assert.equal(buildSchema.safeParse(big).success, false);
+  // Worst case in bytes: three-byte characters in every text field, the largest build in every slot.
+  const wide = "漢";
+  const fitting = {
+    notes: wide.repeat(1000),
+    badges: [
+      { kind: "user-defined", name: wide.repeat(120) },
+      { kind: "user-defined", name: wide.repeat(120) },
+    ],
+  };
+  assert.equal(buildSchema.safeParse(fitting).success, true);
+  const heavy = {
+    version: 1,
+    id: "team-1",
+    name: wide.repeat(120),
+    purpose: wide.repeat(120),
+    strategyNotes: wide.repeat(4000),
+    slots: Array.from({ length: 6 }, (_, index) => ({
+      intent: wide.repeat(120),
+      assignment: {
+        id: `a-${index}`,
+        formId: "form-1",
+        notes: wide.repeat(1000),
+        build: fitting,
+      },
+    })),
+    sidekicks: {
+      main: {
+        kind: "user-defined",
+        name: wide.repeat(120),
+        style: wide.repeat(120),
+      },
+      sub: {
+        kind: "user-defined",
+        name: wide.repeat(120),
+        style: wide.repeat(120),
+      },
+    },
+  };
+  assert.doesNotThrow(() => projectPublicTeam(heavy));
 });
