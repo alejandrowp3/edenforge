@@ -87,3 +87,19 @@ export function buildCollectionTiles(
 
 /** Large collections are revealed in steps so the page stays light; nothing is hidden from the count. */
 export const tileStep = 96;
+
+/** Every word typed must appear in the name or the style/alias, so "iphi" and "iphi fire" both narrow the list. */
+export function filterTiles(
+  tiles: readonly CollectionTile[],
+  query: string,
+): CollectionTile[] {
+  const terms = query.trim().toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return [...tiles];
+  return tiles.filter((tile) => {
+    const text = `${tile.name} ${tile.detail}`.toLocaleLowerCase("en");
+    return terms.every((term) => text.includes(term));
+  });
+}
+
+/** Below this many characters a search box is clutter. */
+export const searchFrom = 24;

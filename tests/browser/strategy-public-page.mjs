@@ -289,9 +289,10 @@ for (const width of widths)
   }
   const names = forward.filter((s) => s.interactive).map((s) => s.name);
   const idx = (re) => names.findIndex((n) => re.test(n));
-  // The collection comes before the videos, so its "Show more characters" control (when it has one) is the first stop.
+  // The collection comes before the videos, so its search and "Show more characters" controls (when it has them) come first.
   const play = idx(/^Play video/);
-  const lead = idx(/^Show more characters/) === 0 ? 1 : 0;
+  const before = (re) => idx(re) === 0;
+  const lead = (before(/^Search the shared characters/) ? 1 : 0) + (idx(/^Show more characters/) === (before(/^Search the shared characters/) ? 1 : 0) ? 1 : 0);
   check(play === lead, `keyboard: Play is the first video stop after the collection (${names.join(" > ")})`);
   if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
   else results.notes.push("webkit: links are not Tab stops by default; link order not asserted");

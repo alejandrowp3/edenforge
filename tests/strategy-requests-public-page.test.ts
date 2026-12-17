@@ -12,6 +12,7 @@ import {
 import {
   buildCollectionTiles,
   disclosureLegend,
+  filterTiles,
 } from "../src/features/strategy-requests/public-collection.ts";
 import {
   publicRequestSchema,
@@ -835,4 +836,15 @@ test("the instrumentation hook decides zod's mode before any schema exists, and 
   assert.match(hook, /^config\(\{ jitless: true \}\);$/m);
   assert.match(hook, /get\("auth"\) !== "complete"/);
   assert.match(hook, /clearRequestReturn\(sessionStore\(\)\)/);
+});
+
+test("searching the shared collection needs every word and never hides the count", () => {
+  const tile = (name: string, detail: string) =>
+    ({ formId: name + detail, known: true, name, detail, portrait: null, awakening: "", rarity: "", points: "", label: "" }) as never;
+  const tiles = [tile("Iphi", "Fire Style"), tile("Iphi", "Another Style"), tile("Aisha", "Alter")];
+  assert.equal(filterTiles(tiles, "").length, 3);
+  assert.equal(filterTiles(tiles, "  ").length, 3);
+  assert.equal(filterTiles(tiles, "iphi").length, 2);
+  assert.equal(filterTiles(tiles, "IPHI another").length, 1);
+  assert.equal(filterTiles(tiles, "alter iphi").length, 0);
 });
