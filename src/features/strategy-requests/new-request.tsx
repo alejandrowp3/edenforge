@@ -263,7 +263,7 @@ export function NewRequestDialog({
     stage === "done"
       ? "Link ready"
       : stage === "inspect"
-        ? "Public snapshot preview"
+        ? "What helpers will see"
         : stage === "review"
           ? "Review and publish"
           : "New request";
@@ -439,7 +439,7 @@ export function NewRequestDialog({
                 icon={<Eye size={16} strokeWidth={1.9} aria-hidden="true" />}
                 onClick={() => void runPreview("inspect")}
               >
-                Inspect the full snapshot
+                Preview what helpers will see
               </Button>
               <p className="font-sans text-[13px] text-text-3">
                 The snapshot is built by EdenForge, not by this screen. Forms
@@ -581,7 +581,8 @@ export function NewRequestDialog({
             <InlineNotice tone="info" live={false}>
               Paste the link or the message in Discord, Reddit, Facebook or a
               chat. The link alone shows no preview, so the message says what it
-              is for. You can replace the link later, which retires the current
+              is for. Proposals appear under this request, and only you can read
+              them. You can replace the link later, which retires the current
               one.
             </InlineNotice>
           </SheetBody>

@@ -265,7 +265,7 @@ for (const [width, theme] of [
   await shot(page, `new-request-disclosure-${width}-${theme}`);
 
   // Full snapshot inspection, built by the server and shown verbatim.
-  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByRole("button", { name: /Preview what helpers will see/ }).click();
   await dialog.getByText(/Visitors see \d+ forms/).waitFor();
   check(
     (await dialog.getByText(/not shared as owned/).count()) > 0,
@@ -985,7 +985,7 @@ for (const [what, open, heading] of [
   const dialog = page.getByRole("dialog");
   await dialog.getByText(/Visitors see \d+ forms/).waitFor();
   check(
-    (await dialog.getByText(/not in this catalog version/i).count()) > 0,
+    (await dialog.getByText(/not in the current catalog/i).count()) > 0,
     "a shared form the catalog does not have is kept and explained, never dropped",
   );
   await context.close();
@@ -1678,13 +1678,13 @@ for (const [width, theme] of [
   const { context, page, errors } = await session({ width, theme, scenario: "workspace", large: true });
   const dialog = await startRequest(page);
   const label = `inspector ${width}px ${theme}`;
-  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByRole("button", { name: /Preview what helpers will see/ }).click();
   await dialog.getByText("Visitors see 327 forms").waitFor();
   const list = dialog.getByRole("list", { name: "Shared forms" });
   const status = dialog.getByRole("status").filter({ hasText: /shared forms/ });
   check((await list.getByRole("listitem").count()) === 327, `${label}: every one of the 327 forms is listed`);
   check(
-    (await status.textContent()) === "Showing all 327 shared forms · 6 not in this catalog version",
+    (await status.textContent()) === "Showing all 327 shared forms · 6 not in the current catalog",
     `${label}: the count names the whole snapshot (${await status.textContent()})`,
   );
   check(
@@ -1725,7 +1725,7 @@ for (const [width, theme] of [
   await page.waitForTimeout(150);
   check((await search.inputValue()) === "", `${label}: Escape clears the search`);
   check(
-    await dialog.getByRole("heading", { name: "Public snapshot preview" }).isVisible(),
+    await dialog.getByRole("heading", { name: "What helpers will see" }).isVisible(),
     `${label}: Escape on a search does not close the sheet`,
   );
   await search.fill("no form is called this");
@@ -1797,7 +1797,7 @@ for (const [width, theme] of [
     blockCatalog: true,
   });
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByRole("button", { name: /Preview what helpers will see/ }).click();
   await dialog.getByText("Names cannot be shown right now").waitFor({ timeout: 20_000 });
   check(
     (await dialog.getByRole("list", { name: "Shared forms" }).getByRole("listitem").count()) === 327,
@@ -1808,7 +1808,7 @@ for (const [width, theme] of [
     "inspector without a catalog: the count says the list is by identifier",
   );
   check(
-    (await dialog.getByText(/not in this catalog version/i).count()) === 0,
+    (await dialog.getByText(/not in the current catalog/i).count()) === 0,
     "inspector without a catalog: no form is called missing from a catalog that never loaded",
   );
   await context.close();
@@ -1829,7 +1829,7 @@ for (const [width, theme] of [
       ),
   });
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: /Inspect the full snapshot/ }).click();
+  await dialog.getByRole("button", { name: /Preview what helpers will see/ }).click();
   await dialog.getByText("Names cannot be shown right now").waitFor({ timeout: 20_000 });
   const list = dialog.getByRole("list", { name: "Shared forms" });
   const items = list.getByRole("listitem");
@@ -1858,7 +1858,7 @@ for (const [width, theme] of [
     `catalog failure: every row shows its raw identifier and its own awakening, rarity and points ${fidelity.mismatch[0] ?? ""}`,
   );
   check(
-    (await dialog.getByText(/not in this catalog version/i).count()) === 0,
+    (await dialog.getByText(/not in the current catalog/i).count()) === 0,
     "catalog failure: an unavailable catalog is not reported as missing forms",
   );
   const search = dialog.getByRole("searchbox", { name: "Search shared forms" });
@@ -1880,9 +1880,9 @@ for (const [width, theme] of [
   await dialog.getByRole("button", { name: "Try again" }).click();
   await dialog.getByText("Names cannot be shown right now").waitFor({ state: "detached", timeout: 15_000 });
   check(true, "catalog recovery: a retry that succeeds replaces the warning");
-  await dialog.getByText("Showing all 327 shared forms · 6 not in this catalog version").waitFor();
+  await dialog.getByText("Showing all 327 shared forms · 6 not in the current catalog").waitFor();
   check(
-    (await items.count()) === 327 && (await list.getByText(/not in this catalog version/i).count()) === 6,
+    (await items.count()) === 327 && (await list.getByText(/not in the current catalog/i).count()) === 6,
     "catalog recovery: the same 327 rows, now named, with exactly the 6 missing forms marked",
   );
   await shot(page, "inspector-recovered-390-light");

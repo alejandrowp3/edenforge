@@ -27,8 +27,6 @@ import { PortraitArt } from "../../components/codex/portrait";
 import {
   Button,
   buttonClass,
-  primaryClass,
-  PrimaryFrame,
 } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { SharedViewSkeleton } from "../../components/ui/skeleton";
@@ -246,15 +244,9 @@ function Centered({
 }
 
 const openLinks = (
-  <>
-    <HardLink href="/teams" className={cn(primaryClass, "px-[18px]")}>
-      <PrimaryFrame />
-      Build a team
-    </HardLink>
-    <HardLink href="/" className={buttonClass("secondary")}>
-      Open my collection
-    </HardLink>
-  </>
+  <HardLink href="/" className={buttonClass("secondary")}>
+    Open EdenForge
+  </HardLink>
 );
 
 /**
@@ -335,8 +327,8 @@ function Ended({
       </p>
       <p>
         {status === "closed"
-          ? "The traveller who asked has closed this request. It isn’t accepting new proposals."
-          : "This request reached its end date and isn’t accepting new proposals."}
+          ? "The traveller who asked has closed this request. It isn’t accepting new proposals. Ask whoever shared it if they can send a new link."
+          : "This request reached its end date and isn’t accepting new proposals. Ask whoever shared it if they can send a new link."}
       </p>
       <p className="text-[13.5px] text-text-3">
         Characters and videos are no longer shown.
