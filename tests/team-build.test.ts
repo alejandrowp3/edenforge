@@ -2,16 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildSchema,
+  type Build,
+  catalogCount,
   isEmptyBuild,
+  typedLines,
+  withTypedLines,
 } from "../src/features/team-builder/build.ts";
 import { teamSchema } from "../src/features/team-builder/model.ts";
-import { editAssignmentNotes } from "../src/features/team-builder/operations.ts";
+import {
+  editAssignmentBuild,
+  editAssignmentNotes,
+} from "../src/features/team-builder/operations.ts";
 import { copyPublicTeam } from "../src/features/team-sharing/copy.ts";
 import { projectPublicTeam } from "../src/features/team-sharing/projection.ts";
 
 // Invented IDs and names. None of these stands for a real item.
-const catalogItem = (domain: string, id = "test-item") => ({
-  kind: "catalog",
+const catalogItem = (
+  domain: "grastas" | "ores" | "weapons" | "armor" | "badges",
+  id = "test-item",
+) => ({
+  kind: "catalog" as const,
   domain,
   id,
 });
@@ -231,4 +241,68 @@ test("a team the schema accepts can always be shared, even with characters JSON 
     if (parsed.success)
       assert.doesNotThrow(() => projectPublicTeam(parsed.data), unit);
   }
+});
+
+test("typed lines round-trip, drop blanks and repeats, and keep a note on a name typed again", () => {
+  const first = withTypedLines(
+    undefined,
+    "grastas",
+    "Alpha\n\n  Beta  \nAlpha\r\n",
+  );
+  assert.equal(typedLines(first, "grastas"), "Alpha\nBeta");
+  const withNote = { grastas: [{ ...typed, name: "Alpha", note: "keep me" }] };
+  const again = withTypedLines(withNote, "grastas", "Alpha\nGamma");
+  assert.deepEqual(again.grastas, [
+    { kind: "user-defined", name: "Alpha", note: "keep me" },
+    { kind: "user-defined", name: "Gamma" },
+  ]);
+});
+
+test("catalog references are left alone by the typed editor", () => {
+  const build: Build = {
+    catalogVersion: "v1",
+    armor: [catalogItem("armor", "test-armor"), { ...typed, name: "Old" }],
+  };
+  assert.equal(catalogCount(build, "armor"), 1);
+  const next = withTypedLines(build, "armor", "New");
+  assert.deepEqual(next.armor, [
+    catalogItem("armor", "test-armor"),
+    { kind: "user-defined", name: "New" },
+  ]);
+  assert.equal(withTypedLines(build, "armor", "").armor?.length, 1);
+});
+
+test("a weapon takes one name, and names have a length limit", () => {
+  assert.throws(
+    () => withTypedLines(undefined, "weapon", "One\nTwo"),
+    /one weapon/,
+  );
+  assert.throws(
+    () => withTypedLines(undefined, "badges", "x".repeat(121)),
+    /120 characters/,
+  );
+  assert.equal(
+    withTypedLines(undefined, "weapon", "Blade").weapon?.kind,
+    "user-defined",
+  );
+  assert.equal(
+    withTypedLines({ weapon: typed }, "weapon", "").weapon,
+    undefined,
+  );
+});
+
+test("saving a build sets it on the assignment and clearing it removes the key", () => {
+  const current = teamSchema.parse(team());
+  const assignment = current.slots[0].assignment!;
+  const built = editAssignmentBuild(
+    current,
+    0,
+    assignment,
+    withTypedLines(undefined, "badges", "A"),
+  );
+  assert.equal(typedLines(built.slots[0].assignment?.build, "badges"), "A");
+  const cleared = editAssignmentBuild(built, 0, built.slots[0].assignment!, {});
+  assert.equal("build" in cleared.slots[0].assignment!, false);
+  // A copy of the slot made before the build was saved is refused.
+  assert.throws(() => editAssignmentBuild(built, 0, assignment, {}), /changed/);
 });

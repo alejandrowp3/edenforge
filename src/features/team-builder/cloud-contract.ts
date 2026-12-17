@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
 import { shareTokenPattern } from "../team-sharing/api.ts";
+import { buildSchema } from "./build.ts";
 import { maxGuestTeams } from "./library.ts";
 import {
   assignmentSchema,
@@ -69,6 +70,12 @@ const edit = z.discriminatedUnion("kind", [
     position,
     expected: assignmentSchema,
     notes: note.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("build"),
+    position,
+    expected: assignmentSchema,
+    build: buildSchema.optional(),
   }),
   z.strictObject({
     kind: z.literal("intent"),

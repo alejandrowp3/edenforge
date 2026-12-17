@@ -1,3 +1,4 @@
+import { isEmptyBuild, type Build } from "./build.ts";
 import { formationIssues, type CharacterCatalog } from "./formation.ts";
 import {
   positions,
@@ -165,6 +166,21 @@ export function editAssignmentNotes(
     ...(team.slots[position].assignment as Assignment),
     notes,
   });
+}
+
+/** Pass no build (or an empty one) to clear it. Like notes, it travels with the character. */
+export function editAssignmentBuild(
+  team: Team,
+  position: Position,
+  expected: Assignment,
+  build?: Build,
+): Team {
+  expectAssignment(team.slots[position].assignment, expected);
+  const current = team.slots[position].assignment as Assignment;
+  const next: Assignment = { ...current };
+  if (isEmptyBuild(build)) delete next.build;
+  else next.build = build;
+  return setAssignment(team, position, next);
 }
 
 export function editSlotIntent(

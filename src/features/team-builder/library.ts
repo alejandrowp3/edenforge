@@ -5,6 +5,7 @@ import { teamSchema, type Assignment, type Position } from "./model.ts";
 import {
   assignCharacter,
   editAssignmentNotes,
+  editAssignmentBuild,
   editSlotIntent,
   editTeam,
   moveCharacter,
@@ -112,6 +113,7 @@ const edits = {
   style: replaceStyle,
   remove: removeCharacter,
   notes: editAssignmentNotes,
+  build: editAssignmentBuild,
   intent: editSlotIntent,
   move: moveCharacter,
   sidekick: setSidekick,
@@ -162,6 +164,8 @@ export function applyGuestTeamEdit(
       return edits.remove(team, ...edit.args);
     case "notes":
       return edits.notes(team, ...edit.args);
+    case "build":
+      return edits.build(team, ...edit.args);
     case "intent":
       return edits.intent(team, ...edit.args);
     case "move":
