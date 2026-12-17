@@ -1,7 +1,8 @@
-/* Loading placeholders (components/ui/skeleton.tsx). One quiet material for every screen: tinted bones in the
-   placeholder's real geometry, controls drawn as empty frames, and one shared pass of light that crosses every bone
-   (plates, blocks and text lines) in the same direction at the same moment. Nothing pulses and nothing animates its
-   size or position: the light is a transform on a child layer. */
+/* Loading placeholders (components/ui/skeleton.tsx). One material for every screen, drawn as proofs on parchment:
+   warm vellum bones in the placeholder's real geometry, plates framed by a gold hairline with the brand's hourglass
+   faint at the centre, text lines as rounded ink bars, controls as empty frames, and one shared pass of warm light
+   that crosses every bone (plates, blocks and lines) in the same direction at the same moment. Nothing pulses and
+   nothing animates its size or position: the light is a transform on a child layer. */
 /* Base material in the components layer, so a utility on one placeholder (size, radius, hidden) still applies. */
 @layer components {
   .ef-bone {
@@ -9,17 +10,18 @@
     border-radius: 6px;
     background: var(--ef-skeleton);
   }
-  /* A text line: the box is the line box (inherits font-size and line-height), the bar inside is 0.62em tall. */
+  /* A text line: the box is the line box (inherits font-size and line-height); the visible bar is its middle 0.62em
+     with rounded ends, cut out with clip-path so the passing light is cut to the bar too. */
   .ef-bone[data-bone="line"] {
     height: 1lh;
     border-radius: 0;
-    background: linear-gradient(var(--ef-skeleton), var(--ef-skeleton)) center /
-      100% 0.62em no-repeat;
+    clip-path: inset(19% 0 round 999px);
   }
-  /* A control whose frame is known before its label. */
+  /* A control whose frame is known before its label. The frame takes a trace of the gold hairline. */
   .ef-bone[data-bone="outline"] {
     background: none;
-    border: 1px solid var(--ef-border);
+    border: 1px solid
+      color-mix(in srgb, var(--ef-border-deco) 30%, var(--ef-border));
     border-radius: 6px;
   }
   /* Anything that carries the light clips it to its own box. */
@@ -30,12 +32,32 @@
     overflow: hidden;
     isolation: isolate;
   }
+  /* A plate (portrait, seat, sheet): a gold hairline frame set in from the edge, following the plate's own corners
+     (an arch stays an arch), and the hourglass mark faint at the centre. */
   .ef-bone[data-bone="plate"] {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
     border-radius: 10px;
     background: var(--ef-skeleton);
+    box-shadow:
+      inset 0 0 0 6px var(--ef-skeleton),
+      inset 0 0 0 7px
+        color-mix(in srgb, var(--ef-border-deco) 38%, var(--ef-skeleton));
+  }
+  .ef-bone[data-bone="plate"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(32%, 44px);
+    aspect-ratio: 1;
+    background: color-mix(
+      in srgb,
+      var(--ef-border-deco) 42%,
+      var(--ef-skeleton)
+    );
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='24' r='21' stroke-width='2'/%3E%3Cpath d='M14.5 10.5h19M14.5 37.5h19' stroke-width='2.4'/%3E%3Cpath d='M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13' stroke-width='1.7'/%3E%3C/g%3E%3Cpath d='M20.6 18.2h6.8L24 23.6z'/%3E%3Cpath d='M24 26.2 30.2 36.6H17.8z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='24' r='21' stroke-width='2'/%3E%3Cpath d='M14.5 10.5h19M14.5 37.5h19' stroke-width='2.4'/%3E%3Cpath d='M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13' stroke-width='1.7'/%3E%3C/g%3E%3Cpath d='M20.6 18.2h6.8L24 23.6z'/%3E%3Cpath d='M24 26.2 30.2 36.6H17.8z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
 }
 
@@ -43,8 +65,7 @@
    style, layout or paint on the main thread. Every bone shares one delay and one duration, so they sweep together:
    measured in Chrome, staggered delays kept a style pass and a commit on every frame. It waits 400ms before the first
    pass, so a fast load shows no movement, rests between passes, stops after twelve (a load that long has a status to
-   read, not a light to watch), and is never set up when motion is reduced. A text line only lights its bar (the middle
-   0.62em of its box). Unmounting the placeholder ends it; hidden bones (display: none variants below) never start it. */
+   read, not a light to watch), and is never set up when motion is reduced. A text line only lights its bar (the line's clip-path cuts the light to it). Unmounting the placeholder ends it; hidden bones (display: none variants below) never start it. */
 .ef-sheen {
   display: none;
 }
@@ -62,9 +83,6 @@
     );
     transform: translateX(-100%);
     animation: ef-sheen 1.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) 400ms 12 both;
-  }
-  .ef-bone[data-bone="line"] > .ef-sheen {
-    inset-block: 19%;
   }
 }
 @keyframes ef-sheen {
