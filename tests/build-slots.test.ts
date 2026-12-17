@@ -7,6 +7,7 @@ import {
 } from "../src/features/team-builder/build.ts";
 import {
   equippableBy,
+  slotLocked,
   type Entry,
 } from "../src/features/team-builder/equipment-entries.ts";
 
