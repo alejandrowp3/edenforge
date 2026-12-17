@@ -57,6 +57,12 @@ export const communitySources: CreditSource[] = [
     note: "character attributes and star ranks",
   },
   {
+    name: "Another Eden Wiki (English)",
+    href: "https://anothereden.wiki/",
+    hosts: ["anothereden.wiki"],
+    note: "Grasta, weapon and armor names and numbers, read from its data tables. The wiki's text is licensed CC BY-SA 4.0; EdenForge copies facts only, no descriptions or images, and marks every entry as reported, not checked in the game",
+  },
+  {
     name: "Altema",
     href: "https://altema.jp/anaden/charalist-2",
     hosts: ["altema.jp"],
@@ -111,7 +117,9 @@ export function citedSources(): string[] {
   const { additions, corrections, unresolved } = manifest.characters;
   return [
     ...catalog.provenance,
-    ...[...additions, ...corrections, ...unresolved].flatMap((entry) => entry.sources),
+    ...[...additions, ...corrections, ...unresolved].flatMap(
+      (entry) => entry.sources,
+    ),
     ...sidekickFile.sidekicks.flatMap((form) => form.sources),
   ];
 }

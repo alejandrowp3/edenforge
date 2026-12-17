@@ -16,7 +16,14 @@ import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
-import { catalogCount, typedLines, type Build, type BuildField } from "./build";
+import {
+  catalogCount,
+  typedLines,
+  type Build,
+  type BuildField,
+  type CatalogEdit,
+} from "./build";
+import { BuildPicker, canPick } from "./build-picker";
 import { CommitField } from "./fields";
 import type {
   Position,
@@ -105,6 +112,11 @@ export type SeatConsoleProps = {
   onBuild: (
     field: BuildField,
     value: string,
+    token: Token,
+  ) => Promise<TeamResult>;
+  onBuildCatalog: (
+    field: BuildField,
+    edit: CatalogEdit,
     token: Token,
   ) => Promise<TeamResult>;
 };
@@ -305,6 +317,7 @@ export function SeatConsole(props: SeatConsoleProps) {
           writable={writable}
           begin={props.begin}
           onBuild={props.onBuild}
+          onBuildCatalog={props.onBuildCatalog}
         />
       )}
 
@@ -546,12 +559,14 @@ function BuildSection({
   writable,
   begin,
   onBuild,
+  onBuildCatalog,
 }: {
   name: string;
   build: Build | undefined;
   writable: boolean;
   begin: () => Token;
   onBuild: SeatConsoleProps["onBuild"];
+  onBuildCatalog: SeatConsoleProps["onBuildCatalog"];
 }) {
   const filled = buildOrder.some(
     (field) => typedLines(build, field) || catalogCount(build, field),
@@ -570,33 +585,48 @@ function BuildSection({
       </summary>
       <div className="mt-2 flex flex-col gap-3">
         <p className="font-sans text-[13px] text-text-2">
-          Write what this character carries, in your own words, one name per
-          line. Ctrl+Enter, or leaving the field, saves it. EdenForge does not
-          check these names against the game yet. The build travels with the
-          character and is included when you share the team.
+          Pick Grastas, weapons and armor from the catalog, or type any name,
+          one per line. Ctrl+Enter, or leaving the field, saves typed names.
+          Catalog data comes from a community wiki and is not checked in the
+          game yet. The build travels with the character and is included when
+          you share the team.
         </p>
         {buildOrder.map((field) => {
           const kept = catalogCount(build, field);
           return (
-            <CommitField
+            <div
               key={field}
-              label={buildLabels[field].label}
-              hint={
-                kept
-                  ? field === "weapon"
-                    ? "A weapon from the catalog is set. Typing a name replaces it."
-                    : `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
-                  : undefined
-              }
-              value={typedLines(build, field)}
-              maxLength={field === "weapon" ? 120 : 2400}
-              multiline={field !== "weapon"}
-              rows={2}
-              disabled={!writable}
-              placeholder={buildLabels[field].placeholder}
-              begin={begin}
-              onCommit={(value, token) => onBuild(field, value, token)}
-            />
+              className="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0"
+            >
+              <CommitField
+                label={buildLabels[field].label}
+                hint={
+                  kept
+                    ? field === "weapon"
+                      ? "A weapon from the catalog is set. Typing a name replaces it."
+                      : `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
+                    : undefined
+                }
+                value={typedLines(build, field)}
+                maxLength={field === "weapon" ? 120 : 2400}
+                multiline={field !== "weapon"}
+                rows={2}
+                disabled={!writable}
+                placeholder={buildLabels[field].placeholder}
+                begin={begin}
+                onCommit={(value, token) => onBuild(field, value, token)}
+              />
+              {canPick(field) && (
+                <BuildPicker
+                  field={field}
+                  label={buildLabels[field].label}
+                  build={build}
+                  disabled={!writable}
+                  begin={begin}
+                  onEdit={onBuildCatalog}
+                />
+              )}
+            </div>
           );
         })}
       </div>
