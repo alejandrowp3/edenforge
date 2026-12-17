@@ -17,7 +17,7 @@ import { useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { cn } from "../../lib/cn";
 import type { Catalog, Form } from "../catalog/schema";
 import { formationIssues } from "./formation";
-import { withTypedLines } from "./build";
+import { withCatalogEdit, withTypedLines } from "./build";
 import { SeatConsole, SidekickConsole } from "./console";
 import { ChoiceDialog, CommitField, type Choice } from "./fields";
 import {
@@ -789,6 +789,31 @@ export function TeamEditor({
           let build;
           try {
             build = withTypedLines(expected.build, field, value);
+          } catch (error) {
+            return Promise.resolve<TeamResult>({
+              status: "invalid",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "This build could not be saved.",
+            });
+          }
+          return run(
+            { kind: "build", args: [position, expected, build] },
+            { snap: snap as Snapshot, quiet: true },
+          );
+        }}
+        onBuildCatalog={(field, edit, snap) => {
+          const position = (selection as { position: Position }).position;
+          const expected = (snap as Snapshot).team.slots[position].assignment;
+          if (!expected)
+            return Promise.resolve<TeamResult>({
+              status: "stale",
+              message: undefined,
+            });
+          let build;
+          try {
+            build = withCatalogEdit(expected.build, field, edit);
           } catch (error) {
             return Promise.resolve<TeamResult>({
               status: "invalid",

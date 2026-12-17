@@ -74,6 +74,7 @@ next-env.d.ts
 !/public/data/
 /public/data/*
 !/public/data/characters.v1.json
+!/public/data/equipment.v1.json
 !/public/portraits/
 /public/portraits/*
 # Add each approved portrait path here and in the other ignore file.

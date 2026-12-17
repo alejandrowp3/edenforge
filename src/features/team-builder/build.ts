@@ -200,3 +200,68 @@ export function withTypedLines(
   }
   return checked.data;
 }
+
+export type CatalogEdit =
+  | {
+      add: { domain: (typeof equipmentDomains)[number]; id: string };
+      catalogVersion: string;
+    }
+  | { remove: string };
+
+/**
+ * Add or remove one catalog reference in a field. A weapon is replaced, a list gets the entry once. Typed names stay as
+ * they were. Throws an Error with a message for the player when the result cannot be saved.
+ */
+export function withCatalogEdit(
+  build: Build | undefined,
+  field: BuildField,
+  edit: CatalogEdit,
+): Build {
+  const kept = entriesOf(build, field);
+  const next = { ...build } as Build;
+  let list: EquipmentReference[];
+  if ("add" in edit) {
+    const reference: EquipmentReference = { kind: "catalog", ...edit.add };
+    const without = kept.filter(
+      (entry) =>
+        !(entry.kind === "catalog" && entry.id === edit.add.id) &&
+        field !== "weapon",
+    );
+    list = field === "weapon" ? [reference] : [...without, reference];
+    next.catalogVersion = edit.catalogVersion;
+  } else {
+    list = kept.filter(
+      (entry) => !(entry.kind === "catalog" && entry.id === edit.remove),
+    );
+  }
+  if (field === "weapon") {
+    if (list[0]) next.weapon = list[0];
+    else delete next.weapon;
+  } else if (list.length) next[field] = list;
+  else delete next[field];
+  const hasCatalog = [
+    ...(next.grastas ?? []),
+    ...(next.ores ?? []),
+    ...(next.weapon ? [next.weapon] : []),
+    ...(next.armor ?? []),
+    ...(next.badges ?? []),
+  ].some((entry) => entry.kind === "catalog");
+  if (!hasCatalog) delete next.catalogVersion;
+  const checked = buildSchema.safeParse(next);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    throw new Error(
+      issue?.code === "custom"
+        ? issue.message
+        : `Too many entries for ${field}. Remove some and try again.`,
+    );
+  }
+  return checked.data;
+}
+
+/** The catalog references of one field, in order. */
+export function catalogEntries(build: Build | undefined, field: BuildField) {
+  return entriesOf(build, field).flatMap((entry) =>
+    entry.kind === "catalog" ? [entry] : [],
+  );
+}
