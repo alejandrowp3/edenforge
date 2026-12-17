@@ -201,6 +201,10 @@ function cloudEdit(edit: GuestTeamEdit): CloudTeamEdit {
       const [position, expected, notes] = edit.args;
       return { kind: edit.kind, position, expected, notes };
     }
+    case "build": {
+      const [position, expected, build] = edit.args;
+      return { kind: edit.kind, position, expected, build };
+    }
     case "intent": {
       const [position, intent] = edit.args;
       return { kind: edit.kind, position, intent };

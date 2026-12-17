@@ -16,6 +16,7 @@ import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
+import { catalogCount, typedLines, type Build, type BuildField } from "./build";
 import { CommitField } from "./fields";
 import type {
   Position,
@@ -101,6 +102,11 @@ export type SeatConsoleProps = {
   onRemove: () => void;
   onIntent: (value: string, token: Token) => Promise<TeamResult>;
   onNote: (value: string, token: Token) => Promise<TeamResult>;
+  onBuild: (
+    field: BuildField,
+    value: string,
+    token: Token,
+  ) => Promise<TeamResult>;
 };
 
 /** Seat console: style lanes, position intent, character note and every move path. Shared by the inline panel and the mobile sheet. */
@@ -290,6 +296,15 @@ export function SeatConsole(props: SeatConsoleProps) {
           placeholder="Skills, order of actions, reminders"
           begin={props.begin}
           onCommit={props.onNote}
+        />
+      )}
+      {assignment && (
+        <BuildSection
+          name={form?.name ?? "this character"}
+          build={assignment.build}
+          writable={writable}
+          begin={props.begin}
+          onBuild={props.onBuild}
         />
       )}
 
@@ -502,5 +517,89 @@ export function SidekickConsole({
         </Button>
       )}
     </div>
+  );
+}
+
+const buildLabels: Record<BuildField, { label: string; placeholder: string }> =
+  {
+    grastas: { label: "Grastas", placeholder: "One per line" },
+    ores: { label: "Ores", placeholder: "One per line" },
+    weapon: { label: "Weapon", placeholder: "The weapon's name" },
+    armor: { label: "Armor", placeholder: "One per line" },
+    badges: { label: "Badges", placeholder: "One per line" },
+  };
+const buildOrder: BuildField[] = [
+  "grastas",
+  "ores",
+  "weapon",
+  "armor",
+  "badges",
+];
+
+/**
+ * What the character carries. The player types names; nothing here is checked against the game, because the
+ * equipment catalog has no verified entries yet. The build is saved with the team and shared with it.
+ */
+function BuildSection({
+  name,
+  build,
+  writable,
+  begin,
+  onBuild,
+}: {
+  name: string;
+  build: Build | undefined;
+  writable: boolean;
+  begin: () => Token;
+  onBuild: SeatConsoleProps["onBuild"];
+}) {
+  const filled = buildOrder.some(
+    (field) => typedLines(build, field) || catalogCount(build, field),
+  );
+  // Open state is kept here so emptying the last field does not collapse the section under the focus.
+  const [open, setOpen] = useState(filled);
+  return (
+    <details
+      className="group rounded-md border border-border bg-surface-2 px-3 py-2"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer select-none font-sans text-[14px] font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+        Build for {name}
+        {filled ? "" : " · empty"}
+      </summary>
+      <div className="mt-2 flex flex-col gap-3">
+        <p className="font-sans text-[13px] text-text-2">
+          Write what this character carries, in your own words, one name per
+          line. Ctrl+Enter, or leaving the field, saves it. EdenForge does not
+          check these names against the game yet. The build travels with the
+          character and is included when you share the team.
+        </p>
+        {buildOrder.map((field) => {
+          const kept = catalogCount(build, field);
+          return (
+            <CommitField
+              key={field}
+              label={buildLabels[field].label}
+              hint={
+                kept
+                  ? field === "weapon"
+                    ? "A weapon from the catalog is set. Typing a name replaces it."
+                    : `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
+                  : undefined
+              }
+              value={typedLines(build, field)}
+              maxLength={field === "weapon" ? 120 : 2400}
+              multiline={field !== "weapon"}
+              rows={2}
+              disabled={!writable}
+              placeholder={buildLabels[field].placeholder}
+              begin={begin}
+              onCommit={(value, token) => onBuild(field, value, token)}
+            />
+          );
+        })}
+      </div>
+    </details>
   );
 }

@@ -111,3 +111,92 @@ export function isEmptyBuild(build: Build | undefined): boolean {
     build.notes
   );
 }
+
+export const buildFields = [
+  "grastas",
+  "ores",
+  "weapon",
+  "armor",
+  "badges",
+] as const;
+export type BuildField = (typeof buildFields)[number];
+
+const entriesOf = (build: Build | undefined, field: BuildField) =>
+  field === "weapon"
+    ? build?.weapon
+      ? [build.weapon]
+      : []
+    : (build?.[field] ?? []);
+
+/** The names the player typed in one field, one per line. Catalog references are kept apart and not listed. */
+export function typedLines(
+  build: Build | undefined,
+  field: BuildField,
+): string {
+  return entriesOf(build, field)
+    .flatMap((entry) => (entry.kind === "user-defined" ? [entry.name] : []))
+    .join("\n");
+}
+
+/** How many entries of a field come from the catalog, which the typed-text editor leaves alone. */
+export function catalogCount(build: Build | undefined, field: BuildField) {
+  return entriesOf(build, field).filter((entry) => entry.kind === "catalog")
+    .length;
+}
+
+/**
+ * Replace the typed names of one field from text, one name per line. Catalog references stay as they were, and a
+ * name that is typed again keeps its note. Throws an Error with a message for the player when the text cannot be saved.
+ */
+export function withTypedLines(
+  build: Build | undefined,
+  field: BuildField,
+  text: string,
+): Build {
+  const names = [
+    ...new Set(
+      text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (names.some((name) => name.length > 120))
+    throw new Error("Each name can be up to 120 characters.");
+  const kept = entriesOf(build, field);
+  const notes = new Map(
+    kept.flatMap((entry) =>
+      entry.kind === "user-defined" && entry.note
+        ? [[entry.name, entry.note] as const]
+        : [],
+    ),
+  );
+  const typed: EquipmentReference[] = names.map((name) => ({
+    kind: "user-defined",
+    name,
+    ...(notes.has(name) ? { note: notes.get(name) } : {}),
+  }));
+  const catalog = kept.filter((entry) => entry.kind === "catalog");
+  const next = { ...build } as Build;
+  if (field === "weapon") {
+    if (typed.length > 1) throw new Error("A character carries one weapon.");
+    const weapon = typed[0] ?? catalog[0];
+    if (weapon) next.weapon = weapon;
+    else delete next.weapon;
+  } else {
+    const list = [...catalog, ...typed];
+    if (list.length) next[field] = list;
+    else delete next[field];
+  }
+  const checked = buildSchema.safeParse(next);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    // Our own checks carry a sentence for the player; a bare schema limit does not.
+    throw new Error(
+      issue?.code === "custom"
+        ? issue.message
+        : `Too many entries for ${field}. Remove some and try again.`,
+    );
+  }
+  return checked.data;
+}

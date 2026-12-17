@@ -19,6 +19,7 @@ import {
   assignCharacter,
   createTeam,
   duplicateTeam,
+  editAssignmentBuild,
   editAssignmentNotes,
   editSlotIntent,
   editTeam,
@@ -133,6 +134,13 @@ function apply(team: Team, edit: CloudTeamEdit) {
         edit.position,
         edit.expected,
         edit.notes,
+      );
+    case "build":
+      return editAssignmentBuild(
+        team,
+        edit.position,
+        edit.expected,
+        edit.build,
       );
     case "intent":
       return editSlotIntent(team, edit.position, edit.intent);

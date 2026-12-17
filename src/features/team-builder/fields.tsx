@@ -17,7 +17,7 @@ const control =
   "w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text placeholder:text-text-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * A text field that saves when focus leaves it. The team version is captured when editing begins, so a change made in
+ * A text field that saves when focus leaves it. The team version is captured when typing begins, so a change made in
  * another tab in the meantime is reported as stale and the typed text is kept instead of overwriting it.
  */
 export function CommitField<Token>({
@@ -26,6 +26,7 @@ export function CommitField<Token>({
   value,
   maxLength,
   multiline = false,
+  rows = 4,
   disabled = false,
   placeholder,
   begin,
@@ -36,6 +37,7 @@ export function CommitField<Token>({
   value: string | undefined;
   maxLength: number;
   multiline?: boolean;
+  rows?: number;
   disabled?: boolean;
   placeholder?: string;
   begin: () => Token;
@@ -78,10 +80,10 @@ export function CommitField<Token>({
     placeholder,
     "aria-describedby": `${id}-help`,
     "aria-invalid": error ? true : undefined,
-    onFocus: () => {
-      token.current = { value: begin() };
-    },
+    // Editing begins at the first change, not at focus. Moving from one field to the next focuses the new field while
+    // the previous one is still saving, so a version taken at focus is already out of date by the time it is used.
     onChange: (event: { target: { value: string } }) => {
+      token.current ??= { value: begin() };
       setDraft(event.target.value);
     },
     onBlur: () => void commit(),
@@ -108,7 +110,7 @@ export function CommitField<Token>({
         {label}
       </label>
       {multiline ? (
-        <textarea rows={4} className={cn(control, "py-2.5")} {...handlers} />
+        <textarea rows={rows} className={cn(control, "py-2.5")} {...handlers} />
       ) : (
         <input type="text" className={cn(control, "h-11")} {...handlers} />
       )}
