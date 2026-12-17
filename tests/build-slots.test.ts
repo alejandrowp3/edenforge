@@ -7,6 +7,7 @@ import {
 } from "../src/features/team-builder/build.ts";
 import {
   equippableBy,
+  slotLocked,
   type Entry,
 } from "../src/features/team-builder/equipment-entries.ts";
 
@@ -51,4 +52,13 @@ test("clearing a typed name leaves the other entries of the field", () => {
     ),
     ["Sapphire"],
   );
+});
+
+test("the second badge and the fourth Grasta unlock at 120 and 200 recorded points", () => {
+  assert.equal(slotLocked(0, undefined), false);
+  assert.equal(slotLocked(120, undefined), true);
+  assert.equal(slotLocked(120, 119), true);
+  assert.equal(slotLocked(120, 120), false);
+  assert.equal(slotLocked(200, 105), true);
+  assert.equal(slotLocked(200, 200), false);
 });

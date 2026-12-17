@@ -49,6 +49,7 @@ import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
 import { ElementBalance, frontlineBalance } from "./balance";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
+import { pointsFor } from "../collection/model";
 import { summarizeTeam, type CollectionAvailability } from "./composition";
 import { TeamSummary } from "./summary";
 
@@ -757,6 +758,14 @@ export function TeamEditor({
             ?.ownership ?? "unknown"
         }
         ownershipOf={(form) => ownershipFor(source, form)}
+        points={(() => {
+          const current = forms.get(
+            team.slots[selection.position].assignment?.formId ?? "",
+          );
+          return current && source.status === "available"
+            ? pointsFor(source.collection, current.identityId)
+            : undefined;
+        })()}
         nameAt={nameOf}
         writable={writable}
         begin={begin}

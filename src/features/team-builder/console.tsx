@@ -108,6 +108,8 @@ export type SeatConsoleProps = {
     value: string,
     token: Token,
   ) => Promise<TeamResult>;
+  /** Light or Shadow points recorded for this character in the collection, when there are any. */
+  points?: number;
   onBuildCatalog: (
     field: BuildField,
     edit: CatalogEdit,
@@ -309,6 +311,7 @@ export function SeatConsole(props: SeatConsoleProps) {
           name={form?.name ?? "this character"}
           weaponType={form?.weapon}
           armorType={form?.armor}
+          points={props.points}
           build={assignment.build}
           writable={writable}
           begin={props.begin}

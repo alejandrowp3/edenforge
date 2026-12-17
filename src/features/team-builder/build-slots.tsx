@@ -10,8 +10,19 @@ import {
   type FormEvent,
 } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { Gem, Hexagon, Medal, Plus, Shield, Sword, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Gem,
+  Hexagon,
+  Lock,
+  Medal,
+  Plus,
+  Shield,
+  Sword,
+  X,
+} from "lucide-react";
 import { Dialog } from "../../components/dialog";
+import { Button } from "../../components/ui/button";
 import { WeaponIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import type { EquipmentCatalog } from "../catalog/equipment";
@@ -26,6 +37,7 @@ import {
 import {
   describe,
   equippableBy,
+  slotLocked,
   domainOf,
   type Entry,
   type PickDomain,
@@ -41,6 +53,8 @@ export type BuildBoardProps<Token> = {
   /** What this character can equip, from the character catalog. Absent when the catalog does not say. */
   weaponType?: string;
   armorType?: string;
+  /** Light or Shadow points recorded for the character. Some slots stay locked until it reaches their threshold. */
+  points?: number;
   build: Build | undefined;
   writable: boolean;
   begin: () => Token;
@@ -66,6 +80,8 @@ type Group = {
    * to this number; a build that holds more keeps showing them. A field with 0 slots is a plain row with an add button.
    */
   slots: number;
+  /** Points needed to unlock each slot, by slot number. A missing entry means unlocked. */
+  unlocks?: number[];
   /** A new pick replaces the one in the slot (a weapon) instead of taking the next slot. */
   single?: boolean;
 };
@@ -91,6 +107,7 @@ const badges: Group = {
   noun: "badge",
   Icon: Medal,
   slots: 2,
+  unlocks: [0, 120],
 };
 const grastas: Group = {
   field: "grastas",
@@ -98,6 +115,7 @@ const grastas: Group = {
   noun: "Grasta",
   Icon: Hexagon,
   slots: 4,
+  unlocks: [0, 0, 0, 200],
 };
 const ores: Group = {
   field: "ores",
@@ -119,8 +137,8 @@ type Picking = { group: Group; replacing?: EquipmentReference };
  * no catalog yet, so their picker only takes a typed name. The catalog is fetched when the build already holds catalog
  * items, or when a picker opens.
  */
-export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
-  const { name, build, writable } = props;
+function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
+  const { build, writable } = props;
   const [picking, setPicking] = useState<Picking | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const hasCatalog = allGroups.some((g) =>
@@ -165,7 +183,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   }
 
   // The button that opened the dialog or was cleared may be gone; land on the group instead of the page.
-  const board = useRef<HTMLElement>(null);
+  const board = useRef<HTMLDivElement>(null);
   const [focusTarget, setFocusTarget] = useState<{ field: BuildField } | null>(
     null,
   );
@@ -178,6 +196,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   }, [focusTarget]);
 
   const slotProps = {
+    points: props.points,
     build,
     writable,
     lookup,
@@ -187,21 +206,32 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
       void removeEntry(group, entry).then(() => focusGroup(group.field)),
   };
 
-  return (
-    <section
-      ref={board}
-      aria-label={`Build for ${name}`}
-      className="flex flex-col gap-4 rounded-md border border-border bg-surface-2 p-3 sm:p-4"
-    >
-      <div className="flex flex-col gap-1">
-        <h3 className="m-0 font-sans text-[15px] font-semibold text-text">
-          Build for {name}
-        </h3>
-        <p className="m-0 font-sans text-[13px] text-text-2">
-          Tap a slot to search the catalog or type a name. The build travels
-          with the character and is shared with the team.
-        </p>
+  if (picking)
+    return (
+      <div ref={board}>
+        <SlotPicker
+          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}`}
+          picking={picking}
+          catalog={query}
+          {...props}
+          onRemoveOld={removeEntry}
+          onClose={() => {
+            const field = picking.group.field;
+            setPicking(null);
+            focusGroup(field);
+          }}
+        />
       </div>
+    );
+
+  return (
+    <div ref={board} className="flex flex-col gap-4">
+      <p className="m-0 font-sans text-[13px] text-text-2">
+        Tap a slot to search the catalog or type a name.{" "}
+        {props.points === undefined
+          ? "Light or Shadow points are not recorded for this character, so the second badge and the fourth Grasta stay locked."
+          : `${props.points} Light or Shadow points recorded.`}
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <SlotGroup group={weapon} {...slotProps} />
         <SlotGroup group={armor} {...slotProps} />
@@ -220,27 +250,109 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
         Catalog data comes from a community wiki and is not checked in the game
         yet.
       </p>
-      {picking && (
-        <SlotPicker
-          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}`}
-          picking={picking}
-          catalog={query}
-          {...props}
-          onRemoveOld={removeEntry}
-          onClose={() => {
-            const field = picking.group.field;
-            setPicking(null);
-            focusGroup(field);
-          }}
-        />
+    </div>
+  );
+}
+
+/**
+ * The build in the seat console is one summary row. The slots live in a dialog that follows the game's Change Equipment
+ * screen: the board first, and a list of items in place of the board when a slot is tapped.
+ */
+export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
+  const { name, build } = props;
+  const [open, setOpen] = useState(false);
+  const hasCatalog = allGroups.some((g) =>
+    buildEntries(build, g.field).some((e) => e.kind === "catalog"),
+  );
+  const query = useQuery({ ...equipmentQuery, enabled: hasCatalog });
+  const lookup = useMemo(() => {
+    const map = new Map<string, Entry>();
+    if (query.data)
+      for (const domain of ["grastas", "weapons", "armor"] as const)
+        for (const entry of describe(query.data, domain))
+          map.set(`${domain}:${entry.id}`, entry);
+    return map;
+  }, [query.data]);
+  const nameOf = (field: BuildField) => {
+    const entry = buildEntries(build, field)[0];
+    if (!entry) return null;
+    return entry.kind === "user-defined"
+      ? entry.name
+      : (lookup.get(`${entry.domain}:${entry.id}`)?.name ?? entry.id);
+  };
+  const count = (group: Group) =>
+    `${Math.min(buildEntries(build, group.field).length, group.slots)}/${group.slots}`;
+  return (
+    <section
+      aria-label={`Build for ${name}`}
+      className="flex flex-col gap-3 rounded-md border border-border bg-surface-2 p-3"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="m-0 font-sans text-[15px] font-semibold text-text">
+            Build for {name}
+          </h3>
+          <p className="m-0 mt-1 font-sans text-[13px] text-text-2">
+            Weapon, armor, badges and Grastas. Shared with the team.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          onClick={() => setOpen(true)}
+          icon={<Sword size={16} aria-hidden="true" />}
+        >
+          Equipment
+        </Button>
+      </div>
+      <dl className="m-0 grid gap-x-4 gap-y-1 font-sans text-[14px] [grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))]">
+        <SummaryItem label="Weapon" value={nameOf("weapon")} />
+        <SummaryItem label="Armor" value={nameOf("armor")} />
+        <SummaryItem label="Badges" value={count(badges)} muted />
+        <SummaryItem label="Grastas" value={count(grastas)} muted />
+      </dl>
+      {open && (
+        <Dialog
+          title={`Equipment for ${name}`}
+          serif={false}
+          wide
+          onClose={() => setOpen(false)}
+        >
+          <EquipmentPanel {...props} />
+        </Dialog>
       )}
     </section>
+  );
+}
+
+function SummaryItem({
+  label,
+  value,
+  muted,
+}: {
+  label: string;
+  value: string | null;
+  muted?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2">
+      <dt className="shrink-0 text-text-2">{label}</dt>
+      <dd
+        className={cn(
+          "m-0 truncate",
+          muted || !value ? "text-text-2" : "text-text",
+          muted && "tabular-nums",
+        )}
+      >
+        {value ?? "Empty"}
+      </dd>
+    </div>
   );
 }
 
 function SlotGroup({
   group,
   columns,
+  points,
   build,
   writable,
   lookup,
@@ -249,6 +361,7 @@ function SlotGroup({
 }: {
   group: Group;
   columns?: 2;
+  points: number | undefined;
   build: Build | undefined;
   writable: boolean;
   lookup: Map<string, Entry>;
@@ -337,29 +450,49 @@ function SlotGroup({
             </li>
           );
         })}
-        {Array.from({ length: empty + trailing }, (_, index) => (
-          <li key={`empty-${index}`}>
-            <button
-              type="button"
-              disabled={!writable}
-              onClick={() => onPick(group)}
-              aria-label={
-                group.slots
-                  ? `Add ${group.noun}, slot ${entries.length + index + 1}`
-                  : `Add ${group.noun}`
-              }
-              className={cn(
-                "flex min-h-[76px] w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-control text-text-2",
-                "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
-              )}
-            >
-              <Plus size={22} aria-hidden="true" />
-              {group.slots === 0 && (
-                <span className="font-sans text-[14px]">Add {group.noun}</span>
-              )}
-            </button>
-          </li>
-        ))}
+        {Array.from({ length: empty + trailing }, (_, index) => {
+          const need = group.unlocks?.[entries.length + index] ?? 0;
+          const locked = slotLocked(need, points);
+          return locked ? (
+            <li key={`locked-${index}`}>
+              <div className="flex min-h-[76px] w-full flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface-2 px-3 text-center text-text-2">
+                <span className="flex items-center gap-2 font-sans text-[14px]">
+                  <Lock size={16} aria-hidden="true" />
+                  Reach {need}
+                </span>
+                <span className="font-sans text-[12px]">
+                  {points === undefined
+                    ? "Light or Shadow points not recorded"
+                    : `${points} recorded`}
+                </span>
+              </div>
+            </li>
+          ) : (
+            <li key={`empty-${index}`}>
+              <button
+                type="button"
+                disabled={!writable}
+                onClick={() => onPick(group)}
+                aria-label={
+                  group.slots
+                    ? `Add ${group.noun}, slot ${entries.length + index + 1}`
+                    : `Add ${group.noun}`
+                }
+                className={cn(
+                  "flex min-h-[76px] w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-control text-text-2",
+                  "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+                )}
+              >
+                <Plus size={22} aria-hidden="true" />
+                {group.slots === 0 && (
+                  <span className="font-sans text-[14px]">
+                    Add {group.noun}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -498,11 +631,20 @@ function SlotPicker<Token>({
   }
 
   return (
-    <Dialog
-      title={replacing ? `Change ${group.noun}` : `Choose ${group.noun}`}
-      serif={false}
-      onClose={onClose}
-    >
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex h-11 items-center gap-1 rounded-md px-2 font-sans text-[14px] text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          Equipment
+        </button>
+        <h3 className="m-0 font-sans text-[17px] font-semibold text-text">
+          {replacing ? `Change ${group.noun}` : `Choose ${group.noun}`}
+        </h3>
+      </div>
       <form onSubmit={typed} className="flex min-h-0 flex-col gap-3">
         <label htmlFor={inputId} className="sr-only">
           {domain
@@ -615,6 +757,6 @@ function SlotPicker<Token>({
           </button>
         )}
       </form>
-    </Dialog>
+    </div>
   );
 }
