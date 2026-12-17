@@ -16,7 +16,7 @@ import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
-import { type BuildField, type CatalogEdit } from "./build";
+import { type BuildField, type CatalogEdit, type OreEdit } from "./build";
 import { BuildBoard } from "./build-slots";
 import { CommitField } from "./fields";
 import type {
@@ -113,6 +113,11 @@ export type SeatConsoleProps = {
   onBuildCatalog: (
     field: BuildField,
     edit: CatalogEdit,
+    token: Token,
+  ) => Promise<TeamResult>;
+  onGrastaOre: (
+    index: number,
+    edit: OreEdit,
     token: Token,
   ) => Promise<TeamResult>;
 };
@@ -317,6 +322,8 @@ export function SeatConsole(props: SeatConsoleProps) {
           begin={props.begin}
           onBuild={props.onBuild}
           onBuildCatalog={props.onBuildCatalog}
+          onGrastaOre={props.onGrastaOre}
+          formId={form?.id}
         />
       )}
 

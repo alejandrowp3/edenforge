@@ -30,11 +30,45 @@ export const equipmentReferenceSchema = z.discriminatedUnion("kind", [
 
 const items = (max: number) => z.array(equipmentReferenceSchema).max(max);
 
+/** The ore a Grasta carries. Optional on every Grasta: no ore, Dormant Ore and an effect ore are three different states. */
+export const oreReferenceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("catalog"),
+    domain: z.literal("ores"),
+    id: stableId,
+  }),
+  z.strictObject({
+    kind: z.literal("user-defined"),
+    name: label,
+    note: note.optional(),
+  }),
+]);
+
+/** A Grasta in the build, with the ore it carries when the player recorded one. */
+export const grastaEntrySchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("catalog"),
+    domain: z.enum(equipmentDomains),
+    id: stableId,
+    ore: oreReferenceSchema.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("user-defined"),
+    name: label,
+    note: note.optional(),
+    ore: oreReferenceSchema.optional(),
+  }),
+]);
+
 export const buildSchema = z
   .strictObject({
     /** The equipment catalog version the catalog references were picked from. */
     catalogVersion: stableId.optional(),
-    grastas: items(40).optional(),
+    /** The regular Grasta slots. Each entry may carry its own ore. */
+    grastas: z.array(grastaEntrySchema).max(40).optional(),
+    /** The character's own Valor Chant Grasta or a generic special one. It has no ore. */
+    special: equipmentReferenceSchema.optional(),
+    /** Ores recorded before an ore belonged to a Grasta. Kept readable; the editor no longer adds to it. */
     ores: items(20).optional(),
     weapon: equipmentReferenceSchema.nullable().optional(),
     armor: items(8).optional(),
@@ -44,6 +78,10 @@ export const buildSchema = z
   .superRefine((build, ctx) => {
     const references = [
       ...(build.grastas ?? []),
+      ...(build.grastas ?? []).flatMap((grasta) =>
+        grasta.ore ? [grasta.ore] : [],
+      ),
+      ...(build.special ? [build.special] : []),
       ...(build.ores ?? []),
       ...(build.weapon ? [build.weapon] : []),
       ...(build.armor ?? []),
@@ -84,6 +122,12 @@ export const buildSchema = z
             message: `A ${field} entry cannot reference ${reference.domain}`,
             path: [field, index, "domain"],
           });
+    if (build.special?.kind === "catalog" && build.special.domain !== "grastas")
+      ctx.addIssue({
+        code: "custom",
+        message: "The special Grasta must reference the grastas domain",
+        path: ["special", "domain"],
+      });
     if (build.weapon?.kind === "catalog" && build.weapon.domain !== "weapons")
       ctx.addIssue({
         code: "custom",
@@ -104,6 +148,7 @@ export function isEmptyBuild(build: Build | undefined): boolean {
   if (!build) return true;
   return !(
     build.grastas?.length ||
+    build.special ||
     build.ores?.length ||
     build.weapon ||
     build.armor?.length ||
@@ -114,6 +159,7 @@ export function isEmptyBuild(build: Build | undefined): boolean {
 
 export const buildFields = [
   "grastas",
+  "special",
   "ores",
   "weapon",
   "armor",
@@ -121,12 +167,17 @@ export const buildFields = [
 ] as const;
 export type BuildField = (typeof buildFields)[number];
 
-const entriesOf = (build: Build | undefined, field: BuildField) =>
-  field === "weapon"
-    ? build?.weapon
-      ? [build.weapon]
-      : []
-    : (build?.[field] ?? []);
+/** A field that holds exactly one item instead of a list. */
+const isSingle = (field: BuildField): field is "weapon" | "special" =>
+  field === "weapon" || field === "special";
+
+const entriesOf = (
+  build: Build | undefined,
+  field: BuildField,
+): EquipmentReference[] => {
+  if (isSingle(field)) return build?.[field] ? [build[field]!] : [];
+  return build?.[field] ?? [];
+};
 
 /** The names the player typed in one field, one per line. Catalog references are kept apart and not listed. */
 export function typedLines(
@@ -144,9 +195,48 @@ export function catalogCount(build: Build | undefined, field: BuildField) {
     .length;
 }
 
+type Entry = EquipmentReference & { ore?: OreReference };
+export type OreReference = z.infer<typeof oreReferenceSchema>;
+
+/** Our own checks carry a sentence for the player; a bare schema limit does not. */
+function checked(next: Build, field: string): Build {
+  const hasCatalog = [
+    ...(next.grastas ?? []),
+    ...(next.grastas ?? []).flatMap((grasta) =>
+      grasta.ore ? [grasta.ore] : [],
+    ),
+    ...(next.special ? [next.special] : []),
+    ...(next.ores ?? []),
+    ...(next.weapon ? [next.weapon] : []),
+    ...(next.armor ?? []),
+    ...(next.badges ?? []),
+  ].some((entry) => entry.kind === "catalog");
+  if (!hasCatalog) delete next.catalogVersion;
+  const result = buildSchema.safeParse(next);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new Error(
+      issue?.code === "custom"
+        ? issue.message
+        : `Too many entries for ${field}. Remove some and try again.`,
+    );
+  }
+  return result.data;
+}
+
+const setField = (build: Build, field: BuildField, list: Entry[]) => {
+  const target = build as Record<string, unknown>;
+  if (isSingle(field)) {
+    if (list[0]) target[field] = list[0];
+    else delete target[field];
+  } else if (list.length) target[field] = list;
+  else delete target[field];
+};
+
 /**
  * Replace the typed names of one field from text, one name per line. Catalog references stay as they were, and a
- * name that is typed again keeps its note. Throws an Error with a message for the player when the text cannot be saved.
+ * name that is typed again keeps its note and, for a Grasta, its ore. Throws an Error with a message for the player
+ * when the text cannot be saved.
  */
 export function withTypedLines(
   build: Build | undefined,
@@ -163,7 +253,7 @@ export function withTypedLines(
   ];
   if (names.some((name) => name.length > 120))
     throw new Error("Each name can be up to 120 characters.");
-  const kept = entriesOf(build, field);
+  const kept = entriesOf(build, field) as Entry[];
   const notes = new Map(
     kept.flatMap((entry) =>
       entry.kind === "user-defined" && entry.note
@@ -171,34 +261,31 @@ export function withTypedLines(
         : [],
     ),
   );
-  const typed: EquipmentReference[] = names.map((name) => ({
+  const ores = new Map(
+    kept.flatMap((entry) =>
+      entry.kind === "user-defined" && entry.ore
+        ? [[entry.name, entry.ore] as const]
+        : [],
+    ),
+  );
+  const typed: Entry[] = names.map((name) => ({
     kind: "user-defined",
     name,
     ...(notes.has(name) ? { note: notes.get(name) } : {}),
+    ...(ores.has(name) ? { ore: ores.get(name) } : {}),
   }));
   const catalog = kept.filter((entry) => entry.kind === "catalog");
   const next = { ...build } as Build;
-  if (field === "weapon") {
-    if (typed.length > 1) throw new Error("A character carries one weapon.");
-    const weapon = typed[0] ?? catalog[0];
-    if (weapon) next.weapon = weapon;
-    else delete next.weapon;
-  } else {
-    const list = [...catalog, ...typed];
-    if (list.length) next[field] = list;
-    else delete next[field];
-  }
-  const checked = buildSchema.safeParse(next);
-  if (!checked.success) {
-    const issue = checked.error.issues[0];
-    // Our own checks carry a sentence for the player; a bare schema limit does not.
-    throw new Error(
-      issue?.code === "custom"
-        ? issue.message
-        : `Too many entries for ${field}. Remove some and try again.`,
-    );
-  }
-  return checked.data;
+  if (isSingle(field)) {
+    if (typed.length > 1)
+      throw new Error(
+        field === "weapon"
+          ? "A character carries one weapon."
+          : "A character carries one special Grasta.",
+      );
+    setField(next, field, [typed[0] ?? catalog[0]].filter(Boolean) as Entry[]);
+  } else setField(next, field, [...catalog, ...typed]);
+  return checked(next, field);
 }
 
 export type CatalogEdit =
@@ -209,54 +296,75 @@ export type CatalogEdit =
   | { remove: string };
 
 /**
- * Add or remove one catalog reference in a field. A weapon is replaced, a list gets the entry once. Typed names stay as
- * they were. Throws an Error with a message for the player when the result cannot be saved.
+ * Add or remove one catalog reference in a field. A weapon or special Grasta is replaced, a list gets the entry once
+ * (adding one that is already there changes nothing, so its ore stays). Typed names stay as they were. Throws an Error
+ * with a message for the player when the result cannot be saved.
  */
 export function withCatalogEdit(
   build: Build | undefined,
   field: BuildField,
   edit: CatalogEdit,
 ): Build {
-  const kept = entriesOf(build, field);
+  const kept = entriesOf(build, field) as Entry[];
   const next = { ...build } as Build;
-  let list: EquipmentReference[];
+  let list: Entry[];
   if ("add" in edit) {
-    const reference: EquipmentReference = { kind: "catalog", ...edit.add };
-    const without = kept.filter(
-      (entry) =>
-        !(entry.kind === "catalog" && entry.id === edit.add.id) &&
-        field !== "weapon",
-    );
-    list = field === "weapon" ? [reference] : [...without, reference];
     next.catalogVersion = edit.catalogVersion;
+    const reference: Entry = { kind: "catalog", ...edit.add };
+    if (isSingle(field)) list = [reference];
+    else if (
+      kept.some((entry) => entry.kind === "catalog" && entry.id === edit.add.id)
+    )
+      list = kept;
+    else list = [...kept, reference];
   } else {
     list = kept.filter(
       (entry) => !(entry.kind === "catalog" && entry.id === edit.remove),
     );
   }
-  if (field === "weapon") {
-    if (list[0]) next.weapon = list[0];
-    else delete next.weapon;
-  } else if (list.length) next[field] = list;
-  else delete next[field];
-  const hasCatalog = [
-    ...(next.grastas ?? []),
-    ...(next.ores ?? []),
-    ...(next.weapon ? [next.weapon] : []),
-    ...(next.armor ?? []),
-    ...(next.badges ?? []),
-  ].some((entry) => entry.kind === "catalog");
-  if (!hasCatalog) delete next.catalogVersion;
-  const checked = buildSchema.safeParse(next);
-  if (!checked.success) {
-    const issue = checked.error.issues[0];
-    throw new Error(
-      issue?.code === "custom"
-        ? issue.message
-        : `Too many entries for ${field}. Remove some and try again.`,
-    );
+  setField(next, field, list);
+  return checked(next, field);
+}
+
+export type OreEdit =
+  { add: { id: string }; catalogVersion: string } | { typed: string } | null;
+
+/**
+ * Set, replace or clear the ore of the Grasta at `index` in the build's list. `null` clears it, which is the "no ore"
+ * state and different from picking Dormant Ore. Throws an Error with a message for the player when it cannot be saved.
+ */
+export function withGrastaOre(
+  build: Build | undefined,
+  index: number,
+  edit: OreEdit,
+): Build {
+  const grastas = [...(build?.grastas ?? [])];
+  const current = grastas[index];
+  if (!current) throw new Error("There is no Grasta in that slot.");
+  const entry = { ...current } as Entry;
+  delete entry.ore;
+  const next = { ...build } as Build;
+  if (edit && "add" in edit) {
+    entry.ore = { kind: "catalog", domain: "ores", id: edit.add.id };
+    next.catalogVersion = edit.catalogVersion;
+  } else if (edit) {
+    const name = edit.typed.trim();
+    if (!name) throw new Error("Type the name of the ore.");
+    if (name.length > 120)
+      throw new Error("Each name can be up to 120 characters.");
+    entry.ore = { kind: "user-defined", name };
   }
-  return checked.data;
+  grastas[index] = entry as (typeof grastas)[number];
+  next.grastas = grastas;
+  return checked(next, "grastas");
+}
+
+/** The ore of the Grasta at `index`, or undefined when it carries none. */
+export function grastaOre(
+  build: Build | undefined,
+  index: number,
+): OreReference | undefined {
+  return build?.grastas?.[index]?.ore;
 }
 
 /** The catalog references of one field, in order. */
