@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
-import { WeaponIcon } from "../../components/icons";
+import { WeaponIcon, weaponName } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import type { EquipmentCatalog } from "../catalog/equipment";
@@ -280,12 +280,33 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
 
   return (
     <div ref={board} className="flex flex-col gap-4">
+      <ul
+        aria-label="What this character can equip"
+        className="m-0 flex list-none flex-wrap gap-2 p-0 font-sans text-[13px] text-text-2"
+      >
+        <li className="inline-flex items-center gap-1.5 rounded-md border border-border bg-canvas px-2.5 py-1">
+          <WeaponIcon weapon={props.weaponType} size={13} />
+          Weapon:{" "}
+          {props.weaponType ? weaponName(props.weaponType) : "not recorded"}
+        </li>
+        <li className="rounded-md border border-border bg-canvas px-2.5 py-1">
+          Armor:{" "}
+          {props.armorType
+            ? props.armorType[0]!.toUpperCase() + props.armorType.slice(1)
+            : "not recorded"}
+        </li>
+        <li className="rounded-md border border-border bg-canvas px-2.5 py-1">
+          Light or Shadow:{" "}
+          {props.points === undefined
+            ? "not recorded"
+            : `${props.points} points`}
+        </li>
+      </ul>
       <p className="m-0 font-sans text-[13px] text-text-2">
         Tap a slot to search the catalog or type a name. Each Grasta can carry
-        an ore; the special Grasta cannot.{" "}
-        {props.points === undefined
-          ? "Light or Shadow points are not recorded for this character, so the second badge and the fourth Grasta stay locked."
-          : `${props.points} Light or Shadow points recorded.`}
+        an ore; the special Grasta cannot.
+        {props.points === undefined &&
+          " Without recorded Light or Shadow points, the second badge and the fourth Grasta stay locked."}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <SlotGroup group={weapon} {...slotProps} />
