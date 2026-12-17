@@ -1033,7 +1033,7 @@ export function ContributionBuilder({
         : tried && filled === 0
           ? "Choose at least one character to send."
           : tried && !draft.alias.trim()
-            ? "Add an alias to send."
+            ? "Add a display name to send."
             : review
               ? "Review the updated character list before sending."
               : guidanceChanged.length
@@ -1518,14 +1518,14 @@ export function ContributionBuilder({
             </StrategySection>
             <div ref={aliasRef}>
               <Field
-                label="Your alias"
+                label="Display name"
                 value={draft.alias}
                 maxLength={limits.alias}
                 placeholder="How should the requester see you?"
                 hint="Shown instead of your account name. You can change it later; blocking follows your account, not the alias."
                 error={
                   tried && !draft.alias.trim()
-                    ? "Choose an alias to continue."
+                    ? "Choose a display name to continue."
                     : undefined
                 }
                 onChange={(value) =>

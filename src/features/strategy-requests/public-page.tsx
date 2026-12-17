@@ -33,7 +33,7 @@ import { AccountTrigger, useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import { PolicyFooter } from "../policy/report";
 import type { Catalog } from "../catalog/schema";
-import { shortDate } from "../team-sharing/format";
+import { statusLine } from "./format";
 import type { RenderBuilder } from "./contribution-handoff";
 import { limits } from "./limits";
 import {
@@ -500,8 +500,8 @@ function Collection({
     <Section id={headingId} title={`Characters shared with you · ${count}`}>
       <Legend items={disclosureLegend(request.snapshot)} />
       <p className="font-sans text-[13px] text-text-3">
-        Snapshot v{request.snapshotVersion}. Only forms the requester shared as
-        owned are listed. Anything not marked as shown is unknown, not “no”.
+        Only forms the requester shared as owned are listed. Anything not marked
+        as shown is unknown, not “no”.
       </p>
       {count === 0 ? (
         <InlineNotice tone="info" live={false}>
@@ -725,7 +725,7 @@ function OpenView({
             <span className="h-px w-14 bg-current md:w-[72px]" />
           </span>
           <p className="font-sans text-[14px] text-text-2">
-            Ends {shortDate(request.expiresAt)} · read-only
+            {statusLine("open", request.expiresAt)}
           </p>
         </motion.div>
       </div>

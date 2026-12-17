@@ -363,11 +363,11 @@ if (p7) {
     check(options.length > 0, "sidekicks: candidates are offered");
   }
   await page.getByLabel("Why this team?").fill("Break the barrier first, then burst before the second enrage.");
-  // a send without an alias is refused before anything is sent
+  // a send without a display name is refused before anything is sent
   await page.getByRole("button", { name: "Send proposal" }).click();
-  check(await page.getByText("Add an alias to send.").isVisible(), "send: an alias is required first");
-  check(api.log.commands.length === 0, "send: nothing is sent without an alias");
-  await page.getByLabel("Your alias").fill("Synthetic Strategist");
+  check(await page.getByText("Add a display name to send.").isVisible(), "send: a display name is required first");
+  check(api.log.commands.length === 0, "send: nothing is sent without a display name");
+  await page.getByLabel("Display name").fill("Synthetic Strategist");
   await page.waitForTimeout(500);
   // the draft is kept per account and request, with no capability, snapshot or credential
   const stored = await draftStorage(page);
@@ -383,7 +383,7 @@ if (p7) {
   check((await page.locator("[aria-label='Formation']").count()) === 0, "reload: the builder needs a new explicit start");
   await page.getByRole("button", { name: "Start contributing" }).click();
   await page.getByText("Your draft for this request was restored").waitFor({ timeout: 15000 });
-  check((await page.getByLabel("Your alias").inputValue()) === "Synthetic Strategist", "reload: the draft is restored");
+  check((await page.getByLabel("Display name").inputValue()) === "Synthetic Strategist", "reload: the draft is restored");
   // send, and lose the answer after the server committed
   api.control.failNext = "after-commit";
   const send = page.getByRole("button", { name: "Send proposal" });
@@ -417,7 +417,7 @@ if (p7) {
   await startBuilder(ctx);
   await tile(page, f1).click();
   await tile(page, f2).click();
-  await page.getByLabel("Your alias").fill("Rebase Tester");
+  await page.getByLabel("Display name").fill("Rebase Tester");
   // the requester replaces the snapshot: f2 is no longer shared
   const ids = sharedIds.map((f) => f.id).filter((id) => id !== f2);
   request.snapshot = { ...request.snapshot, forms: request.snapshot.forms.filter((e) => ids.includes(e.formId)) };
@@ -427,7 +427,7 @@ if (p7) {
   const banner = await page.locator("[data-rebase]").innerText();
   check(/v3 → v4/.test(banner) && /1 of your characters/.test(banner), `rebase: explains the change and the affected selection (${banner.slice(0, 120)})`);
   check((await filled(page))[1] !== "empty", "rebase: nothing was swapped or removed for the contributor");
-  check((await page.getByLabel("Your alias").inputValue()) === "Rebase Tester", "rebase: the alias is kept");
+  check((await page.getByLabel("Display name").inputValue()) === "Rebase Tester", "rebase: the alias is kept");
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.waitForTimeout(300);
   check(await page.getByText("Review the updated character list before sending.").isVisible(), "rebase: sending waits for an explicit review");
@@ -449,7 +449,7 @@ if (p7) {
   await startBuilder(ctx);
   await tile(page, f1).click();
   await page.getByLabel("Team name").fill("Barrier break");
-  await page.getByLabel("Your alias").fill("Synthetic Strategist");
+  await page.getByLabel("Display name").fill("Synthetic Strategist");
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
   // guidance written elsewhere (P9) must survive an edit made here
@@ -573,7 +573,7 @@ if (p7) {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Durable");
+  await page.getByLabel("Display name").fill("Durable");
   let storedAtPost = null;
   api.control.onPost = async () => {
     storedAtPost = await page.evaluate(() =>
@@ -653,7 +653,7 @@ if (p7) {
   const { page, api, state } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Slow network");
+  await page.getByLabel("Display name").fill("Slow network");
   api.control.listDelay = 2500;
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.waitForTimeout(300);
@@ -777,7 +777,7 @@ if (p7) {
   const { page, api, state, request } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Restored Sender");
+  await page.getByLabel("Display name").fill("Restored Sender");
   const resolver = state.resolve[request.token];
   const before = api.generation;
   // A new proposal reads its generation as it sends: the service is restored while that POST is out.
@@ -828,7 +828,7 @@ if (p7) {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Late Editor");
+  await page.getByLabel("Display name").fill("Late Editor");
   await page.getByLabel("Why this team?").fill("Version A");
   api.control.postDelay = 2000;
   await page.getByRole("button", { name: "Send proposal" }).click();
@@ -883,7 +883,7 @@ if (p7) {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Unknown Outcome");
+  await page.getByLabel("Display name").fill("Unknown Outcome");
   await page.getByLabel("Why this team?").fill("Settled A");
   api.control.failNext = "after-commit";
   await page.getByRole("button", { name: "Send proposal" }).click();
@@ -905,7 +905,7 @@ if (p7) {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Retry Outcome");
+  await page.getByLabel("Display name").fill("Retry Outcome");
   await page.getByLabel("Why this team?").fill("Retried A");
   api.control.failNext = "502-before-commit";
   await page.getByRole("button", { name: "Send proposal" }).click();
@@ -930,7 +930,7 @@ if (p7) {
   const { page, api, state } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Cleanup Wins");
+  await page.getByLabel("Display name").fill("Cleanup Wins");
   await page.getByLabel("Why this team?").fill("Before cleanup");
   api.control.postDelay = 2500;
   await page.getByRole("button", { name: "Send proposal" }).click();
@@ -954,7 +954,7 @@ if (p7) {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Unchanged");
+  await page.getByLabel("Display name").fill("Unchanged");
   api.control.postDelay = 1000;
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
@@ -1223,7 +1223,7 @@ const authorTwoSteps = async (page, alias) => {
   await tile(page, f1).click();
   await tile(page, f2).click();
   await tile(page, f3).click();
-  await page.getByLabel("Your alias").fill(alias);
+  await page.getByLabel("Display name").fill(alias);
   await openGuidance(page);
   await page.locator("[data-add-phase]").click();
   await page.locator("[data-phase-title]").first().fill("Opening");
@@ -1244,7 +1244,7 @@ const reopenBuilder = async (page) => {
   await page.reload();
   await page.getByRole("button", { name: "Start contributing" }).click({ timeout: 15000 }).catch(() => undefined);
   await formation(page).waitFor({ timeout: 20000 });
-  await page.getByLabel("Your alias").waitFor({ timeout: 10000 });
+  await page.getByLabel("Display name").waitFor({ timeout: 10000 });
   await page.waitForTimeout(300);
 };
 /** A saved strategy opens with its phases collapsed (P8-A); the author opens them to edit. */
@@ -1433,7 +1433,7 @@ await p8("P8-B 6 video validity at an explicit send", async (ctx) => {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Video Author");
+  await page.getByLabel("Display name").fill("Video Author");
   await openVideos(page);
   // A typed link and a click in the same task: no effect has run in between.
   await page.evaluate((url) => {
@@ -1498,7 +1498,7 @@ await p8("P8-B 7 draft restore, malformed optional content and P7 drafts", async
   delete p7entry.guidanceBase;
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(p7entry)]);
   await reopenBuilder(page);
-  check((await page.getByLabel("Your alias").inputValue()) === "Restore Author", "P8-B 7: a P7 draft still restores");
+  check((await page.getByLabel("Display name").inputValue()) === "Restore Author", "P8-B 7: a P7 draft still restores");
   check((await toggle(page, "Add combat guidance").count()) === 1, "P8-B 7: a P7 draft has no guidance");
 });
 
@@ -1598,7 +1598,7 @@ await p8("P8-B 10 an unadded link at receipt, then cleared", async (ctx) => {
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Typing Author");
+  await page.getByLabel("Display name").fill("Typing Author");
   api.control.postDelay = 2000;
   await sendButton(page).click();
   await page.waitForTimeout(300);
@@ -1846,7 +1846,7 @@ await p8("R1 F40-3 an invalid field in collapsed Videos receives focus", async (
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Focus Author");
+  await page.getByLabel("Display name").fill("Focus Author");
   await openVideos(page);
   await linkField(page).fill(P8_VIDEO);
   await linkField(page).press("Enter");
@@ -1870,7 +1870,7 @@ await p8("R2 F40-4 an authored note that cannot be stored is not reported as kep
   const { page, api } = ctx;
   await startBuilder(ctx);
   await tile(page, f1).click();
-  await page.getByLabel("Your alias").fill("Note Author");
+  await page.getByLabel("Display name").fill("Note Author");
   await openVideos(page);
   await linkField(page).fill(P8_VIDEO);
   await linkField(page).press("Enter");
