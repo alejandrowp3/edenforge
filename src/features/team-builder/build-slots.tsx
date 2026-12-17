@@ -56,58 +56,73 @@ type Group = {
   label: string;
   noun: string;
   Icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
-  /** One entry replaces the last (a weapon) or the list grows. */
-  single: boolean;
+  /**
+   * How many slots the game shows for this field, as laid out on its Change Equipment screen. Empty slots are drawn up
+   * to this number; a build that holds more keeps showing them. A field with 0 slots is a plain row with an add button.
+   */
+  slots: number;
+  /** A new pick replaces the one in the slot (a weapon) instead of taking the next slot. */
+  single?: boolean;
 };
 
-const groups: Group[] = [
-  {
-    field: "weapon",
-    label: "Weapon",
-    noun: "weapon",
-    Icon: Sword,
-    single: true,
-  },
-  {
-    field: "armor",
-    label: "Armor",
-    noun: "armor",
-    Icon: Shield,
-    single: false,
-  },
-  {
-    field: "grastas",
-    label: "Grastas",
-    noun: "Grasta",
-    Icon: Hexagon,
-    single: false,
-  },
-  { field: "ores", label: "Ores", noun: "ore", Icon: Gem, single: false },
-  {
-    field: "badges",
-    label: "Badges",
-    noun: "badge",
-    Icon: Medal,
-    single: false,
-  },
-];
+const weapon: Group = {
+  field: "weapon",
+  label: "Weapon",
+  noun: "weapon",
+  Icon: Sword,
+  slots: 1,
+  single: true,
+};
+const armor: Group = {
+  field: "armor",
+  label: "Armor",
+  noun: "armor",
+  Icon: Shield,
+  slots: 1,
+};
+const badges: Group = {
+  field: "badges",
+  label: "Badges",
+  noun: "badge",
+  Icon: Medal,
+  slots: 2,
+};
+const grastas: Group = {
+  field: "grastas",
+  label: "Grastas",
+  noun: "Grasta",
+  Icon: Hexagon,
+  slots: 4,
+};
+const ores: Group = {
+  field: "ores",
+  label: "Ores",
+  noun: "ore",
+  Icon: Gem,
+  slots: 0,
+};
+const allGroups = [weapon, armor, badges, grastas, ores];
 
 const maxResults = 30;
 
+type Picking = { group: Group; replacing?: EquipmentReference };
+
 /**
- * What the character carries, as slots: tap an empty slot to search the catalog (or type a name), tap the cross to
- * clear one. Ores and badges have no catalog yet, so their picker only takes a typed name. The catalog is fetched when
- * the build already holds catalog items, or when a picker opens.
+ * What the character carries, laid out like the game's Change Equipment screen: one weapon, one armor, two badges and
+ * four Grasta slots. Tap a slot to search the catalog or type a name; tap the cross to clear it. Ores and badges have
+ * no catalog yet, so their picker only takes a typed name. The catalog is fetched when the build already holds catalog
+ * items, or when a picker opens.
  */
 export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   const { name, build, writable } = props;
-  const [open, setOpen] = useState<Group | null>(null);
-  const hasCatalog = groups.some((g) =>
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const hasCatalog = allGroups.some((g) =>
     buildEntries(build, g.field).some((e) => e.kind === "catalog"),
   );
   const query = useQuery({
     ...equipmentQuery,
-    enabled: hasCatalog || open !== null,
+    enabled: hasCatalog || picking !== null,
   });
   const lookup = useMemo(() => {
     const map = new Map<string, Entry>();
@@ -117,10 +132,11 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
           map.set(`${domain}:${entry.id}`, entry);
     return map;
   }, [query.data]);
-  const [message, setMessage] = useState<string | null>(null);
 
-  async function removeEntry(group: Group, entry: EquipmentReference) {
-    setMessage(null);
+  async function removeEntry(
+    group: Group,
+    entry: EquipmentReference,
+  ): Promise<TeamResult> {
     const result =
       entry.kind === "catalog"
         ? await props.onBuildCatalog(
@@ -138,12 +154,24 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
           );
     if (result.status !== "saved" && "message" in result && result.message)
       setMessage(result.message);
+    else setMessage(null);
+    return result;
   }
+
+  const slotProps = {
+    build,
+    writable,
+    lookup,
+    onPick: (group: Group, replacing?: EquipmentReference) =>
+      setPicking({ group, replacing }),
+    onRemove: (group: Group, entry: EquipmentReference) =>
+      void removeEntry(group, entry),
+  };
 
   return (
     <section
       aria-label={`Build for ${name}`}
-      className="flex flex-col gap-4 rounded-md border border-border bg-surface-2 p-3"
+      className="flex flex-col gap-4 rounded-md border border-border bg-surface-2 p-3 sm:p-4"
     >
       <div className="flex flex-col gap-1">
         <h3 className="m-0 font-sans text-[15px] font-semibold text-text">
@@ -154,88 +182,15 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
           with the character and is shared with the team.
         </p>
       </div>
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))]">
-        {groups.map((group) => {
-          const entries = buildEntries(build, group.field);
-          const showAdd = !group.single || entries.length === 0;
-          return (
-            <div key={group.field} className="flex flex-col gap-2">
-              <h4 className="m-0 font-sans text-[13px] font-medium text-text-2">
-                {group.label}
-              </h4>
-              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-                {entries.map((entry) => {
-                  const info =
-                    entry.kind === "catalog"
-                      ? lookup.get(`${entry.domain}:${entry.id}`)
-                      : undefined;
-                  const title =
-                    entry.kind === "user-defined"
-                      ? entry.name
-                      : (info?.name ?? entry.id);
-                  return (
-                    <li
-                      key={
-                        entry.kind === "catalog" ? entry.id : `t:${entry.name}`
-                      }
-                      className="flex min-h-14 max-w-full items-center gap-2 rounded-md border border-border-control bg-surface py-1.5 pl-3 pr-1"
-                    >
-                      <group.Icon size={16} aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-sans text-[15px] text-text">
-                          {title}
-                        </span>
-                        <span className="block truncate font-sans text-[13px] text-text-2">
-                          {entry.kind === "user-defined"
-                            ? "Typed name"
-                            : info?.detail || "Catalog"}
-                        </span>
-                      </span>
-                      {group.single && (
-                        <button
-                          type="button"
-                          disabled={!writable}
-                          onClick={() => setOpen(group)}
-                          className="h-9 rounded-md px-2 font-sans text-[13px] font-medium text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
-                        >
-                          Change
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={!writable}
-                        aria-label={`Remove ${title} from ${group.label}`}
-                        onClick={() => void removeEntry(group, entry)}
-                        className="grid size-11 shrink-0 place-items-center rounded-md text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-                {showAdd && (
-                  <li>
-                    <button
-                      type="button"
-                      disabled={!writable}
-                      onClick={() => setOpen(group)}
-                      className={cn(
-                        "flex min-h-14 items-center gap-2 rounded-md border border-dashed border-border-control px-3 font-sans text-[14px] text-text-2",
-                        "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
-                      )}
-                    >
-                      <Plus size={16} aria-hidden="true" />
-                      {group.single
-                        ? `Choose ${group.noun}`
-                        : `Add ${group.noun}`}
-                    </button>
-                  </li>
-                )}
-              </ul>
-            </div>
-          );
-        })}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SlotGroup group={weapon} {...slotProps} />
+        <SlotGroup group={armor} {...slotProps} />
       </div>
+      <SlotGroup group={badges} columns={2} {...slotProps} />
+      <div className="rounded-md border border-border bg-canvas p-3">
+        <SlotGroup group={grastas} columns={2} {...slotProps} />
+      </div>
+      <SlotGroup group={ores} {...slotProps} />
       {message && (
         <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
           {message}
@@ -245,36 +200,144 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
         Catalog data comes from a community wiki and is not checked in the game
         yet.
       </p>
-      {open && (
+      {picking && (
         <SlotPicker
-          key={open.field}
-          group={open}
+          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}`}
+          picking={picking}
           catalog={query}
           {...props}
-          onClose={() => setOpen(null)}
+          onRemoveOld={removeEntry}
+          onClose={() => setPicking(null)}
         />
       )}
     </section>
   );
 }
 
-function SlotPicker<Token>({
+function SlotGroup({
   group,
+  columns,
   build,
+  writable,
+  lookup,
+  onPick,
+  onRemove,
+}: {
+  group: Group;
+  columns?: 2;
+  build: Build | undefined;
+  writable: boolean;
+  lookup: Map<string, Entry>;
+  onPick: (group: Group, replacing?: EquipmentReference) => void;
+  onRemove: (group: Group, entry: EquipmentReference) => void;
+}) {
+  const entries = buildEntries(build, group.field);
+  const empty = Math.max(group.slots - entries.length, 0);
+  // A plain row (ores) always ends with an add button.
+  const trailing = group.slots === 0 ? 1 : 0;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-sans text-[13px] font-medium text-text-2">
+        <group.Icon size={14} aria-hidden />
+        {group.label}
+      </h4>
+      <ul
+        className={cn(
+          "m-0 grid list-none gap-2 p-0",
+          columns === 2 || group.slots === 0 ? "grid-cols-2" : "grid-cols-1",
+        )}
+      >
+        {entries.map((entry, index) => {
+          const info =
+            entry.kind === "catalog"
+              ? lookup.get(`${entry.domain}:${entry.id}`)
+              : undefined;
+          const title =
+            entry.kind === "user-defined"
+              ? entry.name
+              : (info?.name ?? entry.id);
+          return (
+            <li
+              key={entry.kind === "catalog" ? entry.id : `t:${entry.name}`}
+              className="relative"
+            >
+              <button
+                type="button"
+                disabled={!writable}
+                onClick={() => onPick(group, entry)}
+                aria-label={`${group.label} ${index + 1}: ${title}. Change`}
+                className="flex min-h-[76px] w-full flex-col justify-center rounded-md border border-border-control bg-surface py-2 pl-3 pr-10 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
+              >
+                <span className="line-clamp-2 font-serif text-[16px] leading-snug text-text">
+                  {title}
+                </span>
+                <span className="mt-0.5 line-clamp-1 font-sans text-[13px] text-text-2">
+                  {entry.kind === "user-defined"
+                    ? "Typed name"
+                    : info?.detail || "Catalog"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={!writable}
+                aria-label={`Remove ${title} from ${group.label}`}
+                onClick={() => onRemove(group, entry)}
+                className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+        {Array.from({ length: empty + trailing }, (_, index) => (
+          <li key={`empty-${index}`}>
+            <button
+              type="button"
+              disabled={!writable}
+              onClick={() => onPick(group)}
+              aria-label={
+                group.slots
+                  ? `Add ${group.noun}, slot ${entries.length + index + 1}`
+                  : `Add ${group.noun}`
+              }
+              className={cn(
+                "flex min-h-[76px] w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-control text-text-2",
+                "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+              )}
+            >
+              <Plus size={22} aria-hidden="true" />
+              {group.slots === 0 && (
+                <span className="font-sans text-[14px]">Add {group.noun}</span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SlotPicker<Token>({
+  picking,
   catalog,
+  build,
   begin,
   onBuild,
   onBuildCatalog,
+  onRemoveOld,
   onClose,
 }: BuildBoardProps<Token> & {
-  group: Group;
+  picking: Picking;
   catalog: UseQueryResult<EquipmentCatalog>;
+  onRemoveOld: (group: Group, entry: EquipmentReference) => Promise<TeamResult>;
   onClose: () => void;
 }) {
+  const { group, replacing } = picking;
   const domain = domainOf[group.field];
   const [text, setText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
+  const [dropOld, setDropOld] = useState(false);
+  const dropped = useRef(false);
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   // The dialog moves focus to its close button when it opens; take it back for the search field.
@@ -282,56 +345,56 @@ function SlotPicker<Token>({
     const frame = requestAnimationFrame(() => input.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    if (!dropOld || !replacing || dropped.current) return;
+    dropped.current = true;
+    void onRemoveOld(group, replacing).then(onClose);
+    // Runs once per replacement, with the props of the render that follows the saved pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropOld]);
   const data = catalog.data;
   const entries = useMemo(
     () => (data && domain ? describe(data, domain) : []),
     [data, domain],
   );
-  const taken = new Set(
-    buildEntries(build, group.field).flatMap((e) =>
-      e.kind === "catalog" ? [e.id] : [],
-    ),
-  );
   const needle = text.trim().toLowerCase();
-  const results = useMemo(
-    () =>
-      needle
-        ? entries
-            .filter(
-              (entry) =>
-                !taken.has(entry.id) &&
-                entry.name.toLowerCase().includes(needle),
-            )
-            .slice(0, maxResults)
-        : [],
-    // `taken` is rebuilt every render from `build`
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, needle, build],
-  );
+  const results = useMemo(() => {
+    if (!needle) return [];
+    const taken = new Set(
+      buildEntries(build, group.field).flatMap((e) =>
+        e.kind === "catalog" ? [e.id] : [],
+      ),
+    );
+    return entries
+      .filter(
+        (entry) =>
+          !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
+      )
+      .slice(0, maxResults);
+  }, [entries, needle, build, group.field]);
 
-  function finish(result: TeamResult, label: string) {
+  async function finish(result: TeamResult, replaced = false) {
     if (result.status !== "saved" && "message" in result && result.message) {
       setMessage(result.message);
       return;
     }
-    setText("");
-    setMessage(null);
-    if (group.single) onClose();
-    else {
-      setAdded(label);
-      input.current?.focus();
+    // A weapon is replaced by the pick itself. Other fields drop the item the pick stands in for, but only after this
+    // render: the edit above made the snapshot held by an earlier render stale.
+    if (replacing && !group.single && !replaced) {
+      setDropOld(true);
+      return;
     }
+    onClose();
   }
 
   async function pick(entry: Entry) {
     if (!domain || !data) return;
-    finish(
+    await finish(
       await onBuildCatalog(
         group.field,
         { add: { domain, id: entry.id }, catalogVersion: data.version },
         begin(),
       ),
-      entry.name,
     );
   }
 
@@ -340,19 +403,23 @@ function SlotPicker<Token>({
     const name = text.trim();
     if (!name) return;
     const lines = typedLines(build, group.field);
-    finish(
-      await onBuild(
-        group.field,
-        group.single ? name : lines ? `${lines}\n${name}` : name,
-        begin(),
-      ),
-      name,
-    );
+    // A typed name that stands in for another typed name is one edit, so the old line cannot come back.
+    const swap = replacing?.kind === "user-defined" && !group.single;
+    const value =
+      group.single || !lines
+        ? name
+        : swap
+          ? lines
+              .split("\n")
+              .map((line) => (line === replacing.name ? name : line))
+              .join("\n")
+          : `${lines}\n${name}`;
+    await finish(await onBuild(group.field, value, begin()), swap);
   }
 
   return (
     <Dialog
-      title={group.single ? `Choose a ${group.noun}` : `Add ${group.noun}`}
+      title={replacing ? `Change ${group.noun}` : `Choose ${group.noun}`}
       serif={false}
       onClose={onClose}
     >
@@ -387,12 +454,7 @@ function SlotPicker<Token>({
         {!domain && (
           <p className="m-0 font-sans text-[13.5px] text-text-2">
             There is no catalog for {group.label.toLowerCase()} yet. Type the
-            name and press Add.
-          </p>
-        )}
-        {added && (
-          <p role="status" className="m-0 font-sans text-[13.5px] text-text-2">
-            Added {added}. Search for another or close this window.
+            name and press Enter.
           </p>
         )}
         {message && (
