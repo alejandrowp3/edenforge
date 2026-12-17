@@ -222,13 +222,13 @@
       "usage": "Name plate over portrait art"
     },
     "skeleton": {
-      "light": "#E5E9E3",
-      "dark": "#19303C",
+      "light": "#DAE0D9",
+      "dark": "#1C3441",
       "usage": "Skeleton block"
     },
     "skeleton-sheen": {
-      "light": "rgba(255,255,255,0.72)",
-      "dark": "rgba(150,196,204,0.09)",
+      "light": "rgba(255,255,255,0.78)",
+      "dark": "rgba(150,196,204,0.16)",
       "usage": "Light passing over a skeleton plate while it waits"
     },
     "glint": {
