@@ -31,6 +31,20 @@
       ]
     },
     {
+      "id": "hameow",
+      "name": "Hameow",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Hameow"]
+    },
+    {
+      "id": "hazama",
+      "name": "Hazama",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Hazama"]
+    },
+    {
       "id": "hyuga",
       "name": "Hyuga",
       "availability": "released",
@@ -42,7 +56,29 @@
       "name": "Iridian",
       "availability": "released",
       "recruitability": "unknown",
-      "sources": ["https://www.youtube.com/watch?v=XPeu5scmDyM"]
+      "sources": ["https://www.youtube.com/watch?v=XPeu5scmDyM"],
+      "replacedBy": ["iridian-attack", "iridian-defense", "iridian-heal"]
+    },
+    {
+      "id": "iridian-attack",
+      "name": "Iridian (Attack)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Attack)"]
+    },
+    {
+      "id": "iridian-defense",
+      "name": "Iridian (Defense)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Defense)"]
+    },
+    {
+      "id": "iridian-heal",
+      "name": "Iridian (Heal)",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Iridian_(Heal)"]
     },
     {
       "id": "jilya",
@@ -83,6 +119,13 @@
       "style": "Another Style"
     },
     {
+      "id": "kuramaru",
+      "name": "Kuramaru",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Kuramaru"]
+    },
+    {
       "id": "labor-laika",
       "name": "Labor Laika",
       "availability": "released",
@@ -110,6 +153,13 @@
       "ownerObservation": "batch-1"
     },
     {
+      "id": "mare",
+      "name": "Mare",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Mare"]
+    },
+    {
       "id": "minimander",
       "name": "Minimander",
       "availability": "released",
@@ -134,6 +184,13 @@
       "availability": "released",
       "recruitability": "unknown",
       "sources": ["https://www.youtube.com/watch?v=ksok77KFQPA"]
+    },
+    {
+      "id": "pisce",
+      "name": "Pisce",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Pisce"]
     },
     {
       "id": "pyggie",
@@ -176,6 +233,13 @@
       "sources": [
         "https://store.steampowered.com/news/posts/?enddate=1718850872&feed=steam_community_announcements"
       ]
+    },
+    {
+      "id": "thysia",
+      "name": "Thysía",
+      "availability": "released",
+      "recruitability": "unknown",
+      "sources": ["https://anothereden.wiki/w/Thys%C3%ADa"]
     },
     {
       "id": "ukelele",

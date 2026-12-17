@@ -30,7 +30,7 @@ import { formTitle, ownershipText } from "./present";
 import { OwnershipMark } from "./seats";
 import {
   sameSidekick,
-  sidekickCandidates,
+  listedSidekicks,
   sidekickName,
   sidekickStatus,
 } from "./sidekicks";
@@ -371,7 +371,7 @@ export type SidekickConsoleProps = {
   onRemove: () => void;
 };
 
-/** Main/Sub Sidekick: 20 candidate forms (incomplete, unverified) or a team-local reference. */
+/** Main/Sub Sidekick: 28 listed candidate forms (incomplete, unverified) or a team-local reference. */
 export function SidekickConsole({
   position,
   reference,
@@ -386,7 +386,10 @@ export function SidekickConsole({
   const [name, setName] = useState("");
   const [style, setStyle] = useState("");
   const term = search.trim().toLocaleLowerCase("en");
-  const candidates = sidekickCandidates.filter((candidate) =>
+  const listed = listedSidekicks(
+    reference?.kind === "catalog" ? reference.formId : undefined,
+  );
+  const candidates = listed.filter((candidate) =>
     `${candidate.name} ${candidate.style ?? ""}`
       .toLocaleLowerCase("en")
       .includes(term),
@@ -417,7 +420,7 @@ export function SidekickConsole({
           id={`${id}-candidates`}
           className="font-sans text-[13.5px] font-semibold"
         >
-          Sidekicks · {sidekickCandidates.length}
+          Sidekicks · {listed.length}
         </h4>
         <label className="flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <Search size={17} aria-hidden="true" />

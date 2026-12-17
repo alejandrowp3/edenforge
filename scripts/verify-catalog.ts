@@ -78,6 +78,7 @@ const { sidekicks } = z
           recruitability: z.enum(["unknown", "available", "ended"]),
           sources,
           ownerObservation: z.literal("batch-1").optional(),
+          replacedBy: z.array(stableId).min(1).optional(),
         }),
       )
       .min(1),
@@ -105,6 +106,8 @@ for (const form of sidekicks) {
       form.identityId,
     );
   }
+  for (const id of form.replacedBy ?? [])
+    assert.ok(sidekickById.has(id), `replacedBy ${id} is not a Sidekick`);
   if (form.availability === "historical")
     assert.notEqual(form.recruitability, "available");
 }

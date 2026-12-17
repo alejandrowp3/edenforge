@@ -19,6 +19,8 @@ import {
 } from "../src/features/team-builder/picks.ts";
 import {
   classifySidekickPick,
+  listedSidekicks,
+  sidekickById,
   sidekickCandidates,
   sidekickIds,
   sidekickName,
@@ -176,8 +178,19 @@ test("inverse edits restore intent-bound positions and refuse a changed team", (
 });
 
 test("Sidekick candidates stay candidates and the two positions follow the approved rules", () => {
-  assert.equal(sidekickCandidates.length, 20);
-  assert.equal(sidekickIds.size, 20);
+  assert.equal(sidekickCandidates.length, 29);
+  assert.equal(sidekickIds.size, 29);
+  // The old Iridian entry still resolves for saved teams, but pickers offer the three variants instead.
+  assert.equal(listedSidekicks().length, 28);
+  assert.ok(!listedSidekicks().some((candidate) => candidate.id === "iridian"));
+  assert.ok(
+    listedSidekicks("iridian").some((candidate) => candidate.id === "iridian"),
+  );
+  assert.deepEqual(sidekickById.get("iridian")?.replacedBy, [
+    "iridian-attack",
+    "iridian-defense",
+    "iridian-heal",
+  ]);
   assert.equal(
     sidekickStatus({ kind: "catalog", formId: "choco" }),
     "Historical",

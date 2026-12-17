@@ -22,7 +22,7 @@ import {
 import { positionLabels, sidekickLabels } from "../../team-builder/picks";
 import {
   sidekickById,
-  sidekickCandidates,
+  listedSidekicks,
   sidekickName,
 } from "../../team-builder/sidekicks";
 import { newStrategyCommandId } from "../api";
@@ -1537,7 +1537,9 @@ function SidekickSelect({
           // A reference this build cannot list (user-defined or retired) is kept as it is, never replaced.
           <option value="kept">{sidekickName(value)} (kept)</option>
         )}
-        {sidekickCandidates.map((candidate) => (
+        {listedSidekicks(
+          value?.kind === "catalog" ? value.formId : undefined,
+        ).map((candidate) => (
           <option key={candidate.id} value={`catalog:${candidate.id}`}>
             {candidate.style
               ? `${candidate.name} · ${candidate.style}`
