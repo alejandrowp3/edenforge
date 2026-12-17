@@ -13,7 +13,15 @@ import {
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
-import { BookOpen, Check, CircleHelp, Hourglass, Lock } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  CircleHelp,
+  Hourglass,
+  Lock,
+  Search,
+  X,
+} from "lucide-react";
 import { Symbol } from "../../components/brand/brand";
 import { PortraitArt } from "../../components/codex/portrait";
 import {
@@ -35,6 +43,8 @@ import type { RenderBuilder } from "./contribution-handoff";
 import { limits } from "./limits";
 import {
   buildCollectionTiles,
+  filterTiles,
+  searchFrom,
   disclosureLegend,
   tileStep,
   type CollectionTile,
@@ -487,11 +497,16 @@ function Collection({
 }) {
   const headingId = useId();
   const [shown, setShown] = useState(tileStep);
+  const [search, setSearch] = useState("");
   const tiles = useMemo(
     () => (catalog ? buildCollectionTiles(request.snapshot, catalog) : null),
     [request.snapshot, catalog],
   );
   const count = request.snapshot.forms.length;
+  const visible = useMemo(
+    () => (tiles ? filterTiles(tiles, search) : null),
+    [tiles, search],
+  );
   return (
     <Section id={headingId} title={`Characters shared with you · ${count}`}>
       <Legend items={disclosureLegend(request.snapshot)} />
@@ -516,21 +531,62 @@ function Collection({
         </p>
       ) : (
         <>
+          {count >= searchFrom && (
+            <label
+              data-target-ok
+              className="flex h-11 max-w-[420px] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
+            >
+              <Search size={18} aria-hidden="true" className="shrink-0" />
+              <input
+                type="search"
+                aria-label="Search the shared characters"
+                placeholder="Search by name, style or alias"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setShown(tileStep);
+                }}
+                className="h-full min-w-0 flex-1 rounded-sm border-0 bg-transparent font-sans text-[15px] text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch("")}
+                  className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+          )}
+          {visible && search.trim() && (
+            <p role="status" className="font-sans text-[13px] text-text-3">
+              {visible.length} of {tiles.length} match
+            </p>
+          )}
+          {visible && visible.length === 0 && (
+            <p className="rounded-md border border-dashed border-border-control p-4 text-center font-sans text-[14px] text-text-2">
+              No shared character matches. A form that isn’t listed says
+              nothing about whether the requester owns it.
+            </p>
+          )}
           <ul
             aria-label="Shared characters"
             className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
           >
-            {tiles.slice(0, shown).map((tile) => (
+            {(visible ?? tiles).slice(0, shown).map((tile) => (
               <Tile key={tile.formId} tile={tile} />
             ))}
           </ul>
-          {shown < tiles.length && (
+          {shown < (visible ?? tiles).length && (
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={() => setShown((n) => n + tileStep)}>
                 Show more characters
               </Button>
               <span role="status" className="font-sans text-[13px] text-text-3">
-                Showing {Math.min(shown, tiles.length)} of {tiles.length}
+                Showing {Math.min(shown, (visible ?? tiles).length)} of{" "}
+                {(visible ?? tiles).length}
               </span>
             </div>
           )}
@@ -649,7 +705,7 @@ function OpenView({
             ? "Your session ended. Sign in again to propose a team."
             : session.state === "offline" || session.state === "unavailable"
               ? "We couldn’t check your account. You can still read this request."
-              : "Sign in to propose a team. Your proposal is private to the requester.";
+              : "Browse the collection, then sign in to propose a team. It’s free, and nothing is sent until you choose to. Your proposal is private to the requester.";
 
   return (
     <Page state="open" action>
