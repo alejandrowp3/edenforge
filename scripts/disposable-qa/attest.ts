@@ -23,7 +23,9 @@ export async function verifyDisposableQaTarget(env: Env, harness: Harness) {
     : evaluateTarget(env, harness);
   // Without the stand-in the real Neon driver would try to reach the placeholder host over the network.
   if (disposable && !("edenforgeLocalDriver" in globalThis))
-    throw new Error("The disposable PostgreSQL mode needs the test driver (tests/local/register.mjs).");
+    throw new Error(
+      "The disposable PostgreSQL mode needs the test driver (tests/local/register.mjs).",
+    );
   const pool = new Pool({ connectionString: owner.href });
   try {
     const { rows } = await pool.query(
