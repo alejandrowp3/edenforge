@@ -290,22 +290,6 @@ export function AwakenButton({
   );
 }
 
-/** Well shown when the catalog does not list Stellar Awakening for a form. */
-export function NoSa({ unverified = false }: { unverified?: boolean }) {
-  return (
-    <span
-      title={
-        unverified
-          ? "Stellar Awakening is not listed for this form yet"
-          : "This form has no Stellar Awakening"
-      }
-      className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm bg-secondary font-sans text-[13px] font-medium text-text-3 lg:h-[38px]"
-    >
-      {unverified ? "SA not listed" : "No SA"}
-    </span>
-  );
-}
-
 /** Catalog ranks observed in the game data, distinct from the rank the player recorded. */
 export function RarityStars({
   observed,
