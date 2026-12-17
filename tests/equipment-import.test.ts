@@ -336,3 +336,59 @@ test("Manifest and True Manifest levels are carried when above zero, omitted oth
   assert.equal(records[1].manifestLevel, 2);
   assert.equal(records[2].trueManifestLevel, 1);
 });
+
+// --- Armor (synthetic rows shaped like the Cargo `Armor` columns) ---
+import { importArmor } from "../scripts/equipment-import-armor.ts";
+
+const armor = (patch: Record<string, unknown> = {}) => ({
+  _pageName: "Test Ring",
+  Type: "Ring",
+  Name: "Test Ring",
+  Level: 60,
+  Def: 142,
+  MDef: 175,
+  Obtain: "Prose that must not be copied",
+  Git: 94050,
+  Unreleased: 0,
+  ...patch,
+});
+
+test("an armor row becomes a reported record with facts only", () => {
+  const { records, unmapped } = importArmor([armor()], options);
+  assert.deepEqual(records[0], {
+    id: "test-ring",
+    name: "Test Ring",
+    verification: "reported",
+    evidence: [
+      {
+        kind: "community",
+        url: "https://anothereden.wiki/w/Test_Ring",
+        observedOn: "2026-12-17",
+      },
+    ],
+    armorType: "ring",
+    def: 142,
+    mdef: 175,
+    released: true,
+  });
+  assert.deepEqual(unmapped, ["Git", "Level", "Obtain"]);
+});
+
+test("armor: bangle and necklace map, unknown types are flagged, repeats merge, clashes are left out", () => {
+  const { records, flags } = importArmor(
+    [
+      armor({ Type: "Bangle", Name: "A" }),
+      armor({ Type: "Crown", Name: "B" }),
+      armor({ Type: "Bangle", Name: "A" }),
+    ],
+    options,
+  );
+  assert.equal(records.length, 2);
+  assert.equal(records[0].armorType, "bangle");
+  assert.equal("armorType" in records[1], false);
+  assert.ok(flags.some((text) => /"crown"/.test(text)));
+  assert.ok(flags.some((text) => /1 rows repeated/.test(text)));
+  const clash = importArmor([armor(), armor({ Def: 1 })], options);
+  assert.equal(clash.records.length, 0);
+  assert.equal(clash.skipped.length, 1);
+});

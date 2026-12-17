@@ -7,9 +7,10 @@ import {
   reportText,
   rowsOf,
 } from "./equipment-import-lib.ts";
+import { importArmor } from "./equipment-import-armor.ts";
 import { importWeapons } from "./equipment-import-weapons.ts";
 
-// Usage: node scripts/equipment-import.ts grastas|weapons <export.json> --game-version 3.18.0 [--date 2026-12-17]
+// Usage: node scripts/equipment-import.ts grastas|weapons|armor <export.json> --game-version 3.18.0 [--date 2026-12-17]
 // Reads a file the owner downloaded. It never makes a network request. Output goes to research/equipment/, which is
 // ignored by Git, so unreviewed wiki-derived data cannot reach a commit or a public build by accident.
 const [domain, file, ...rest] = process.argv.slice(2);
@@ -23,9 +24,9 @@ const option = (name: string) => {
 };
 
 try {
-  if ((domain !== "grastas" && domain !== "weapons") || !file)
+  if (!["grastas", "weapons", "armor"].includes(domain ?? "") || !file)
     throw new Error(
-      "Usage: node scripts/equipment-import.ts grastas|weapons <export.json> --game-version <version> [--date YYYY-MM-DD]",
+      "Usage: node scripts/equipment-import.ts grastas|weapons|armor <export.json> --game-version <version> [--date YYYY-MM-DD]",
     );
   const gameVersion = option("--game-version");
   if (!gameVersion)
@@ -40,7 +41,9 @@ try {
   const result =
     domain === "weapons"
       ? importWeapons(rows, { observedOn: date })
-      : importGrastas(rows, { observedOn: date });
+      : domain === "armor"
+        ? importArmor(rows, { observedOn: date })
+        : importGrastas(rows, { observedOn: date });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
     version: `import-${domain}-${date.replaceAll("-", "")}`,
@@ -50,7 +53,7 @@ try {
     grastas: domain === "grastas" ? result.records : [],
     ores: [],
     weapons: domain === "weapons" ? result.records : [],
-    armor: [],
+    armor: domain === "armor" ? result.records : [],
     badges: [],
   });
   const out = resolve(import.meta.dirname, "..", "research", "equipment");
@@ -61,7 +64,11 @@ try {
   );
   await writeFile(
     join(out, `${domain}.report.md`),
-    reportText(result, rows.length, domain === "weapons" ? "Weapon" : "Grasta"),
+    reportText(
+      result,
+      rows.length,
+      domain === "weapons" ? "Weapon" : domain === "armor" ? "Armor" : "Grasta",
+    ),
   );
   console.log(
     `${result.records.length} candidates, ${result.skipped.length} skipped, ${result.flags.length} flags. Written to research/equipment/.`,
