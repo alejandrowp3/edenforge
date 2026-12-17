@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "version": "pilot-empty",
+  "scope": "pilot",
+  "reviewedThrough": "3.18.0",
+  "reviewDate": "2026-12-16",
+  "grastas": [],
+  "ores": [],
+  "weapons": [],
+  "armor": [],
+  "badges": []
+}

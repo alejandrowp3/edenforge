@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ownerReddit,
-  ownerRedditUrl,
-} from "../../../features/policy/contact";
+import { ownerReddit, ownerRedditUrl } from "../../../features/policy/contact";
 import {
   communitySources,
   creditFacts,
@@ -76,14 +73,17 @@ export default function CreditsPage() {
         </ul>
       </PolicySection>
 
-      <PolicySection id="accuracy" title="What the catalog lists and what has been checked">
+      <PolicySection
+        id="accuracy"
+        title="What the catalog lists and what has been checked"
+      >
         <ul>
           <li>
             <strong>Stellar Awakening:</strong> the catalog lists{" "}
-            {facts.stellarOffered} Stellar-eligible forms.{" "}
-            {facts.stellarQuoted} of them have an official announcement quoted in
-            the current evidence records. The other entries come from earlier
-            catalog work and have not been individually reverified.
+            {facts.stellarOffered} Stellar-eligible forms. {facts.stellarQuoted}{" "}
+            of them have an official announcement quoted in the current evidence
+            records. The other entries come from earlier catalog work and have
+            not been individually reverified.
           </li>
           <li>
             For {facts.stellarUnknown} forms, no eligibility is{" "}
@@ -116,12 +116,12 @@ export default function CreditsPage() {
           <a href="https://anothereden.wiki/" rel="noreferrer">
             Another Eden Wiki
           </a>
-          , written by its community contributors, was consulted during
-          research to find discrepancies in the catalog, including by
-          assistant-driven reading and queries. Automated and assistant-driven
-          access has been suspended pending clarification of what the wiki
-          allows. EdenForge claims no permission or endorsement from the wiki,
-          and no data licence has been agreed.
+          , written by its community contributors, was consulted during research
+          to find discrepancies in the catalog, including by assistant-driven
+          reading and queries. Automated and assistant-driven access has been
+          suspended pending clarification of what the wiki allows. EdenForge
+          claims no permission or endorsement from the wiki, and no data licence
+          has been agreed.
         </p>
         <p>
           AI assistants helped build EdenForge and gather research. What an AI
@@ -138,11 +138,24 @@ export default function CreditsPage() {
           </a>
           .{" "}
           <strong>
-            Permission to redistribute them has not been obtained from the rights
-            holders.
+            Permission to redistribute them has not been obtained from the
+            rights holders.
           </strong>{" "}
           A rights holder who wants material removed can{" "}
           <Link href="/contact">get in touch</Link>.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="rights" title="Rights holders and removal requests">
+        <p>
+          EdenForge is a non-commercial fan project and does not claim ownership
+          of anything from the game or from the sources above. This covers
+          names, descriptions, numbers, tables and images, including any
+          equipment, Grasta or weapon information added later. If you own or
+          administer material that appears here and you want it credited
+          differently, changed or removed, <Link href="/contact">tell us</Link>.
+          We will review it and act promptly, and we would rather hear it from
+          you first.
         </p>
       </PolicySection>
 
@@ -154,7 +167,8 @@ export default function CreditsPage() {
           </a>
           ), with a link to where the correct information can be seen.
           Corrections are checked against a source before the catalog changes.
-          Other ways to write are on the <Link href="/contact">Contact page</Link>.
+          Other ways to write are on the{" "}
+          <Link href="/contact">Contact page</Link>.
         </p>
       </PolicySection>
 
