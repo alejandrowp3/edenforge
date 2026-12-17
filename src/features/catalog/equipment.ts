@@ -197,6 +197,7 @@ export type Evidence = z.infer<typeof evidenceSchema>;
 export type Grasta = z.infer<typeof grastaSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Armor = z.infer<typeof armorSchema>;
+export type Ore = z.infer<typeof oreSchema>;
 export type EquipmentCatalog = z.infer<typeof equipmentSchema>;
 
 /** Cross-catalog references that the schema cannot see. Returns a message for each dangling one. */

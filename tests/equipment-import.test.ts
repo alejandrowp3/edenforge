@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { equipmentSchema } from "../src/features/catalog/equipment.ts";
+import { importOres } from "../scripts/equipment-import-ores.ts";
 import { formResolver } from "../scripts/equipment-import-forms.ts";
 import {
   importGrastas,
@@ -499,5 +500,63 @@ test("the form resolver also finds a form by its alias and honors explicit overr
   assert.match(
     formResolver(forms)("Nekoko").reason ?? "",
     /not in the character/,
+  );
+});
+
+test("the ore import keeps names only, tells + and - apart, and leaves out what is not equipped", () => {
+  const ore = (patch: Record<string, unknown> = {}) => ({
+    _pageName: "Sample Ore",
+    Id: null,
+    Image: "x.png",
+    Type: "Grasta Upgrade Item",
+    Name: "Sample Ore",
+    Description: "Some wiki prose that must not be copied",
+    Class: null,
+    Obtain: ["Somewhere"],
+    ...patch,
+  });
+  const result = importOres(
+    [
+      ore(),
+      ore({ _pageName: "Plus Ore+", Name: "Plus Ore+" }),
+      ore({ _pageName: "Plus Ore-", Name: "Plus Ore-" }),
+      ore({ _pageName: "Bull&#039;s Eye Ore", Name: "Bull&#039;s Eye Ore" }),
+      ore({ _pageName: "Reversion Ore", Name: "Reversion Ore" }),
+      ore({ _pageName: "Sample Ore", Name: "Sample Ore" }),
+      ore({ _pageName: "Grasta Attack", Name: "Power", Type: "Grasta Attack" }),
+      ore({ _pageName: "Nameless", Name: "" }),
+    ],
+    { observedOn: "2026-12-17" },
+  );
+  assert.deepEqual(
+    result.records.map((record) => record.id),
+    ["sample-ore", "plus-ore-plus", "plus-ore-minus", "bull-s-eye-ore"],
+  );
+  assert.equal(result.records[3].name, "Bull's Eye Ore");
+  for (const record of result.records) {
+    assert.equal(record.verification, "reported");
+    assert.equal("effect" in record, false);
+    assert.match(
+      record.evidence[0]!.url ?? "",
+      /^https:\/\/anothereden\.wiki\/w\//,
+    );
+  }
+  assert.equal(result.skipped.length, 4);
+  assert.match(result.skipped.map((s) => s.reason).join("|"), /Reversion Ore/);
+  assert.match(result.skipped.map((s) => s.reason).join("|"), /repeats row 1/);
+  assert.deepEqual(result.unmapped, []);
+  assert.doesNotThrow(() =>
+    equipmentSchema.parse({
+      schemaVersion: 1,
+      version: "t",
+      scope: "local",
+      reviewedThrough: "unknown",
+      reviewDate: "2026-12-17",
+      grastas: [],
+      ores: result.records,
+      weapons: [],
+      armor: [],
+      badges: [],
+    }),
   );
 });
