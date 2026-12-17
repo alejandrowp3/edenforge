@@ -52,8 +52,6 @@ export function importWeapons(
       ),
     ].sort(),
   };
-  const seen = new Map<string, { content: string; row: number }>();
-  const clashing = new Set<string>();
   const built: { row: number; record: Weapon }[] = [];
   let merged = 0;
   const badTypes = new Map<string, number>();
@@ -109,27 +107,40 @@ export function importWeapons(
         row: at,
         reason: parsed.error.issues[0]?.message ?? "Does not fit the schema.",
       });
-    const content = JSON.stringify(parsed.data);
-    const earlier = seen.get(id);
-    if (!earlier) {
-      seen.set(id, { content, row: at });
-      built.push({ row: at, record: parsed.data });
-    } else if (earlier.content === content) merged += 1;
-    else {
-      clashing.add(id);
-      result.skipped.push({
-        row: at,
-        reason: `ID ${id} is shared with different content in row ${earlier.row}.`,
-      });
-    }
+    built.push({ row: at, record: parsed.data });
   });
+
+  // The wiki's game ID is not unique: a Reforged version, an "II" upgrade or a sibling weapon can reuse it. Identical
+  // rows merge. Distinct weapons that share an ID get the name in the ID, so each stays separate and stable.
+  const byId = new Map<string, typeof built>();
   for (const entry of built)
-    if (clashing.has(entry.record.id))
-      result.skipped.push({
-        row: entry.row,
-        reason: `ID ${entry.record.id} is shared with different content; all rows with it were left out for you to resolve.`,
-      });
-    else result.records.push(entry.record);
+    byId.set(entry.record.id, [...(byId.get(entry.record.id) ?? []), entry]);
+  const ids = new Set<string>();
+  for (const [base, group] of byId) {
+    const distinct = new Map<string, (typeof built)[number]>();
+    for (const entry of group) {
+      const key = JSON.stringify(entry.record);
+      if (distinct.has(key)) merged += 1;
+      else distinct.set(key, entry);
+    }
+    for (const entry of distinct.values()) {
+      const id =
+        distinct.size === 1
+          ? base
+          : `${base}-${slug(entry.record.name)}`
+              .slice(0, 80)
+              .replace(/-+$/, "");
+      if (ids.has(id)) {
+        result.skipped.push({
+          row: entry.row,
+          reason: `ID ${id} came out twice after names were added; left out for you to resolve.`,
+        });
+        continue;
+      }
+      ids.add(id);
+      result.records.push({ ...entry.record, id });
+    }
+  }
   if (merged)
     result.flags.push(
       `${merged} rows repeated an earlier row exactly and were merged.`,

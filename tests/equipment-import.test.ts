@@ -311,6 +311,22 @@ test("empty stats stay unknown, repeats merge, clashes are left out", () => {
   assert.equal("atk" in empty, false);
   assert.equal(importWeapons([weapon(), weapon()], options).records.length, 1);
   const clash = importWeapons([weapon(), weapon({ Atk: 1 })], options);
-  assert.equal(clash.records.length, 0);
-  assert.equal(clash.skipped.length, 2);
+  assert.equal(clash.records.length, 1);
+  assert.equal(clash.skipped.length, 1);
+});
+
+test("weapons that share a game ID are told apart by name; the unique ones keep the bare ID", () => {
+  const { records, skipped } = importWeapons(
+    [
+      weapon(),
+      weapon({ Name: "Test Blade (Reforged)", Atk: 200 }),
+      weapon({ Id: "5", Name: "Solo", Atk: 1 }),
+    ],
+    options,
+  );
+  assert.equal(skipped.length, 0);
+  assert.deepEqual(
+    records.map((r) => r.id),
+    ["100000001-test-blade", "100000001-test-blade-reforged", "5"],
+  );
 });
