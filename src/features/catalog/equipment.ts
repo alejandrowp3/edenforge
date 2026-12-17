@@ -106,6 +106,10 @@ export const weaponSchema = z.strictObject({
   formId: stableId.optional(),
   /** The Manifest level this weapon is. Omitted for a regular weapon whose level is unknown. */
   manifest: stableId.optional(),
+  /** The Manifest level this weapon can reach (1 or 2). Omitted when unknown or when it has none. */
+  manifestLevel: z.number().int().min(1).max(3).optional(),
+  /** The True Manifest level this weapon can reach. Omitted when unknown or when it has none. */
+  trueManifestLevel: z.number().int().min(1).max(3).optional(),
   /** Whether Weapon Tempering applies to this weapon. */
   tempering: z.boolean().optional(),
   atk: z.number().int().min(0).max(99999).optional(),

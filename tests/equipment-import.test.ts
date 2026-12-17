@@ -283,14 +283,7 @@ test("a weapon row becomes a reported record keyed by the game's ID", () => {
     matk: 19,
     released: true,
   });
-  for (const left of [
-    "Obtain",
-    "MLevel",
-    "TLevel",
-    "mTrueUnreleased",
-    "Level",
-    "Git",
-  ])
+  for (const left of ["Obtain", "mTrueUnreleased", "Level", "Git", "MDates"])
     assert.ok(unmapped.includes(left), left);
   assert.ok(!JSON.stringify(records).includes("prose"));
 });
@@ -327,4 +320,19 @@ test("weapon IDs carry the name, so a sibling appearing later renames nothing", 
     ["100000001-test-blade", "100000001-test-blade-reforged"],
   );
   assert.ok(both.flags.some((text) => /1 game IDs are shared/.test(text)));
+});
+
+test("Manifest and True Manifest levels are carried when above zero, omitted otherwise", () => {
+  const records = importWeapons(
+    [
+      weapon({ Id: "1", Name: "None", MLevel: 0, TLevel: null }),
+      weapon({ Id: "2", Name: "Manifest", MLevel: 2, TLevel: null }),
+      weapon({ Id: "3", Name: "True", MLevel: 0, TLevel: 1 }),
+    ],
+    options,
+  ).records;
+  assert.equal("manifestLevel" in records[0], false);
+  assert.equal("trueManifestLevel" in records[0], false);
+  assert.equal(records[1].manifestLevel, 2);
+  assert.equal(records[2].trueManifestLevel, 1);
 });

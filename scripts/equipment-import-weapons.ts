@@ -15,10 +15,10 @@ import {
 
 // Turns an export of the wiki's Cargo `Weapons` table into candidate records. Offline, like the Grasta importer.
 //
-// Kept: the game's weapon ID, name, weapon type, ATK, MATK, and whether it is unreleased. Left out on purpose:
-// Obtain (prose), Level, Git (meaning not established), and the Manifest and True Manifest columns (MLevel, MDates,
-// TLevel, TDates, mTrueUnreleased). Which form a Manifest weapon belongs to, and what each level means, is a claim the
-// owner confirms in the game before it is modeled. Everything is `reported`; nothing is `verified`.
+// Kept: the game's weapon ID, name, weapon type, ATK, MATK, and whether it is unreleased. Also kept: the Manifest level (MLevel) and True
+// Manifest level (TLevel), as the owner confirmed their meaning. Left out on purpose: Obtain (prose), Level, Git (meaning
+// not established), the Manifest dates, and mTrueUnreleased. Which character form a Manifest weapon belongs to is not in
+// this table, so no weapon is marked as belonging to a form. Everything is `reported`; nothing is `verified`.
 
 const mapped = new Set([
   "_pageName",
@@ -29,6 +29,8 @@ const mapped = new Set([
   "Atk",
   "MAtk",
   "Unreleased",
+  "MLevel",
+  "TLevel",
 ]);
 const synonyms: Record<string, (typeof weapons)[number]> = {
   axe: "ax",
@@ -87,6 +89,10 @@ export function importWeapons(
         result.flags.push(
           `Row ${at}: ${column} is not a whole number and was left out.`,
         );
+    // The owner confirmed MLevel is the Manifest level and TLevel the True Manifest level. 0 or empty means none is
+    // recorded, so it is left out rather than claimed. Which character form the weapon belongs to is not in this table.
+    const manifestLevel = whole(row.MLevel);
+    const trueManifestLevel = whole(row.TLevel);
     const unreleased = flag(row.Unreleased, "Unreleased", at, result.flags);
     const page = plain(row._pageName ?? row.Page).text;
     const url = page
@@ -100,6 +106,10 @@ export function importWeapons(
       ...(weaponType ? { weaponType } : {}),
       ...(atk === undefined ? {} : { atk }),
       ...(matk === undefined ? {} : { matk }),
+      ...(manifestLevel && manifestLevel > 0 ? { manifestLevel } : {}),
+      ...(trueManifestLevel && trueManifestLevel > 0
+        ? { trueManifestLevel }
+        : {}),
       ...(unreleased === undefined ? {} : { released: !unreleased }),
     });
     if (!parsed.success)
