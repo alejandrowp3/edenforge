@@ -406,6 +406,10 @@ export function NewRequestDialog({
 
             <div className="flex flex-col gap-2">
               <FieldLabel>What you share</FieldLabel>
+              <p className="font-sans text-[13px] text-text-3">
+                Awakening and Rarity are shared unless you turn them off. Points
+                are not shared unless you turn them on.
+              </p>
               <DisclosureSwitch
                 checked={disclosure.stellar}
                 onChange={(next) => {
@@ -478,7 +482,7 @@ export function NewRequestDialog({
               loading={busy}
               onClick={() => void runPreview("review")}
             >
-              Review the snapshot
+              Review before publishing
             </Button>
           </SheetFooter>
         </>

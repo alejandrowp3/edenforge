@@ -275,7 +275,7 @@ for (const [width, theme] of [
   await dialog.getByRole("button", { name: "Back to the request" }).click();
 
   // Explicit review, then confirmation.
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
   await shot(page, `new-request-review-${width}-${theme}`);
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
@@ -413,7 +413,7 @@ const workflows = {
     await dialog
       .getByLabel("What is going wrong?")
       .fill("The answer to my confirmation never arrives.");
-    await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+    await dialog.getByRole("button", { name: "Review before publishing" }).click();
     await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
     return { dialog, confirm: "Confirm and publish" };
   },
@@ -548,7 +548,7 @@ for (const kind of ["create", "edit", "replace", "delete", "refresh"]) {
   // Changed input must not inherit an identity whose outcome is unknown.
   await dialog.getByRole("button", { name: "Back to the request" }).click();
   await dialog.getByLabel("Challenge").fill("A different challenge entirely");
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("button", { name: /Retry the same attempt|Confirm and publish/ }).click();
   await dialog.getByText(/has not been accounted for yet/i).waitFor({ timeout: 10_000 });
   check(
@@ -694,7 +694,7 @@ for (const moment of ["preview", "confirmation", "link"]) {
     await dialog.getByLabel("Challenge").fill("Switched mid-preview");
     await dialog.getByLabel("What is going wrong?").fill("The account changes.");
     await labCall(page, "hold", 800);
-    await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+    await dialog.getByRole("button", { name: "Review before publishing" }).click();
   } else if (moment === "confirmation") {
     const started = await workflows.create(page);
     await labCall(page, "hold", 800);
@@ -1420,7 +1420,7 @@ const startRequest = async (page) => {
 };
 const toLinkReady = async (page) => {
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
   await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
   return dialog;
@@ -1747,7 +1747,7 @@ for (const [width, theme] of [
     large: true,
   });
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
   await dialog.getByRole("searchbox", { name: "Search shared forms" }).fill("retired");
   await dialog.getByText("6 of 327 shared forms match").waitFor();
@@ -1888,7 +1888,7 @@ for (const [width, theme] of [
   await shot(page, "inspector-recovered-390-light");
 
   await dialog.getByRole("button", { name: "Back to the request" }).click();
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
   await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
@@ -2064,7 +2064,7 @@ for (const [width, theme] of [
     await dialog.getByLabel("Paste a YouTube link").isVisible(),
     "reduced motion: the video section still expands",
   );
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
   await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
   await dialog.getByRole("button", { name: "Copy link" }).click();

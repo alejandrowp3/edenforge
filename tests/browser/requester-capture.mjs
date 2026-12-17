@@ -206,7 +206,7 @@ for (const [width, theme] of [
     query: "scenario=workspace",
   });
   const dialog = await startRequest(page);
-  await dialog.getByRole("button", { name: "Review the snapshot" }).click();
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
   await dialog.getByRole("button", { name: "Confirm and publish" }).click();
   await dialog.getByRole("heading", { name: "Link ready" }).waitFor();
   await shot(page, `link-ready-${width}-${theme}`);
