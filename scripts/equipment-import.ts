@@ -7,7 +7,7 @@ import {
   reportText,
   rowsOf,
 } from "./equipment-import-lib.ts";
-import { formResolver } from "./equipment-import-forms.ts";
+import { formResolver, wikiNameOverrides } from "./equipment-import-forms.ts";
 import { importArmor } from "./equipment-import-armor.ts";
 import { importWeapons } from "./equipment-import-weapons.ts";
 
@@ -33,9 +33,9 @@ async function charactersResolver() {
     "characters.v1.json",
   );
   const { forms } = JSON.parse(await readFile(file, "utf8")) as {
-    forms: { id: string; name: string; style: string }[];
+    forms: { id: string; name: string; alias?: string; style: string }[];
   };
-  return formResolver(forms);
+  return formResolver(forms, wikiNameOverrides);
 }
 
 try {

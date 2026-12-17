@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "sha256-56574c1ce4423c02",
+  "version": "sha256-591f369ef42375f0",
   "scope": "demo",
   "provenance": [
     "https://en.another-eden.jp/",
@@ -6898,6 +6898,7 @@
       "style": "NS",
       "elements": ["none"],
       "weapon": "staff",
+      "armor": "ring",
       "personalities": [],
       "rarities": [3, 4]
     },
@@ -6931,6 +6932,7 @@
       "style": "AS",
       "elements": ["water"],
       "weapon": "ax",
+      "armor": "necklace",
       "personalities": [],
       "rarities": [5]
     },
@@ -6963,6 +6965,7 @@
       "style": "NS",
       "elements": ["shade"],
       "weapon": "sword",
+      "armor": "bangle",
       "personalities": []
     },
     {
@@ -6973,6 +6976,7 @@
       "style": "NS",
       "elements": ["none"],
       "weapon": "sword",
+      "armor": "bangle",
       "personalities": []
     },
     {
@@ -6983,6 +6987,7 @@
       "style": "NS",
       "elements": ["fire"],
       "weapon": "sword",
+      "armor": "bangle",
       "personalities": []
     },
     {
@@ -6993,6 +6998,7 @@
       "style": "NS",
       "elements": ["fire"],
       "weapon": "staff",
+      "armor": "ring",
       "lightShadow": "shadow",
       "personalities": [],
       "stellar": true
