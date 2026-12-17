@@ -163,3 +163,30 @@ Metadata `release=recovery-p0`, `source=git-archive-87c32ef`, `commitSha`, `tree
 - **After promotion:** `edenforge.vercel.app` → `dpl_GnToxJBdiAyTZxNj4L8UNQ9FfVMQ`; `ops/release-gate.mjs post` passed; the smoke at 1440 light 27/27; no runtime error logs.
 - **Not verified on Production:** real Google sign-in and Cloud paths (unchanged server code; covered by the CI database suites); Safari, Firefox, real touch, Offline, real GPU.
 - **Known limitations:** FCP/LCP inconclusive in the lab; a residual ~60–70 ms long task when the Astrolabe closes; after a double click with reduced motion, Escape does not close the Astrolabe until it is focused; no pending-navigation feedback on slow CPUs; art refinement pending.
+
+## Production release record: Navigation optimizations N1-B/C/D (2026-12-16)
+
+**Released:** `3527b091ab87a726b3018ee307129c958053eb50` (merge of PR 74, tree `ec27c688a29da49fd014f5925d3fefd41de8124c`, equal to the tree of the PR head `5dbda4f`), as deployment `dpl_25UF2tDN3L1UAkdxr2sxD1L8aHTN`, promoted without rebuilding. Previous deployment and rollback target: `dpl_GnToxJBdiAyTZxNj4L8UNQ9FfVMQ` (READY). No migration, seed, database, Blob, firewall, project setting or project variable was changed.
+
+**Scope.** Three independent changes, kept as separate commits: N1-B, a pending-navigation indicator on the AppShell links (`useLinkStatus`, a 2 px line with the existing `focus` token and an sr-only status); N1-C, `prefetch={false}` on the two links back to Collection in the policy layout, so reading Privacy, Credits or Guidelines no longer downloads the player shell before a click; N1-D, alphabet (A–Z) navigation that does not re-render Collection, plus the R1 fixes (wheel, touch, scrollbar and navigation keys stop a jump; the active letter at the end of the list follows the real position; a jump never lands on a stale target after a search, filter, view, density or navigation change). N1-A (deferring Collection) is not included and stays deferred to the AppShell lifecycle work.
+
+**Integration.** PR 74 CI: 22/22 checks. Local `--no-ff` merge with the noreply author and committer. The Git Production build of the merge was cancelled by the Ignored Build Step, as designed.
+
+**Build.** Uploaded from `git archive` of the merge SHA with `.vercelignore` and the 46 files it excludes removed (590 files, `public/data/characters.v1.json` kept; the same 46 files as the previous release), using the mandatory overrides:
+
+```
+vercel deploy --prod --skip-domain \
+  --build-env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --env EDENFORGE_STRATEGY_REQUESTS_DEVELOPMENT=1 \
+  --build-env EDENFORGE_REQUEST_CSP=enforce
+```
+
+Metadata `release=n1-navigation`, `source=git-archive-3527b09`, `commitSha`, `tree`.
+
+### Verification
+
+- **Before merging** (local production build of the integrated candidate, synthetic Guest data, local portraits, CSP enforce, nothing sent to Blob or Production): typecheck, lint (0 errors; 2 existing warnings), `pnpm test` 463/463, standard build; the A–Z desktop-grid group 21/21; N1-B indicator shown on a Teams navigation with focus and `aria-current` kept, cleared on arrival, Back working; N1-C with no prefetch of `/` from `/privacy` and a working return link; no console errors, CSP violations or external requests.
+- **Before promotion:** `ops/release-gate.mjs pre` passed 7/7 (Production target, READY, no build or runtime variable name missing against live, both flags present). No candidate browser smoke was run: no share link or bypass was created for the candidate.
+- **After promotion:** `edenforge.vercel.app` → `dpl_25UF2tDN3L1UAkdxr2sxD1L8aHTN`; `ops/release-gate.mjs post` passed 6/6 (home 200, CSP enforced and not report-only, Requests and collection APIs 401 signed out, `/admin` 404 `private, no-store`, catalog 200); no runtime error logs in the first 15 minutes.
+- **Not verified on Production:** the changes themselves in a browser (no Production smoke); real Google sign-in and Cloud paths; shared snapshots, valid or revoked; Safari, Firefox, real touch devices, real GPU; field metrics. Timings in the PR 74 and N1 reports are local, headless and noisy.
+- **Known limitations:** in Grid, rapid presses (90 ms apart) request about 5 times more portraits than the previous behavior (no worse than the first N1-D version); in Chrome the first wheel tick that interrupts a jump is spent stopping it; N1-C moves the download of the player shell to the moment a reader returns to Collection (about 201 KB of JavaScript saved before the click on policy pages, loopback transfer in the lab, not Vercel traffic); WebKit timing inconclusive in the lab; FCP/LCP still inconclusive.
