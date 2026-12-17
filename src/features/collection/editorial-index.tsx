@@ -28,6 +28,7 @@ export function EditorialIndex({
   portraitFor,
   owned,
   stellar,
+  reserveStar,
   points,
   index,
 }: {
@@ -38,6 +39,8 @@ export function EditorialIndex({
   portraitFor: (form: Form, variant?: ArtworkVariant) => string | null;
   owned: (id: string) => boolean;
   stellar: (id: string) => boolean | undefined;
+  /** Whether rows keep a slot for the awakening star, so the columns stay in one place. */
+  reserveStar: boolean;
   points: (id: string) => number | undefined;
   index: Map<string, number>;
 }) {
@@ -139,11 +142,17 @@ export function EditorialIndex({
                   {element(f)}
                   {attunement(f)}
                 </button>
-                <CollectionStar
-                  form={f}
-                  stellar={owned(f.id) ? stellar(f.id) : undefined}
-                  actions={actions}
-                />
+                {/* The star is absent for unconfirmed forms; its slot is not, so the columns line up on every row.
+                    A shared view with no recorded star anywhere has none to align, so it keeps the room instead. */}
+                {reserveStar && (
+                  <span className="grid size-11 shrink-0 place-items-center max-[21rem]:empty:hidden">
+                    <CollectionStar
+                      form={f}
+                      stellar={owned(f.id) ? stellar(f.id) : undefined}
+                      actions={actions}
+                    />
+                  </span>
+                )}
                 {seal(f)}
                 <button
                   type="button"
@@ -208,6 +217,17 @@ export function EditorialIndex({
               initialSize={54}
               glyphSize={24}
               className="aspect-square rounded-full"
+            />
+            {/* The plate previews; the portrait itself opens the Astrolabe for a pointer. The keyboard already has Details, so this is
+                not a second tab stop (focus still lands here when the Astrolabe closes, and shows its ring). */}
+            <button
+              type="button"
+              tabIndex={-1}
+              className="absolute inset-0 rounded-full hover:outline-2 hover:outline-offset-2 hover:outline-border-deco focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              aria-label={"Open " + labelFor(active) + " in the Astrolabe"}
+              onClick={(event) =>
+                actions.onDetails(active, event.currentTarget)
+              }
             />
           </div>
           <h2

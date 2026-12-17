@@ -1259,6 +1259,16 @@ export function CollectionScreen({
                 portraitFor={portraitFor}
                 owned={ownedId}
                 stellar={(id) => visibleProgress(id)?.stellar}
+                // Decided from the whole catalogue, not the filtered list, so the columns do not move when a filter hides
+                // the only rows that carry a star.
+                reserveStar={
+                  !readOnly ||
+                  forms.some(
+                    (form) =>
+                      ownedId(form.id) &&
+                      visibleProgress(form.id)?.stellar !== undefined,
+                  )
+                }
                 points={(id) =>
                   !readOnly || sharedPrivacy?.points !== false
                     ? pointsFor(collection, id)

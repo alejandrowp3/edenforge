@@ -80,6 +80,8 @@
   --ef-plate: #FFFEFBF5;
   --ef-skeleton: #E5E9E3;
   --ef-skeleton-sheen: rgba(255,255,255,0.72);
+  --ef-glint: rgba(255,253,246,0.54);
+  --ef-satin: rgba(255,253,246,0.7);
   --ef-folio-rim: #A1AAA5;
   --ef-folio-paper: #FFFEF9;
   --ef-folio-shadow: #1C3E4017;
@@ -156,6 +158,8 @@
   --ef-plate: #142636F5;
   --ef-skeleton: #19303C;
   --ef-skeleton-sheen: rgba(150,196,204,0.09);
+  --ef-glint: rgba(239,212,148,0.2);
+  --ef-satin: rgba(239,212,148,0.22);
   --ef-folio-rim: #607679;
   --ef-folio-paper: #142633;
   --ef-folio-shadow: #030D185C;
