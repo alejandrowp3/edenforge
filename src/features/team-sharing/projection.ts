@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
+import { buildSchema, isEmptyBuild } from "../team-builder/build.ts";
 import { teamSchema } from "../team-builder/model.ts";
 
 // Provisional defensive ceiling; publication quotas and final limits require measurement.
@@ -17,6 +18,8 @@ const publicSidekickReference = z.discriminatedUnion("kind", [
 const publicAssignment = z.strictObject({
   formId: stableId,
   notes: z.string().trim().min(1).max(1000).optional(),
+  // Build references carry catalog IDs and typed names only, so the stored shape is also the public one.
+  build: buildSchema.optional(),
 });
 const publicSlot = z.strictObject({
   intent: z.string().trim().min(1).max(120).optional(),
@@ -94,6 +97,9 @@ export function projectPublicTeam(input: unknown): PublicTeam {
           : {
               formId: assignment.formId,
               ...(assignment.notes ? { notes: assignment.notes } : {}),
+              ...(isEmptyBuild(assignment.build)
+                ? {}
+                : { build: assignment.build }),
             },
     })),
     sidekicks: {

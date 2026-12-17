@@ -25,6 +25,7 @@ export function copyPublicTeam(
             id: makeId(),
             formId: assignment.formId,
             ...(assignment.notes ? { notes: assignment.notes } : {}),
+            ...(assignment.build ? { build: assignment.build } : {}),
           }
         : null,
     })),

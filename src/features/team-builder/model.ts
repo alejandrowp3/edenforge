@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { stableId } from "../catalog/schema.ts";
+import { buildSchema } from "./build.ts";
 
 export const frontlinePositions = [0, 1, 2, 3] as const;
 export const reservePositions = [4, 5] as const;
@@ -13,6 +14,7 @@ export const assignmentSchema = z.strictObject({
   id: stableId,
   formId: stableId,
   notes: z.string().trim().min(1).max(1000).optional(),
+  build: buildSchema.optional(),
 });
 export const slotSchema = z.strictObject({
   intent: z.string().trim().min(1).max(120).optional(),
