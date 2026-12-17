@@ -74,3 +74,8 @@ export function equippableBy(
     ? entries.filter((entry) => !entry.type || entry.type === type)
     : entries;
 }
+
+/** A slot that needs Light or Shadow points stays locked until the recorded points reach the threshold. */
+export function slotLocked(need: number, points: number | undefined): boolean {
+  return need > 0 && (points === undefined || points < need);
+}
