@@ -1,9 +1,11 @@
 import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
 
-export type PickDomain = "grastas" | "weapons" | "armor";
+export type PickDomain = "grastas" | "weapons" | "armor" | "ores";
 export const domainOf: Partial<Record<BuildField, PickDomain>> = {
   grastas: "grastas",
+  special: "grastas",
+  ores: "ores",
   weapon: "weapons",
   armor: "armor",
 };
@@ -14,6 +16,10 @@ export type Entry = {
   detail: string;
   /** Weapon or armor type, for filtering to what a character can equip. */
   type?: string;
+  /** Grasta category (attack, life, support, special, vc), for the special slot and the regular slots. */
+  category?: string;
+  /** The character forms a Grasta is tied to (a Valor Chant Grasta names its owner). */
+  forms?: string[];
   released?: boolean;
 };
 
@@ -49,9 +55,18 @@ export function describe(
         .filter(Boolean)
         .join(" · "),
     }));
+  if (domain === "ores")
+    return catalog.ores.map((o) => ({
+      id: o.id,
+      name: o.name,
+      released: o.released,
+      detail: "",
+    }));
   return catalog.grastas.map((g) => ({
     id: g.id,
     name: g.name,
+    category: g.category,
+    forms: g.restrictions?.forms,
     released: g.released,
     detail: [
       g.category,
@@ -78,4 +93,37 @@ export function equippableBy(
 /** A slot that needs Light or Shadow points stays locked until the recorded points reach the threshold. */
 export function slotLocked(need: number, points: number | undefined): boolean {
   return need > 0 && (points === undefined || points < need);
+}
+
+const specialCategories = ["vc", "special"];
+
+/** What the regular Grasta slots offer: everything except the Valor Chant and special Grastas that go in the special slot. */
+export function regularGrastas(entries: Entry[]): Entry[] {
+  return entries.filter(
+    (entry) => !specialCategories.includes(entry.category ?? ""),
+  );
+}
+
+/**
+ * What the special slot offers: the character's own Valor Chant Grasta first, then every generic special Grasta.
+ * Another character's Valor Chant Grasta is left out, since it is tied to its owner.
+ */
+export function specialGrastas(
+  entries: Entry[],
+  formId: string | undefined,
+): Entry[] {
+  const own = entries.filter(
+    (entry) =>
+      entry.category === "vc" && !!formId && !!entry.forms?.includes(formId),
+  );
+  const generic = entries.filter((entry) => entry.category === "special");
+  return [...own, ...generic];
+}
+
+/** Dormant Ore is the plain upgrade, so it leads the list; the rest keep the catalog order. */
+export function oresFirst(entries: Entry[]): Entry[] {
+  return [
+    ...entries.filter((entry) => entry.id === "dormant-ore"),
+    ...entries.filter((entry) => entry.id !== "dormant-ore"),
+  ];
 }

@@ -18,6 +18,7 @@ import {
   Medal,
   Plus,
   Shield,
+  Star,
   Sword,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ import {
   buildEntries,
   typedLines,
   type Build,
+  type OreEdit,
   type BuildField,
   type EquipmentReference,
 } from "./build";
@@ -39,6 +41,9 @@ import {
   equippableBy,
   slotLocked,
   domainOf,
+  oresFirst,
+  regularGrastas,
+  specialGrastas,
   type Entry,
   type PickDomain,
 } from "./equipment-entries";
@@ -53,6 +58,8 @@ export type BuildBoardProps<Token> = {
   /** What this character can equip, from the character catalog. Absent when the catalog does not say. */
   weaponType?: string;
   armorType?: string;
+  /** The character's form ID, to offer its own Valor Chant Grasta first in the special slot. */
+  formId?: string;
   /** Light or Shadow points recorded for the character. Some slots stay locked until it reaches their threshold. */
   points?: number;
   build: Build | undefined;
@@ -66,6 +73,12 @@ export type BuildBoardProps<Token> = {
   onBuildCatalog: (
     field: BuildField,
     edit: Edit,
+    token: Token,
+  ) => Promise<TeamResult>;
+  /** Set, replace or clear (null) the ore of the Grasta at this position in the list. */
+  onGrastaOre: (
+    index: number,
+    edit: OreEdit,
     token: Token,
   ) => Promise<TeamResult>;
 };
@@ -84,6 +97,10 @@ type Group = {
   unlocks?: number[];
   /** A new pick replaces the one in the slot (a weapon) instead of taking the next slot. */
   single?: boolean;
+  /** The picker lists everything at once instead of waiting for a search. */
+  browse?: boolean;
+  /** Entries that are kept readable but no longer added to. */
+  legacy?: boolean;
 };
 
 const weapon: Group = {
@@ -117,19 +134,47 @@ const grastas: Group = {
   slots: 4,
   unlocks: [0, 0, 0, 200],
 };
-const ores: Group = {
+const special: Group = {
+  field: "special",
+  label: "Special Grasta",
+  noun: "special Grasta",
+  Icon: Star,
+  slots: 1,
+  single: true,
+  browse: true,
+};
+/** The ore of one Grasta. It is not a list in the build; the picker edits the ore of the Grasta that opened it. */
+const oreOfGrasta: Group = {
   field: "ores",
   label: "Ores",
   noun: "ore",
   Icon: Gem,
   slots: 0,
+  browse: true,
 };
-const allGroups = [weapon, armor, badges, grastas, ores];
+/** Ores recorded before an ore belonged to a Grasta. They stay visible so they can be removed. */
+const legacyOres: Group = { ...oreOfGrasta, legacy: true, browse: false };
+const allGroups = [weapon, armor, badges, grastas, special, legacyOres];
+
+/** True when the build holds a catalog reference anywhere, including the ore of a Grasta. */
+function hasCatalogItems(build: Build | undefined) {
+  return (
+    allGroups.some((g) =>
+      buildEntries(build, g.field).some((e) => e.kind === "catalog"),
+    ) || !!build?.grastas?.some((g) => g.ore?.kind === "catalog")
+  );
+}
 
 const maxResults = 30;
 const browseLimit = 200;
 
-type Picking = { group: Group; replacing?: EquipmentReference };
+type Picking = {
+  group: Group;
+  replacing?: EquipmentReference;
+  /** Picking the ore of the Grasta at this position. */
+  oreOf?: number;
+  hadOre?: boolean;
+};
 
 /**
  * What the character carries, laid out like the game's Change Equipment screen: one weapon, one armor, two badges and
@@ -141,9 +186,7 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   const { build, writable } = props;
   const [picking, setPicking] = useState<Picking | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const hasCatalog = allGroups.some((g) =>
-    buildEntries(build, g.field).some((e) => e.kind === "catalog"),
-  );
+  const hasCatalog = hasCatalogItems(build);
   const query = useQuery({
     ...equipmentQuery,
     enabled: hasCatalog || picking !== null,
@@ -151,7 +194,7 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   const lookup = useMemo(() => {
     const map = new Map<string, Entry>();
     if (query.data)
-      for (const domain of ["grastas", "weapons", "armor"] as const)
+      for (const domain of ["grastas", "weapons", "armor", "ores"] as const)
         for (const entry of describe(query.data, domain))
           map.set(`${domain}:${entry.id}`, entry);
     return map;
@@ -202,6 +245,8 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     lookup,
     onPick: (group: Group, replacing?: EquipmentReference) =>
       setPicking({ group, replacing }),
+    onPickOre: (index: number, hadOre: boolean) =>
+      setPicking({ group: oreOfGrasta, oreOf: index, hadOre }),
     onRemove: (group: Group, entry: EquipmentReference) =>
       void removeEntry(group, entry).then(() => focusGroup(group.field)),
   };
@@ -210,7 +255,7 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     return (
       <div ref={board}>
         <SlotPicker
-          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}`}
+          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}:${picking.oreOf ?? "-"}`}
           picking={picking}
           catalog={query}
           {...props}
@@ -227,7 +272,8 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   return (
     <div ref={board} className="flex flex-col gap-4">
       <p className="m-0 font-sans text-[13px] text-text-2">
-        Tap a slot to search the catalog or type a name.{" "}
+        Tap a slot to search the catalog or type a name. Each Grasta can carry
+        an ore; the special Grasta cannot.{" "}
         {props.points === undefined
           ? "Light or Shadow points are not recorded for this character, so the second badge and the fourth Grasta stay locked."
           : `${props.points} Light or Shadow points recorded.`}
@@ -237,10 +283,13 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
         <SlotGroup group={armor} {...slotProps} />
       </div>
       <SlotGroup group={badges} columns={2} {...slotProps} />
-      <div className="rounded-md border border-border bg-canvas p-3">
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-canvas p-3">
         <SlotGroup group={grastas} columns={2} {...slotProps} />
+        <SlotGroup group={special} {...slotProps} />
       </div>
-      <SlotGroup group={ores} {...slotProps} />
+      {buildEntries(build, "ores").length > 0 && (
+        <SlotGroup group={legacyOres} {...slotProps} />
+      )}
       {message && (
         <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
           {message}
@@ -261,14 +310,14 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
 export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   const { name, build } = props;
   const [open, setOpen] = useState(false);
-  const hasCatalog = allGroups.some((g) =>
-    buildEntries(build, g.field).some((e) => e.kind === "catalog"),
-  );
-  const query = useQuery({ ...equipmentQuery, enabled: hasCatalog });
+  const query = useQuery({
+    ...equipmentQuery,
+    enabled: hasCatalogItems(build),
+  });
   const lookup = useMemo(() => {
     const map = new Map<string, Entry>();
     if (query.data)
-      for (const domain of ["grastas", "weapons", "armor"] as const)
+      for (const domain of ["grastas", "weapons", "armor", "ores"] as const)
         for (const entry of describe(query.data, domain))
           map.set(`${domain}:${entry.id}`, entry);
     return map;
@@ -293,7 +342,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
             Build for {name}
           </h3>
           <p className="m-0 mt-1 font-sans text-[13px] text-text-2">
-            Weapon, armor, badges and Grastas. Shared with the team.
+            Weapon, armor, badges, Grastas and their ores. Shared with the team.
           </p>
         </div>
         <Button
@@ -307,6 +356,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
       <dl className="m-0 grid gap-x-4 gap-y-1 font-sans text-[14px] [grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))]">
         <SummaryItem label="Weapon" value={nameOf("weapon")} />
         <SummaryItem label="Armor" value={nameOf("armor")} />
+        <SummaryItem label="Special" value={nameOf("special")} />
         <SummaryItem label="Badges" value={count(badges)} muted />
         <SummaryItem label="Grastas" value={count(grastas)} muted />
       </dl>
@@ -357,6 +407,7 @@ function SlotGroup({
   writable,
   lookup,
   onPick,
+  onPickOre,
   onRemove,
 }: {
   group: Group;
@@ -366,12 +417,13 @@ function SlotGroup({
   writable: boolean;
   lookup: Map<string, Entry>;
   onPick: (group: Group, replacing?: EquipmentReference) => void;
+  onPickOre: (index: number, hadOre: boolean) => void;
   onRemove: (group: Group, entry: EquipmentReference) => void;
 }) {
   const entries = buildEntries(build, group.field);
   const empty = Math.max(group.slots - entries.length, 0);
-  // A plain row (ores) always ends with an add button.
-  const trailing = group.slots === 0 ? 1 : 0;
+  // A plain row always ends with an add button, unless it only keeps old entries readable.
+  const trailing = group.slots === 0 && !group.legacy ? 1 : 0;
   return (
     <div data-slots={group.field} className="flex min-w-0 flex-col gap-2">
       <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-sans text-[13px] font-medium text-text-2">
@@ -403,14 +455,24 @@ function SlotGroup({
           return (
             <li
               key={entry.kind === "catalog" ? entry.id : `t:${entry.name}`}
-              className="relative"
+              className={cn(
+                "relative",
+                // A Grasta and its ore read as one card: the ore row is the foot of the Grasta.
+                group.field === "grastas" &&
+                  "overflow-hidden rounded-md border border-border-control bg-surface",
+              )}
             >
               <button
                 type="button"
                 disabled={!writable}
                 onClick={() => onPick(group, entry)}
                 aria-label={`${group.label} ${index + 1}: ${title}. Change`}
-                className="flex min-h-[76px] w-full items-center gap-3 rounded-md border border-border-control bg-surface py-2 pl-3 pr-12 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
+                className={cn(
+                  "flex min-h-[76px] w-full items-center gap-3 bg-surface py-2 pl-3 pr-12 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60",
+                  group.field === "grastas"
+                    ? "rounded-none"
+                    : "rounded-md border border-border-control",
+                )}
               >
                 <span
                   aria-hidden="true"
@@ -447,6 +509,16 @@ function SlotGroup({
               >
                 <X size={16} aria-hidden="true" />
               </button>
+              {group.field === "grastas" && (
+                <OreRow
+                  index={index}
+                  title={title}
+                  ore={build?.grastas?.[index]?.ore}
+                  lookup={lookup}
+                  writable={writable}
+                  onPick={onPickOre}
+                />
+              )}
             </li>
           );
         })}
@@ -498,6 +570,53 @@ function SlotGroup({
   );
 }
 
+/** The ore of one Grasta. No ore, Dormant Ore and an effect ore are three different states, so none is a default. */
+function OreRow({
+  index,
+  title,
+  ore,
+  lookup,
+  writable,
+  onPick,
+}: {
+  index: number;
+  title: string;
+  ore:
+    | { kind: "catalog"; id: string }
+    | { kind: "user-defined"; name: string }
+    | undefined;
+  lookup: Map<string, Entry>;
+  writable: boolean;
+  onPick: (index: number, hadOre: boolean) => void;
+}) {
+  const label = !ore
+    ? "No ore"
+    : ore.kind === "user-defined"
+      ? ore.name
+      : (lookup.get(`ores:${ore.id}`)?.name ?? ore.id);
+  return (
+    <button
+      type="button"
+      disabled={!writable}
+      onClick={() => onPick(index, !!ore)}
+      aria-label={`Ore for ${title}: ${label}. Change`}
+      className="flex min-h-11 w-full items-center gap-2 rounded-none border-t border-border bg-surface-2 px-3 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+    >
+      {ore ? (
+        <Gem size={14} aria-hidden="true" className="shrink-0 text-text-2" />
+      ) : (
+        <Plus size={14} aria-hidden="true" className="shrink-0 text-text-2" />
+      )}
+      <span
+        className={cn("min-w-0 truncate", ore ? "text-text" : "text-text-2")}
+      >
+        {label}
+      </span>
+      {ore?.kind === "user-defined" && <Chip>Typed name</Chip>}
+    </button>
+  );
+}
+
 function Chip({ children }: { children: string }) {
   return (
     <span className="rounded-sm border border-border bg-surface-2 px-1.5 font-sans text-[12px] leading-5 text-text-2">
@@ -516,6 +635,8 @@ function SlotPicker<Token>({
   begin,
   onBuild,
   onBuildCatalog,
+  onGrastaOre,
+  formId,
   onRemoveOld,
   onClose,
 }: BuildBoardProps<Token> & {
@@ -524,7 +645,7 @@ function SlotPicker<Token>({
   onRemoveOld: (group: Group, entry: EquipmentReference) => Promise<TeamResult>;
   onClose: () => void;
 }) {
-  const { group, replacing } = picking;
+  const { group, replacing, oreOf, hadOre } = picking;
   const domain = domainOf[group.field];
   const [text, setText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -558,21 +679,26 @@ function SlotPicker<Token>({
         ? armorType
         : undefined;
   const [showAll, setShowAll] = useState(false);
+  const [showSpecial, setShowSpecial] = useState(false);
   const restricted = !!limit && !showAll;
-  const entries = useMemo(
-    () =>
-      data && domain
-        ? equippableBy(describe(data, domain), restricted ? limit : undefined)
-        : [],
-    [data, domain, restricted, limit],
-  );
+  const entries = useMemo(() => {
+    if (!data || !domain) return [];
+    const all = describe(data, domain);
+    if (group.field === "special") return specialGrastas(all, formId);
+    if (group.field === "ores") return oresFirst(all);
+    if (group.field === "grastas" && !showSpecial) return regularGrastas(all);
+    return equippableBy(all, restricted ? limit : undefined);
+  }, [data, domain, restricted, limit, group.field, formId, showSpecial]);
   const needle = text.trim().toLowerCase();
   const results = useMemo(() => {
-    if (!needle && !restricted) return [];
+    if (!needle && !restricted && !group.browse) return [];
+    // A Grasta can only be in the build once. An ore can sit in many Grastas, so none is hidden.
     const taken = new Set(
-      buildEntries(build, group.field).flatMap((e) =>
-        e.kind === "catalog" ? [e.id] : [],
-      ),
+      oreOf !== undefined || group.single
+        ? []
+        : buildEntries(build, group.field).flatMap((e) =>
+            e.kind === "catalog" ? [e.id] : [],
+          ),
     );
     return entries
       .filter(
@@ -580,7 +706,16 @@ function SlotPicker<Token>({
           !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
       )
       .slice(0, needle ? maxResults : browseLimit);
-  }, [entries, needle, build, group.field, restricted]);
+  }, [
+    entries,
+    needle,
+    build,
+    group.field,
+    group.browse,
+    group.single,
+    oreOf,
+    restricted,
+  ]);
 
   async function finish(result: TeamResult, replaced = false) {
     if (result.status !== "saved" && "message" in result && result.message) {
@@ -589,7 +724,7 @@ function SlotPicker<Token>({
     }
     // A weapon is replaced by the pick itself. Other fields drop the item the pick stands in for, but only after this
     // render: the edit above made the snapshot held by an earlier render stale.
-    if (replacing && !group.single && !replaced) {
+    if (replacing && !group.single && !replaced && oreOf === undefined) {
       setDropOld(true);
       return;
     }
@@ -598,6 +733,16 @@ function SlotPicker<Token>({
 
   async function pick(entry: Entry) {
     if (!domain || !data) return;
+    if (oreOf !== undefined) {
+      await finish(
+        await onGrastaOre(
+          oreOf,
+          { add: { id: entry.id }, catalogVersion: data.version },
+          begin(),
+        ),
+      );
+      return;
+    }
     await finish(
       await onBuildCatalog(
         group.field,
@@ -607,10 +752,19 @@ function SlotPicker<Token>({
     );
   }
 
+  async function clearOre() {
+    if (oreOf === undefined) return;
+    await finish(await onGrastaOre(oreOf, null, begin()));
+  }
+
   async function typed(event?: FormEvent) {
     event?.preventDefault();
     const name = text.trim();
     if (!name) return;
+    if (oreOf !== undefined) {
+      await finish(await onGrastaOre(oreOf, { typed: name }, begin()));
+      return;
+    }
     const lines = typedLines(build, group.field);
     if (lines.split("\n").includes(name)) {
       setMessage(`${name} is already in this build.`);
@@ -642,7 +796,13 @@ function SlotPicker<Token>({
           Equipment
         </button>
         <h3 className="m-0 font-sans text-[17px] font-semibold text-text">
-          {replacing ? `Change ${group.noun}` : `Choose ${group.noun}`}
+          {oreOf !== undefined
+            ? hadOre
+              ? "Change ore"
+              : "Choose ore"
+            : replacing
+              ? `Change ${group.noun}`
+              : `Choose ${group.noun}`}
         </h3>
       </div>
       <form onSubmit={typed} className="flex min-h-0 flex-col gap-3">
@@ -663,6 +823,36 @@ function SlotPicker<Token>({
           }
           className="h-12 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[16px] focus-visible:outline-2 focus-visible:outline-focus"
         />
+        {oreOf !== undefined && hadOre && (
+          <button
+            type="button"
+            onClick={() => void clearOre()}
+            className="flex min-h-12 w-full items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-left font-sans text-[15px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <X size={16} aria-hidden="true" />
+            No ore
+          </button>
+        )}
+        {group.field === "special" && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            {name}&apos;s own Valor Chant Grasta comes first, then the special
+            Grastas any character can use.
+          </p>
+        )}
+        {group.field === "grastas" && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            {showSpecial
+              ? "Showing every Grasta, including Valor Chant and special ones. "
+              : "Valor Chant and special Grastas go in the special slot. "}
+            <button
+              type="button"
+              onClick={() => setShowSpecial((value) => !value)}
+              className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {showSpecial ? "Hide them" : "Show them here too"}
+            </button>
+          </p>
+        )}
         {limit && (
           <p className="m-0 font-sans text-[13.5px] text-text-2">
             {restricted
@@ -698,14 +888,14 @@ function SlotPicker<Token>({
             {message}
           </p>
         )}
-        {domain && data && !needle && !restricted && (
+        {domain && data && !needle && !restricted && !group.browse && (
           <p className="m-0 font-sans text-[13.5px] text-text-2">
             Type part of a name to search{" "}
             {entries.length.toLocaleString("en-US")} {group.label.toLowerCase()}
             .
           </p>
         )}
-        {domain && data && (needle || restricted) && (
+        {domain && data && (needle || restricted || group.browse) && (
           <ul
             aria-label={`${group.label} results`}
             className="m-0 flex max-h-[min(50dvh,420px)] list-none flex-col gap-1 overflow-y-auto p-0"
@@ -731,12 +921,13 @@ function SlotPicker<Token>({
                 </button>
               </li>
             ))}
-            {results.length === (needle ? maxResults : browseLimit) && (
-              <li className="font-sans text-[13.5px] text-text-2">
-                Showing the first {results.length}. Type more of the name to
-                narrow it down.
-              </li>
-            )}
+            {results.length === (needle ? maxResults : browseLimit) &&
+              entries.length > results.length && (
+                <li className="font-sans text-[13.5px] text-text-2">
+                  Showing the first {results.length}. Type more of the name to
+                  narrow it down.
+                </li>
+              )}
             {results.length === 0 && (
               <li className="font-sans text-[13.5px] text-text-2">
                 Nothing in the catalog matches.
