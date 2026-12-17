@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyTable } from "./empty-table";
 import {
   useEffect,
   useId,
@@ -73,7 +74,7 @@ function OwnershipStatus({
 }: ReturnType<typeof useCollectionSource>) {
   if (session.state === "guest")
     return (
-      <p className="text-sm text-text-2">
+      <p className="text-[14px] text-text-2">
         {source.status === "available"
           ? "Ownership source: Guest collection on this device."
           : "Guest collection unavailable. Ownership is unknown."}
@@ -275,11 +276,11 @@ function Workspace({
     <div className={pageWidth}>
       <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+          <p className="font-sans text-[14px] font-medium text-gold-ink">
             {cloud ? "Team Builder · Cloud" : "Team Builder · on this device"}
           </p>
           <h1 className="font-serif text-h1 md:text-display">Teams</h1>
-          <details className="text-sm text-text-2">
+          <details className="text-[14px] text-text-2">
             <summary className="cursor-pointer">Storage and sync</summary>
             <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
               {cloud
@@ -350,21 +351,18 @@ function Workspace({
       {status === "loading" && <WorkspaceSkeleton cloud={cloud} />}
 
       {empty && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border-control p-6">
-          <h2 className="font-serif text-[22px]">Start your first team</h2>
-          <p className="max-w-[56ch] font-sans text-[14.5px] text-text-2">
-            Arrange four frontline positions and two optional reserves, add Main
-            and Sub Sidekicks, and keep notes.
-          </p>
-          <Button
-            variant="primary"
-            disabled={!writable}
-            onClick={() => setDialog({ kind: "create" })}
-            icon={<Plus size={16} aria-hidden="true" />}
-          >
-            Create a team
-          </Button>
-        </div>
+        <EmptyTable
+          action={
+            <Button
+              variant="primary"
+              disabled={!writable}
+              onClick={() => setDialog({ kind: "create" })}
+              icon={<Plus size={16} aria-hidden="true" />}
+            >
+              Create a team
+            </Button>
+          }
+        />
       )}
 
       {teams.length > 0 && (
