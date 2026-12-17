@@ -7,8 +7,9 @@ import {
   reportText,
   rowsOf,
 } from "./equipment-import-lib.ts";
+import { importWeapons } from "./equipment-import-weapons.ts";
 
-// Usage: node scripts/equipment-import.ts grastas <export.json> --game-version 3.18.0 [--date 2026-12-17]
+// Usage: node scripts/equipment-import.ts grastas|weapons <export.json> --game-version 3.18.0 [--date 2026-12-17]
 // Reads a file the owner downloaded. It never makes a network request. Output goes to research/equipment/, which is
 // ignored by Git, so unreviewed wiki-derived data cannot reach a commit or a public build by accident.
 const [domain, file, ...rest] = process.argv.slice(2);
@@ -22,9 +23,9 @@ const option = (name: string) => {
 };
 
 try {
-  if (domain !== "grastas" || !file)
+  if ((domain !== "grastas" && domain !== "weapons") || !file)
     throw new Error(
-      "Usage: node scripts/equipment-import.ts grastas <export.json> --game-version <version> [--date YYYY-MM-DD]",
+      "Usage: node scripts/equipment-import.ts grastas|weapons <export.json> --game-version <version> [--date YYYY-MM-DD]",
     );
   const gameVersion = option("--game-version");
   if (!gameVersion)
@@ -36,28 +37,31 @@ try {
     throw new Error("--date must look like 2026-12-17.");
   if (gameVersion.length > 20) throw new Error("--game-version is too long.");
   const rows = rowsOf(parseExport(await readFile(resolve(file), "utf8")));
-  const result = importGrastas(rows, { observedOn: date });
+  const result =
+    domain === "weapons"
+      ? importWeapons(rows, { observedOn: date })
+      : importGrastas(rows, { observedOn: date });
   const catalog = equipmentSchema.parse({
     schemaVersion: 1,
-    version: `import-grastas-${date.replaceAll("-", "")}`,
+    version: `import-${domain}-${date.replaceAll("-", "")}`,
     scope: "local",
     reviewedThrough: gameVersion,
     reviewDate: date,
-    grastas: result.records,
+    grastas: domain === "grastas" ? result.records : [],
     ores: [],
-    weapons: [],
+    weapons: domain === "weapons" ? result.records : [],
     armor: [],
     badges: [],
   });
   const out = resolve(import.meta.dirname, "..", "research", "equipment");
   await mkdir(out, { recursive: true });
   await writeFile(
-    join(out, "grastas.candidates.json"),
+    join(out, `${domain}.candidates.json`),
     JSON.stringify(catalog, null, 2) + "\n",
   );
   await writeFile(
-    join(out, "grastas.report.md"),
-    reportText(result, rows.length),
+    join(out, `${domain}.report.md`),
+    reportText(result, rows.length, domain === "weapons" ? "Weapon" : "Grasta"),
   );
   console.log(
     `${result.records.length} candidates, ${result.skipped.length} skipped, ${result.flags.length} flags. Written to research/equipment/.`,

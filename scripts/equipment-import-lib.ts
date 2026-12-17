@@ -12,8 +12,8 @@ import {
 
 export type CargoRow = Record<string, unknown>;
 export type ImportOptions = { observedOn: string; baseUrl?: string };
-export type ImportResult = {
-  records: Grasta[];
+export type ImportResult<T = Grasta> = {
+  records: T[];
   skipped: { row: number; reason: string }[];
   flags: string[];
   unmapped: string[];
@@ -101,7 +101,7 @@ export function plain(value: unknown): { text: string; leftover: boolean } {
   return { text, leftover: /[[\]{}<>|]|&\w+;|&#\d+;/.test(text) };
 }
 
-const slug = (value: string) =>
+export const slug = (value: string) =>
   value
     .toLowerCase()
     .normalize("NFKD")
@@ -121,7 +121,7 @@ function fingerprint(value: string): string {
   return hash.toString(36).padStart(7, "0");
 }
 
-function flag(
+export function flag(
   value: unknown,
   column: string,
   at: number,
@@ -139,7 +139,7 @@ function flag(
   return undefined;
 }
 
-function whole(value: unknown): number | undefined {
+export function whole(value: unknown): number | undefined {
   const text = String(value ?? "").trim();
   return /^-?\d+$/.test(text) ? Number(text) : undefined;
 }
@@ -307,9 +307,13 @@ export function importGrastas(
   return result;
 }
 
-export function reportText(result: ImportResult, total: number): string {
+export function reportText(
+  result: ImportResult<unknown>,
+  total: number,
+  label = "Grasta",
+): string {
   const lines = [
-    "# Grasta import report",
+    `# ${label} import report`,
     "",
     `Rows read: ${total}. Candidate records: ${result.records.length}. Skipped: ${result.skipped.length}. Flags: ${result.flags.length}.`,
     "",

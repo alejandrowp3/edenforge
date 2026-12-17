@@ -241,3 +241,76 @@ test("an export saved with unquoted keys is read, and broken files still fail", 
   assert.deepEqual(parseExport('[{"Name":"A"}]'), [{ Name: "A" }]);
   assert.throws(() => parseExport("[{Name: }"));
 });
+
+// --- Weapons (synthetic rows shaped like the Cargo `Weapons` columns) ---
+import { importWeapons } from "../scripts/equipment-import-weapons.ts";
+
+const weapon = (patch: Record<string, unknown> = {}) => ({
+  _pageName: "Test Blade",
+  Id: "100000001",
+  Type: "Sword",
+  Name: "Test Blade",
+  Level: 60,
+  Atk: 155,
+  MAtk: 19,
+  Obtain: "Prose that must not be copied",
+  Git: "",
+  Unreleased: "No",
+  SkillEnhance: "",
+  MLevel: 0,
+  MDates: "",
+  TLevel: "",
+  TDates: "",
+  mTrueUnreleased: "No",
+  ...patch,
+});
+
+test("a weapon row becomes a reported record keyed by the game's ID", () => {
+  const { records, unmapped } = importWeapons([weapon()], options);
+  assert.deepEqual(records[0], {
+    id: "100000001",
+    name: "Test Blade",
+    verification: "reported",
+    evidence: [
+      {
+        kind: "community",
+        url: "https://anothereden.wiki/w/Test_Blade",
+        observedOn: "2026-12-17",
+      },
+    ],
+    weaponType: "sword",
+    atk: 155,
+    matk: 19,
+    released: true,
+  });
+  for (const left of [
+    "Obtain",
+    "MLevel",
+    "TLevel",
+    "mTrueUnreleased",
+    "Level",
+    "Git",
+  ])
+    assert.ok(unmapped.includes(left), left);
+  assert.ok(!JSON.stringify(records).includes("prose"));
+});
+
+test("weapon type synonyms map, unknown types are flagged and left out", () => {
+  const { records, flags } = importWeapons(
+    [weapon({ Type: "Axe" }), weapon({ Id: "2", Type: "Whip" })],
+    options,
+  );
+  assert.equal(records[0].weaponType, "ax");
+  assert.equal("weaponType" in records[1], false);
+  assert.ok(flags.some((text) => /"whip"/.test(text)));
+});
+
+test("empty stats stay unknown, repeats merge, clashes are left out", () => {
+  const empty = importWeapons([weapon({ Atk: "", MAtk: "" })], options)
+    .records[0];
+  assert.equal("atk" in empty, false);
+  assert.equal(importWeapons([weapon(), weapon()], options).records.length, 1);
+  const clash = importWeapons([weapon(), weapon({ Atk: 1 })], options);
+  assert.equal(clash.records.length, 0);
+  assert.equal(clash.skipped.length, 2);
+});

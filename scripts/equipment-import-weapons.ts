@@ -1,0 +1,142 @@
+import {
+  weaponSchema,
+  type Weapon,
+} from "../src/features/catalog/equipment.ts";
+import { weapons } from "../src/features/catalog/schema.ts";
+import {
+  flag,
+  plain,
+  slug,
+  whole,
+  type CargoRow,
+  type ImportOptions,
+  type ImportResult,
+} from "./equipment-import-lib.ts";
+
+// Turns an export of the wiki's Cargo `Weapons` table into candidate records. Offline, like the Grasta importer.
+//
+// Kept: the game's weapon ID, name, weapon type, ATK, MATK, and whether it is unreleased. Left out on purpose:
+// Obtain (prose), Level, Git (meaning not established), and the Manifest and True Manifest columns (MLevel, MDates,
+// TLevel, TDates, mTrueUnreleased). Which form a Manifest weapon belongs to, and what each level means, is a claim the
+// owner confirms in the game before it is modeled. Everything is `reported`; nothing is `verified`.
+
+const mapped = new Set([
+  "_pageName",
+  "Page",
+  "Id",
+  "Type",
+  "Name",
+  "Atk",
+  "MAtk",
+  "Unreleased",
+]);
+const synonyms: Record<string, (typeof weapons)[number]> = {
+  axe: "ax",
+  fist: "fists",
+  staves: "staff",
+};
+
+export function importWeapons(
+  rows: CargoRow[],
+  { observedOn, baseUrl = "https://anothereden.wiki" }: ImportOptions,
+): ImportResult<Weapon> {
+  const result: ImportResult<Weapon> = {
+    records: [],
+    skipped: [],
+    flags: [],
+    unmapped: [
+      ...new Set(
+        rows.flatMap((row) =>
+          Object.keys(row).filter((key) => !mapped.has(key)),
+        ),
+      ),
+    ].sort(),
+  };
+  const seen = new Map<string, { content: string; row: number }>();
+  const clashing = new Set<string>();
+  const built: { row: number; record: Weapon }[] = [];
+  let merged = 0;
+  const badTypes = new Map<string, number>();
+
+  rows.forEach((row, index) => {
+    const at = index + 1;
+    const name = plain(row.Name);
+    if (!name.text) return result.skipped.push({ row: at, reason: "No name." });
+    if (name.leftover)
+      return result.skipped.push({
+        row: at,
+        reason: `The name still has markup after cleaning: "${name.text.slice(0, 60)}".`,
+      });
+    // The game's own ID is the stable identity. Without one, fall back to the name.
+    const gameId = String(row.Id ?? "").trim();
+    const id = slug(gameId) || slug(name.text);
+    if (!id) return result.skipped.push({ row: at, reason: "No usable ID." });
+
+    const rawType = plain(row.Type).text.toLowerCase().replace(/\s+/g, "");
+    const type = synonyms[rawType] ?? rawType;
+    const weaponType = (weapons as readonly string[]).includes(type)
+      ? (type as (typeof weapons)[number])
+      : undefined;
+    if (rawType && !weaponType)
+      badTypes.set(rawType, (badTypes.get(rawType) ?? 0) + 1);
+    const atk = whole(row.Atk);
+    const matk = whole(row.MAtk);
+    for (const [column, value, raw] of [
+      ["Atk", atk, row.Atk],
+      ["MAtk", matk, row.MAtk],
+    ] as const)
+      if (String(raw ?? "").trim() && value === undefined)
+        result.flags.push(
+          `Row ${at}: ${column} is not a whole number and was left out.`,
+        );
+    const unreleased = flag(row.Unreleased, "Unreleased", at, result.flags);
+    const page = plain(row._pageName ?? row.Page).text;
+    const url = page
+      ? `${baseUrl}/w/${encodeURIComponent(page.replace(/ /g, "_"))}`
+      : `${baseUrl}/w/Special:CargoTables/Weapons`;
+    const parsed = weaponSchema.safeParse({
+      id,
+      name: name.text,
+      verification: "reported",
+      evidence: [{ kind: "community", url, observedOn }],
+      ...(weaponType ? { weaponType } : {}),
+      ...(atk === undefined ? {} : { atk }),
+      ...(matk === undefined ? {} : { matk }),
+      ...(unreleased === undefined ? {} : { released: !unreleased }),
+    });
+    if (!parsed.success)
+      return result.skipped.push({
+        row: at,
+        reason: parsed.error.issues[0]?.message ?? "Does not fit the schema.",
+      });
+    const content = JSON.stringify(parsed.data);
+    const earlier = seen.get(id);
+    if (!earlier) {
+      seen.set(id, { content, row: at });
+      built.push({ row: at, record: parsed.data });
+    } else if (earlier.content === content) merged += 1;
+    else {
+      clashing.add(id);
+      result.skipped.push({
+        row: at,
+        reason: `ID ${id} is shared with different content in row ${earlier.row}.`,
+      });
+    }
+  });
+  for (const entry of built)
+    if (clashing.has(entry.record.id))
+      result.skipped.push({
+        row: entry.row,
+        reason: `ID ${entry.record.id} is shared with different content; all rows with it were left out for you to resolve.`,
+      });
+    else result.records.push(entry.record);
+  if (merged)
+    result.flags.push(
+      `${merged} rows repeated an earlier row exactly and were merged.`,
+    );
+  for (const [type, count] of badTypes)
+    result.flags.push(
+      `Weapon type "${type.slice(0, 30)}" is not one we model; left out on ${count} rows.`,
+    );
+  return result;
+}
