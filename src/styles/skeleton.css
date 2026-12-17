@@ -1,6 +1,7 @@
 /* Loading placeholders (components/ui/skeleton.tsx). One quiet material for every screen: tinted bones in the
-   placeholder's real geometry, controls drawn as empty frames, and a single slow pass of light over large plates only.
-   Nothing pulses, nothing animates its size or position, and text lines never shimmer. */
+   placeholder's real geometry, controls drawn as empty frames, and one shared pass of light that crosses every bone
+   (plates, blocks and text lines) in the same direction at the same moment. Nothing pulses and nothing animates its
+   size or position: the light is a transform on a child layer. */
 /* Base material in the components layer, so a utility on one placeholder (size, radius, hidden) still applies. */
 @layer components {
   .ef-bone {
@@ -21,6 +22,14 @@
     border: 1px solid var(--ef-border);
     border-radius: 6px;
   }
+  /* Anything that carries the light clips it to its own box. */
+  .ef-bone[data-bone="block"],
+  .ef-bone[data-bone="line"],
+  .ef-bone[data-bone="plate"] {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
   .ef-bone[data-bone="plate"] {
     position: relative;
     overflow: hidden;
@@ -30,29 +39,32 @@
   }
 }
 
-/* The passing light. One composited layer per visible plate, moved only with transform, so a frame of the sweep costs
-   no style, layout or paint on the main thread. All plates share one delay and
-   sweep together: measured in Chrome, staggered delays kept a style pass and a commit on every frame. It waits 700ms before the first pass, so a fast load never shows any
-   movement, rests between passes, stops after ten passes (a load that long has a status to read, not a light to
-   watch), and is never set up when motion is reduced. Unmounting the placeholder ends it; hidden plates (display:
-   none variants below) never start it. */
+/* The passing light. One composited layer per bone, moved only with transform, so a frame of the sweep costs no
+   style, layout or paint on the main thread. Every bone shares one delay and one duration, so they sweep together:
+   measured in Chrome, staggered delays kept a style pass and a commit on every frame. It waits 400ms before the first
+   pass, so a fast load shows no movement, rests between passes, stops after twelve (a load that long has a status to
+   read, not a light to watch), and is never set up when motion is reduced. A text line only lights its bar (the middle
+   0.62em of its box). Unmounting the placeholder ends it; hidden bones (display: none variants below) never start it. */
 .ef-sheen {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ef-bone[data-bone="plate"] > .ef-sheen {
+  .ef-bone > .ef-sheen {
     display: block;
     position: absolute;
     inset: 0;
     pointer-events: none;
     background: linear-gradient(
       104deg,
-      transparent 32%,
+      transparent 28%,
       var(--ef-skeleton-sheen) 50%,
-      transparent 68%
+      transparent 72%
     );
     transform: translateX(-100%);
-    animation: ef-sheen 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) 700ms 10 both;
+    animation: ef-sheen 1.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) 400ms 12 both;
+  }
+  .ef-bone[data-bone="line"] > .ef-sheen {
+    inset-block: 19%;
   }
 }
 @keyframes ef-sheen {

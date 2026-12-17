@@ -44,7 +44,7 @@ export function SharedViewSkeleton() {
 /**
  * One placeholder. `line` is a text line: its box is the line's height, the tinted bar inside is shorter, so a
  * placeholder paragraph is exactly as tall as the text it stands for. `plate` is a large surface (portrait, seat,
- * panel): it alone carries the passing light. `outline` is a
+ * panel). Lines, blocks and plates all carry the passing light together. `outline` is a
  * control whose frame is known before its label.
  */
 export function Bone({
@@ -58,10 +58,11 @@ export function Bone({
 }) {
   return (
     <span data-bone={kind} className={cn("ef-bone", className)} style={style}>
-      {/* Every plate shares one delay, so the sweeps move together. Measured in
+      {/* Every bone shares one delay and duration, so the sweeps move together. Measured in
           Chrome: staggered delays kept a style pass and a commit on the main
-          thread every frame; one shared timing stays on the compositor. */}
-      {kind === "plate" && <span className="ef-sheen" />}
+          thread every frame; one shared timing stays on the compositor. An outline
+          is an empty frame and carries no light. */}
+      {kind !== "outline" && <span className="ef-sheen" />}
     </span>
   );
 }
