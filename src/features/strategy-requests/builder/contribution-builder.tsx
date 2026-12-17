@@ -1026,9 +1026,11 @@ export function ContributionBuilder({
               ? "Review the updated character list before sending."
               : guidanceChanged.length
                 ? "Review the combat guidance before sending."
-                : storageOk
-                  ? "Draft kept on this device · private to the requester"
-                  : "This browser isn’t keeping drafts · keep this page open until it’s sent";
+                : filled === 0
+                  ? "No characters placed yet · choose one to send"
+                  : storageOk
+                    ? `${filled} of ${draft.slots.length} places filled · draft kept on this device · private to the requester`
+                    : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

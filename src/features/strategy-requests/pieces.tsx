@@ -177,6 +177,10 @@ export function LinkField({
   };
 
   const message = shareMessage(title, url);
+  // The link is already on screen above, so the preview shows only what the message adds around it.
+  const messageIntro = message.endsWith(url)
+    ? message.slice(0, -url.length).trimEnd()
+    : message;
   const [copiedMessage, setCopiedMessage] = useState(false);
 
   const copyMessage = async () => {
@@ -274,9 +278,15 @@ export function LinkField({
             </Button>
           )}
         </div>
-        <p className="m-0 rounded-md bg-sunken px-3 py-2 font-sans text-[13.5px] leading-[1.5] text-text-2 [overflow-wrap:anywhere]">
-          {message}
-        </p>
+        <div className="rounded-md bg-sunken px-3 py-2 font-sans text-[13.5px] leading-[1.5] text-text-2 [overflow-wrap:anywhere]">
+          <p className="m-0 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-text-3">
+            Copy message adds this line
+          </p>
+          <p className="m-0">
+            {messageIntro}{" "}
+            <em className="not-italic text-text-3">(the link above)</em>
+          </p>
+        </div>
         {!onMessage && (
           <p
             role="status"
