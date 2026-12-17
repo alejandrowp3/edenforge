@@ -1,0 +1,553 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type FormEvent,
+} from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { Gem, Hexagon, Medal, Plus, Shield, Sword, X } from "lucide-react";
+import { Dialog } from "../../components/dialog";
+import { cn } from "../../lib/cn";
+import type { EquipmentCatalog } from "../catalog/equipment";
+import { equipmentQuery } from "../catalog/equipment-query";
+import {
+  buildEntries,
+  typedLines,
+  type Build,
+  type BuildField,
+  type EquipmentReference,
+} from "./build";
+import {
+  describe,
+  domainOf,
+  type Entry,
+  type PickDomain,
+} from "./equipment-entries";
+import type { TeamResult } from "./runtime";
+
+type Edit =
+  | { add: { domain: PickDomain; id: string }; catalogVersion: string }
+  | { remove: string };
+
+export type BuildBoardProps<Token> = {
+  name: string;
+  /** What this character can equip, from the character catalog. Absent when the catalog does not say. */
+  weaponType?: string;
+  armorType?: string;
+  build: Build | undefined;
+  writable: boolean;
+  begin: () => Token;
+  onBuild: (
+    field: BuildField,
+    value: string,
+    token: Token,
+  ) => Promise<TeamResult>;
+  onBuildCatalog: (
+    field: BuildField,
+    edit: Edit,
+    token: Token,
+  ) => Promise<TeamResult>;
+};
+
+type Group = {
+  field: BuildField;
+  label: string;
+  noun: string;
+  Icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
+  /**
+   * How many slots the game shows for this field, as laid out on its Change Equipment screen. Empty slots are drawn up
+   * to this number; a build that holds more keeps showing them. A field with 0 slots is a plain row with an add button.
+   */
+  slots: number;
+  /** A new pick replaces the one in the slot (a weapon) instead of taking the next slot. */
+  single?: boolean;
+};
+
+const weapon: Group = {
+  field: "weapon",
+  label: "Weapon",
+  noun: "weapon",
+  Icon: Sword,
+  slots: 1,
+  single: true,
+};
+const armor: Group = {
+  field: "armor",
+  label: "Armor",
+  noun: "armor",
+  Icon: Shield,
+  slots: 1,
+};
+const badges: Group = {
+  field: "badges",
+  label: "Badges",
+  noun: "badge",
+  Icon: Medal,
+  slots: 2,
+};
+const grastas: Group = {
+  field: "grastas",
+  label: "Grastas",
+  noun: "Grasta",
+  Icon: Hexagon,
+  slots: 4,
+};
+const ores: Group = {
+  field: "ores",
+  label: "Ores",
+  noun: "ore",
+  Icon: Gem,
+  slots: 0,
+};
+const allGroups = [weapon, armor, badges, grastas, ores];
+
+const maxResults = 30;
+
+type Picking = { group: Group; replacing?: EquipmentReference };
+
+/**
+ * What the character carries, laid out like the game's Change Equipment screen: one weapon, one armor, two badges and
+ * four Grasta slots. Tap a slot to search the catalog or type a name; tap the cross to clear it. Ores and badges have
+ * no catalog yet, so their picker only takes a typed name. The catalog is fetched when the build already holds catalog
+ * items, or when a picker opens.
+ */
+export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
+  const { name, build, writable } = props;
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const hasCatalog = allGroups.some((g) =>
+    buildEntries(build, g.field).some((e) => e.kind === "catalog"),
+  );
+  const query = useQuery({
+    ...equipmentQuery,
+    enabled: hasCatalog || picking !== null,
+  });
+  const lookup = useMemo(() => {
+    const map = new Map<string, Entry>();
+    if (query.data)
+      for (const domain of ["grastas", "weapons", "armor"] as const)
+        for (const entry of describe(query.data, domain))
+          map.set(`${domain}:${entry.id}`, entry);
+    return map;
+  }, [query.data]);
+
+  async function removeEntry(
+    group: Group,
+    entry: EquipmentReference,
+  ): Promise<TeamResult> {
+    const result =
+      entry.kind === "catalog"
+        ? await props.onBuildCatalog(
+            group.field,
+            { remove: entry.id },
+            props.begin(),
+          )
+        : await props.onBuild(
+            group.field,
+            typedLines(build, group.field)
+              .split("\n")
+              .filter((line) => line !== entry.name)
+              .join("\n"),
+            props.begin(),
+          );
+    if (result.status !== "saved" && "message" in result && result.message)
+      setMessage(result.message);
+    else setMessage(null);
+    return result;
+  }
+
+  const slotProps = {
+    build,
+    writable,
+    lookup,
+    onPick: (group: Group, replacing?: EquipmentReference) =>
+      setPicking({ group, replacing }),
+    onRemove: (group: Group, entry: EquipmentReference) =>
+      void removeEntry(group, entry),
+  };
+
+  return (
+    <section
+      aria-label={`Build for ${name}`}
+      className="flex flex-col gap-4 rounded-md border border-border bg-surface-2 p-3 sm:p-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h3 className="m-0 font-sans text-[15px] font-semibold text-text">
+          Build for {name}
+        </h3>
+        <p className="m-0 font-sans text-[13px] text-text-2">
+          Tap a slot to search the catalog or type a name. The build travels
+          with the character and is shared with the team.
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SlotGroup group={weapon} {...slotProps} />
+        <SlotGroup group={armor} {...slotProps} />
+      </div>
+      <SlotGroup group={badges} columns={2} {...slotProps} />
+      <div className="rounded-md border border-border bg-canvas p-3">
+        <SlotGroup group={grastas} columns={2} {...slotProps} />
+      </div>
+      <SlotGroup group={ores} {...slotProps} />
+      {message && (
+        <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
+          {message}
+        </p>
+      )}
+      <p className="m-0 font-sans text-[13px] text-text-2">
+        Catalog data comes from a community wiki and is not checked in the game
+        yet.
+      </p>
+      {picking && (
+        <SlotPicker
+          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}`}
+          picking={picking}
+          catalog={query}
+          {...props}
+          onRemoveOld={removeEntry}
+          onClose={() => setPicking(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function SlotGroup({
+  group,
+  columns,
+  build,
+  writable,
+  lookup,
+  onPick,
+  onRemove,
+}: {
+  group: Group;
+  columns?: 2;
+  build: Build | undefined;
+  writable: boolean;
+  lookup: Map<string, Entry>;
+  onPick: (group: Group, replacing?: EquipmentReference) => void;
+  onRemove: (group: Group, entry: EquipmentReference) => void;
+}) {
+  const entries = buildEntries(build, group.field);
+  const empty = Math.max(group.slots - entries.length, 0);
+  // A plain row (ores) always ends with an add button.
+  const trailing = group.slots === 0 ? 1 : 0;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-sans text-[13px] font-medium text-text-2">
+        <group.Icon size={14} aria-hidden />
+        {group.label}
+      </h4>
+      <ul
+        className={cn(
+          "m-0 grid list-none gap-2 p-0",
+          columns === 2 || group.slots === 0 ? "grid-cols-2" : "grid-cols-1",
+        )}
+      >
+        {entries.map((entry, index) => {
+          const info =
+            entry.kind === "catalog"
+              ? lookup.get(`${entry.domain}:${entry.id}`)
+              : undefined;
+          const title =
+            entry.kind === "user-defined"
+              ? entry.name
+              : (info?.name ?? entry.id);
+          return (
+            <li
+              key={entry.kind === "catalog" ? entry.id : `t:${entry.name}`}
+              className="relative"
+            >
+              <button
+                type="button"
+                disabled={!writable}
+                onClick={() => onPick(group, entry)}
+                aria-label={`${group.label} ${index + 1}: ${title}. Change`}
+                className="flex min-h-[76px] w-full flex-col justify-center rounded-md border border-border-control bg-surface py-2 pl-3 pr-10 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
+              >
+                <span className="line-clamp-2 font-serif text-[16px] leading-snug text-text">
+                  {title}
+                </span>
+                <span className="mt-0.5 line-clamp-1 font-sans text-[13px] text-text-2">
+                  {entry.kind === "user-defined"
+                    ? "Typed name"
+                    : info?.detail || "Catalog"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={!writable}
+                aria-label={`Remove ${title} from ${group.label}`}
+                onClick={() => onRemove(group, entry)}
+                className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+        {Array.from({ length: empty + trailing }, (_, index) => (
+          <li key={`empty-${index}`}>
+            <button
+              type="button"
+              disabled={!writable}
+              onClick={() => onPick(group)}
+              aria-label={
+                group.slots
+                  ? `Add ${group.noun}, slot ${entries.length + index + 1}`
+                  : `Add ${group.noun}`
+              }
+              className={cn(
+                "flex min-h-[76px] w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-control text-text-2",
+                "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+              )}
+            >
+              <Plus size={22} aria-hidden="true" />
+              {group.slots === 0 && (
+                <span className="font-sans text-[14px]">Add {group.noun}</span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SlotPicker<Token>({
+  name,
+  weaponType,
+  armorType,
+  picking,
+  catalog,
+  build,
+  begin,
+  onBuild,
+  onBuildCatalog,
+  onRemoveOld,
+  onClose,
+}: BuildBoardProps<Token> & {
+  picking: Picking;
+  catalog: UseQueryResult<EquipmentCatalog>;
+  onRemoveOld: (group: Group, entry: EquipmentReference) => Promise<TeamResult>;
+  onClose: () => void;
+}) {
+  const { group, replacing } = picking;
+  const domain = domainOf[group.field];
+  const [text, setText] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [dropOld, setDropOld] = useState(false);
+  const dropped = useRef(false);
+  const inputId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  // The dialog moves focus to its close button when it opens; take it back for the search field.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    if (!dropOld || !replacing || dropped.current) return;
+    dropped.current = true;
+    void onRemoveOld(group, replacing).then(onClose);
+    // Runs once per replacement, with the props of the render that follows the saved pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropOld]);
+  const data = catalog.data;
+  const limit =
+    group.field === "weapon"
+      ? weaponType
+      : group.field === "armor"
+        ? armorType
+        : undefined;
+  const [showAll, setShowAll] = useState(false);
+  const restricted = !!limit && !showAll;
+  const entries = useMemo(
+    () =>
+      data && domain
+        ? describe(data, domain).filter(
+            (entry) => !restricted || entry.type === limit,
+          )
+        : [],
+    [data, domain, restricted, limit],
+  );
+  const needle = text.trim().toLowerCase();
+  const results = useMemo(() => {
+    if (!needle && !restricted) return [];
+    const taken = new Set(
+      buildEntries(build, group.field).flatMap((e) =>
+        e.kind === "catalog" ? [e.id] : [],
+      ),
+    );
+    return entries
+      .filter(
+        (entry) =>
+          !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
+      )
+      .slice(0, needle ? maxResults : 200);
+  }, [entries, needle, build, group.field, restricted]);
+
+  async function finish(result: TeamResult, replaced = false) {
+    if (result.status !== "saved" && "message" in result && result.message) {
+      setMessage(result.message);
+      return;
+    }
+    // A weapon is replaced by the pick itself. Other fields drop the item the pick stands in for, but only after this
+    // render: the edit above made the snapshot held by an earlier render stale.
+    if (replacing && !group.single && !replaced) {
+      setDropOld(true);
+      return;
+    }
+    onClose();
+  }
+
+  async function pick(entry: Entry) {
+    if (!domain || !data) return;
+    await finish(
+      await onBuildCatalog(
+        group.field,
+        { add: { domain, id: entry.id }, catalogVersion: data.version },
+        begin(),
+      ),
+    );
+  }
+
+  async function typed(event?: FormEvent) {
+    event?.preventDefault();
+    const name = text.trim();
+    if (!name) return;
+    const lines = typedLines(build, group.field);
+    // A typed name that stands in for another typed name is one edit, so the old line cannot come back.
+    const swap = replacing?.kind === "user-defined" && !group.single;
+    const value =
+      group.single || !lines
+        ? name
+        : swap
+          ? lines
+              .split("\n")
+              .map((line) => (line === replacing.name ? name : line))
+              .join("\n")
+          : `${lines}\n${name}`;
+    await finish(await onBuild(group.field, value, begin()), swap);
+  }
+
+  return (
+    <Dialog
+      title={replacing ? `Change ${group.noun}` : `Choose ${group.noun}`}
+      serif={false}
+      onClose={onClose}
+    >
+      <form onSubmit={typed} className="flex min-h-0 flex-col gap-3">
+        <label htmlFor={inputId} className="sr-only">
+          {domain
+            ? `Search ${group.label.toLowerCase()}`
+            : `Name of the ${group.noun}`}
+        </label>
+        <input
+          id={inputId}
+          ref={input}
+          type="search"
+          autoComplete="off"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={
+            domain ? "Search by name" : `Type the ${group.noun}'s name`
+          }
+          className="h-12 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[16px] focus-visible:outline-2 focus-visible:outline-focus"
+        />
+        {limit && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            {restricted
+              ? `Showing ${limit} only, the type ${name} equips. `
+              : `Showing every type. ${name} equips ${limit}. `}
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {restricted ? "Show all types" : `Show ${limit} only`}
+            </button>
+          </p>
+        )}
+        {domain && catalog.isPending && (
+          <p role="status" className="m-0 font-sans text-[13.5px] text-text-2">
+            Loading the catalog…
+          </p>
+        )}
+        {domain && catalog.isError && (
+          <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
+            The catalog could not be loaded. You can still type a name.
+          </p>
+        )}
+        {!domain && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            There is no catalog for {group.label.toLowerCase()} yet. Type the
+            name and press Enter.
+          </p>
+        )}
+        {message && (
+          <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
+            {message}
+          </p>
+        )}
+        {domain && data && !needle && !restricted && (
+          <p className="m-0 font-sans text-[13.5px] text-text-2">
+            Type part of a name to search{" "}
+            {entries.length.toLocaleString("en-US")} {group.label.toLowerCase()}
+            .
+          </p>
+        )}
+        {domain && data && (needle || restricted) && (
+          <ul
+            aria-label={`${group.label} results`}
+            className="m-0 flex max-h-[min(50dvh,420px)] list-none flex-col gap-1 overflow-y-auto p-0"
+          >
+            {results.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => void pick(entry)}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-md border border-border bg-surface px-3 text-left font-sans hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px]">
+                      {entry.name}
+                      {entry.released === false ? " (unreleased)" : ""}
+                    </span>
+                    {entry.detail && (
+                      <span className="block truncate text-[13px] text-text-2">
+                        {entry.detail}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {results.length === 0 && (
+              <li className="font-sans text-[13.5px] text-text-2">
+                Nothing in the catalog matches.
+              </li>
+            )}
+          </ul>
+        )}
+        {text.trim() && (
+          <button
+            type="submit"
+            className="flex min-h-12 w-full items-center gap-2 rounded-md border border-dashed border-border-control px-3 text-left font-sans text-[15px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span className="min-w-0 truncate">
+              {domain ? "Use" : "Add"} “{text.trim()}”
+              {domain ? " as a typed name" : ""}
+            </span>
+          </button>
+        )}
+      </form>
+    </Dialog>
+  );
+}

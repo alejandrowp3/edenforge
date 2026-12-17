@@ -265,3 +265,11 @@ export function catalogEntries(build: Build | undefined, field: BuildField) {
     entry.kind === "catalog" ? [entry] : [],
   );
 }
+
+/** Every entry of one field in order, catalog references and typed names together. */
+export function buildEntries(
+  build: Build | undefined,
+  field: BuildField,
+): EquipmentReference[] {
+  return entriesOf(build, field);
+}

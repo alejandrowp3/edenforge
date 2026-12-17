@@ -16,14 +16,8 @@ import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
-import {
-  catalogCount,
-  typedLines,
-  type Build,
-  type BuildField,
-  type CatalogEdit,
-} from "./build";
-import { BuildPicker, canPick } from "./build-picker";
+import { type BuildField, type CatalogEdit } from "./build";
+import { BuildBoard } from "./build-slots";
 import { CommitField } from "./fields";
 import type {
   Position,
@@ -311,8 +305,10 @@ export function SeatConsole(props: SeatConsoleProps) {
         />
       )}
       {assignment && (
-        <BuildSection
+        <BuildBoard
           name={form?.name ?? "this character"}
+          weaponType={form?.weapon}
+          armorType={form?.armor}
           build={assignment.build}
           writable={writable}
           begin={props.begin}
@@ -530,106 +526,5 @@ export function SidekickConsole({
         </Button>
       )}
     </div>
-  );
-}
-
-const buildLabels: Record<BuildField, { label: string; placeholder: string }> =
-  {
-    grastas: { label: "Grastas", placeholder: "One per line" },
-    ores: { label: "Ores", placeholder: "One per line" },
-    weapon: { label: "Weapon", placeholder: "The weapon's name" },
-    armor: { label: "Armor", placeholder: "One per line" },
-    badges: { label: "Badges", placeholder: "One per line" },
-  };
-const buildOrder: BuildField[] = [
-  "grastas",
-  "ores",
-  "weapon",
-  "armor",
-  "badges",
-];
-
-/**
- * What the character carries. The player types names; nothing here is checked against the game, because the
- * equipment catalog has no verified entries yet. The build is saved with the team and shared with it.
- */
-function BuildSection({
-  name,
-  build,
-  writable,
-  begin,
-  onBuild,
-  onBuildCatalog,
-}: {
-  name: string;
-  build: Build | undefined;
-  writable: boolean;
-  begin: () => Token;
-  onBuild: SeatConsoleProps["onBuild"];
-  onBuildCatalog: SeatConsoleProps["onBuildCatalog"];
-}) {
-  const filled = buildOrder.some(
-    (field) => typedLines(build, field) || catalogCount(build, field),
-  );
-  // Open state is kept here so emptying the last field does not collapse the section under the focus.
-  const [open, setOpen] = useState(filled);
-  return (
-    <details
-      className="group rounded-md border border-border bg-surface-2 px-3 py-2"
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="cursor-pointer select-none font-sans text-[14px] font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-        Build for {name}
-        {filled ? "" : " · empty"}
-      </summary>
-      <div className="mt-2 flex flex-col gap-3">
-        <p className="font-sans text-[13px] text-text-2">
-          Pick Grastas, weapons and armor from the catalog, or type any name,
-          one per line. Ctrl+Enter, or leaving the field, saves typed names.
-          Catalog data comes from a community wiki and is not checked in the
-          game yet. The build travels with the character and is included when
-          you share the team.
-        </p>
-        {buildOrder.map((field) => {
-          const kept = catalogCount(build, field);
-          return (
-            <div
-              key={field}
-              className="flex flex-col gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0"
-            >
-              <CommitField
-                label={buildLabels[field].label}
-                hint={
-                  kept
-                    ? field === "weapon"
-                      ? "A weapon from the catalog is set. Typing a name replaces it."
-                      : `${kept} from the catalog ${kept === 1 ? "is" : "are"} kept as it is.`
-                    : undefined
-                }
-                value={typedLines(build, field)}
-                maxLength={field === "weapon" ? 120 : 2400}
-                multiline={field !== "weapon"}
-                rows={2}
-                disabled={!writable}
-                placeholder={buildLabels[field].placeholder}
-                begin={begin}
-                onCommit={(value, token) => onBuild(field, value, token)}
-              />
-              {canPick(field) && (
-                <BuildPicker
-                  field={field}
-                  label={buildLabels[field].label}
-                  build={build}
-                  disabled={!writable}
-                  begin={begin}
-                  onEdit={onBuildCatalog}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </details>
   );
 }
