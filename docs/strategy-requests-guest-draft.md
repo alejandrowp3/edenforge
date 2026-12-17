@@ -36,13 +36,13 @@ Not a goal: guest sending (that is the separate guest ideas design in `strategy-
 
 ## Risks and how the design answers them
 
-| Risk | Answer |
-|---|---|
-| A different account on a shared device adopts someone else's guest draft | Adoption is explicit ("Continue your draft"), shows what it contains, and the content is only form ids and text the visitor typed. No private data is in it. |
-| The guest record leaks the capability | It stores the request id only. A test asserts that no storage key or value contains the token. |
-| Guest state weakens account isolation | The guest scope is separate from every account scope and is read only by the "adopt" step. Account scopes are untouched. A test asserts a guest draft is never read as an account draft. |
-| The sign-in redirect loses the draft | The draft is written before the dialog opens; the existing return marker already tells the page to resume. If storage is unavailable the builder says so, as it does today (`storageOk`). |
-| Abuse: guests spamming the server | Guests send nothing. No new endpoint. |
+| Risk                                                                     | Answer                                                                                                                                                                                    |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A different account on a shared device adopts someone else's guest draft | Adoption is explicit ("Continue your draft"), shows what it contains, and the content is only form ids and text the visitor typed. No private data is in it.                              |
+| The guest record leaks the capability                                    | It stores the request id only. A test asserts that no storage key or value contains the token.                                                                                            |
+| Guest state weakens account isolation                                    | The guest scope is separate from every account scope and is read only by the "adopt" step. Account scopes are untouched. A test asserts a guest draft is never read as an account draft.  |
+| The sign-in redirect loses the draft                                     | The draft is written before the dialog opens; the existing return marker already tells the page to resume. If storage is unavailable the builder says so, as it does today (`storageOk`). |
+| Abuse: guests spamming the server                                        | Guests send nothing. No new endpoint.                                                                                                                                                     |
 
 ## Increments
 
