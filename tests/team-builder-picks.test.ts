@@ -176,8 +176,8 @@ test("inverse edits restore intent-bound positions and refuse a changed team", (
 });
 
 test("Sidekick candidates stay candidates and the two positions follow the approved rules", () => {
-  assert.equal(sidekickCandidates.length, 20);
-  assert.equal(sidekickIds.size, 20);
+  assert.equal(sidekickCandidates.length, 26);
+  assert.equal(sidekickIds.size, 26);
   assert.equal(
     sidekickStatus({ kind: "catalog", formId: "choco" }),
     "Historical",

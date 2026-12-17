@@ -371,7 +371,7 @@ export type SidekickConsoleProps = {
   onRemove: () => void;
 };
 
-/** Main/Sub Sidekick: 20 candidate forms (incomplete, unverified) or a team-local reference. */
+/** Main/Sub Sidekick: 26 candidate forms (incomplete, unverified) or a team-local reference. */
 export function SidekickConsole({
   position,
   reference,
