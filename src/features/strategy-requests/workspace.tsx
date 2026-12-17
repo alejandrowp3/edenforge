@@ -78,7 +78,14 @@ function RequestRow({
             {line && <span>{line}</span>}
           </span>
           <span className="flex flex-wrap items-center gap-2 md:flex-col md:items-end md:gap-1 md:self-center md:[grid-area:count]">
-            <span className="font-sans text-[13.5px] font-semibold text-text">
+            <span
+              className={cn(
+                "font-sans text-[13.5px]",
+                request.proposals === 0
+                  ? "text-text-3"
+                  : "font-semibold text-text",
+              )}
+            >
               {request.proposals}{" "}
               {request.proposals === 1 ? "proposal" : "proposals"}
             </span>
