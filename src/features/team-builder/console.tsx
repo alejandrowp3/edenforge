@@ -54,7 +54,7 @@ export function ConsoleHeader({
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <p className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+        <p className="font-sans text-[13px] font-medium text-gold-ink">
           {eyebrow}
         </p>
         <h3 className="font-serif text-[22px] leading-[1.15] [overflow-wrap:anywhere]">

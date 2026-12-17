@@ -237,7 +237,7 @@ function RosterContent({
         <div className="flex items-start gap-2">
           {leading}
           <div className="min-w-0 flex-1">
-            <p className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
+            <p className="font-sans text-[13px] font-medium text-gold-ink">
               Choose for
             </p>
             <h2 className="font-serif text-[24px] leading-[1.15]">
