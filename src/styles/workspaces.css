@@ -247,8 +247,13 @@
     font-size: 10px;
     letter-spacing: 0.04em;
   }
+  /* Width and height together: a width alone left the 60px-tall Sidekick medallion as an oval. */
   .ef-bench button > span:first-child {
-    width: 38px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 20px;
   }
   .ef-bench button span {
     overflow-wrap: anywhere;
@@ -332,14 +337,20 @@
   .ef-teams {
     padding-top: 10px;
   }
+  /* Stack the title above the actions. A flex:1 title in a wrapping row collapses to its minimum width. */
+  .ef-team-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .ef-team-head > div:first-child {
-    flex: 1;
+    flex: none;
+    width: 100%;
   }
   .ef-team-head button {
     padding-inline: 8px;
   }
   .ef-team-head > div:first-child p:first-child {
-    font-size: 10px;
+    font-size: 13px;
   }
   .ef-teams > div,
   .ef-teams nav[aria-label="Teams"] {
