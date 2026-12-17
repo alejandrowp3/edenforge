@@ -1,7 +1,12 @@
 // Turns the wiki's Connection column ("Yuna (Another Style)", "Yukino (Alter)") into a character form ID.
 // The wiki names a character and, in brackets, the style. A name with no brackets is the Normal Style.
 
-export type FormRef = { id: string; name: string; style: string };
+export type FormRef = {
+  id: string;
+  name: string;
+  alias?: string;
+  style: string;
+};
 export type FormResolver = (connection: string) => {
   formId?: string;
   reason?: string;
@@ -27,14 +32,33 @@ export function connectionStyle(connection: string): string | undefined {
   return tags.includes("Extra Style") ? "ES" : "NS";
 }
 
-export function formResolver(forms: FormRef[]): FormResolver {
+/** Wiki names that differ from ours and cannot be found by name or alias. Each one was matched by element, weapon, armor and release date. */
+export const wikiNameOverrides: Readonly<Record<string, string>> = {
+  // The wiki calls the Alter of Necoco "Nekoko". Our catalog has it as Necoco (Alter), alias "Noble Specturr".
+  Nekoko: "necoco-ac",
+};
+
+export function formResolver(
+  forms: FormRef[],
+  overrides: Readonly<Record<string, string>> = {},
+): FormResolver {
   const byKey = new Map<string, FormRef[]>();
-  for (const form of forms)
-    byKey.set(`${form.name}|${form.style}`, [
-      ...(byKey.get(`${form.name}|${form.style}`) ?? []),
+  const add = (name: string, form: FormRef) =>
+    byKey.set(`${name}|${form.style}`, [
+      ...(byKey.get(`${name}|${form.style}`) ?? []),
       form,
     ]);
+  for (const form of forms) {
+    add(form.name, form);
+    if (form.alias && form.alias !== form.name) add(form.alias, form);
+  }
+  const known = new Set(forms.map((form) => form.id));
   return (connection) => {
+    const forced = overrides[connection];
+    if (forced)
+      return known.has(forced)
+        ? { formId: forced }
+        : { reason: `"${connection}" points at unknown form ${forced}` };
     const style = connectionStyle(connection);
     const name = connection.replace(/\s*\(.*$/, "").trim();
     if (!name || !style)

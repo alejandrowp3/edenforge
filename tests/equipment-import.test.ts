@@ -482,3 +482,22 @@ test("a Valor Chant Grasta is tied to the character form its Connection names", 
   });
   assert.equal(plainRun.records[0].restrictions, undefined);
 });
+
+test("the form resolver also finds a form by its alias and honors explicit overrides", () => {
+  const forms = [
+    { id: "vares", name: "Azure Retainer", alias: "Vares", style: "NS" },
+    { id: "necoco-ac", name: "Necoco", alias: "Noble Specturr", style: "AC" },
+    { id: "necoco", name: "Necoco", style: "NS" },
+  ];
+  const resolve = formResolver(forms, { Nekoko: "necoco-ac", Ghost: "nope" });
+  assert.deepEqual(resolve("Vares"), { formId: "vares" });
+  assert.deepEqual(resolve("Azure Retainer"), { formId: "vares" });
+  assert.deepEqual(resolve("Nekoko"), { formId: "necoco-ac" });
+  assert.deepEqual(resolve("Necoco"), { formId: "necoco" });
+  assert.match(resolve("Ghost").reason ?? "", /unknown form nope/);
+  assert.match(resolve("Nobody").reason ?? "", /not in the character catalog/);
+  assert.match(
+    formResolver(forms)("Nekoko").reason ?? "",
+    /not in the character/,
+  );
+});
