@@ -28,6 +28,7 @@ export function EditorialIndex({
   portraitFor,
   owned,
   stellar,
+  reserveStar,
   points,
   index,
 }: {
@@ -38,6 +39,8 @@ export function EditorialIndex({
   portraitFor: (form: Form, variant?: ArtworkVariant) => string | null;
   owned: (id: string) => boolean;
   stellar: (id: string) => boolean | undefined;
+  /** Whether rows keep a slot for the awakening star, so the columns stay in one place. */
+  reserveStar: boolean;
   points: (id: string) => number | undefined;
   index: Map<string, number>;
 }) {
@@ -45,9 +48,6 @@ export function EditorialIndex({
   const forms = sections.flatMap((s) => s.items);
   const active = forms.find((f) => f.id === selected) ?? forms[0];
   const siblings = forms.filter((f) => f.identityId === active.identityId);
-  const reserveStar =
-    !actions.readOnly ||
-    forms.some((f) => owned(f.id) && stellar(f.id) !== undefined);
   const attunement = (f: Form) =>
     f.lightShadow && (
       <span className="inline-flex items-center gap-1" title={f.lightShadow}>
