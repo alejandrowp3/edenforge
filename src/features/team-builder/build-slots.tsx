@@ -12,6 +12,7 @@ import {
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Gem, Hexagon, Medal, Plus, Shield, Sword, X } from "lucide-react";
 import { Dialog } from "../../components/dialog";
+import { WeaponIcon } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import type { EquipmentCatalog } from "../catalog/equipment";
 import { equipmentQuery } from "../catalog/equipment-query";
@@ -24,6 +25,7 @@ import {
 } from "./build";
 import {
   describe,
+  equippableBy,
   domainOf,
   type Entry,
   type PickDomain,
@@ -107,6 +109,7 @@ const ores: Group = {
 const allGroups = [weapon, armor, badges, grastas, ores];
 
 const maxResults = 30;
+const browseLimit = 200;
 
 type Picking = { group: Group; replacing?: EquipmentReference };
 
@@ -161,6 +164,19 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
     return result;
   }
 
+  // The button that opened the dialog or was cleared may be gone; land on the group instead of the page.
+  const board = useRef<HTMLElement>(null);
+  const [focusTarget, setFocusTarget] = useState<{ field: BuildField } | null>(
+    null,
+  );
+  const focusGroup = (field: BuildField) => setFocusTarget({ field });
+  useEffect(() => {
+    if (!focusTarget) return;
+    board.current
+      ?.querySelector<HTMLElement>(`[data-slots="${focusTarget.field}"] button`)
+      ?.focus();
+  }, [focusTarget]);
+
   const slotProps = {
     build,
     writable,
@@ -168,11 +184,12 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
     onPick: (group: Group, replacing?: EquipmentReference) =>
       setPicking({ group, replacing }),
     onRemove: (group: Group, entry: EquipmentReference) =>
-      void removeEntry(group, entry),
+      void removeEntry(group, entry).then(() => focusGroup(group.field)),
   };
 
   return (
     <section
+      ref={board}
       aria-label={`Build for ${name}`}
       className="flex flex-col gap-4 rounded-md border border-border bg-surface-2 p-3 sm:p-4"
     >
@@ -210,7 +227,11 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
           catalog={query}
           {...props}
           onRemoveOld={removeEntry}
-          onClose={() => setPicking(null)}
+          onClose={() => {
+            const field = picking.group.field;
+            setPicking(null);
+            focusGroup(field);
+          }}
         />
       )}
     </section>
@@ -239,15 +260,22 @@ function SlotGroup({
   // A plain row (ores) always ends with an add button.
   const trailing = group.slots === 0 ? 1 : 0;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div data-slots={group.field} className="flex min-w-0 flex-col gap-2">
       <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-sans text-[13px] font-medium text-text-2">
         <group.Icon size={14} aria-hidden />
         {group.label}
+        {group.slots > 0 && (
+          <span className="ms-auto font-normal tabular-nums">
+            {Math.min(entries.length, group.slots)}/{group.slots}
+          </span>
+        )}
       </h4>
       <ul
         className={cn(
           "m-0 grid list-none gap-2 p-0",
-          columns === 2 || group.slots === 0 ? "grid-cols-2" : "grid-cols-1",
+          columns === 2 || group.slots === 0
+            ? "grid-cols-1 sm:grid-cols-2"
+            : "grid-cols-1",
         )}
       >
         {entries.map((entry, index) => {
@@ -269,15 +297,32 @@ function SlotGroup({
                 disabled={!writable}
                 onClick={() => onPick(group, entry)}
                 aria-label={`${group.label} ${index + 1}: ${title}. Change`}
-                className="flex min-h-[76px] w-full flex-col justify-center rounded-md border border-border-control bg-surface py-2 pl-3 pr-10 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
+                className="flex min-h-[76px] w-full items-center gap-3 rounded-md border border-border-control bg-surface py-2 pl-3 pr-12 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
               >
-                <span className="line-clamp-2 font-serif text-[16px] leading-snug text-text">
-                  {title}
+                <span
+                  aria-hidden="true"
+                  className="grid size-10 shrink-0 place-items-center rounded-md border border-border bg-surface-2 text-text-2"
+                >
+                  {group.field === "weapon" && info?.type ? (
+                    <WeaponIcon weapon={info.type} size={20} />
+                  ) : (
+                    <group.Icon size={18} aria-hidden />
+                  )}
                 </span>
-                <span className="mt-0.5 line-clamp-1 font-sans text-[13px] text-text-2">
-                  {entry.kind === "user-defined"
-                    ? "Typed name"
-                    : info?.detail || "Catalog"}
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 block font-serif text-[16px] leading-snug text-text">
+                    {title}
+                  </span>
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {entry.kind === "user-defined" ? (
+                      <Chip>Typed name</Chip>
+                    ) : (
+                      (info?.detail
+                        ? info.detail.split(" · ")
+                        : ["Catalog"]
+                      ).map((part) => <Chip key={part}>{part}</Chip>)
+                    )}
+                  </span>
                 </span>
               </button>
               <button
@@ -320,6 +365,14 @@ function SlotGroup({
   );
 }
 
+function Chip({ children }: { children: string }) {
+  return (
+    <span className="rounded-sm border border-border bg-surface-2 px-1.5 font-sans text-[12px] leading-5 text-text-2">
+      {children}
+    </span>
+  );
+}
+
 function SlotPicker<Token>({
   name,
   weaponType,
@@ -354,7 +407,13 @@ function SlotPicker<Token>({
   useEffect(() => {
     if (!dropOld || !replacing || dropped.current) return;
     dropped.current = true;
-    void onRemoveOld(group, replacing).then(onClose);
+    void onRemoveOld(group, replacing).then((result) => {
+      if (result.status === "saved") onClose();
+      else
+        setMessage(
+          "The new item was added, but the old one could not be removed. Remove it from its slot.",
+        );
+    });
     // Runs once per replacement, with the props of the render that follows the saved pick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropOld]);
@@ -370,9 +429,7 @@ function SlotPicker<Token>({
   const entries = useMemo(
     () =>
       data && domain
-        ? describe(data, domain).filter(
-            (entry) => !restricted || entry.type === limit,
-          )
+        ? equippableBy(describe(data, domain), restricted ? limit : undefined)
         : [],
     [data, domain, restricted, limit],
   );
@@ -389,7 +446,7 @@ function SlotPicker<Token>({
         (entry) =>
           !taken.has(entry.id) && entry.name.toLowerCase().includes(needle),
       )
-      .slice(0, needle ? maxResults : 200);
+      .slice(0, needle ? maxResults : browseLimit);
   }, [entries, needle, build, group.field, restricted]);
 
   async function finish(result: TeamResult, replaced = false) {
@@ -422,6 +479,10 @@ function SlotPicker<Token>({
     const name = text.trim();
     if (!name) return;
     const lines = typedLines(build, group.field);
+    if (lines.split("\n").includes(name)) {
+      setMessage(`${name} is already in this build.`);
+      return;
+    }
     // A typed name that stands in for another typed name is one edit, so the old line cannot come back.
     const swap = replacing?.kind === "user-defined" && !group.single;
     const value =
@@ -528,6 +589,12 @@ function SlotPicker<Token>({
                 </button>
               </li>
             ))}
+            {results.length === (needle ? maxResults : browseLimit) && (
+              <li className="font-sans text-[13.5px] text-text-2">
+                Showing the first {results.length}. Type more of the name to
+                narrow it down.
+              </li>
+            )}
             {results.length === 0 && (
               <li className="font-sans text-[13.5px] text-text-2">
                 Nothing in the catalog matches.

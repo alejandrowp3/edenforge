@@ -7,7 +7,6 @@ export const domainOf: Partial<Record<BuildField, PickDomain>> = {
   weapon: "weapons",
   armor: "armor",
 };
-export const canPick = (field: BuildField) => field in domainOf;
 
 export type Entry = {
   id: string;
@@ -64,4 +63,14 @@ export function describe(
       .filter(Boolean)
       .join(" · "),
   }));
+}
+
+/** Entries a character can equip. An item whose type the catalog does not state stays listed rather than vanish. */
+export function equippableBy(
+  entries: Entry[],
+  type: string | undefined,
+): Entry[] {
+  return type
+    ? entries.filter((entry) => !entry.type || entry.type === type)
+    : entries;
 }
