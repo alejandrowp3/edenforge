@@ -329,7 +329,7 @@ export function PreviewCard({
         {view.purpose && (
           <p
             className={cn(
-              "font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink",
+              "font-sans text-[13px] font-medium text-gold-ink",
               wrap,
             )}
           >
@@ -497,10 +497,7 @@ function SectionHeading({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <h2
-        id={id}
-        className="font-serif text-[15px] font-normal uppercase tracking-[0.18em] text-gold-ink"
-      >
+      <h2 id={id} className="font-serif text-[19px] font-normal text-gold-ink">
         {title}
       </h2>
       <span aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -553,7 +550,7 @@ function FrontTile({
         {slot.intent && (
           <span
             className={cn(
-              "font-sans text-[11.5px] font-semibold uppercase tracking-[0.06em] text-gold-ink",
+              "font-sans text-[13px] font-medium text-gold-ink",
               wrap,
             )}
           >
@@ -622,7 +619,7 @@ function ReserveTile({
           />
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-3">
+          <span className="font-sans text-[13px] font-medium text-text-3">
             {slot.numeral} Reserve{slot.intent ? ` · ${slot.intent}` : ""}
           </span>
           <span
@@ -660,7 +657,7 @@ function SidekickTile({ sidekick }: { sidekick: SidekickView }) {
     <div className="flex min-w-0 items-center gap-2.5 rounded-lg bg-sunken p-2.5">
       <Medallion initial={sidekick.initial} size={44} className="bg-surface" />
       <span className="flex min-w-0 flex-col">
-        <span className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.06em] text-text-3">
+        <span className="font-sans text-[13px] font-medium text-text-3">
           {sidekick.position === "main" ? "Main" : "Sub"} Sidekick
         </span>
         <span className={cn("font-serif text-base leading-[1.15]", wrap)}>
