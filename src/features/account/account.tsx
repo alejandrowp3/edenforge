@@ -532,8 +532,10 @@ export function AccountProvider({
                   </Button>
                 )}
                 <p className="pt-1 font-sans text-[13px] text-text-3">
-                  Signing in stores your collection and teams with your account.
-                  See the{" "}
+                  You don’t need an account to use the Collection or the Team
+                  Builder. Signing in is for saving to the Cloud, revocable
+                  links and Strategy Requests. We keep your account ID, not your
+                  name or email. See the{" "}
                   <a
                     href="/privacy"
                     className="font-medium text-gold-ink underline underline-offset-2"
