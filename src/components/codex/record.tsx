@@ -81,7 +81,7 @@ export const CharacterRecord = memo(
         className={cn(
           "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto]",
           comfy
-            ? "grid-cols-1 p-3 md:p-4"
+            ? "grid-cols-1 [align-content:start] p-3 md:p-4"
             : "grid-cols-[var(--pw)_minmax(0,1fr)] p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >
