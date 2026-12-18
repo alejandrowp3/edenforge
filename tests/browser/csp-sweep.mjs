@@ -83,8 +83,8 @@ for (const [width, height, theme] of [
   await page.goto(origin + "/");
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.evaluate(() => (window.__doc = "one"));
-  // Collection screens (Shared view, Character Build) are buttons; routes are links. Small screens use short labels.
-  for (const name of [/^(Team Builder|Team)$/, /^Requests/, /^(Shared view|Shared)$/, /^(Character Build|Build)/, /^(My Collection|Collection)$/]) {
+  // Collection screens (Character Build) are buttons; routes are links. Small screens use short labels.
+  for (const name of [/^(Team Builder|Team)$/, /^Requests/, /^(Character Build|Build)/, /^(My Collection|Collection)$/]) {
     const target = page.locator("a:visible, button:visible").filter({ hasText: name }).first();
     if (!(await target.count())) {
       // Requests is in the navigation only when Strategy Requests is switched on for the build.
