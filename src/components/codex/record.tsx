@@ -34,6 +34,31 @@ export type RecordProps = {
   actions: FormActions;
 };
 
+/**
+ * Quiet character art behind a comfortable card, faded toward the text. It reuses the card rendition the form rows
+ * already load, so it costs no extra download; it is decorative (empty alt, no pointer events) and sits under the
+ * content. A gradient over the image, not a mask, does the fade.
+ */
+function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 right-0 w-[62%] max-w-[420px] overflow-hidden motion-reduce:opacity-80 [@media(prefers-reduced-transparency:reduce)]:hidden"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className={`absolute inset-0 size-full object-cover object-[50%_18%] ${dim ? "opacity-[.18] grayscale" : "opacity-[.55] dark:opacity-[.5]"}`}
+      />
+      <span className="absolute inset-0 bg-gradient-to-r from-surface via-[color-mix(in_oklab,var(--ef-surface)_55%,transparent)] to-transparent" />
+    </span>
+  );
+}
+
 const sameProgress = (a: RecordProps, b: RecordProps) =>
   a.identity.forms.every((form) => a.progress[form.id] === b.progress[form.id]);
 const sameForms = (a: Form[], b: Form[]) =>
@@ -85,6 +110,9 @@ export const CharacterRecord = memo(
             : "grid-cols-[var(--pw)_minmax(0,1fr)] p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >
+        {comfy && portraitSrc && (
+          <CardBackdrop src={portraitSrc} dim={ownedCount === 0} />
+        )}
         {!comfy && (
           <PortraitArt
             name={identity.name}
@@ -99,7 +127,7 @@ export const CharacterRecord = memo(
             frameOpacity={0}
           />
         )}
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="relative flex min-w-0 flex-col gap-1">
           <div className="flex min-h-7 min-w-0 items-center gap-2">
             <h3
               className={cn(
@@ -192,7 +220,7 @@ export const CharacterRecord = memo(
           <div
             id={`${panel}-forms`}
             className={cn(
-              "grid grid-cols-1 items-start gap-2",
+              "relative grid grid-cols-1 items-start gap-2",
               !comfy &&
                 "col-span-2 max-w-[720px] min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1",
               !comfy && "animate-ef-fade",
