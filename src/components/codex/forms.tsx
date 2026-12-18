@@ -134,12 +134,15 @@ export function FormCard({
   actions,
   art,
   withArt = false,
+  traitsInHeader = false,
 }: {
   form: Form;
   progress?: FormProgress;
   actions: FormActions;
   /** Every row carries an image; a form without one gets an initial tile so the rows still line up. */
   withArt?: boolean;
+  /** The card header already states the element, weapon and Light/Shadow every form shares, so rows leave them out. */
+  traitsInHeader?: boolean;
   /** This form's own illustration, when it has one that differs from the identity's main portrait. */
   art?: string | null;
 }) {
@@ -169,7 +172,7 @@ export function FormCard({
           {!art && withArt && (
             <div
               aria-hidden="true"
-              className="grid h-[92px] w-[72px] shrink-0 place-items-center rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[108px] @[460px]:w-[84px]"
+              className="grid h-[92px] w-[72px] shrink-0 place-items-center rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[120px] @[460px]:w-[92px]"
             >
               {form.name.slice(0, 1)}
             </div>
@@ -181,19 +184,21 @@ export function FormCard({
               alt=""
               loading="lazy"
               decoding="async"
-              className="h-[92px] w-[72px] shrink-0 rounded-sm bg-secondary object-cover object-top @[460px]:h-[108px] @[460px]:w-[84px]"
+              className="h-[92px] w-[72px] shrink-0 rounded-sm bg-secondary object-cover object-top @[460px]:h-[120px] @[460px]:w-[92px]"
             />
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <div className="flex min-w-0 items-center gap-2">
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
-              <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text-2">
+              <span className="min-w-0 flex-1 truncate font-sans text-[14px] font-medium text-text">
                 {styleLabels[form.style]}
               </span>
-              <span title={elementLabels[element]} className="flex">
-                <ElementIcon element={element} size={15} />
-              </span>
-              {form.weapon && (
+              {!traitsInHeader && (
+                <span title={elementLabels[element]} className="flex">
+                  <ElementIcon element={element} size={15} />
+                </span>
+              )}
+              {!traitsInHeader && form.weapon && (
                 <span
                   title={weaponName(form.weapon)}
                   className="flex text-text-2"
@@ -201,7 +206,7 @@ export function FormCard({
                   <WeaponIcon weapon={form.weapon} size={15} />
                 </span>
               )}
-              {form.lightShadow && (
+              {!traitsInHeader && form.lightShadow && (
                 <span
                   title={form.lightShadow === "light" ? "Light" : "Shadow"}
                   className="flex text-text-3"
@@ -260,7 +265,7 @@ export function FormCard({
               )}
             </div>
           ) : (
-            <div className="flex gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 [&>:only-child]:col-span-2 @[460px]:[&>:only-child]:col-span-1">
               <OwnershipButton
                 owned={owned}
                 label={`Ownership for ${label}`}
