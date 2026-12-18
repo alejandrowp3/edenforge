@@ -441,9 +441,9 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
             No requests yet
           </h2>
           <p className="max-w-[50ch] font-sans text-[14.5px] text-text-2">
-            Stuck on a boss? Share the characters you choose and other players
-            can send you teams built from them. Nobody sees a proposal but you
-            and its author.
+            Stuck on a boss? Share the characters you own and other players can
+            send you teams built from them. Nobody sees a proposal but you and
+            its author.
           </p>
           <ol className="max-w-[50ch] list-decimal space-y-1 pl-5 text-left font-sans text-[14px] leading-[1.7] text-text-2">
             <li>Describe the challenge and choose what to share.</li>

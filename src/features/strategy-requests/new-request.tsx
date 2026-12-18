@@ -47,6 +47,9 @@ let keptForm: {
   title: string;
   description: string;
   constraints: string;
+  videos: VideoReference[];
+  disclosure: { stellar: boolean; rarity: boolean; points: boolean };
+  expiresInDays: Duration;
 } | null = null;
 
 export function NewRequestDialog({
@@ -71,7 +74,9 @@ export function NewRequestDialog({
   const [title, setTitle] = useState(keptForm?.title ?? "");
   const [description, setDescription] = useState(keptForm?.description ?? "");
   const [constraints, setConstraints] = useState(keptForm?.constraints ?? "");
-  const [videos, setVideos] = useState<VideoReference[]>([]);
+  const [videos, setVideos] = useState<VideoReference[]>(
+    keptForm?.videos ?? [],
+  );
   const [videoInput, setVideoInput] = useState("");
   const [videoError, setVideoError] = useState<string>();
   const [videoOpen, setVideoOpen] = useState(false);
@@ -79,12 +84,12 @@ export function NewRequestDialog({
   const videoPanel = useId();
   const videoToggle = useRef<HTMLButtonElement>(null);
   const videoGroup = useRef<HTMLDivElement>(null);
-  const [disclosure, setDisclosure] = useState({
-    stellar: true,
-    rarity: true,
-    points: false,
-  });
-  const [expiresInDays, setExpiresInDays] = useState<Duration>(defaultDuration);
+  const [disclosure, setDisclosure] = useState(
+    keptForm?.disclosure ?? { stellar: true, rarity: true, points: false },
+  );
+  const [expiresInDays, setExpiresInDays] = useState<Duration>(
+    keptForm?.expiresInDays ?? defaultDuration,
+  );
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -119,8 +124,23 @@ export function NewRequestDialog({
     keptForm =
       stage === "done" || !(title || description || constraints)
         ? null
-        : { title, description, constraints };
-  }, [stage, title, description, constraints]);
+        : {
+            title,
+            description,
+            constraints,
+            videos,
+            disclosure,
+            expiresInDays,
+          };
+  }, [
+    stage,
+    title,
+    description,
+    constraints,
+    videos,
+    disclosure,
+    expiresInDays,
+  ]);
 
   /** Any change to what the snapshot contains retires the reviewed copy. */
   const retireReview = () => {
