@@ -149,36 +149,38 @@ export function SnapshotRoster({
       </label>
       <p className="font-sans text-[13px] text-text-2">
         {scope === "shared"
-          ? `Only forms the requester chose to share (snapshot v${index.version}). Unknown details stay unknown.`
+          ? `Only forms the requester chose to share. Unknown details stay unknown.`
           : "“Not shared as owned” means the requester didn’t share this form as owned. It doesn’t mean they don’t have it."}
       </p>
-      <ul
-        aria-label="What the requester chose to show"
-        className="flex flex-wrap gap-1.5 font-sans"
-      >
-        {legend.map(([label, shown]) => (
-          <li
-            key={label}
-            className={cn(
-              "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium",
-              shown
-                ? "border-transparent bg-success-tint text-success"
-                : "border-border text-text-2",
-            )}
-          >
-            {shown ? (
-              <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-            ) : (
-              <CircleHelp size={13} strokeWidth={1.8} aria-hidden="true" />
-            )}
-            {label} {shown ? "shown" : "unknown"}
-          </li>
-        ))}
-      </ul>
-      <p role="status" className="font-sans text-[13px] text-text-3">
-        {list.length} {list.length === 1 ? "form" : "forms"}
-        {terms.length ? " match" : ""}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <ul
+          aria-label="What the requester chose to show"
+          className="flex flex-wrap gap-1.5 font-sans"
+        >
+          {legend.map(([label, shown]) => (
+            <li
+              key={label}
+              className={cn(
+                "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium",
+                shown
+                  ? "border-transparent bg-success-tint text-success"
+                  : "border-border text-text-2",
+              )}
+            >
+              {shown ? (
+                <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <CircleHelp size={13} strokeWidth={1.8} aria-hidden="true" />
+              )}
+              {label} {shown ? "shown" : "unknown"}
+            </li>
+          ))}
+        </ul>
+        <p role="status" className="font-sans text-[13px] text-text-3">
+          {list.length} {list.length === 1 ? "form" : "forms"}
+          {terms.length ? " match" : ""}
+        </p>
+      </div>
       {list.length === 0 ? (
         <p className="rounded-md border border-dashed border-border-control p-4 text-center font-sans text-[14px] text-text-2">
           {rows.shared.length === 0 && scope === "shared"
