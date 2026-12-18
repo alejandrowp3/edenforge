@@ -21,6 +21,7 @@
   --color-owned: var(--ef-owned);
   --color-on-owned: var(--ef-on-owned);
   --color-owned-ink: var(--ef-owned-ink);
+  --color-owned-soft: var(--ef-owned-soft);
   --color-owned-tint: var(--ef-owned-tint);
   --color-missing-ink: var(--ef-missing-ink);
   --color-missing-border: var(--ef-missing-border);

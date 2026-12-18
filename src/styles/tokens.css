@@ -56,6 +56,7 @@
   --ef-owned: #126766;
   --ef-on-owned: #FFFFFF;
   --ef-owned-ink: #116361;
+  --ef-owned-soft: #B4E6D6;
   --ef-owned-tint: rgba(47,111,114,0.10);
   --ef-missing-ink: #506469;
   --ef-missing-border: #8F7C55;
@@ -134,6 +135,7 @@
   --ef-owned: #A1E5D2;
   --ef-on-owned: #0C2A2E;
   --ef-owned-ink: #8CD7C9;
+  --ef-owned-soft: #A1E5D2;
   --ef-owned-tint: rgba(127,198,201,0.14);
   --ef-missing-ink: #AFC3CB;
   --ef-missing-border: #6F84A8;
