@@ -163,7 +163,7 @@ export function FormCard({
               alt=""
               loading="lazy"
               decoding="async"
-              className="h-16 w-12 shrink-0 rounded-sm bg-secondary object-cover object-top"
+              className="h-[84px] w-16 shrink-0 rounded-sm bg-secondary object-cover object-top"
             />
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
