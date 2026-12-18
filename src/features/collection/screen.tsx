@@ -1222,7 +1222,7 @@ export function CollectionScreen({
                 }}
                 className="h-8 rounded-sm px-2.5 font-sans text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
               >
-                Mark all shown as owned
+                Mark {missingShown.length} shown as owned
               </button>
             )}
         </div>

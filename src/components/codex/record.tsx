@@ -108,7 +108,9 @@ export const CharacterRecord = memo(
             >
               {identity.name}
             </h3>
-            {identity.alter && <Badge>ALTER</Badge>}
+            {identity.alter && (
+              <Badge className="whitespace-nowrap">ALTER</Badge>
+            )}
             <span
               className={cn(
                 "ml-auto shrink-0 font-sans text-[13px] font-semibold tabular-nums",
