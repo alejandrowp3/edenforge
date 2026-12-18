@@ -111,6 +111,11 @@
       "dark": "#8CD7C9",
       "usage": "Owned label text"
     },
+    "owned-soft": {
+      "light": "#C4E6DD",
+      "dark": "#A1E5D2",
+      "usage": "Opaque mint fill of the Owned button in light mode (same as the solid fill in dark)"
+    },
     "owned-tint": {
       "light": "rgba(47,111,114,0.10)",
       "dark": "rgba(127,198,201,0.14)",
