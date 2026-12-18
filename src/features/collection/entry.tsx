@@ -13,7 +13,12 @@ import { Cloud, Link2Off, RefreshCw } from "lucide-react";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import type { Catalog } from "../catalog/schema";
 import { createCollectionStore } from "./store";
-import { decodeShare, snapshotOf } from "./share";
+import {
+  decodeShare,
+  parseShareMeta,
+  snapshotOf,
+  type ShareMeta,
+} from "./share";
 import { storageKey, type Collection } from "./model";
 import {
   hostedPrefix,
@@ -548,7 +553,9 @@ function SharedCollection({
   hostedOnly: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<
-    { collection: Collection; privacy?: SharePrivacy } | string | null
+    | { collection: Collection; privacy?: SharePrivacy; meta?: ShareMeta }
+    | string
+    | null
   >(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -557,7 +564,11 @@ function SharedCollection({
     };
     window.addEventListener("pageshow", restore);
     const load = async () => {
-      if (!hostedOnly) return { collection: await decodeShare(fragment) };
+      if (!hostedOnly)
+        return {
+          collection: await decodeShare(fragment),
+          meta: parseShareMeta(fragment),
+        };
       const token = fragment.slice(hostedPrefix.length);
       if (!fragment.startsWith(hostedPrefix) || !shareToken.test(token))
         throw new Error(unavailableShare);
@@ -635,6 +646,7 @@ function SharedCollection({
       catalog={catalog}
       collection={snapshot.collection}
       sharedPrivacy={snapshot.privacy}
+      sharedMeta={snapshot.meta}
       sharedReturnHref={hostedOnly ? "/" : "#roster"}
     />
   );

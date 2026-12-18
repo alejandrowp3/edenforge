@@ -5,9 +5,20 @@ import {
 } from "./model.ts";
 
 import { decodeShareV2, shareV2Prefix } from "./share-v2.ts";
+import { encodeMeta, urlSafe } from "./share-meta.ts";
+
+export {
+  cleanShareName,
+  localDateStamp,
+  maxShareName,
+  parseShareMeta,
+  type ShareMeta,
+} from "./share-meta.ts";
+import type { ShareMeta } from "./share-meta.ts";
 import { readBounded, streamFrom } from "./share-stream.ts";
 
 export const sharePrefix = "#collection=1.";
+
 const maxUrlLength = 6000;
 
 export async function publishShareLink(
@@ -19,7 +30,11 @@ export async function publishShareLink(
   if (!signal.aborted) await publish(link);
 }
 
-export async function encodeShare(collection: Collection, pageUrl: string) {
+export async function encodeShare(
+  collection: Collection,
+  pageUrl: string,
+  meta?: ShareMeta,
+) {
   const forms = Object.fromEntries(
     Object.entries(collection.forms).filter(([, state]) => state.owned),
   );
@@ -45,11 +60,9 @@ export async function encodeShare(collection: Collection, pageUrl: string) {
   const base64 = Array.from(compressed, (byte) =>
     String.fromCharCode(byte),
   ).join("");
-  const encoded = btoa(base64)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-  const link = url.href + sharePrefix + encoded;
+  const encoded = urlSafe(btoa(base64));
+  const suffix = meta ? encodeMeta(meta) : "";
+  const link = url.href + sharePrefix + encoded + (suffix ? "." + suffix : "");
   if (link.length > maxUrlLength)
     throw new Error(
       "This collection is too large for a link. Export it as JSON instead.",
@@ -63,7 +76,7 @@ export async function decodeShare(fragment: string): Promise<Collection> {
   if (fragment.startsWith(shareV2Prefix)) return decodeShareV2(fragment);
   if (!fragment.startsWith(sharePrefix))
     throw new Error("This collection link uses an unsupported format.");
-  const encoded = fragment.slice(sharePrefix.length);
+  const encoded = fragment.slice(sharePrefix.length).split(".")[0];
   if (
     !encoded ||
     fragment.length > maxUrlLength ||

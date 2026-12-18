@@ -11,7 +11,13 @@ export function recordGrid(density: "compact" | "comfortable") {
 
 export const collectionFrame =
   "flex min-h-full w-full items-start justify-center";
-export function CollectionHeading({ variant }: { variant: CollectionVariant }) {
+export function CollectionHeading({
+  variant,
+  owner,
+}: {
+  variant: CollectionVariant;
+  owner?: string;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.18em] text-gold-ink md:text-[12px]">
@@ -29,7 +35,9 @@ export function CollectionHeading({ variant }: { variant: CollectionVariant }) {
           ? "My Collection"
           : variant === "preview"
             ? "Your collection, as shared"
-            : "Shared Collection"}
+            : owner
+              ? `${owner}’s collection`
+              : "Shared Collection"}
       </h1>
     </div>
   );
