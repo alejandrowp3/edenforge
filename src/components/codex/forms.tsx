@@ -34,7 +34,7 @@ import {
   usePress,
   styleShort,
 } from "./controls";
-import { PortraitArt } from "./portrait";
+import { CrestMandala, PortraitArt } from "./portrait";
 
 export type FormActions = {
   readOnly: boolean;
@@ -172,9 +172,10 @@ export function FormCard({
           {!art && withArt && (
             <div
               aria-hidden="true"
-              className="grid h-[92px] w-[72px] shrink-0 place-items-center rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[120px] @[460px]:w-[92px]"
+              className="relative grid h-[92px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[120px] @[460px]:w-[92px]"
             >
-              {form.name.slice(0, 1)}
+              <CrestMandala className="opacity-50" />
+              <span className="relative">{form.name.slice(0, 1)}</span>
             </div>
           )}
           {art && (

@@ -7,9 +7,75 @@ import { elementKey, PathIcon } from "../icons";
 import { elementPaths } from "../icon-paths";
 
 /** Element-tinted field with a faint gold ring behind the initial. The approved symbolic crest. */
-export function crestBackground(element?: string) {
+export function crestBackground(element?: string, ring = true) {
   const e = elementKey(element);
-  return `radial-gradient(circle at 50% 42%, transparent 0 31%, color-mix(in oklab, var(--ef-border-deco) 34%, transparent) 31.6% 32.6%, transparent 33.2%), linear-gradient(165deg, color-mix(in oklab, var(--ef-el-${e}-fill) 30%, var(--ef-surface)), color-mix(in oklab, var(--ef-el-${e}-fill) 12%, var(--ef-sunken)))`;
+  return `${ring ? "radial-gradient(circle at 50% 42%, transparent 0 31%, color-mix(in oklab, var(--ef-border-deco) 34%, transparent) 31.6% 32.6%, transparent 33.2%), " : ""}linear-gradient(165deg, color-mix(in oklab, var(--ef-el-${e}-fill) 30%, var(--ef-surface)), color-mix(in oklab, var(--ef-el-${e}-fill) 12%, var(--ef-sunken)))`;
+}
+
+/**
+ * Gold line-work that stands in for a missing illustration: a compass rose inside the crest ring, with small
+ * flourishes in the corners. Drawn once per card from a few strokes, so a grid of them stays cheap.
+ */
+export function CrestMandala({ className }: { className?: string }) {
+  const rays = [0, 45, 90, 135, 180, 225, 270, 315];
+  return (
+    <svg
+      viewBox="0 0 100 125"
+      preserveAspectRatio="xMidYMid meet"
+      aria-hidden="true"
+      className={cn("absolute inset-0 size-full text-gold-ink", className)}
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="50" cy="52" r="32" strokeWidth=".7" opacity=".7" />
+        <circle cx="50" cy="52" r="27" strokeWidth=".5" opacity=".55" />
+        <circle
+          cx="50"
+          cy="52"
+          r="23.5"
+          strokeWidth=".35"
+          strokeDasharray="1 1.8"
+          opacity=".6"
+        />
+        <circle cx="50" cy="52" r="15" strokeWidth=".5" opacity=".7" />
+        {rays.map((angle) => {
+          const long = angle % 90 === 0;
+          return (
+            <path
+              key={angle}
+              transform={`rotate(${angle} 50 52)`}
+              d={long ? "M50 52V15M47.6 30 50 24l2.4 6" : "M50 52V27"}
+              strokeWidth={long ? ".55" : ".4"}
+              opacity={long ? ".8" : ".55"}
+            />
+          );
+        })}
+        <path
+          d="M50 22.5 52 28H48z"
+          fill="currentColor"
+          strokeWidth=".2"
+          opacity=".6"
+        />
+        <path
+          d="M50 33 54.2 47.8 69 52 54.2 56.2 50 71 45.8 56.2 31 52 45.8 47.8z"
+          strokeWidth=".45"
+          opacity=".6"
+        />
+        {[
+          "M7 21C7 12 12 7 21 7M7 14C9 14 11 12 11 10",
+          "M93 21C93 12 88 7 79 7M93 14C91 14 89 12 89 10",
+          "M7 104C7 113 12 118 21 118M7 111C9 111 11 113 11 115",
+          "M93 104C93 113 88 118 79 118M93 111C91 111 89 113 89 115",
+        ].map((d) => (
+          <path key={d} d={d} strokeWidth=".5" opacity=".55" />
+        ))}
+      </g>
+    </svg>
+  );
 }
 
 const inkClass: Record<string, string> = {
@@ -80,7 +146,7 @@ export function PortraitArt({
         className,
       )}
       style={{
-        background: staged ? undefined : crestBackground(element),
+        background: staged ? undefined : crestBackground(element, false),
         filter: dim ? "grayscale(.85) brightness(.96)" : undefined,
         ...style,
       }}
@@ -115,6 +181,7 @@ export function PortraitArt({
           />
         </svg>
       )}
+      {!staged && <CrestMandala className="opacity-45 dark:opacity-55" />}
       <span
         className={cn(
           "absolute inset-0 grid place-items-center font-serif font-normal opacity-[.62]",
