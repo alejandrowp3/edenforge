@@ -698,7 +698,7 @@ function OpenView({
             ? "Your session ended. Sign in again to propose a team."
             : session.state === "offline" || session.state === "unavailable"
               ? "We couldn’t check your account. You can still read this request."
-              : "Browse the collection, then sign in to propose a team. It’s free.";
+              : "Sign in to propose a team. It’s free.";
 
   return (
     <Page state="open" action>
