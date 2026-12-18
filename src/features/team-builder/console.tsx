@@ -226,8 +226,12 @@ export function SeatConsole(props: SeatConsoleProps) {
               >
                 Later
               </Button>
+              <span
+                aria-hidden="true"
+                className="mx-1 hidden w-px self-stretch bg-border @[640px]:block"
+              />
               <Button
-                className="h-10 px-3 text-[14px]"
+                className="h-10 px-3 text-[14px] hover:bg-error-tint hover:text-error"
                 variant="tertiary"
                 disabled={!writable}
                 onClick={props.onRemove}
@@ -301,7 +305,7 @@ export function SeatConsole(props: SeatConsoleProps) {
               character
             </>
           }
-          hint="Kept when the character moves or switches style. Ctrl+Enter saves."
+          hint="Kept when the character moves or switches style. Saves when you leave the field."
           value={assignment.notes}
           maxLength={1000}
           multiline

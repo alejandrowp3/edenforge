@@ -79,7 +79,7 @@
 }
 @media (width >= 64rem) {
   .ef-formation .ef-arch > span:first-child {
-    max-height: clamp(9rem, 17vh, 16rem);
+    max-height: clamp(11rem, 27vh, 23rem);
     border-radius: 50% 50% 2px 2px / 60% 60% 2px 2px;
   }
 }

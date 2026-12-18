@@ -1015,8 +1015,13 @@ export function TeamEditor({
               Share team
             </Button>
           )}
+          <span
+            aria-hidden="true"
+            className="mx-1 hidden w-px self-stretch bg-border sm:block"
+          />
           <Button
             variant="tertiary"
+            className="hover:bg-error-tint hover:text-error"
             disabled={!writable}
             onClick={() => onDelete(entry)}
             icon={<Trash2 size={16} aria-hidden="true" />}
@@ -1305,7 +1310,7 @@ export function TeamEditor({
           </div>
           <CommitField
             label="Strategy notes"
-            hint="Free text for the plan, the question you want answered, or reminders. Ctrl+Enter saves."
+            hint="Free text for the plan, the question you want answered, or reminders. Saves when you leave the field."
             value={team.strategyNotes}
             maxLength={4000}
             multiline
