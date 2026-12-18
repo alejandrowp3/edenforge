@@ -94,6 +94,13 @@ export const CharacterRecord = memo(
     const lightShadow = identity.forms.find(
       (form) => form.lightShadow,
     )?.lightShadow;
+    // Element, weapon and Light/Shadow go in the header only when every form agrees; otherwise each row states its own.
+    const sharedTraits = identity.forms.every(
+      (form) =>
+        elementKey(elementOf(form)) === element &&
+        form.weapon === lead.weapon &&
+        form.lightShadow === lead.lightShadow,
+    );
     const showCards = comfy || expanded;
     const hidden = total - visible.length;
     const alterNote = identity.alter
@@ -177,9 +184,13 @@ export const CharacterRecord = memo(
             </span>
           )}
           <span className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-sans text-[13px] font-medium text-text-2">
-            <ElementIcon element={element} size={14} />
-            {elementLabels[element]}
-            {lead.weapon && (
+            {sharedTraits && (
+              <>
+                <ElementIcon element={element} size={14} />
+                {elementLabels[element]}
+              </>
+            )}
+            {sharedTraits && lead.weapon && (
               <>
                 <span aria-hidden="true" className="text-text-3">
                   ·
@@ -190,9 +201,11 @@ export const CharacterRecord = memo(
             )}
             {lightShadow && points !== undefined && (
               <>
-                <span aria-hidden="true" className="text-text-3">
-                  ·
-                </span>
+                {sharedTraits && (
+                  <span aria-hidden="true" className="text-text-3">
+                    ·
+                  </span>
+                )}
                 <span className="text-gold-ink">
                   {titleCase(lightShadow)} {points}
                 </span>
@@ -241,6 +254,7 @@ export const CharacterRecord = memo(
                       : null
                 }
                 withArt={comfy}
+                traitsInHeader={sharedTraits}
               />
             ))}
           </div>

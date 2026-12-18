@@ -227,7 +227,8 @@ export function OwnershipButton({
       className={cn(
         "flex h-11 min-w-0 flex-1 items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         owned
-          ? "border-owned bg-owned text-on-owned"
+          ? // Quiet tint in light mode so 200+ owned rows rest the eye; the solid fill stays for dark mode.
+            "border-owned/60 bg-owned-tint text-owned-ink dark:border-owned dark:bg-owned dark:text-on-owned"
           : "border-dashed border-border-control bg-surface text-text",
       )}
     >
