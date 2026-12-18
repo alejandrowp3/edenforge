@@ -17,7 +17,7 @@ import {
 } from "../icons";
 import { Badge } from "../ui/feedback";
 import { FormCard, FormChip, elementOf, type FormActions } from "./forms";
-import { PortraitArt } from "./portrait";
+import { CrestMandala, crestBackground, PortraitArt } from "./portrait";
 
 export type RecordProps = {
   identity: Identity;
@@ -54,6 +54,24 @@ function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
         draggable={false}
         className={`absolute inset-0 size-full object-cover object-[50%_8%] ${dim ? "opacity-[.2] grayscale" : "opacity-[.8] dark:opacity-[.7]"}`}
       />
+      <span className="absolute inset-0 bg-gradient-to-r from-surface via-transparent to-transparent" />
+      <span className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-surface to-transparent" />
+    </span>
+  );
+}
+
+/** Stands where the art would be for a character whose illustration is not available yet. */
+function PlaceholderBackdrop({ element }: { element: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute right-0 top-0 h-[200px] w-[200px] max-w-[58%] overflow-hidden md:h-[340px] md:w-[340px] md:max-w-[72%] [@media(prefers-reduced-transparency:reduce)]:hidden"
+    >
+      <span
+        className="absolute inset-0 opacity-70"
+        style={{ background: crestBackground(element, false) }}
+      />
+      <CrestMandala className="opacity-60 dark:opacity-70" />
       <span className="absolute inset-0 bg-gradient-to-r from-surface via-transparent to-transparent" />
       <span className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-surface to-transparent" />
     </span>
@@ -118,9 +136,12 @@ export const CharacterRecord = memo(
             : "grid-cols-[var(--pw)_minmax(0,1fr)] p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >
-        {comfy && portraitSrc && (
-          <CardBackdrop src={portraitSrc} dim={ownedCount === 0} />
-        )}
+        {comfy &&
+          (portraitSrc ? (
+            <CardBackdrop src={portraitSrc} dim={ownedCount === 0} />
+          ) : (
+            <PlaceholderBackdrop element={element} />
+          ))}
         {!comfy && (
           <PortraitArt
             name={identity.name}
