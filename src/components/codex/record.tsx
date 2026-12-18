@@ -200,11 +200,7 @@ export const CharacterRecord = memo(
                 form={form}
                 progress={progress[form.id]}
                 actions={actions}
-                art={
-                  total > 1 && portraitOf(form) !== portraitSrc
-                    ? portraitOf(form)
-                    : null
-                }
+                art={total > 1 ? portraitOf(form) : null}
               />
             ))}
           </div>
