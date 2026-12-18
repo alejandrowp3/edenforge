@@ -365,16 +365,14 @@ export function ShareDialog({
       onCloseStart={cancelGeneration}
     >
       <p className="font-sans text-[15px] leading-normal text-text-2">
-        Creates a read-only snapshot of your collection as it is now. Later
-        changes won’t appear until you share again. The snapshot includes the
-        forms you own, the rarity you recorded and the Light/Shadow points of
-        those characters. Anyone with this guest snapshot link can open it.
-        Guest links cannot be revoked.
+        A read-only copy of your collection as it is now: the forms you own, the
+        rarity you recorded and their Light/Shadow points. Later changes won’t
+        appear until you share again.
       </p>
       {!confirmedOnly && (
         <p className="font-sans text-[15px] leading-normal text-text-2">
-          A guest link holds your whole collection, so it can be long. Sign in
-          to share a short link that you can revoke.
+          Anyone with a guest link can open it, and it can’t be revoked. Sign in
+          to share a shorter link you can revoke.
         </p>
       )}
       {confirmedOnly && (

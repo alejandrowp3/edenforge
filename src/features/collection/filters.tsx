@@ -319,6 +319,9 @@ export function FilterPanelBody({
             </FilterChip>
           ))}
         </div>
+        <p className="mt-2 font-sans text-[12.5px] text-text-3">
+          NS Normal Style · AS Another Style · ES Extra Style
+        </p>
       </fieldset>
       {showAwakening && (
         <Segment

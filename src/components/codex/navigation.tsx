@@ -127,7 +127,7 @@ export function CompletionSummary({
                     {awakening.awakenedVerified}
                   </span>
                   <span className="font-sans text-[13px] text-text-3">
-                    / {awakening.verifiedEligible} catalog-listed
+                    / {awakening.verifiedEligible} in the catalog
                   </span>
                 </div>
                 {awakening.awakenedUnconfirmed > 0 && (
@@ -136,7 +136,7 @@ export function CompletionSummary({
                   </span>
                 )}
                 <span className="font-sans text-[12px] text-text-3">
-                  Catalog under review
+                  The catalog is still being completed
                 </span>
                 <span className="sr-only">
                   {awakening.awakenedVerified} of{" "}
@@ -220,7 +220,7 @@ export function CompletionSummary({
                 {awakening.awakenedVerified}
               </span>
               <span className="font-sans text-[13.5px] text-text-3">
-                / {awakening.verifiedEligible} catalog-listed
+                / {awakening.verifiedEligible} in the catalog
               </span>
             </div>
             {awakening.awakenedUnconfirmed > 0 && (
@@ -234,7 +234,7 @@ export function CompletionSummary({
               </span>
             )}
             <span className="font-sans text-[12.5px] text-text-3">
-              Catalog under review
+              The catalog is still being completed
             </span>
             <span className="sr-only">
               {awakening.awakenedVerified} of{" "}
