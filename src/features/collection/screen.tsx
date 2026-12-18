@@ -1151,7 +1151,11 @@ export function CollectionScreen({
             options={[
               { value: "all", label: "All", count: counts.all },
               { value: "owned", label: "Owned", count: counts.owned },
-              { value: "missing", label: "Missing", count: counts.missing },
+              {
+                value: "missing",
+                label: readOnly ? "Not listed" : "Missing",
+                count: counts.missing,
+              },
             ]}
             className="ef-status"
           />

@@ -18,14 +18,18 @@ export function CollectionHeading({ variant }: { variant: CollectionVariant }) {
         {variant === "mine"
           ? "The traveller’s codex"
           : variant === "preview"
-            ? "Preview"
-            : "Shared collection"}
+            ? "Preview · not shared yet"
+            : "Shared with you"}
       </span>
       <h1
         id="collection-title"
         className="font-serif text-[30px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[32px] lg:text-[40px]"
       >
-        {variant === "mine" ? "My Collection" : "Shared Collection"}
+        {variant === "mine"
+          ? "My Collection"
+          : variant === "preview"
+            ? "Your collection, as shared"
+            : "Shared Collection"}
       </h1>
     </div>
   );
