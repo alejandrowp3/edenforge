@@ -290,6 +290,7 @@ function CloudCollection({
   if (screen === "shared")
     return (
       <CollectionScreen
+        key="preview"
         variant="preview"
         sharedPrivacy={{
           stellar: includeAwakenings,
@@ -496,6 +497,7 @@ function PersonalCollection({
   if (screen === "shared")
     return (
       <CollectionScreen
+        key="preview"
         variant="preview"
         sharedPrivacy={{
           stellar: includeAwakenings,
