@@ -287,6 +287,22 @@ export function SeatConsole(props: SeatConsoleProps) {
         </section>
       )}
 
+      {assignment && (
+        <BuildBoard
+          name={form?.name ?? "this character"}
+          weaponType={form?.weapon}
+          armorType={form?.armor}
+          points={props.points}
+          build={assignment.build}
+          writable={writable}
+          begin={props.begin}
+          onBuild={props.onBuild}
+          onBuildCatalog={props.onBuildCatalog}
+          onGrastaOre={props.onGrastaOre}
+          formId={form?.id}
+        />
+      )}
+
       <CommitField
         label={`Position intent · stays with ${label}`}
         hint="Describes the role of this position. It stays here when characters move."
@@ -313,21 +329,6 @@ export function SeatConsole(props: SeatConsoleProps) {
           placeholder="Skills, order of actions, reminders"
           begin={props.begin}
           onCommit={props.onNote}
-        />
-      )}
-      {assignment && (
-        <BuildBoard
-          name={form?.name ?? "this character"}
-          weaponType={form?.weapon}
-          armorType={form?.armor}
-          points={props.points}
-          build={assignment.build}
-          writable={writable}
-          begin={props.begin}
-          onBuild={props.onBuild}
-          onBuildCatalog={props.onBuildCatalog}
-          onGrastaOre={props.onGrastaOre}
-          formId={form?.id}
         />
       )}
 

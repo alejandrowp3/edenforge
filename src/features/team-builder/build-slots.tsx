@@ -363,6 +363,16 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   };
   const count = (group: Group) =>
     `${Math.min(buildEntries(build, group.field).length, group.slots)}/${group.slots}`;
+  const grastaSummary = (() => {
+    const names = buildEntries(build, "grastas").map((entry) =>
+      entry.kind === "user-defined"
+        ? entry.name
+        : (lookup.get(`${entry.domain}:${entry.id}`)?.name ?? entry.id),
+    );
+    return names.length
+      ? `${count(grastas)} · ${names.join(", ")}`
+      : count(grastas);
+  })();
   return (
     <section
       aria-label={`Build for ${name}`}
@@ -390,7 +400,12 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
         <SummaryItem label="Armor" value={nameOf("armor")} />
         <SummaryItem label="Special" value={nameOf("special")} />
         <SummaryItem label="Badges" value={count(badges)} muted />
-        <SummaryItem label="Grastas" value={count(grastas)} muted />
+        <SummaryItem
+          label="Grastas"
+          value={grastaSummary}
+          muted={buildEntries(build, "grastas").length === 0}
+          wide
+        />
       </dl>
       {open && (
         <Dialog
@@ -410,13 +425,20 @@ function SummaryItem({
   label,
   value,
   muted,
+  wide,
 }: {
   label: string;
   value: string | null;
   muted?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-2">
+    <div
+      className={cn(
+        "flex min-w-0 items-baseline gap-2",
+        wide && "col-span-full",
+      )}
+    >
       <dt className="shrink-0 text-text-2">{label}</dt>
       <dd
         className={cn(

@@ -18,6 +18,7 @@ import type {
   Team,
 } from "./model";
 import { sidekickName, sidekickStatus } from "./sidekicks";
+import { SeatBuild } from "./seat-build";
 
 export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
   return (
@@ -49,6 +50,7 @@ type SeatProps = {
   catalog: Catalog;
   ownership: TeamOwnership;
   selected: boolean;
+  points?: number;
   onSelect: (position: Position) => void;
 };
 
@@ -164,6 +166,13 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.assignment && (
+            <SeatBuild
+              build={slot.assignment.build}
+              points={props.points}
+              lightShadow={form?.lightShadow}
+            />
+          )}
         </span>
       </button>
       <span

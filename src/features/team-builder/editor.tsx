@@ -950,6 +950,12 @@ export function TeamEditor({
       summary.assignments.find((a) => a.position === position)?.ownership ??
       ("unknown" as const),
     selected: selection?.kind === "seat" && selection.position === position,
+    points: (() => {
+      const current = forms.get(team.slots[position].assignment?.formId ?? "");
+      return current && source.status === "available"
+        ? pointsFor(source.collection, current.identityId)
+        : undefined;
+    })(),
     onSelect: selectSeat,
   });
   const balance = frontlineBalance(
