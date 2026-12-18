@@ -52,7 +52,7 @@ function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
         loading="lazy"
         decoding="async"
         draggable={false}
-        className={`absolute inset-0 size-full object-cover object-[50%_18%] ${dim ? "opacity-[.18] grayscale" : "opacity-[.34] dark:opacity-[.3]"}`}
+        className={`absolute inset-0 size-full object-cover object-[50%_18%] ${dim ? "opacity-[.18] grayscale" : "opacity-[.55] dark:opacity-[.5]"}`}
       />
       <span className="absolute inset-0 bg-gradient-to-r from-surface via-[color-mix(in_oklab,var(--ef-surface)_55%,transparent)] to-transparent" />
     </span>
