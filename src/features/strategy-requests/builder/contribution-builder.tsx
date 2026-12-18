@@ -1045,7 +1045,7 @@ export function ContributionBuilder({
                 : filled === 0
                   ? "No characters placed yet · choose one to send"
                   : storageOk
-                    ? `${filled} ${filled === 1 ? "character" : "characters"} placed · draft kept on this device · private to the requester`
+                    ? `${filled} ${filled === 1 ? "character" : "characters"} placed · draft kept on this device`
                     : "This browser isn’t keeping drafts · keep this page open until it’s sent";
 
   return (
@@ -1410,16 +1410,33 @@ export function ContributionBuilder({
             />
           </div>
 
-          <div className="grid gap-3 [grid-area:side] min-[360px]:grid-cols-2">
-            {sidekickPositions.map((position) => (
-              <SidekickSelect
-                key={position}
-                position={position}
-                value={draft.sidekicks[position]}
-                onChange={(value) => sidekick(position, value)}
+          <details className="group rounded-md border border-border bg-surface [grid-area:side]">
+            <summary className="flex h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-sans text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+              <span>
+                Sidekicks{" "}
+                <span className="font-normal text-text-3">
+                  {sidekickPositions.some((p) => draft.sidekicks[p])
+                    ? "· chosen"
+                    : "· optional"}
+                </span>
+              </span>
+              <ChevronDown
+                size={16}
+                aria-hidden="true"
+                className="text-text-3 transition-transform group-open:rotate-180"
               />
-            ))}
-          </div>
+            </summary>
+            <div className="grid gap-3 border-t border-border p-3 min-[360px]:grid-cols-2">
+              {sidekickPositions.map((position) => (
+                <SidekickSelect
+                  key={position}
+                  position={position}
+                  value={draft.sidekicks[position]}
+                  onChange={(value) => sidekick(position, value)}
+                />
+              ))}
+            </div>
+          </details>
 
           <div className="min-w-0 [grid-area:roster] lg:sticky lg:top-3 lg:max-h-[calc(100dvh-120px)] lg:overflow-y-auto">
             {catalog ? (
@@ -1449,6 +1466,23 @@ export function ContributionBuilder({
             ref={restRef}
             className="flex min-w-0 flex-col gap-5 [grid-area:rest]"
           >
+            <div ref={aliasRef}>
+              <Field
+                label="Display name"
+                value={draft.alias}
+                maxLength={limits.alias}
+                placeholder="How should the requester see you?"
+                hint="Shown instead of your account name. You can change it later; blocking follows your account, not the alias."
+                error={
+                  tried && !draft.alias.trim()
+                    ? "Choose a display name to continue."
+                    : undefined
+                }
+                onChange={(value) =>
+                  edit({ type: "text", field: "alias", value })
+                }
+              />
+            </div>
             <Field
               label="Team name"
               optional
@@ -1520,23 +1554,6 @@ export function ContributionBuilder({
                 />
               </div>
             </StrategySection>
-            <div ref={aliasRef}>
-              <Field
-                label="Display name"
-                value={draft.alias}
-                maxLength={limits.alias}
-                placeholder="How should the requester see you?"
-                hint="Shown instead of your account name. You can change it later; blocking follows your account, not the alias."
-                error={
-                  tried && !draft.alias.trim()
-                    ? "Choose a display name to continue."
-                    : undefined
-                }
-                onChange={(value) =>
-                  edit({ type: "text", field: "alias", value })
-                }
-              />
-            </div>
           </div>
         </div>
       </div>

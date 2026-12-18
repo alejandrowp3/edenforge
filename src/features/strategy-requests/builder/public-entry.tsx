@@ -111,7 +111,7 @@ function PublicBuilder({
         retryCatalog={() => void catalog.refetch()}
         reload={reload}
         onExit={exit}
-        exitLabel="Request"
+        exitLabel="Back to the request"
         contributionsHref={contributionsHref}
         stickyTop="top-[calc(52px+var(--ef-safe-top))]"
         done={() => (

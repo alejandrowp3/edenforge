@@ -222,7 +222,7 @@ export function SnapshotRoster({
       ) : (
         <ul
           aria-label="Characters"
-          className="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))]"
+          className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:[grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))]"
         >
           {shown.map((row) => {
             const placed = at.get(row.view.formId);
@@ -237,9 +237,9 @@ export function SnapshotRoster({
                   aria-label={`${row.view.full}. ${row.shared ? `Shared. ${awakening}` : "Not shared as owned."} ${used ? `In your team at ${positionLabels[placed as Position]}. Press to remove.` : `Press to place in ${positionLabels[selected]}.`}`}
                   onClick={() => onPick(row.view.formId)}
                   className={cn(
-                    "flex w-full min-w-0 flex-col overflow-hidden rounded-md border-[1.5px] bg-surface text-left text-text transition-[border-color,box-shadow] duration-fast hover:bg-secondary [contain-intrinsic-size:auto_210px] [content-visibility:auto]",
+                    "flex w-full min-w-0 flex-row items-center overflow-hidden rounded-md border-[1.5px] bg-surface text-left text-text transition-[border-color,box-shadow] duration-fast hover:bg-secondary [contain-intrinsic-size:auto_72px] [content-visibility:auto] sm:flex-col sm:items-stretch sm:[contain-intrinsic-size:auto_210px]",
                     used
-                      ? "border-selected-border shadow-[0_0_0_2px_var(--ef-selected-border)]"
+                      ? "border-selected-border shadow-[0_0_0_0.5px_var(--ef-selected-border)]"
                       : "border-border",
                     !row.shared && "border-dashed",
                   )}
@@ -252,11 +252,11 @@ export function SnapshotRoster({
                     glyphSize={14}
                     frameOpacity={0}
                     dim={!row.shared}
-                    className="aspect-square rounded-none"
+                    className="aspect-auto min-h-[72px] w-[72px] shrink-0 self-stretch rounded-none sm:aspect-square sm:w-full sm:self-auto"
                   />
                   <span
                     aria-hidden="true"
-                    className="flex min-w-0 flex-col gap-0.5 px-2 pb-2 pt-1.5 font-sans text-[12.5px] [overflow-wrap:anywhere]"
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-1.5 font-sans text-[12.5px] sm:px-2 sm:pb-2 [overflow-wrap:anywhere]"
                   >
                     <b className="font-serif text-[14.5px] font-normal leading-[1.15]">
                       {row.view.name}

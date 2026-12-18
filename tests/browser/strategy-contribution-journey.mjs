@@ -356,7 +356,10 @@ if (p7) {
   names = await filled(page);
   check(names[0] !== "empty" && names[1] !== "empty", "keyboard: Enter and Space place characters");
   // sidekicks follow the Team Builder rules via a native select
-  const sidekick = page.locator("select").first();
+  const sidekickToggle = page.locator("summary", { hasText: "Sidekicks" });
+  check((await sidekickToggle.count()) === 1, "sidekicks: one folded section");
+  await sidekickToggle.click();
+  const sidekick = page.locator("details select").first();
   if ((await sidekick.count()) > 0) {
     const options = await sidekick.locator("option").evaluateAll((o) => o.map((x) => x.value).filter((v) => v !== "none"));
     if (options.length) await sidekick.selectOption(options[0]);
@@ -676,7 +679,7 @@ if (p7) {
   await formation(page).waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.waitForTimeout(300);
-  await page.getByRole("button", { name: "Request", exact: true }).click();
+  await page.getByRole("button", { name: "Back to the request", exact: true }).click();
   await page.waitForTimeout(3000);
   check(api.log.commands.length === 0, "F38-3: leaving during the generation read starts no command");
   await finish(ctx, "F38-3 lifecycle");
@@ -1722,7 +1725,7 @@ await p8("P8-B 13 account switch with a late receipt", async (ctx) => {
 });
 
 /* ---------------------------------------------------------------- R1: F40-2 receipt hold persistence, F40-3 action bar and focus */
-const exitBuilder = (page) => page.locator("button", { hasText: /^(Request|Cancel)$/ }).first().click();
+const exitBuilder = (page) => page.locator("button", { hasText: /^(Request|Back to the request|Cancel)$/ }).first().click();
 const failDraftWrites = (page) =>
   page.evaluate(() => {
     const original = Storage.prototype.setItem;
