@@ -14,6 +14,43 @@ export default function PrivacyPage() {
       title="Privacy notice"
       lead="EdenForge is a free fan-made companion for Another Eden, run by one person as a public beta. This page describes in plain words what the site stores, where, and what other people can see, as it works today. It is not a legal compliance statement and makes no promises about the future."
     >
+      <PolicySection id="summary" title="In short">
+        <ul>
+          <li>
+            <strong>You do not need an account.</strong> The Collection, the
+            Team Builder and collection snapshot links work fully as a guest.
+            Everything you enter stays in your browser, and EdenForge never
+            receives it.
+          </li>
+          <li>
+            An account is only for saving to the Cloud, publishing links you can
+            revoke, and Strategy Requests (asking for help or proposing a team).
+          </li>
+          <li>
+            <strong>There is no email field.</strong> You sign in with Google,
+            which gives the sign-in service your name and email. EdenForge reads
+            them only to show who is signed in. Its own database keeps your
+            account ID, not your name or email. EdenForge sends no emails.
+          </li>
+          <li>
+            No advertising, analytics or tracking tools. Your data is not sold
+            or shared with advertisers.
+          </li>
+          <li>
+            You can delete your teams, links and requests yourself. Deleting the
+            whole account is done by hand through{" "}
+            <Link href="/contact">Contact</Link>, because there is no button for
+            it yet.
+          </li>
+          <li>
+            The site is run by one person, who as the operator can technically
+            reach the database. Data sits with the providers listed below,
+            Vercel and Neon, under their own security and policies.
+          </li>
+        </ul>
+        <p>The details follow, including the limits and what we do not know.</p>
+      </PolicySection>
+
       <PolicySection id="guest" title="Using EdenForge as a guest">
         <p>
           Without signing in, your collection, your teams, your view settings
