@@ -14,7 +14,13 @@ import {
 } from "../../components/icons";
 import { mirrorUrl, type Catalog, type Form } from "../catalog/schema";
 import { type Collection } from "./model";
-import { encodeShare, publishShareLink } from "./share";
+import {
+  cleanShareName,
+  encodeShare,
+  localDateStamp,
+  maxShareName,
+  publishShareLink,
+} from "./share";
 import { count } from "../../lib/plural";
 function Facts({ children }: { children: ReactNode }) {
   return (
@@ -298,8 +304,11 @@ export function ShareDialog({
 }) {
   const [generated, setGenerated] = useState<{
     snapshot: Collection;
+    name: string;
     url: string;
   } | null>(null);
+  const [sharerName, setSharerName] = useState("");
+  const cleanName = cleanShareName(sharerName);
   const [feedback, setFeedback] = useState<{
     message: string;
     error?: boolean;
@@ -307,7 +316,10 @@ export function ShareDialog({
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
   const closing = useRef(false);
-  const link = generated?.snapshot === snapshot ? generated.url : "";
+  const link =
+    generated?.snapshot === snapshot && generated.name === cleanName
+      ? generated.url
+      : "";
   useLayoutEffect(() => () => request.current?.abort(), [snapshot]);
   const host = window.location.hostname;
   const loopback =
@@ -324,10 +336,13 @@ export function ShareDialog({
     setFeedback(null);
     try {
       await publishShareLink(
-        encodeShare(snapshot, window.location.href),
+        encodeShare(snapshot, window.location.href, {
+          name: cleanName,
+          date: localDateStamp(),
+        }),
         controller.signal,
         async (url) => {
-          setGenerated({ snapshot, url });
+          setGenerated({ snapshot, name: cleanName, url });
           let message: string;
           try {
             await navigator.clipboard.writeText(url);
@@ -411,6 +426,21 @@ export function ShareDialog({
           />
         </span>
       </button>
+      <label className="flex flex-col gap-1.5 font-sans text-[14px] font-medium text-text">
+        Your name (optional)
+        <input
+          type="text"
+          value={sharerName}
+          maxLength={maxShareName}
+          onChange={(event) => setSharerName(event.target.value)}
+          placeholder="Shown to whoever opens the link"
+          autoComplete="off"
+          className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-normal text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        />
+        <span className="text-[12.5px] font-normal text-text-3">
+          The link also shows the date you shared it.
+        </span>
+      </label>
       {loopback && (
         <InlineNotice tone="warning">
           This is a local link. It opens on this device only while EdenForge is

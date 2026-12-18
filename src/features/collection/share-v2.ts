@@ -6,6 +6,7 @@ import {
 } from "./model.ts";
 import { currentDictionary, shareDictionaries } from "./share-dictionary.ts";
 import { readBounded, streamFrom } from "./share-stream.ts";
+import { encodeMeta, type ShareMeta } from "./share-meta.ts";
 
 /**
  * Compact Guest links, format version 2. Specification: docs/guest-links-v2.md.
@@ -373,7 +374,11 @@ export function compressionSupported() {
 export async function encodeShareV2(
   collection: Collection,
   pageUrl: string,
-  { compress = true, dictionaryVersion = currentDictionary } = {},
+  {
+    compress = true,
+    dictionaryVersion = currentDictionary,
+    meta,
+  }: { compress?: boolean; dictionaryVersion?: number; meta?: ShareMeta } = {},
 ) {
   const body = encodeBodyV2(collection, dictionaryVersion);
   let payload: Uint8Array = body;
@@ -394,7 +399,12 @@ export async function encodeShareV2(
   frame.set(payload, 3);
   const url = new URL(pageUrl);
   url.hash = "";
-  const link = url.href + shareV2Prefix + toBase64Url(frame);
+  const suffix = meta ? encodeMeta(meta) : "";
+  const link =
+    url.href +
+    shareV2Prefix +
+    toBase64Url(frame) +
+    (suffix ? "." + suffix : "");
   if (link.length - url.href.length > v2Limits.fragment) fail("tooLarge");
   return link;
 }
@@ -405,7 +415,9 @@ export async function decodeShareV2(fragment: string): Promise<Collection> {
     fragment.length > v2Limits.fragment
   )
     fail("input");
-  const frame = fromBase64Url(fragment.slice(shareV2Prefix.length));
+  const frame = fromBase64Url(
+    fragment.slice(shareV2Prefix.length).split(".")[0],
+  );
   if (frame.length < 3 || frame.length > v2Limits.frame) fail("damaged");
   const [format, dictionaryVersion, flags] = frame;
   if (format !== 2) fail("damaged");

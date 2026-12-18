@@ -99,7 +99,7 @@ import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
 import { GridFlip } from "./grid-motion";
 import { flyClose, flyOpen, landFlight } from "../../lib/fx";
-import { snapshotOf } from "./share";
+import { snapshotOf, type ShareMeta } from "./share";
 import { count } from "../../lib/plural";
 import type { Replacement } from "./store";
 import {
@@ -140,6 +140,8 @@ type Props = {
   hostedShare?: HostedShareProps;
   sharedReturnHref?: string;
   sharedPrivacy?: SharePrivacy;
+  /** Who shared the link and when (guest links only, both optional). */
+  sharedMeta?: ShareMeta;
   onRefreshCloud?: () => void;
   refreshDisabled?: boolean;
 };
@@ -160,6 +162,19 @@ const takeOverEvents = [
   "keydown",
   "pointerdown",
 ] as const;
+
+/** The banner sentence of a shared link: the date it was made when the link carries one. */
+function sharedNote(meta?: ShareMeta) {
+  const base = "Nothing here changes your own collection.";
+  if (!meta?.date) return base;
+  const when = new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(meta.date + "T00:00:00Z"));
+  return `Shared on ${when}. ${base}`;
+}
 
 const toolbarHeight = () =>
   document.querySelector<HTMLElement>('[data-scroller] [role="search"]')
@@ -237,6 +252,7 @@ export function CollectionScreen({
   hostedShare,
   sharedReturnHref = "#roster",
   sharedPrivacy,
+  sharedMeta,
   onRefreshCloud,
   refreshDisabled,
 }: Props) {
@@ -982,7 +998,7 @@ export function CollectionScreen({
               </strong>{" "}
               {variant === "preview"
                 ? "This is what people you share with will see. Nothing here changes your collection."
-                : "Nothing here changes your own collection."}
+                : sharedNote(sharedMeta)}
             </span>
             {variant === "preview" ? (
               <Button className="h-10 px-3 text-[14px]" onClick={onOpenMine}>
@@ -1001,7 +1017,7 @@ export function CollectionScreen({
 
         <div className="ef-title">
           <header className="contents">
-            <CollectionHeading variant={variant} />
+            <CollectionHeading variant={variant} owner={sharedMeta?.name} />
             {variant === "mine" && (
               <div className="ef-tools flex flex-wrap gap-2">
                 <button
