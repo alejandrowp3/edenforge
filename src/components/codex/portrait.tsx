@@ -7,9 +7,9 @@ import { elementKey, PathIcon } from "../icons";
 import { elementPaths } from "../icon-paths";
 
 /** Element-tinted field with a faint gold ring behind the initial. The approved symbolic crest. */
-export function crestBackground(element?: string) {
+export function crestBackground(element?: string, ring = true) {
   const e = elementKey(element);
-  return `radial-gradient(circle at 50% 42%, transparent 0 31%, color-mix(in oklab, var(--ef-border-deco) 34%, transparent) 31.6% 32.6%, transparent 33.2%), linear-gradient(165deg, color-mix(in oklab, var(--ef-el-${e}-fill) 30%, var(--ef-surface)), color-mix(in oklab, var(--ef-el-${e}-fill) 12%, var(--ef-sunken)))`;
+  return `${ring ? "radial-gradient(circle at 50% 42%, transparent 0 31%, color-mix(in oklab, var(--ef-border-deco) 34%, transparent) 31.6% 32.6%, transparent 33.2%), " : ""}linear-gradient(165deg, color-mix(in oklab, var(--ef-el-${e}-fill) 30%, var(--ef-surface)), color-mix(in oklab, var(--ef-el-${e}-fill) 12%, var(--ef-sunken)))`;
 }
 
 /**
@@ -21,7 +21,7 @@ export function CrestMandala({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 100 125"
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
       className={cn("absolute inset-0 size-full text-gold-ink", className)}
     >
@@ -31,6 +31,7 @@ export function CrestMandala({ className }: { className?: string }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
+        <circle cx="50" cy="52" r="32" strokeWidth=".7" opacity=".7" />
         <circle cx="50" cy="52" r="27" strokeWidth=".5" opacity=".55" />
         <circle
           cx="50"
@@ -145,7 +146,7 @@ export function PortraitArt({
         className,
       )}
       style={{
-        background: staged ? undefined : crestBackground(element),
+        background: staged ? undefined : crestBackground(element, false),
         filter: dim ? "grayscale(.85) brightness(.96)" : undefined,
         ...style,
       }}
