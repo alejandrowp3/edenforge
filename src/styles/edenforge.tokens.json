@@ -112,7 +112,7 @@
       "usage": "Owned label text"
     },
     "owned-soft": {
-      "light": "#B4E6D6",
+      "light": "#C4E6DD",
       "dark": "#A1E5D2",
       "usage": "Opaque mint fill of the Owned button in light mode (same as the solid fill in dark)"
     },
