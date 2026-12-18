@@ -74,6 +74,27 @@ function Chip({
   );
 }
 
+function GearTile({
+  filled,
+  children,
+}: {
+  filled: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "grid h-6 w-7 place-items-center rounded-md border",
+        filled
+          ? "border-border-control bg-surface-2 text-text"
+          : "border-dashed border-border text-text-3",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 function Group({
   title,
   children,
@@ -121,7 +142,11 @@ export function SeatBuild({
       ? `${lightShadow === "light" ? "Light" : "Shadow"} ${points}`
       : null;
   return (
-    <span className="mt-1.5 flex w-full min-w-0 flex-col gap-2 pt-1 font-sans">
+    <span
+      data-seat-equipment=""
+      title="Edit equipment"
+      className="mt-1.5 flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg pt-1 font-sans transition-colors hover:bg-surface-2/60"
+    >
       {pointsText && (
         <span className="mx-auto rounded-full border border-border-control bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-text">
           {pointsText}
@@ -184,12 +209,38 @@ export function SeatBuild({
           )}
         </Group>
       </span>
-      {(itemCount > 0 || grastas.length > 0) && (
-        <span className="flex flex-col items-center text-[12px] text-text-2 md:hidden">
-          {itemCount > 0 && <span>{itemCount} items</span>}
-          {grastas.length > 0 && <span>{grastas.length}/4 Grastas</span>}
+      <span className="flex flex-col items-center gap-1.5 md:hidden">
+        <span className="flex items-center gap-1">
+          <GearTile filled={!!weapon}>
+            <WeaponIcon weapon={weaponType} size={13} />
+          </GearTile>
+          <GearTile filled={!!armor}>
+            <ShieldHalf size={13} aria-hidden="true" />
+          </GearTile>
         </span>
-      )}
+        <span
+          className="flex items-center gap-[3px]"
+          role="img"
+          aria-label={`${grastas.length} of 4 Grastas`}
+        >
+          {Array.from({ length: 4 }, (_, index) => (
+            <span
+              key={index}
+              aria-hidden="true"
+              className={cn(
+                "size-2.5 rounded-full border",
+                grastas[index]
+                  ? "border-gold-ink bg-gold-ink"
+                  : "border-border-control",
+              )}
+            />
+          ))}
+        </span>
+        <span className="flex flex-col text-center text-[11px] leading-tight text-text-2">
+          <span>{itemCount - (special ? 1 : 0)}/2 Gear</span>
+          <span>{grastas.length}/4 Grastas</span>
+        </span>
+      </span>
     </span>
   );
 }

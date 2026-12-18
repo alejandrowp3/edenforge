@@ -52,6 +52,8 @@ type SeatProps = {
   selected: boolean;
   points?: number;
   onSelect: (position: Position) => void;
+  /** A tap on the equipment area of a filled seat. */
+  onOpenEquipment?: (position: Position) => void;
 };
 
 function seatName(props: SeatProps) {
@@ -99,7 +101,15 @@ export function FrontSeat(props: SeatProps) {
         aria-pressed={selected}
         aria-label={seatDescription(props)}
         aria-keyshortcuts={String(position + 1)}
-        onClick={() => onSelect(position)}
+        onClick={(event) => {
+          if (
+            props.onOpenEquipment &&
+            slot.assignment &&
+            (event.target as HTMLElement).closest("[data-seat-equipment]")
+          ) {
+            props.onOpenEquipment(position);
+          } else onSelect(position);
+        }}
         className={cn(
           "ef-seat group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-lift)] motion-reduce:transition-none",
           selected

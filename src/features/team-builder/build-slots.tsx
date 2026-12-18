@@ -62,6 +62,9 @@ export type BuildBoardProps<Token> = {
   armorType?: string;
   /** The character's form ID, to offer its own Valor Chant Grasta first in the special slot. */
   formId?: string;
+  /** Open the equipment dialog on arrival, or when this turns true. The seat card asks for it. */
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
   /** Light or Shadow points recorded for the character. Some slots stay locked until it reaches their threshold. */
   points?: number;
   build: Build | undefined;
@@ -334,8 +337,16 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
  * screen: the board first, and a list of items in place of the board when a slot is tapped.
  */
 export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
-  const { name, build } = props;
-  const [open, setOpen] = useState(false);
+  const { name, build, autoOpen, onAutoOpened } = props;
+  const [open, setOpen] = useState(!!autoOpen);
+  const [asked, setAsked] = useState(autoOpen);
+  if (autoOpen !== asked) {
+    setAsked(autoOpen);
+    if (autoOpen) setOpen(true);
+  }
+  useEffect(() => {
+    if (autoOpen) onAutoOpened?.();
+  }, [autoOpen, onAutoOpened]);
   const query = useQuery({
     ...equipmentQuery,
     enabled: hasCatalogItems(build),

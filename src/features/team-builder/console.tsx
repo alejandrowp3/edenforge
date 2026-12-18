@@ -85,6 +85,9 @@ export function ConsoleHeader({
 type Token = unknown;
 
 export type SeatConsoleProps = {
+  /** The seat card asked for the equipment dialog. */
+  openEquipment?: boolean;
+  onEquipmentOpened?: () => void;
   position: Position;
   team: Team;
   form: Form | undefined;
@@ -300,6 +303,8 @@ export function SeatConsole(props: SeatConsoleProps) {
           onBuildCatalog={props.onBuildCatalog}
           onGrastaOre={props.onGrastaOre}
           formId={form?.id}
+          autoOpen={props.openEquipment}
+          onAutoOpened={props.onEquipmentOpened}
         />
       )}
 

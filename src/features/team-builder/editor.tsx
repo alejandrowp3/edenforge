@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -292,6 +293,14 @@ export function TeamEditor({
     notice.undo.version.teamId === entry.team.id &&
     notice.undo.version.revision === entry.revision;
 
+  const [equipmentFor, setEquipmentFor] = useState<Position | null>(null);
+  const clearEquipmentRequest = useCallback(() => setEquipmentFor(null), []);
+  /** A tap on a seat's equipment area: select the seat and open its equipment dialog. */
+  function openSeatEquipment(position: Position) {
+    setPicking(false);
+    setSelection({ kind: "seat", position });
+    setEquipmentFor(position);
+  }
   function selectSeat(position: Position) {
     setPicking(false);
     setSelection((current) =>
@@ -738,6 +747,8 @@ export function TeamEditor({
   const consoleBody =
     selection?.kind === "seat" ? (
       <SeatConsole
+        openEquipment={equipmentFor === selection.position}
+        onEquipmentOpened={clearEquipmentRequest}
         key={`${selection.position}-${team.slots[selection.position].assignment?.id ?? "empty"}`}
         bare={!medium}
         position={selection.position}
@@ -957,6 +968,7 @@ export function TeamEditor({
         : undefined;
     })(),
     onSelect: selectSeat,
+    onOpenEquipment: openSeatEquipment,
   });
   const balance = frontlineBalance(
     frontlinePositions.map((position) => seatProps(position).form),
