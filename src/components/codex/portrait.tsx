@@ -12,6 +12,43 @@ export function crestBackground(element?: string) {
   return `radial-gradient(circle at 50% 42%, transparent 0 31%, color-mix(in oklab, var(--ef-border-deco) 34%, transparent) 31.6% 32.6%, transparent 33.2%), linear-gradient(165deg, color-mix(in oklab, var(--ef-el-${e}-fill) 30%, var(--ef-surface)), color-mix(in oklab, var(--ef-el-${e}-fill) 12%, var(--ef-sunken)))`;
 }
 
+/**
+ * The EdenForge hourglass, drawn in the current ink. It stands in for a missing illustration, so a character
+ * without art reads as intentional instead of showing only an initial.
+ */
+export function HourglassMark({
+  size,
+  className,
+}: {
+  size: number | string;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      className={className}
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M14.5 10.5h19M14.5 37.5h19" strokeWidth="2.4" />
+        <path
+          d="M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13"
+          strokeWidth="1.7"
+        />
+      </g>
+      <path d="M20.6 18.2h6.8L24 23.6z" fill="currentColor" />
+      <path d="M24 26.2 30.2 36.6H17.8z" fill="currentColor" />
+    </svg>
+  );
+}
+
 const inkClass: Record<string, string> = {
   fire: "text-el-fire",
   water: "text-el-water",
@@ -29,7 +66,6 @@ const inkClass: Record<string, string> = {
  * The image never blocks render and falls back to the crest if it fails.
  */
 export function PortraitArt({
-  name,
   element,
   src,
   fallbackSrc,
@@ -122,11 +158,10 @@ export function PortraitArt({
           inkClass[key],
         )}
         style={{
-          fontSize: initialSize,
           paddingBottom: glyphPosition === "bottom" ? "14%" : "22%",
         }}
       >
-        {name.charAt(0).toLocaleUpperCase("en")}
+        <HourglassMark size={Math.round(initialSize * 1.5)} />
       </span>
       <PathIcon
         d={elementPaths[key][1]}
@@ -175,7 +210,6 @@ export function PortraitArt({
  * standing on a soft ground shadow. Without art it keeps the symbolic crest so layout never depends on an image.
  */
 export function ArtworkStage({
-  name,
   element,
   src,
   fallbackSrc,
@@ -312,7 +346,7 @@ export function ArtworkStage({
           style={{ viewTransitionName: sharedName }}
           className="absolute left-1/2 top-[44%] grid aspect-square w-[46%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(48px,9vw,96px)] leading-none text-[#FFFDF8] shadow-[inset_0_0_0_4px_rgba(255,255,255,.18),0_6px_18px_rgba(0,0,0,.18)]"
         >
-          {name.charAt(0).toLocaleUpperCase("en")}
+          <HourglassMark size="52%" />
         </span>
       )}
       {children}
