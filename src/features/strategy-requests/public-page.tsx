@@ -325,9 +325,6 @@ function Ended({
       title={title}
       actions={openLinks}
     >
-      <p className="inline-flex items-center justify-center gap-1.5 font-sans text-[13px] font-semibold uppercase tracking-[0.08em] text-gold-ink">
-        {status === "closed" ? "Closed" : "Expired"}
-      </p>
       <p>
         {status === "closed"
           ? "The traveller who asked has closed this request. It isn’t accepting new proposals. Ask whoever shared it if they can send a new link."

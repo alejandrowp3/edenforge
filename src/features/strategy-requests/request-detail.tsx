@@ -520,11 +520,6 @@ export function RequestDetail({
             >
               Delete request
             </Button>
-            <p className="font-sans text-[12.5px] text-text-3">
-              Ends {shortDate(detail.expiresAt)}
-              {detail.status === "open" &&
-                ` · ${daysLeft(detail.expiresAt)} days left`}
-            </p>
           </Card>
         </aside>
       </div>
