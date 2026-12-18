@@ -1,6 +1,8 @@
 "use client";
 
+import { Check } from "lucide-react";
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -50,6 +52,14 @@ export function CommitField<Token>({
   const [error, setError] = useState<string | null>(null);
   const token = useRef<{ value: Token } | null>(null);
   const cancelled = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  useEffect(() => {
+    if (!justSaved) return;
+    const timer = setTimeout(() => setJustSaved(false), 2200);
+    return () => clearTimeout(timer);
+  }, [justSaved]);
+  const dirty = draft.trim() !== current;
   if (current !== base) {
     setBase(current);
     if (draft === base) setDraft(current);
@@ -68,8 +78,12 @@ export function CommitField<Token>({
       setDraft(current);
       return;
     }
+    setSaving(true);
+    setJustSaved(false);
     const result = await onCommit(next, started.value);
+    setSaving(false);
     setError(result.status === "saved" ? null : explainResult(result));
+    if (result.status === "saved") setJustSaved(true);
   }
 
   const handlers = {
@@ -114,9 +128,30 @@ export function CommitField<Token>({
       ) : (
         <input type="text" className={cn(control, "h-11")} {...handlers} />
       )}
-      <p id={`${id}-help`} className="font-sans text-[12.5px] text-text-3">
-        {hint}
-      </p>
+      <div className="flex items-start justify-between gap-3 font-sans text-[12.5px] text-text-3">
+        <p id={`${id}-help`} className="m-0">
+          {hint}
+        </p>
+        <span
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 whitespace-nowrap",
+            justSaved && !saving && !dirty && "text-owned-ink",
+          )}
+        >
+          {saving ? (
+            "Saving…"
+          ) : dirty && !disabled ? (
+            "Not saved yet"
+          ) : justSaved ? (
+            <>
+              <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+              Saved
+            </>
+          ) : null}
+        </span>
+      </div>
       {error && (
         <p role="alert" className="font-sans text-[13px] text-error">
           {error}

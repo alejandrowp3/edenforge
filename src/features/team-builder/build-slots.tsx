@@ -489,9 +489,10 @@ function SlotGroup({
               key={entry.kind === "catalog" ? entry.id : `t:${entry.name}`}
               className={cn(
                 "relative",
-                // A Grasta and its ore read as one card: the ore row is the foot of the Grasta.
+                // A Grasta and its ore read as one card: the ore row is the foot of the Grasta, and it grows so
+                // two cards side by side end at the same line.
                 group.field === "grastas" &&
-                  "overflow-hidden rounded-md border border-border-control bg-surface",
+                  "flex flex-col overflow-hidden rounded-md border border-border-control bg-surface",
               )}
             >
               <button
@@ -566,8 +567,13 @@ function SlotGroup({
           const need = group.unlocks?.[entries.length + index] ?? 0;
           const locked = slotLocked(need, points);
           return locked ? (
-            <li key={`locked-${index}`}>
-              <div className="flex min-h-[76px] w-full flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface-2 px-3 text-center text-text-2">
+            <li
+              key={`locked-${index}`}
+              className={
+                group.field === "grastas" ? "flex flex-col" : undefined
+              }
+            >
+              <div className="flex min-h-[76px] w-full flex-1 flex-col items-center justify-center gap-0.5 rounded-md border border-border bg-surface-2 px-3 text-center text-text-2">
                 <span className="flex items-center gap-2 font-sans text-[14px]">
                   <Lock size={16} aria-hidden="true" />
                   Reach {need}
@@ -575,9 +581,30 @@ function SlotGroup({
                 <span className="font-sans text-[12px]">
                   {points === undefined
                     ? "Light or Shadow points not recorded"
-                    : `${points} recorded`}
+                    : `${points} recorded · ${need - points} more needed`}
                 </span>
               </div>
+            </li>
+          ) : group.field === "grastas" ? (
+            <li
+              key={`empty-${index}`}
+              className="flex flex-col overflow-hidden rounded-md border border-dashed border-border-control text-text-2"
+            >
+              <button
+                type="button"
+                disabled={!writable}
+                onClick={() => onPick(group)}
+                aria-label={`Add ${group.noun}, slot ${entries.length + index + 1}`}
+                className="flex min-h-[76px] w-full items-center justify-center hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
+              >
+                <Plus size={22} aria-hidden="true" />
+              </button>
+              <span
+                aria-hidden="true"
+                className="flex min-h-11 flex-1 items-center border-t border-dashed border-border-control px-3 font-sans text-[13px] text-text-3"
+              >
+                Its ore goes here
+              </span>
             </li>
           ) : (
             <li key={`empty-${index}`}>
@@ -642,7 +669,7 @@ function OreRow({
       disabled={!writable}
       onClick={() => onPick(index, !!ore)}
       aria-label={`Ore for ${title}: ${label}. Change`}
-      className="flex min-h-11 w-full items-center gap-2.5 rounded-none border-t border-border bg-surface-2 px-3 py-2 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+      className="flex min-h-11 w-full flex-1 items-center gap-2.5 rounded-none border-t border-border bg-surface-2 px-3 py-2 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
     >
       {ore ? (
         <OreMark
