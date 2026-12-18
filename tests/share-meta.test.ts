@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { emptyCollection } from "../src/features/collection/model.ts";
 import {
   cleanShareName,
+  createShareLink,
   decodeShare,
   encodeShare,
   maxShareName,
@@ -71,4 +72,31 @@ test("compact version 2 links carry the name and date the same way", async () =>
   assert.ok(hash.startsWith("#collection=2."));
   assert.deepEqual(parseShareMeta(hash), { name: "Alex", date: "2026-12-18" });
   assert.deepEqual(await decodeShare(hash), snapshot);
+});
+
+test("the Share action makes a compact link that opens to the same collection", async () => {
+  const link = await createShareLink(snapshot, "https://example.com/", {
+    name: "Alex",
+    date: "2026-12-18",
+  });
+  const hash = new URL(link).hash;
+  assert.ok(hash.startsWith("#collection=2."));
+  assert.ok(
+    link.length <
+      (await encodeShare(snapshot, "https://example.com/")).length + 40,
+  );
+  assert.deepEqual(await decodeShare(hash), snapshot);
+  assert.deepEqual(parseShareMeta(hash), { name: "Alex", date: "2026-12-18" });
+});
+
+test("a collection the compact form cannot hold still gets a working link", async () => {
+  const odd = {
+    ...snapshot,
+    forms: {
+      ...snapshot.forms,
+      "not-in-the-dictionary-yet": { owned: true as const },
+    },
+  };
+  const hash = new URL(await createShareLink(odd, "https://example.com/")).hash;
+  assert.deepEqual(await decodeShare(hash), odd);
 });

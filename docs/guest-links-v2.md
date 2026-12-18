@@ -1,6 +1,6 @@
 # Compact Guest links (format version 2)
 
-Status: **Release A**. Implements the decoder and test encoder only. The public share action still produces version 1 links. Release B, which switches the share action to version 2, needs its own independent review after Release A is deployed.
+Status: **Release B**. The Share action creates version 2 links (`createShareLink` in `share.ts`). Before returning a link it decodes it again; if the compact encoder fails or the result does not decode, it falls back to a version 1 link. Version 1 links stay readable for good. Release A (decoder and tests) shipped first.
 
 This specification is the final version of the accepted baseline in the game-data research (`docs/game-data/ux1-compact-guest-links.md`, PR 51), with the review amendments.
 

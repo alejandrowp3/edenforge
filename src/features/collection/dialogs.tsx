@@ -16,7 +16,7 @@ import { mirrorUrl, type Catalog, type Form } from "../catalog/schema";
 import { type Collection } from "./model";
 import {
   cleanShareName,
-  encodeShare,
+  createShareLink,
   localDateStamp,
   maxShareName,
   publishShareLink,
@@ -336,7 +336,7 @@ export function ShareDialog({
     setFeedback(null);
     try {
       await publishShareLink(
-        encodeShare(snapshot, window.location.href, {
+        createShareLink(snapshot, window.location.href, {
           name: cleanName,
           date: localDateStamp(),
         }),
@@ -387,7 +387,7 @@ export function ShareDialog({
       {!confirmedOnly && (
         <p className="font-sans text-[15px] leading-normal text-text-2">
           Anyone with a guest link can open it, and it can’t be revoked. Sign in
-          to share a shorter link you can revoke.
+          to share a link you can revoke.
         </p>
       )}
       {confirmedOnly && (

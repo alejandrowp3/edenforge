@@ -4,7 +4,7 @@ import {
   type Collection,
 } from "./model.ts";
 
-import { decodeShareV2, shareV2Prefix } from "./share-v2.ts";
+import { decodeShareV2, encodeShareV2, shareV2Prefix } from "./share-v2.ts";
 import { encodeMeta, urlSafe } from "./share-meta.ts";
 
 export {
@@ -68,6 +68,24 @@ export async function encodeShare(
       "This collection is too large for a link. Export it as JSON instead.",
     );
   return link;
+}
+
+/**
+ * The link the Share action creates: the compact version 2 form, falling back to the version 1 form when the
+ * compact encoder cannot be used (for example an unknown catalog ID or a browser without compression).
+ */
+export async function createShareLink(
+  collection: Collection,
+  pageUrl: string,
+  meta?: ShareMeta,
+) {
+  try {
+    const link = await encodeShareV2(collection, pageUrl, { meta });
+    await decodeShare(new URL(link).hash);
+    return link;
+  } catch {
+    return encodeShare(collection, pageUrl, meta);
+  }
 }
 
 export async function decodeShare(fragment: string): Promise<Collection> {
