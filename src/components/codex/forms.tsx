@@ -133,10 +133,13 @@ export function FormCard({
   progress,
   actions,
   art,
+  withArt = false,
 }: {
   form: Form;
   progress?: FormProgress;
   actions: FormActions;
+  /** Every row carries an image; a form without one gets an initial tile so the rows still line up. */
+  withArt?: boolean;
   /** This form's own illustration, when it has one that differs from the identity's main portrait. */
   art?: string | null;
 }) {
@@ -156,6 +159,14 @@ export function FormCard({
     >
       <div className="flex min-w-0 flex-col gap-2.5 @[460px]:flex-row @[460px]:items-center @[460px]:gap-6">
         <div className="flex min-w-0 flex-1 gap-2.5 @[460px]:items-center">
+          {!art && withArt && (
+            <div
+              aria-hidden="true"
+              className="grid h-[92px] w-[72px] shrink-0 place-items-center rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[108px] @[460px]:w-[84px]"
+            >
+              {form.name.slice(0, 1)}
+            </div>
+          )}
           {art && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -163,7 +174,7 @@ export function FormCard({
               alt=""
               loading="lazy"
               decoding="async"
-              className="h-[84px] w-16 shrink-0 rounded-sm bg-secondary object-cover object-top"
+              className="h-[92px] w-[72px] shrink-0 rounded-sm bg-secondary object-cover object-top @[460px]:h-[108px] @[460px]:w-[84px]"
             />
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">

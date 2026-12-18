@@ -79,24 +79,26 @@ export const CharacterRecord = memo(
         id={`identity-${identity.id}`}
         aria-label={`${identity.name}${alterNote}, ${ownedCount} of ${count(total, "form")} owned`}
         className={cn(
-          "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto] grid-cols-[var(--pw)_minmax(0,1fr)]",
+          "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-1 [contain-intrinsic-size:auto_96px] [content-visibility:auto]",
           comfy
-            ? "p-3 [--pw:84px] md:p-4 md:[--pw:96px] lg:[--pw:112px]"
-            : "p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
+            ? "grid-cols-1 p-3 md:p-4"
+            : "grid-cols-[var(--pw)_minmax(0,1fr)] p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >
-        <PortraitArt
-          name={identity.name}
-          element={element}
-          src={portraitSrc}
-          stage
-          objectY={30}
-          initialSize={comfy ? 40 : 24}
-          glyphSize={comfy ? 22 : 14}
-          dim={ownedCount === 0}
-          className="min-[640px]:row-span-2"
-          frameOpacity={0}
-        />
+        {!comfy && (
+          <PortraitArt
+            name={identity.name}
+            element={element}
+            src={portraitSrc}
+            stage
+            objectY={30}
+            initialSize={24}
+            glyphSize={14}
+            dim={ownedCount === 0}
+            className="min-[640px]:row-span-2"
+            frameOpacity={0}
+          />
+        )}
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-h-7 min-w-0 items-center gap-2">
             <h3
@@ -190,7 +192,9 @@ export const CharacterRecord = memo(
           <div
             id={`${panel}-forms`}
             className={cn(
-              "col-span-2 grid max-w-[720px] grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1",
+              "grid grid-cols-1 items-start gap-2",
+              !comfy &&
+                "col-span-2 max-w-[720px] min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1",
               !comfy && "animate-ef-fade",
             )}
           >
@@ -200,7 +204,14 @@ export const CharacterRecord = memo(
                 form={form}
                 progress={progress[form.id]}
                 actions={actions}
-                art={total > 1 ? portraitOf(form) : null}
+                art={
+                  comfy
+                    ? portraitOf(form)
+                    : total > 1 && portraitOf(form) !== portraitSrc
+                      ? portraitOf(form)
+                      : null
+                }
+                withArt={comfy}
               />
             ))}
           </div>
