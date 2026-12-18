@@ -190,7 +190,7 @@ export const CharacterRecord = memo(
           <div
             id={`${panel}-forms`}
             className={cn(
-              "col-span-2 grid grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1 min-[640px]:[grid-template-columns:repeat(auto-fit,minmax(212px,1fr))]",
+              "col-span-2 grid max-w-[720px] grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1",
               !comfy && "animate-ef-fade",
             )}
           >
@@ -200,11 +200,7 @@ export const CharacterRecord = memo(
                 form={form}
                 progress={progress[form.id]}
                 actions={actions}
-                art={
-                  total > 1 && portraitOf(form) !== portraitSrc
-                    ? portraitOf(form)
-                    : null
-                }
+                art={total > 1 ? portraitOf(form) : null}
               />
             ))}
           </div>
