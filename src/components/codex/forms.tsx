@@ -154,7 +154,14 @@ export function FormCard({
       aria-label={label}
       className={cn(
         "@container min-w-0 rounded-md border p-2.5 transition-[background-color,border-color] duration-fast",
-        owned ? "border-owned bg-owned-tint" : "border-border bg-surface",
+        withArt
+          ? // Frosted rows over the card's character art: the colour passes through, the text stays readable.
+            owned
+            ? "border-owned bg-owned-tint/55"
+            : "border-border bg-surface/55"
+          : owned
+            ? "border-owned bg-owned-tint"
+            : "border-border bg-surface",
       )}
     >
       <div className="flex min-w-0 flex-col gap-2.5 @[460px]:flex-row @[460px]:items-center @[460px]:gap-6">
