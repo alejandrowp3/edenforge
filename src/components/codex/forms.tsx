@@ -157,8 +157,8 @@ export function FormCard({
         withArt
           ? // Frosted rows over the card's character art: the colour passes through, the text stays readable.
             owned
-            ? "border-owned bg-owned-tint/55"
-            : "border-border bg-surface/55"
+            ? "border-owned/30 bg-owned-tint/55"
+            : "border-border/50 bg-surface/55"
           : owned
             ? "border-owned bg-owned-tint"
             : "border-border bg-surface",
