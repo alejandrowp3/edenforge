@@ -339,16 +339,6 @@
   padding: 6px 6px 12px;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%);
 }
-/* A fine inner line frames the letters like a stitched banner. */
-.ef-ribbon::before {
-  content: "";
-  position: absolute;
-  inset: 2px 2px 11px;
-  border: 1px solid color-mix(in oklab, currentColor 38%, transparent);
-  border-top-width: 0;
-  border-radius: 0 0 2px 2px;
-  pointer-events: none;
-}
 .ef-caption {
   position: relative;
   display: grid;
@@ -707,9 +697,6 @@
   /* Awakened: the same dark banner as the others, lettered in gold, so it never fades into a warm illustration. */
   color: var(--ef-gold);
   background: var(--ef-folio-ribbon);
-}
-.ef-print[data-foil] .ef-ribbon::before {
-  border-color: var(--ef-gold);
 }
 .ef-print[data-foil] .ef-stage::after {
   content: "";
