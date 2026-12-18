@@ -13,23 +13,17 @@ export function crestBackground(element?: string) {
 }
 
 /**
- * The EdenForge hourglass, drawn in the current ink. It stands in for a missing illustration, so a character
- * without art reads as intentional instead of showing only an initial.
+ * Gold line-work that stands in for a missing illustration: a compass rose inside the crest ring, with small
+ * flourishes in the corners. Drawn once per card from a few strokes, so a grid of them stays cheap.
  */
-export function HourglassMark({
-  size,
-  className,
-}: {
-  size: number | string;
-  className?: string;
-}) {
+export function CrestMandala({ className }: { className?: string }) {
+  const rays = [0, 45, 90, 135, 180, 225, 270, 315];
   return (
     <svg
-      viewBox="0 0 48 48"
-      width={size}
-      height={size}
+      viewBox="0 0 100 125"
+      preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
-      className={className}
+      className={cn("absolute inset-0 size-full text-gold-ink", className)}
     >
       <g
         fill="none"
@@ -37,14 +31,48 @@ export function HourglassMark({
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M14.5 10.5h19M14.5 37.5h19" strokeWidth="2.4" />
-        <path
-          d="M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13"
-          strokeWidth="1.7"
+        <circle cx="50" cy="52" r="27" strokeWidth=".5" opacity=".55" />
+        <circle
+          cx="50"
+          cy="52"
+          r="23.5"
+          strokeWidth=".35"
+          strokeDasharray="1 1.8"
+          opacity=".6"
         />
+        <circle cx="50" cy="52" r="15" strokeWidth=".5" opacity=".7" />
+        {rays.map((angle) => {
+          const long = angle % 90 === 0;
+          return (
+            <path
+              key={angle}
+              transform={`rotate(${angle} 50 52)`}
+              d={long ? "M50 52V15M47.6 30 50 24l2.4 6" : "M50 52V27"}
+              strokeWidth={long ? ".55" : ".4"}
+              opacity={long ? ".8" : ".55"}
+            />
+          );
+        })}
+        <path
+          d="M50 22.5 52 28H48z"
+          fill="currentColor"
+          strokeWidth=".2"
+          opacity=".6"
+        />
+        <path
+          d="M50 33 54.2 47.8 69 52 54.2 56.2 50 71 45.8 56.2 31 52 45.8 47.8z"
+          strokeWidth=".45"
+          opacity=".6"
+        />
+        {[
+          "M7 21C7 12 12 7 21 7M7 14C9 14 11 12 11 10",
+          "M93 21C93 12 88 7 79 7M93 14C91 14 89 12 89 10",
+          "M7 104C7 113 12 118 21 118M7 111C9 111 11 113 11 115",
+          "M93 104C93 113 88 118 79 118M93 111C91 111 89 113 89 115",
+        ].map((d) => (
+          <path key={d} d={d} strokeWidth=".5" opacity=".55" />
+        ))}
       </g>
-      <path d="M20.6 18.2h6.8L24 23.6z" fill="currentColor" />
-      <path d="M24 26.2 30.2 36.6H17.8z" fill="currentColor" />
     </svg>
   );
 }
@@ -66,6 +94,7 @@ const inkClass: Record<string, string> = {
  * The image never blocks render and falls back to the crest if it fails.
  */
 export function PortraitArt({
+  name,
   element,
   src,
   fallbackSrc,
@@ -151,6 +180,7 @@ export function PortraitArt({
           />
         </svg>
       )}
+      {!staged && <CrestMandala className="opacity-45 dark:opacity-55" />}
       <span
         className={cn(
           "absolute inset-0 grid place-items-center font-serif font-normal opacity-[.62]",
@@ -158,10 +188,11 @@ export function PortraitArt({
           inkClass[key],
         )}
         style={{
+          fontSize: initialSize,
           paddingBottom: glyphPosition === "bottom" ? "14%" : "22%",
         }}
       >
-        <HourglassMark size={Math.round(initialSize * 1.5)} />
+        {name.charAt(0).toLocaleUpperCase("en")}
       </span>
       <PathIcon
         d={elementPaths[key][1]}
@@ -210,6 +241,7 @@ export function PortraitArt({
  * standing on a soft ground shadow. Without art it keeps the symbolic crest so layout never depends on an image.
  */
 export function ArtworkStage({
+  name,
   element,
   src,
   fallbackSrc,
@@ -346,7 +378,7 @@ export function ArtworkStage({
           style={{ viewTransitionName: sharedName }}
           className="absolute left-1/2 top-[44%] grid aspect-square w-[46%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-gold bg-white/15 font-serif text-[clamp(48px,9vw,96px)] leading-none text-[#FFFDF8] shadow-[inset_0_0_0_4px_rgba(255,255,255,.18),0_6px_18px_rgba(0,0,0,.18)]"
         >
-          <HourglassMark size="52%" />
+          {name.charAt(0).toLocaleUpperCase("en")}
         </span>
       )}
       {children}
