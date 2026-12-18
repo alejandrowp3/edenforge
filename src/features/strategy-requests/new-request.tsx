@@ -583,11 +583,10 @@ export function NewRequestDialog({
               </p>
             )}
             <InlineNotice tone="info" live={false}>
-              Paste the link or the message in Discord, Reddit, Facebook or a
-              chat. The link alone shows no preview, so the message says what it
-              is for. Proposals appear under this request, and only you can read
-              them. You can replace the link later, which retires the current
-              one.
+              Paste the link, or the message that says what it is for, in
+              Discord, Reddit, Facebook or a chat. Proposals appear under this
+              request and only you can read them. Replacing the link later
+              retires this one.
             </InlineNotice>
           </SheetBody>
           <SheetFooter>

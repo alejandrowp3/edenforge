@@ -711,6 +711,7 @@ for (const moment of ["preview", "confirmation", "link"]) {
     .getByText(
       /The second traveller.s own private request|This request is not available/,
     )
+    .first()
     .waitFor({ timeout: 20_000 });
   check(
     (await page.getByText(sentinel).count()) === 0,

@@ -68,7 +68,7 @@ function RequestRow({
         <Mail aria-hidden="true" size={18} className="ef-postmark" />
         <span
           data-card-title
-          className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere]"
+          className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere] [text-wrap:pretty]"
         >
           {request.title}
         </span>
@@ -350,7 +350,13 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
         {(
           [
             // No count until the overview has answered: a 0 while loading would claim an empty list.
-            ["requests", "My requests", api.overview ? requests.length : null],
+            [
+              "requests",
+              "My requests",
+              api.overview
+                ? requests.filter((r) => r.status === "open").length
+                : null,
+            ],
             ["contributions", "My contributions", null],
           ] as const
         ).map(([key, label, count]) => (

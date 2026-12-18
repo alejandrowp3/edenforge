@@ -792,7 +792,7 @@ export function EditContribution({
   };
   const target = edit.target as Extract<BuilderTarget, { mode: "edit" }>;
   return (
-    <div className="-mx-4 -my-5 md:-mx-6 lg:-mx-8">
+    <div className="-mx-3.5 -my-5 md:-mx-6 lg:-mx-8">
       <ContributionBuilder
         // A newer read is a new editor: the author's unsaved changes are offered
         // back for review there rather than applied to it silently.
