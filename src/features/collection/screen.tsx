@@ -334,6 +334,15 @@ export function CollectionScreen({
     [catalog],
   );
 
+  const recordPortraitOf = useCallback(
+    (form: Form) =>
+      portraitFor(
+        form,
+        effectiveDensity === "comfortable" ? "card" : "thumbnail",
+      ),
+    [portraitFor, effectiveDensity],
+  );
+
   const ownedId = useCallback(
     (id: string) => collection.forms[id]?.owned === true,
     [collection.forms],
@@ -1303,6 +1312,7 @@ export function CollectionScreen({
                             ? "card"
                             : "thumbnail",
                         )}
+                        portraitOf={recordPortraitOf}
                         actions={actions}
                       />
                     ))}

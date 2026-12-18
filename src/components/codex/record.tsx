@@ -29,6 +29,8 @@ export type RecordProps = {
   progress: Record<string, FormProgress | undefined>;
   points?: number;
   portraitSrc: string | null;
+  /** Each form's own illustration (thumbnail or card), when it has one. */
+  portraitOf: (form: Form) => string | null;
   actions: FormActions;
 };
 
@@ -51,6 +53,7 @@ export const CharacterRecord = memo(
     progress,
     points,
     portraitSrc,
+    portraitOf,
     actions,
   }: RecordProps) {
     const panel = useId();
@@ -185,7 +188,7 @@ export const CharacterRecord = memo(
           <div
             id={`${panel}-forms`}
             className={cn(
-              "col-span-2 grid grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1 min-[640px]:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]",
+              "col-span-2 grid grid-cols-1 items-start gap-2 min-[640px]:col-span-1 min-[640px]:col-start-2 min-[640px]:-mt-1 min-[640px]:[grid-template-columns:repeat(auto-fit,minmax(212px,1fr))]",
               !comfy && "animate-ef-fade",
             )}
           >
@@ -195,6 +198,11 @@ export const CharacterRecord = memo(
                 form={form}
                 progress={progress[form.id]}
                 actions={actions}
+                art={
+                  total > 1 && portraitOf(form) !== portraitSrc
+                    ? portraitOf(form)
+                    : null
+                }
               />
             ))}
           </div>
@@ -213,6 +221,7 @@ export const CharacterRecord = memo(
     a.expanded === b.expanded &&
     a.points === b.points &&
     a.portraitSrc === b.portraitSrc &&
+    a.portraitOf === b.portraitOf &&
     a.actions === b.actions &&
     a.onExpand === b.onExpand &&
     sameForms(a.visible, b.visible) &&
