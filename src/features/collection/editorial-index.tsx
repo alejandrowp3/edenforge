@@ -238,8 +238,8 @@ export function EditorialIndex({
           </h2>
           <div className="flex items-center gap-3 text-text-2">
             {active.alias ?? styleLabels[active.style]}{" "}
-            {active.weapon && <span>· {weaponName(active.weapon)} ·</span>}{" "}
-            {attunement(active)}
+            {active.weapon && <span>· {weaponName(active.weapon)}</span>}{" "}
+            {attunement(active) && <span>·</span>} {attunement(active)}
           </div>
           <div className="flex flex-wrap justify-center">
             {siblings.map((f) => (
