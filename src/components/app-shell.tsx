@@ -183,14 +183,19 @@ export function AppShell({
   /** Every routed feature hides the Collection screens the same way. */
   const onFeatureRoute = onTeamsRoute || onRequestsRoute;
   // Character Build is an unfinished prototype with sample data: development only.
+  // The shared view is reached from the Share sheet (the preview) and from a shared link, never from the menu.
   const visible = items.filter(
     (item) =>
+      item.key !== "shared" &&
       (item.key !== "requests" || requests) &&
       (item.key !== "build" || process.env.NODE_ENV === "development"),
   );
-  const columns = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" }[
-    visible.length
-  ];
+  const columns = {
+    2: "grid-cols-2",
+    3: "grid-cols-3",
+    4: "grid-cols-4",
+    5: "grid-cols-5",
+  }[visible.length];
   const [visitedCollection, setVisitedCollection] = useState(!onFeatureRoute);
   if (!onFeatureRoute && !visitedCollection) setVisitedCollection(true);
   const [screen, setScreen] = useState<Screen>("collection");

@@ -30,7 +30,7 @@ The collection uses the **Adaptive Wide-Screen Codex** composition: the filter p
 
 ## Shell and screens
 
-`src/components/app-shell.tsx` is the approved shell: 232px sidebar from 1024px (brand + tagline, My Collection, Shared view, a "Future reference" group, theme selector, save indicator), a 56px app bar plus bottom navigation below it, and one scrolling `main[data-scroller]`. Character Build (`src/features/preview/`) is a read-only preview with invented sample content. Team Builder (`/teams`, `src/features/team-builder/`) is the functional Guest increment: the Expedition Table formation editor, seat console (inline from 640px, bottom sheet below), roster (dock from 1280px, drawer from 640px, full screen below), Sidekick medallions, library and composition summary. It loads lazily from the route, reads ownership from the Guest collection without writing it, and keeps teams in the guest team store only. "Shared view" shows your own read-only snapshot; real share links open the same read-only screen.
+`src/components/app-shell.tsx` is the approved shell: 232px sidebar from 1024px (brand + tagline, My Collection, a "Future reference" group, theme selector, save indicator), a 56px app bar plus bottom navigation below it, and one scrolling `main[data-scroller]`. Character Build (`src/features/preview/`) is a read-only preview with invented sample content. Team Builder (`/teams`, `src/features/team-builder/`) is the functional Guest increment: the Expedition Table formation editor, seat console (inline from 640px, bottom sheet below), roster (dock from 1280px, drawer from 640px, full screen below), Sidekick medallions, library and composition summary. It loads lazily from the route, reads ownership from the Guest collection without writing it, and keeps teams in the guest team store only. "Shared view" shows your own read-only snapshot; real share links open the same read-only screen.
 
 ## Components
 
@@ -75,7 +75,7 @@ Authorized artwork can use a provider-neutral catalog `assetKey`, with `NEXT_PUB
 
 ## Sharing and statistics
 
-A share link and the "Shared view" preview are built by the same `snapshotOf` (`share.ts`): owned forms, the rarity you recorded, optional awakenings and the Light/Shadow points of only the shared characters. The share dialog disables its option while a link is being created and discards a result that no longer matches the options. Stellar Awakening statistics (`stats.ts`) keep three populations apart: awakened on verified-eligible forms (against the verified total), awakened on forms with unconfirmed eligibility, and the total recorded. Unknown eligibility is never counted as available or unavailable.
+A share link and the Share sheet preview ("Preview what others will see") are built by the same `snapshotOf` (`share.ts`): owned forms, the rarity you recorded, optional awakenings and the Light/Shadow points of only the shared characters. The share dialog disables its option while a link is being created and discards a result that no longer matches the options. Stellar Awakening statistics (`stats.ts`) keep three populations apart: awakened on verified-eligible forms (against the verified total), awakened on forms with unconfirmed eligibility, and the total recorded. Unknown eligibility is never counted as available or unavailable.
 
 ## Performance notes
 
