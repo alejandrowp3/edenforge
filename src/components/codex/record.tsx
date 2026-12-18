@@ -35,15 +35,15 @@ export type RecordProps = {
 };
 
 /**
- * Quiet character art behind a comfortable card, faded toward the text. It reuses the card rendition the form rows
- * already load, so it costs no extra download; it is decorative (empty alt, no pointer events) and sits under the
- * content. A gradient over the image, not a mask, does the fade.
+ * Character art in the top-right corner of a comfortable card, fading toward the name and into the card below. It
+ * reuses the card rendition the form rows already load, so it costs no extra download; it is decorative (empty alt,
+ * no pointer events) and sits under the content. Gradients over the image, not a mask, do the fades.
  */
 function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 right-0 w-[62%] max-w-[420px] overflow-hidden motion-reduce:opacity-80 [@media(prefers-reduced-transparency:reduce)]:hidden"
+      className="pointer-events-none absolute right-0 top-0 h-[200px] w-[200px] max-w-[58%] overflow-hidden md:h-[340px] md:w-[340px] md:max-w-[72%] [@media(prefers-reduced-transparency:reduce)]:hidden"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -52,9 +52,10 @@ function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
         loading="lazy"
         decoding="async"
         draggable={false}
-        className={`absolute inset-0 size-full object-cover object-[50%_18%] ${dim ? "opacity-[.18] grayscale" : "opacity-[.55] dark:opacity-[.5]"}`}
+        className={`absolute inset-0 size-full object-cover object-[50%_8%] ${dim ? "opacity-[.2] grayscale" : "opacity-[.8] dark:opacity-[.7]"}`}
       />
-      <span className="absolute inset-0 bg-gradient-to-r from-surface via-[color-mix(in_oklab,var(--ef-surface)_55%,transparent)] to-transparent" />
+      <span className="absolute inset-0 bg-gradient-to-r from-surface via-transparent to-transparent" />
+      <span className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-surface to-transparent" />
     </span>
   );
 }
