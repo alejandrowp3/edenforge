@@ -46,6 +46,7 @@ export function SnapshotRoster({
   const [scope, setScope] = useState<"shared" | "all">("shared");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(step);
+  const [element, setElement] = useState("");
   const deferred = useDeferredValue(search);
 
   // Built once per snapshot and catalog: one map lookup per row, never a scan.
@@ -81,8 +82,21 @@ export function SnapshotRoster({
     .toLocaleLowerCase("en")
     .split(/\s+/)
     .filter(Boolean);
-  const list = rows[scope].filter((row) =>
-    terms.every((term) => row.haystack.includes(term)),
+  const elementsHere = useMemo(
+    () =>
+      [
+        ...new Set(
+          rows.all.flatMap((row) =>
+            row.view.element ? [row.view.element] : [],
+          ),
+        ),
+      ].sort(),
+    [rows],
+  );
+  const list = rows[scope].filter(
+    (row) =>
+      (!element || row.view.element === element) &&
+      terms.every((term) => row.haystack.includes(term)),
   );
   const shown = list.slice(0, limit);
   const at = new Map<string, number>();
@@ -147,6 +161,24 @@ export function SnapshotRoster({
           </button>
         )}
       </label>
+      {elementsHere.length > 1 && (
+        <select
+          aria-label="Filter by element"
+          value={element}
+          onChange={(event) => {
+            setElement(event.target.value);
+            setLimit(step);
+          }}
+          className="h-11 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <option value="">All elements</option>
+          {elementsHere.map((name) => (
+            <option key={name} value={name}>
+              {name.charAt(0).toUpperCase() + name.slice(1)}
+            </option>
+          ))}
+        </select>
+      )}
       <p className="font-sans text-[13px] text-text-2">
         {scope === "shared"
           ? `Only forms the requester chose to share. Unknown details stay unknown.`
@@ -178,7 +210,7 @@ export function SnapshotRoster({
         </ul>
         <p role="status" className="font-sans text-[13px] text-text-3">
           {list.length} {list.length === 1 ? "form" : "forms"}
-          {terms.length ? " match" : ""}
+          {terms.length || element ? " match" : ""}
         </p>
       </div>
       {list.length === 0 ? (

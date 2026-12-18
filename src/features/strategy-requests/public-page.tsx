@@ -314,7 +314,13 @@ function Ended({
   return (
     <Centered
       state={status}
-      icon={<Lock size={30} strokeWidth={1.5} />}
+      icon={
+        status === "expired" ? (
+          <Hourglass size={30} strokeWidth={1.5} />
+        ) : (
+          <Lock size={30} strokeWidth={1.5} />
+        )
+      }
       eyebrow="A request for help"
       title={title}
       actions={openLinks}
@@ -727,6 +733,12 @@ function OpenView({
           <p className="font-sans text-[14px] text-text-2">
             {statusLine("open", request.expiresAt)}
           </p>
+          {account === null && signInAvailable && (
+            <p className="max-w-[46ch] font-sans text-[13.5px] text-text-3 [text-wrap:pretty]">
+              Look through their collection, build a team, and sign in to send
+              it. You can edit or withdraw it later.
+            </p>
+          )}
         </motion.div>
       </div>
       <main className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-8 px-3.5 pb-8 pt-6 md:px-6 md:pt-8">
