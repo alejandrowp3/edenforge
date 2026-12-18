@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { Eye, Plus, Trash2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
@@ -38,6 +38,17 @@ const splitConstraints = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+/**
+ * What the requester typed, kept while the page stays open: Esc or a click
+ * outside the sheet must not throw away a long description. Cleared once the
+ * request is published.
+ */
+let keptForm: {
+  title: string;
+  description: string;
+  constraints: string;
+} | null = null;
+
 export function NewRequestDialog({
   api,
   source,
@@ -57,9 +68,9 @@ export function NewRequestDialog({
   const [linkNamespace] = useState(() => crypto.randomUUID());
 
   const [stage, setStage] = useState<Stage>("form");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [constraints, setConstraints] = useState("");
+  const [title, setTitle] = useState(keptForm?.title ?? "");
+  const [description, setDescription] = useState(keptForm?.description ?? "");
+  const [constraints, setConstraints] = useState(keptForm?.constraints ?? "");
   const [videos, setVideos] = useState<VideoReference[]>([]);
   const [videoInput, setVideoInput] = useState("");
   const [videoError, setVideoError] = useState<string>();
@@ -103,6 +114,13 @@ export function NewRequestDialog({
         ? `Each constraint is at most ${limits.constraint} characters.`
         : undefined;
   const valid = !!title.trim() && !!description.trim() && !constraintsError;
+
+  useEffect(() => {
+    keptForm =
+      stage === "done" || !(title || description || constraints)
+        ? null
+        : { title, description, constraints };
+  }, [stage, title, description, constraints]);
 
   /** Any change to what the snapshot contains retires the reviewed copy. */
   const retireReview = () => {
@@ -467,7 +485,7 @@ export function NewRequestDialog({
             {quota && (
               <p className="font-sans text-[13px] text-text-2">{quota}</p>
             )}
-            <InlineNotice tone="warning" live={false}>
+            <InlineNotice tone="info" live={false}>
               Anyone with the link can open this request and the forms you chose
               to share, and can forward it. Proposals stay visible only to you
               and their authors.

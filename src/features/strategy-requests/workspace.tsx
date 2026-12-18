@@ -372,7 +372,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
             }
           >
             {label}
-            {count !== null && <Chip>{count}</Chip>}
+            {count !== null && <Chip>{count} open</Chip>}
           </button>
         ))}
       </div>

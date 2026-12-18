@@ -694,14 +694,14 @@ function OpenView({
     session.state === "loading"
       ? "Checking your account…"
       : account !== null
-        ? `${name ? `Signed in as ${name}. ` : ""}Your proposal is private to the requester. Nothing is sent until you choose to.`
+        ? `${name ? `Signed in as ${name}. ` : ""}Your proposal is private to the requester.`
         : !signInAvailable
           ? "Sign-in isn’t available here, so proposals can’t be sent."
           : session.state === "expired"
             ? "Your session ended. Sign in again to propose a team."
             : session.state === "offline" || session.state === "unavailable"
               ? "We couldn’t check your account. You can still read this request."
-              : "Browse the collection, then sign in to propose a team. It’s free, and nothing is sent until you choose to. Your proposal is private to the requester.";
+              : "Browse the collection, then sign in to propose a team. It’s free.";
 
   return (
     <Page state="open" action>
@@ -735,8 +735,9 @@ function OpenView({
           </p>
           {account === null && signInAvailable && (
             <p className="max-w-[46ch] font-sans text-[13.5px] text-text-3 [text-wrap:pretty]">
-              Look through their collection, build a team, and sign in to send
-              it. You can edit or withdraw it later.
+              Browse their collection, then sign in to build and send a team.
+              Only the requester can read it, and you can edit or withdraw it
+              later.
             </p>
           )}
         </motion.div>

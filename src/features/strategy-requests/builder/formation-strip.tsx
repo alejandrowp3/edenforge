@@ -75,7 +75,7 @@ export function FormationStrip({
                 index >= 4 && "border-dashed bg-secondary",
                 !formId && "border-dashed bg-transparent",
                 on
-                  ? "border-selected-border shadow-[0_0_0_2px_var(--ef-selected-border)]"
+                  ? "!border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
                   : "border-border-control",
               )}
             >
@@ -99,7 +99,7 @@ export function FormationStrip({
               )}
               <span
                 aria-hidden="true"
-                className="absolute left-0.5 top-0.5 z-[2] grid h-5 min-w-5 place-items-center rounded-sm border border-border-deco bg-plate px-1 font-serif text-[12px]"
+                className="absolute left-1/2 top-1 z-[2] grid h-[18px] min-w-[18px] -translate-x-1/2 place-items-center rounded-sm border border-border-deco bg-plate px-1 font-serif text-[12px] leading-none"
               >
                 {positionNumerals[position]}
               </span>
@@ -123,7 +123,7 @@ export function FormationStrip({
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 font-sans text-[14px]">
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 font-sans text-[14px] max-lg:border-0 max-lg:bg-transparent max-lg:px-0.5 max-lg:py-0">
         <div className="min-w-0 flex-[1_1_9rem]">
           <b className="font-semibold">{positionLabels[selected]}</b>
           {" · "}
