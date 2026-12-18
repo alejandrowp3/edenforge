@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { equipmentQuery } from "../catalog/equipment-query";
 import { buildEntries, type Build, type EquipmentReference } from "./build";
-import { describe, type Entry } from "./equipment-entries";
+import { describe, slotLocked, type Entry } from "./equipment-entries";
+import { Lock, Plus, ShieldHalf } from "lucide-react";
+import { WeaponIcon } from "../../components/icons";
 import { GrastaMark } from "./equipment-icons";
 import { cn } from "../../lib/cn";
 
@@ -45,18 +47,64 @@ function entryOf(lookup: Map<string, Entry>, entry: EquipmentReference) {
   };
 }
 
+function Chip({
+  icon,
+  label,
+  empty,
+  special,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  empty?: boolean;
+  special?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-1.5 text-[12px] leading-none",
+        empty
+          ? "justify-center border-dashed border-border text-text-3"
+          : "border-border-control bg-surface-2 text-text",
+        special && "col-span-2 border-border-deco text-gold-ink",
+      )}
+    >
+      <span className="shrink-0 text-text-2">{icon}</span>
+      {!empty && <span className="truncate">{label}</span>}
+    </span>
+  );
+}
+
+function Group({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="text-[10.5px] font-semibold uppercase tracking-wide text-text-3">
+        {title}
+      </span>
+      <span className="grid grid-cols-2 gap-1">{children}</span>
+    </span>
+  );
+}
+
 /**
- * What a seat carries, readable without opening the editor: Light or Shadow points, weapon, armor and the Grastas
- * by name. On a phone the seat is too narrow for names, so it shows counts there.
+ * What a seat carries, readable without opening the editor: Light or Shadow points, weapon and armor, and the Grastas
+ * in a two-by-two grid. A phone seat is too narrow for names, so it shows counts there.
  */
 export function SeatBuild({
   build,
   points,
   lightShadow,
+  weaponType,
 }: {
   build: Build | undefined;
   points: number | undefined;
   lightShadow: "light" | "shadow" | undefined;
+  weaponType: string | undefined;
 }) {
   const lookup = useEquipmentLookup(build);
   const first = (field: "weapon" | "armor") => {
@@ -72,34 +120,72 @@ export function SeatBuild({
     lightShadow && points !== undefined
       ? `${lightShadow === "light" ? "Light" : "Shadow"} ${points}`
       : null;
-  if (!pointsText && !weapon && !armor && !grastas.length && !special)
-    return null;
   return (
-    <span className="mt-1.5 flex min-w-0 flex-col gap-0.5 border-t border-border pt-1.5 font-sans text-[12px] leading-tight text-text-2">
+    <span className="mt-1.5 flex w-full min-w-0 flex-col gap-2 pt-1 font-sans">
       {pointsText && (
-        <span className="font-semibold text-text">{pointsText}</span>
+        <span className="mx-auto rounded-full border border-border-control bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-text">
+          {pointsText}
+        </span>
       )}
-      <span className="hidden min-w-0 flex-col gap-0.5 md:flex">
-        {weapon && <span className="truncate">{weapon}</span>}
-        {armor && <span className="truncate">{armor}</span>}
-        {[...grastas, ...(special ? [special] : [])].map((entry, index) => {
-          const { name, category } = entryOf(lookup, entry);
-          return (
-            <span
-              key={index}
-              className={cn(
-                "flex min-w-0 items-center gap-1",
-                entry === special && "text-gold-ink",
-              )}
-            >
-              <GrastaMark category={category} size={12} className="shrink-0" />
-              <span className="truncate">{name}</span>
-            </span>
-          );
-        })}
+      <span className="hidden w-full min-w-0 flex-col gap-2 border-t border-border pt-2 md:flex">
+        <Group title="Equipment">
+          {weapon ? (
+            <Chip
+              icon={<WeaponIcon weapon={weaponType} size={13} />}
+              label={weapon}
+            />
+          ) : (
+            <Chip icon={<Plus size={12} aria-hidden="true" />} label="" empty />
+          )}
+          {armor ? (
+            <Chip
+              icon={<ShieldHalf size={13} aria-hidden="true" />}
+              label={armor}
+            />
+          ) : (
+            <Chip icon={<Plus size={12} aria-hidden="true" />} label="" empty />
+          )}
+        </Group>
+        <Group title="Grastas">
+          {Array.from({ length: 4 }, (_, index) => {
+            const entry = grastas[index];
+            if (entry) {
+              const { name, category } = entryOf(lookup, entry);
+              return (
+                <Chip
+                  key={index}
+                  icon={<GrastaMark category={category} size={13} />}
+                  label={name}
+                />
+              );
+            }
+            return index === 3 && slotLocked(200, points) ? (
+              <Chip
+                key={index}
+                icon={<Lock size={12} aria-hidden="true" />}
+                label=""
+                empty
+              />
+            ) : (
+              <Chip
+                key={index}
+                icon={<Plus size={12} aria-hidden="true" />}
+                label=""
+                empty
+              />
+            );
+          })}
+          {special && (
+            <Chip
+              special
+              icon={<GrastaMark category="special" size={13} />}
+              label={entryOf(lookup, special).name}
+            />
+          )}
+        </Group>
       </span>
       {(itemCount > 0 || grastas.length > 0) && (
-        <span className="flex flex-col md:hidden">
+        <span className="flex flex-col items-center text-[12px] text-text-2 md:hidden">
           {itemCount > 0 && <span>{itemCount} items</span>}
           {grastas.length > 0 && <span>{grastas.length}/4 Grastas</span>}
         </span>

@@ -171,18 +171,21 @@ export function FrontSeat(props: SeatProps) {
               build={slot.assignment.build}
               points={props.points}
               lightShadow={form?.lightShadow}
+              weaponType={form?.weapon}
             />
           )}
+          <span
+            className={cn(
+              "mx-auto mt-auto block max-w-full pt-2 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
+              slot.intent
+                ? "rounded-full border border-border-deco bg-surface-2 px-2.5 py-0.5 text-gold-ink"
+                : "text-text-3",
+            )}
+          >
+            {slot.intent || "No intent"}
+          </span>
         </span>
       </button>
-      <span
-        className={cn(
-          "mt-2 block px-1 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
-          slot.intent ? "text-gold-ink" : "text-text-3",
-        )}
-      >
-        {slot.intent || "No intent"}
-      </span>
     </li>
   );
 }
