@@ -10,6 +10,7 @@ import { cn } from "../../lib/cn";
 import { spring, t } from "../../lib/motion";
 import type { Catalog } from "../catalog/schema";
 import { elementOf } from "../team-builder/present";
+import { SeatBuild } from "../team-builder/seat-build";
 import { renditionSource } from "../catalog/portrait";
 import type { SidekickView, SlotView, TeamView } from "./view";
 
@@ -312,7 +313,11 @@ export function PreviewCard({
   const detailId = useId();
   const reduced = useReducedMotion() ?? false;
   const notes = [...view.front, ...view.reserve].filter((slot) => slot.note);
-  const hasDetail = notes.length > 0 || view.strategy.length > 0;
+  const equipped = [...view.front, ...view.reserve].filter(
+    (slot) => slot.build,
+  );
+  const hasDetail =
+    notes.length > 0 || view.strategy.length > 0 || equipped.length > 0;
   return (
     <section
       aria-label="Public preview"
@@ -437,11 +442,31 @@ export function PreviewCard({
             controls={detailId}
             className="-my-1 h-11 self-start"
           >
-            {detailOpen ? "Hide notes and strategy" : "Show notes and strategy"}
+            {detailOpen ? "Hide details" : "Show equipment, notes and strategy"}
           </Disclosure>
           {detailOpen && (
             <Reveal id={detailId}>
               <div className="flex flex-col gap-2 border-t border-border pt-2.5">
+                {equipped.map((slot) => (
+                  <div key={slot.position} className="min-w-0">
+                    <strong
+                      className={cn(
+                        "font-sans text-[13.5px] font-semibold",
+                        wrap,
+                      )}
+                    >
+                      {slot.numeral} {slot.name}
+                    </strong>
+                    <SeatBuild
+                      variant="public"
+                      plain
+                      build={slot.build}
+                      points={undefined}
+                      lightShadow={undefined}
+                      weaponType={slot.form?.weapon}
+                    />
+                  </div>
+                ))}
                 {notes.map((slot) => (
                   <p
                     key={slot.position}
@@ -579,6 +604,13 @@ function FrontTile({
             {slot.historicalLine}
           </span>
         )}
+        <SeatBuild
+          variant="public"
+          build={slot.build}
+          points={undefined}
+          lightShadow={undefined}
+          weaponType={slot.form?.weapon}
+        />
         {slot.note && notesOpen && (
           <Reveal>
             <p
@@ -638,6 +670,13 @@ function ReserveTile({
           )}
         </span>
       </div>
+      <SeatBuild
+        variant="public"
+        build={slot.build}
+        points={undefined}
+        lightShadow={undefined}
+        weaponType={slot.form?.weapon}
+      />
       {slot.note && notesOpen && (
         <p
           className={cn(

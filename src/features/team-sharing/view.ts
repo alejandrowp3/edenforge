@@ -3,6 +3,7 @@ import { styleLabels, type Form } from "../catalog/schema.ts";
 import { positionNumerals } from "../team-builder/picks.ts";
 import { elementOf, formTitle } from "../team-builder/present.ts";
 import { sidekickName, sidekickStatus } from "../team-builder/sidekicks.ts";
+import type { Build } from "../team-builder/build.ts";
 import type { PublicTeam } from "./projection.ts";
 
 export type SlotView = {
@@ -10,6 +11,8 @@ export type SlotView = {
   numeral: string;
   intent?: string;
   note?: string;
+  /** What the character carries, as published. Absent when the owner left it empty. */
+  build?: Build;
   /** Null for an empty position. */
   form: Form | null;
   /** True when the stored form ID is not in the current catalog; the ID itself is kept as written. */
@@ -62,6 +65,7 @@ export function buildTeamView(
       numeral: positionNumerals[position],
       intent: sentence(slot.intent),
       note: sentence(assigned?.notes),
+      build: assigned?.build,
     };
     if (!assigned)
       return { ...base, form: null, historical: false, name: "Empty" };

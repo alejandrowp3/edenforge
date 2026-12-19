@@ -141,8 +141,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Team links</strong> show that team&rsquo;s name, purpose,
-            notes and characters. A viewer can save their own copy, which is
-            theirs and is not affected when you revoke the link.
+            notes, characters and the equipment you set for them. A viewer can
+            save their own copy, which is theirs and is not affected when you
+            revoke the link.
           </li>
           <li>
             <strong>Strategy Requests</strong> show the title, description,
