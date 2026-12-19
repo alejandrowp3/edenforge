@@ -125,7 +125,8 @@ export default function CreditsPage() {
         </p>
         <p>
           AI assistants helped build EdenForge and gather research. What an AI
-          tool says is not treated as a source of game facts.
+          tool says is not treated as a source of game facts. See{" "}
+          <Link href="/how-it-was-built">how EdenForge is built</Link>.
         </p>
       </PolicySection>
 
