@@ -967,6 +967,7 @@ export function TeamEditor({
         ? pointsFor(source.collection, current.identityId)
         : undefined;
     })(),
+    collectionKnown: source.status === "available",
     onSelect: selectSeat,
     onOpenEquipment: openSeatEquipment,
   });
