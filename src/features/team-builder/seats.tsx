@@ -18,6 +18,7 @@ import type {
   Team,
 } from "./model";
 import { sidekickName, sidekickStatus } from "./sidekicks";
+import { SeatBuild } from "./seat-build";
 
 export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
   return (
@@ -49,7 +50,10 @@ type SeatProps = {
   catalog: Catalog;
   ownership: TeamOwnership;
   selected: boolean;
+  points?: number;
   onSelect: (position: Position) => void;
+  /** A tap on the equipment area of a filled seat. */
+  onOpenEquipment?: (position: Position) => void;
 };
 
 function seatName(props: SeatProps) {
@@ -97,7 +101,15 @@ export function FrontSeat(props: SeatProps) {
         aria-pressed={selected}
         aria-label={seatDescription(props)}
         aria-keyshortcuts={String(position + 1)}
-        onClick={() => onSelect(position)}
+        onClick={(event) => {
+          if (
+            props.onOpenEquipment &&
+            slot.assignment &&
+            (event.target as HTMLElement).closest("[data-seat-equipment]")
+          ) {
+            props.onOpenEquipment(position);
+          } else onSelect(position);
+        }}
         className={cn(
           "ef-seat group relative flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-raised text-left shadow-ef-2 transition-[border-color,box-shadow,transform] duration-[420ms] [transition-timing-function:var(--ef-spring-lift)] motion-reduce:transition-none",
           selected
@@ -164,16 +176,26 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.assignment && (
+            <SeatBuild
+              build={slot.assignment.build}
+              points={props.points}
+              lightShadow={form?.lightShadow}
+              weaponType={form?.weapon}
+            />
+          )}
+          <span
+            className={cn(
+              "mx-auto mt-auto block max-w-full pt-2 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
+              slot.intent
+                ? "rounded-full border border-border-deco bg-surface-2 px-2.5 py-0.5 text-gold-ink"
+                : "text-text-3",
+            )}
+          >
+            {slot.intent || "No intent"}
+          </span>
         </span>
       </button>
-      <span
-        className={cn(
-          "mt-2 block px-1 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
-          slot.intent ? "text-gold-ink" : "text-text-3",
-        )}
-      >
-        {slot.intent || "No intent"}
-      </span>
     </li>
   );
 }
