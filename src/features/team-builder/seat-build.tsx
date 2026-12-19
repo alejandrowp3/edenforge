@@ -61,11 +61,11 @@ function Chip({
   return (
     <span
       className={cn(
-        "flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-1.5 text-[12px] leading-none",
+        "flex h-7 min-w-0 items-center gap-1.5 rounded-lg border px-1.5 text-[12px] leading-none",
         empty
-          ? "justify-center border-dashed border-border text-text-3"
-          : "border-border-control bg-surface-2 text-text",
-        special && "col-span-2 border-border-deco text-gold-ink",
+          ? "justify-center border-dashed border-text/10 text-text-3"
+          : "border-text/10 bg-text/[0.04] text-text",
+        special && "col-span-2 border-gold-ink/40 text-gold-ink",
       )}
     >
       <span className="shrink-0 text-text-2">{icon}</span>
