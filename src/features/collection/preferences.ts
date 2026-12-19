@@ -22,7 +22,7 @@ type Preferences = z.infer<typeof stored> & {
 export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
-      view: "grid",
+      view: "codex",
       density: "compact",
       ready: false,
       setView: (view) => set({ view }),
