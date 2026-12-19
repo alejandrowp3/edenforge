@@ -1224,6 +1224,30 @@ export function CollectionScreen({
               A–Z
             </button>
           )}
+          {view === "codex" && (
+            <div className="order-2">
+              <SegmentedControl
+                variant="view"
+                label="Codex density"
+                value={effectiveDensity}
+                options={[
+                  {
+                    value: "compact",
+                    label: "List",
+                    hideLabel: !large,
+                    icon: <PathIcon d={paths.list} size={17} />,
+                  },
+                  {
+                    value: "comfortable",
+                    label: "Cards",
+                    hideLabel: !large,
+                    icon: <PathIcon d={paths.cardStack} size={17} />,
+                  },
+                ]}
+                onChange={(next) => changeView(() => setDensity(next))}
+              />
+            </div>
+          )}
           {variant === "mine" &&
             markOwned &&
             narrowed &&
