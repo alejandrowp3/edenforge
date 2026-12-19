@@ -65,7 +65,7 @@ function Chip({
         empty
           ? "justify-center border-dashed border-text/10 text-text-3"
           : "border-text/10 bg-text/[0.04] text-text",
-        special && "col-span-2 border-gold-ink/40 text-gold-ink",
+        special && "border-gold-ink/40 text-gold-ink [.grid_&]:col-span-2",
       )}
     >
       <span className="shrink-0 text-text-2">{icon}</span>
@@ -121,7 +121,13 @@ export function SeatBuild({
   points,
   lightShadow,
   weaponType,
+  variant = "seat",
+  plain = false,
 }: {
+  /** "public" is the read-only list on a shared team: only what is equipped, no empty slots, no editing. */
+  variant?: "seat" | "public";
+  /** Public list without its top rule, when a heading already sits above it. */
+  plain?: boolean;
   build: Build | undefined;
   points: number | undefined;
   lightShadow: "light" | "shadow" | undefined;
@@ -141,6 +147,41 @@ export function SeatBuild({
     lightShadow && points !== undefined
       ? `${lightShadow === "light" ? "Light" : "Shadow"} ${points}`
       : null;
+  if (variant === "public") {
+    if (!weapon && !armor && !grastas.length && !special) return null;
+    return (
+      <span
+        className={cn(
+          "flex min-w-0 flex-col gap-1 font-sans",
+          plain ? "mt-1" : "mt-2 border-t border-border pt-2",
+        )}
+      >
+        {weapon && (
+          <Chip
+            icon={<WeaponIcon weapon={weaponType} size={13} />}
+            label={weapon}
+          />
+        )}
+        {armor && (
+          <Chip
+            icon={<ShieldHalf size={13} aria-hidden="true" />}
+            label={armor}
+          />
+        )}
+        {[...grastas, ...(special ? [special] : [])].map((entry, index) => {
+          const { name, category } = entryOf(lookup, entry);
+          return (
+            <Chip
+              key={index}
+              special={entry === special}
+              icon={<GrastaMark category={category} size={13} />}
+              label={name}
+            />
+          );
+        })}
+      </span>
+    );
+  }
   return (
     <span
       data-seat-equipment=""
