@@ -5,6 +5,7 @@ export const policyPages = [
   { href: "/privacy", label: "Privacy" },
   { href: "/guidelines", label: "Guidelines" },
   { href: "/credits", label: "Credits" },
+  { href: "/how-it-was-built", label: "How it's built" },
   { href: "/contact", label: "Contact" },
 ] as const;
 
