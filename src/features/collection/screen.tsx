@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useCallback,
   useDeferredValue,
@@ -95,6 +96,7 @@ import {
   type CollectionVariant,
 } from "./layout";
 import { awakeningStats } from "./stats";
+import { catalogStatus, reviewedOn } from "../catalog/status";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
 import { GridFlip } from "./grid-motion";
@@ -1088,6 +1090,16 @@ export function CollectionScreen({
             )}
           </button>
         </div>
+        <p className="font-sans text-small text-text-3">
+          Catalog partial, reviewed {reviewedOn(catalogStatus.reviewed)} against
+          game version {catalogStatus.gameVersion}.{" "}
+          <Link
+            href="/credits#accuracy"
+            className="underline underline-offset-2 hover:text-text"
+          >
+            What is checked
+          </Link>
+        </p>
         {unknownOwned.length > 0 && (
           <InlineNotice tone="info">
             <details>
