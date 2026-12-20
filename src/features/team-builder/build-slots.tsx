@@ -338,14 +338,16 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
  */
 export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   const { name, build, autoOpen, onAutoOpened } = props;
-  const [open, setOpen] = useState(!!autoOpen);
-  const [asked, setAsked] = useState(autoOpen);
-  if (autoOpen !== asked) {
-    setAsked(autoOpen);
-    if (autoOpen) setOpen(true);
-  }
+  const [open, setOpen] = useState(false);
+  // On a phone the seat console is itself a modal sheet that opens in the same commit. Open this dialog one task
+  // later so it is shown after the sheet and stays on top of it; opened in the same commit it ends up underneath.
   useEffect(() => {
-    if (autoOpen) onAutoOpened?.();
+    if (!autoOpen) return;
+    const timer = setTimeout(() => {
+      setOpen(true);
+      onAutoOpened?.();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [autoOpen, onAutoOpened]);
   const query = useQuery({
     ...equipmentQuery,
