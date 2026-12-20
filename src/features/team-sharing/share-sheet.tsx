@@ -508,7 +508,13 @@ export function ShareSheet({
           <InlineNotice
             tone="error"
             actions={
-              <Button onClick={() => void preview.refetch()}>Retry</Button>
+              <Button
+                onClick={() =>
+                  stale ? setReviewed(reviewOf(entry)) : void preview.refetch()
+                }
+              >
+                {stale ? "Update preview" : "Retry"}
+              </Button>
             }
           >
             {preview.error instanceof ShareRequestError

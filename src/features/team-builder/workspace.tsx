@@ -253,6 +253,11 @@ function Workspace({
     (returning
       ? { entry: returning.entry, returning: { changed: returning.changed } }
       : null);
+  // The panel follows the live team. A copy taken when Share is pressed can be one save behind: pressing it right
+  // after leaving a note field captures the old revision while the save finishes, and the panel could never catch up.
+  const sheetEntry = sheet
+    ? (teams.find(({ team }) => team.id === sheet.entry.team.id) ?? sheet.entry)
+    : null;
   function closeShare() {
     if (!share) {
       clearShareReturn(window.sessionStorage);
@@ -453,10 +458,10 @@ function Workspace({
         </>
       )}
 
-      {sheet && library && (
+      {sheet && sheetEntry && library && (
         <ShareSheet
           catalog={catalog}
-          entry={sheet.entry}
+          entry={sheetEntry}
           libraryId={library.id}
           cloud={cloud}
           returning={sheet.returning}
