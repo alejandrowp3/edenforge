@@ -102,6 +102,8 @@ export function Dialog({
       ref={ref}
       aria-labelledby={id}
       onCancel={(event) => {
+        // React passes the Escape of a dialog opened inside this one up to here as well.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         requestClose();
       }}

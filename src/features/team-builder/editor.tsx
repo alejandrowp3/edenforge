@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -110,10 +111,10 @@ function focusLater(id: string) {
     document.getElementById(id)?.focus({ preventScroll: true });
   window.requestAnimationFrame(() => {
     focus();
-    // A closing native dialog can hand focus back to the page after this frame.
+    // A closing native dialog can hand focus back after this frame: to the page, or to the position that opened it.
     window.setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body)
-        focus();
+      const now = document.activeElement;
+      if (!now || now === document.body || /^seat-\d$/.test(now.id)) focus();
     }, 120);
   });
 }
@@ -204,6 +205,7 @@ export function TeamEditor({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [customPurpose, setCustomPurpose] = useState(false);
@@ -261,10 +263,29 @@ export function TeamEditor({
     [picker?.mode, selection?.kind, selection?.position, !pending].join(" "),
   );
   // What is open now, for saves that finish after the player has moved on to something else.
-  const live = useRef({ picker, selection });
+  const live = useRef({ picker, selection, writable });
   useEffect(() => {
-    live.current = { picker, selection };
+    live.current = { picker, selection, writable };
   });
+  // Text left in a field is saved as the field goes. In Cloud not once the whole editor has gone: by then it can be
+  // another account.
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  function unsaved(reason: string) {
+    // An unconfirmed or paused Cloud save has its own notice, with what to do about it.
+    if (cloud && !live.current.writable) return;
+    const message = `What you last typed was not saved. ${reason}`;
+    setNotice((now) =>
+      now?.undo
+        ? { ...now, tone: "error", message: `${now.message} ${message}` }
+        : { tone: "error", message },
+    );
+  }
 
   const version = teamVersion(library, entry);
   const snapshot = (): Snapshot => ({ version, team });
@@ -290,7 +311,10 @@ export function TeamEditor({
     if (!panel) return;
     panel.focus({ preventScroll: true });
     const { top } = panel.getBoundingClientRect();
-    if (top < 0 || top > window.innerHeight / 2)
+    // The page scrolls under the masthead, not under the top of the window.
+    const start =
+      panel.closest("[data-scroller]")?.getBoundingClientRect().top ?? 0;
+    if (top < start || top > window.innerHeight / 2)
       panel.scrollIntoView({ block: "nearest" });
   }
 
@@ -313,7 +337,11 @@ export function TeamEditor({
           (
             document.querySelector<HTMLElement>(
               'dialog[aria-label="Roster"][open] #roster-search',
-            ) ?? document.querySelector<HTMLElement>("[data-save-recovery]")
+            ) ??
+            document.querySelector<HTMLElement>(
+              "dialog[open] [data-save-recovery]",
+            ) ??
+            document.querySelector<HTMLElement>("[data-save-recovery]")
           )?.focus({
             preventScroll: true,
           });
@@ -327,12 +355,14 @@ export function TeamEditor({
   /** Sends one edit. A Cloud save shows as pending until it is confirmed. */
   async function commit(target: TeamVersion, edit: GuestTeamEdit) {
     if (cloud) setSaving(true);
+    setSending((count) => count + 1);
     // A control that is disabled while the save is pending loses focus; give it back afterwards.
     const origin = document.activeElement;
     try {
       return await editTeam(target, edit);
     } finally {
       setSaving(false);
+      setSending((count) => count - 1);
       if (cloud && origin instanceof HTMLElement && origin !== document.body)
         restoreFocus(origin);
     }
@@ -347,6 +377,8 @@ export function TeamEditor({
       undoable?: boolean;
     } = {},
   ): Promise<TeamResult> {
+    if (cloud && closed.current)
+      return { status: "unavailable", message: undefined };
     const snap = options.snap ?? snapshot();
     if (!writable) {
       const result: TeamResult = {
@@ -360,16 +392,8 @@ export function TeamEditor({
     }
     const result = await commit(snap.version, edit);
     if (result.status !== "saved") {
-      // A field tells its own outcome, unless the player has gone on to something else and it is out of sight.
-      const left =
-        live.current.selection !== selection || live.current.picker !== picker;
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
-      else if (left)
-        setNotice({
-          tone: "error",
-          message: `Your last change was not saved. ${explainResult(result)}`,
-        });
       return result;
     }
     if (!options.quiet) {
@@ -769,9 +793,9 @@ export function TeamEditor({
       { snap, message, undoable: true },
     );
     if (result.status === "saved") {
-      // The console follows the character on larger screens; the mobile sheet closes so the result is visible.
-      seatFocusOnly.current = medium;
-      setSelection(medium ? { kind: "seat", position: to } : null);
+      // The panel beside the formation follows the character; a drawer or a sheet closes, so the result is visible.
+      seatFocusOnly.current = wide;
+      setSelection(wide ? { kind: "seat", position: to } : null);
       focusLater(seatKey(to));
     }
   }
@@ -788,7 +812,7 @@ export function TeamEditor({
         { snap, message, undoable: true },
       );
       if (result.status === "saved") {
-        if (!medium) setSelection(null);
+        if (!wide) setSelection(null);
         focusLater(seatKey(position));
       }
     };
@@ -1091,6 +1115,8 @@ export function TeamEditor({
             { snap: snap as Snapshot, quiet: true },
           );
         }}
+        onUnsaved={unsaved}
+        busy={sending > 0}
         onNote={(value, snap) => {
           const position = (selection as { position: Position }).position;
           const expected = (snap as Snapshot).team.slots[position].assignment;
@@ -1225,7 +1251,8 @@ export function TeamEditor({
       </button>
     </div>
   );
-  const covered = Boolean(roster) && !wide;
+  const sheet = Boolean(selection && !wide && consoleBody && !picker);
+  const covered = (Boolean(roster) && !wide) || sheet;
   const filled = summary.filledFrontline + summary.filledReserves > 0;
   // Nothing to sum up or explain before there is a team, unless something was already written about it.
   const about = filled || Boolean(team.purpose || team.strategyNotes);
@@ -1273,15 +1300,9 @@ export function TeamEditor({
       className="flex min-w-0 flex-col gap-4"
     >
       <SeatMotion teamId={team.id} seating={seating} narrowed={beside} />
-      <div
-        data-save-recovery=""
-        role="group"
-        aria-label="Save recovery"
-        tabIndex={-1}
-        className="sticky top-2 z-20 rounded-md bg-canvas outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus empty:hidden"
-      >
+      <SaveRecovery className="sticky top-2 z-20 bg-canvas">
         {recovery}
-      </div>
+      </SaveRecovery>
       <div
         className={cn(
           "grid min-w-0 gap-4",
@@ -1596,6 +1617,7 @@ export function TeamEditor({
                       value={team.purpose}
                       maxLength={120}
                       disabled={!writable}
+                      onUnsaved={unsaved}
                       begin={begin}
                       onCommit={(value, snap) =>
                         run(
@@ -1617,6 +1639,7 @@ export function TeamEditor({
                   multiline
                   disabled={!writable}
                   placeholder="What is this team for, and what would you like feedback on?"
+                  onUnsaved={unsaved}
                   begin={begin}
                   onCommit={(value, snap) =>
                     run(
@@ -1634,20 +1657,36 @@ export function TeamEditor({
         )}
       </div>
 
-      {selection && !wide && consoleBody && !picker && (
+      {sheet && (
         <Dialog
           title={consoleTitle}
           eyebrow={consoleEyebrow}
           placement={medium ? "sheet" : "bottom"}
           onClose={() => closeConsole()}
         >
-          {medium ? (
-            <div className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-6 pt-1">
-              {consoleBody}
-            </div>
-          ) : (
-            consoleBody
-          )}
+          <div
+            className={
+              medium
+                ? "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pb-6 pt-1"
+                : "contents"
+            }
+          >
+            <SaveRecovery>{recovery}</SaveRecovery>
+            {consoleBody}
+          </div>
+          {/* The page's own message is covered while this is open. Always present, so the first one is announced too. */}
+          <div
+            role="status"
+            className={
+              !outcome
+                ? "sr-only"
+                : medium
+                  ? "flex-none border-t border-border bg-surface px-3 py-2"
+                  : "sticky bottom-0 z-10"
+            }
+          >
+            {outcome}
+          </div>
         </Dialog>
       )}
       {roster && !wide && (
@@ -1670,6 +1709,30 @@ export function TeamEditor({
         </ChoiceDialog>
       )}
     </section>
+  );
+}
+
+/** What to do about an unconfirmed save. Focus lands here when the control that was pressed is off until it is settled. */
+function SaveRecovery({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-save-recovery=""
+      role="group"
+      aria-label="Save recovery"
+      tabIndex={-1}
+      className={cn(
+        "rounded-md outline-none empty:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 }
 

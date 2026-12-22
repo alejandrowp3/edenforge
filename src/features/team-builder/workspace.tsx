@@ -1,6 +1,6 @@
 "use client";
 
-import { useClickMemory } from "./double-click";
+import { useClickMemory, useSettled } from "./double-click";
 import { EmptyTable } from "./empty-table";
 import {
   useCallback,
@@ -335,11 +335,26 @@ function Workspace({
   // On a phone the team comes first: everything about the library and the team's own actions waits behind one button.
   const compact =
     !medium && view === "team" && Boolean(entry && library && teams.length);
+  // Turning the phone can take the menu away; it must not come back by itself.
+  if (menuOpen && !compact) setMenuOpen(false);
   /** Leaves the menu for one of its actions. */
   const leaveMenu = (action: () => unknown) => () => {
     setMenuOpen(false);
     void action();
   };
+  /** The menu's button goes away with the team, so the library goes on from its title, as the links page does. */
+  const toLibrary = leaveMenu(() => {
+    setView("library");
+    window.setTimeout(
+      () => document.getElementById("library-title")?.focus(),
+      60,
+    );
+  });
+  // A sheet opens where its button was. The second tap of a double tap must not choose something in it, least of all
+  // "Delete team".
+  const settled = useSettled(
+    [menuOpen, dialog?.kind, Boolean(share), view].join("|"),
+  );
   const ownershipLine = ownershipSource(ownership);
   const storageText = cloud
     ? "Teams are saved to this account and can open on other devices."
@@ -357,7 +372,11 @@ function Workspace({
     );
 
   return (
-    <div className={pageWidth}>
+    <div
+      className={pageWidth}
+      onMouseDownCapture={settled}
+      onClickCapture={settled}
+    >
       {compact ? (
         <h1 className="sr-only">Teams</h1>
       ) : (
@@ -621,6 +640,7 @@ function Workspace({
                   <li key={candidate.team.id}>
                     <button
                       type="button"
+                      ref={current ? reveal : undefined}
                       aria-current={current ? "true" : undefined}
                       onClick={leaveMenu(async () => {
                         await open(candidate);
@@ -649,7 +669,7 @@ function Workspace({
               New team
             </Button>
             <Button
-              onClick={leaveMenu(() => setView("library"))}
+              onClick={toLibrary}
               icon={<Library size={16} aria-hidden="true" />}
             >
               Library
@@ -829,9 +849,14 @@ function RecoveryActions({
 }) {
   const { work, online } = cloud;
   // Activated buttons unmount; keep keyboard focus nearby instead of dropping it to the page.
-  const keepFocus = (run: () => unknown) => () => {
-    focusAfter()?.focus({ preventScroll: true });
-    void run();
+  const keepFocus = (run: () => unknown) => async () => {
+    const focus = () => focusAfter()?.focus({ preventScroll: true });
+    focus();
+    await run();
+    // A retried creation opens its team, which replaces the title that was just focused.
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) focus();
+    }, 60);
   };
   return (
     <>
@@ -872,7 +897,11 @@ function CloudRecovery({
           focusAfter={() =>
             document.querySelector<HTMLElement>(
               'dialog[aria-label="Roster"][open] #roster-search',
-            ) ?? document.getElementById("team-title")
+            ) ??
+            document.querySelector<HTMLElement>(
+              'dialog[open] button[aria-label="Close dialog"]',
+            ) ??
+            document.getElementById("team-title")
           }
         />
       }
@@ -949,6 +978,12 @@ function CloudStatus({
     </div>
   );
 }
+
+/** In a long list the open team can start out of view. The sheet around it is shown in the next frame. */
+const reveal = (node: HTMLElement | null) => {
+  if (node)
+    requestAnimationFrame(() => node.scrollIntoView({ block: "nearest" }));
+};
 
 const pressed = (on: boolean) =>
   on ? "border-selected-border bg-selected font-semibold" : undefined;

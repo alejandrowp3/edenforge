@@ -44,8 +44,12 @@ async (opener) => {
   await tab2.getByLabel("Team name").fill("Gamma")
   await tab2.getByRole("button", { name: "Save name" }).click()
   await page.getByRole("heading", { level: 2, name: "Gamma" }).waitFor()
+  // Told beside the text while its field is there, and by the page once it is not.
+  await page.getByLabel(/^Note for Aldo/).blur()
+  await page.getByRole("region", { name: /editor$/ }).getByRole("alert").filter({ hasText: /changed in another tab/ }).waitFor()
+  ok(await page.getByLabel(/^Note for Aldo/).inputValue() === "typed herekeep me", "typed note kept")
   await page.locator("#sidekick-main").click()
-  await page.getByRole("status").filter({ hasText: /Your last change was not saved\. This team changed in another tab/ }).waitFor()
+  await page.getByRole("status").filter({ hasText: /What you last typed was not saved\. This team changed in another tab/ }).waitFor()
   await page.keyboard.press("Escape")
   report.push("unsaved text reported after leaving its field")
 

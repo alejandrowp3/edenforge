@@ -63,7 +63,11 @@ export function TeamLibrary({
           <p className="font-sans text-[13px] font-medium text-gold-ink">
             {cloud ? "Cloud" : "On this device"}
           </p>
-          <h2 id="library-title" className="font-serif text-h1">
+          <h2
+            id="library-title"
+            tabIndex={-1}
+            className="font-serif text-h1 outline-none"
+          >
             Expeditions
           </h2>
         </div>

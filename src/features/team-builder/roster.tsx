@@ -977,8 +977,10 @@ export function RosterComplete({
 }
 
 /** What sits beside the formation from 1280px: the picker, or the selected character or Sidekick. */
+// The negative margin lets it reach into the empty space under the formation, beside the page's footer. Otherwise it
+// would not fit at the end of the page, which would have to scroll and move what was just pressed.
 export const dockClass =
-  "sticky top-3 min-w-0 scroll-my-3 self-start rounded-lg border border-border bg-surface";
+  "sticky top-3 -mb-16 min-w-0 scroll-my-3 self-start rounded-lg border border-border bg-surface min-[84rem]:-mb-[116px]";
 
 /** The picker in the dock, only while positions are being filled. */
 export function RosterDock({
@@ -1036,6 +1038,7 @@ export function RosterModal({
       ref={ref}
       aria-label="Roster"
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

@@ -26,6 +26,8 @@ async (opener) => {
       const edit = operation.edit, all = found.team.slots
       if (edit.kind === "assign") all[edit.position].assignment = { id: uuid(3, ++server.next), formId: edit.formId, notes: edit.notes }
       else if (edit.kind === "remove") all[edit.position].assignment = null
+      else if (edit.kind === "notes") all[edit.position].assignment.notes = edit.notes
+      else if (edit.kind === "intent") all[edit.position].intent = edit.intent
       else throw new Error("Unexpected edit " + edit.kind)
       return { teamId: found.team.id, revision: ++found.revision }
     }
@@ -167,6 +169,19 @@ async (opener) => {
       await page.getByText("Undone.", { exact: true }).waitFor()
       ok(seat().notes === "Opens the fight", "the note was lost")
     }, viewport)
+
+  // Every control is off while Cloud saves the note; the suggestion pressed meanwhile is saved after it.
+  await run("note, then a suggestion", ["aldo"], async ({ page, server, ok }) => {
+    const slot = () => server.teams[0].team.slots[0]
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.waitForTimeout(1500)
+    ok(slot().assignment.notes === "Opens the fight" && slot().intent === "Healer", "note and suggestion left " + JSON.stringify(slot()))
+    ok(server.edits.length === 2 && await page.locator("dialog[open], section").getByRole("alert").count() === 0, "sent " + JSON.stringify(server.edits))
+    const kept = await page.evaluate(() => document.activeElement?.textContent)
+    ok(kept === "Healer", "focus is on " + kept)
+  }, { width: 390, height: 844 })
 
   await run("lost creation", null, async ({ page, server, ok }) => {
     server.lose = true
