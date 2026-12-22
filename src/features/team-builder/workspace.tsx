@@ -406,6 +406,9 @@ function Workspace({
               teams={teams}
               selectedId={entry?.team.id ?? null}
               catalog={catalog}
+              collection={
+                source.status === "available" ? source.collection : null
+              }
               writable={writable}
               onOpen={(next) => void open(next)}
               onCreate={() => setDialog({ kind: "create" })}

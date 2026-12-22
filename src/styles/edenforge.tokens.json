@@ -221,6 +221,26 @@
       "dark": "rgba(6,14,28,0.66)",
       "usage": "Modal / sheet scrim"
     },
+    "party-plate": {
+      "light": "#171420",
+      "dark": "#0E0C16",
+      "usage": "Name plate of a party card"
+    },
+    "party-name": {
+      "light": "#EBD49A",
+      "dark": "#EBD49A",
+      "usage": "Name on a party plate"
+    },
+    "party-foot": {
+      "light": "#1F3784",
+      "dark": "#1B2E6B",
+      "usage": "Foot of a party card"
+    },
+    "party-foot-text": {
+      "light": "#FFFFFF",
+      "dark": "#FFFFFF",
+      "usage": "Figures on a party card foot"
+    },
     "plate": {
       "light": "#FFFEFBF5",
       "dark": "#142636F5",

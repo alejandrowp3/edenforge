@@ -2,61 +2,23 @@
 
 import { useMemo, useState } from "react";
 import { Copy, Download, FolderOpen, Plus, Trash2 } from "lucide-react";
-import { crestBackground } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
 import { SearchField, FilterChip } from "../../components/ui/fields";
 import { Badge } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Catalog } from "../catalog/schema";
+import type { Collection } from "../collection/model";
 import { maxGuestTeams, type GuestTeamEntry } from "./library";
-import { elementOf } from "./present";
+import { PartyStrip } from "./party-strip";
 import { sidekickName } from "./sidekicks";
 
 const none = "No purpose";
-
-function Strip({
-  entry,
-  catalog,
-}: {
-  entry: GuestTeamEntry;
-  catalog: Catalog;
-}) {
-  const forms = useMemo(
-    () => new Map(catalog.forms.map((form) => [form.id, form])),
-    [catalog],
-  );
-  return (
-    <ol aria-hidden="true" className="m-0 flex list-none gap-1.5 p-0">
-      {entry.team.slots.map((slot, index) => {
-        const form = slot.assignment
-          ? forms.get(slot.assignment.formId)
-          : undefined;
-        return (
-          <li
-            key={index}
-            className={cn(
-              "grid aspect-[4/5] w-9 place-items-center rounded-sm border font-serif text-[15px] text-text-2",
-              slot.assignment
-                ? "border-border-deco"
-                : "border-dashed border-border-control",
-              index === 4 && "ml-2",
-            )}
-            style={{
-              background: form ? crestBackground(elementOf(form)) : undefined,
-            }}
-          >
-            {slot.assignment ? (form ? form.name.charAt(0) : "?") : ""}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 export function TeamLibrary({
   teams,
   selectedId,
   catalog,
+  collection,
   writable,
   onOpen,
   onCreate,
@@ -68,6 +30,7 @@ export function TeamLibrary({
   teams: readonly GuestTeamEntry[];
   selectedId: string | null;
   catalog: Catalog;
+  collection: Collection | null;
   writable: boolean;
   onOpen: (entry: GuestTeamEntry) => void;
   onCreate: () => void;
@@ -176,7 +139,7 @@ export function TeamLibrary({
           </Button>
         </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]">
+        <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(500px,100%),1fr))]">
           {shown.map((entry) => {
             const { team } = entry;
             const front = team.slots
@@ -205,7 +168,11 @@ export function TeamLibrary({
                     <Badge tone="outline">{team.purpose.toUpperCase()}</Badge>
                   )}
                 </div>
-                <Strip entry={entry} catalog={catalog} />
+                <PartyStrip
+                  team={team}
+                  catalog={catalog}
+                  collection={collection}
+                />
                 <p className="font-sans text-[13px] text-text-2">
                   {front} of 4 frontline · {reserve} of 2 reserve
                   {sidekicks.length > 0 && ` · ${sidekicks.join(" / ")}`}

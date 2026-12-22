@@ -112,7 +112,7 @@ export function ToastRegion({
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+var(--ef-safe-bottom))] z-[70] flex justify-center px-4 lg:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+var(--ef-safe-bottom))] z-[70] grid grid-cols-1 items-end justify-items-center px-4 lg:bottom-6"
     >
       <AnimatePresence>
         {toast && (
@@ -123,7 +123,7 @@ export function ToastRegion({
             exit={{ opacity: 0, y: reduced ? 0 : 8 }}
             transition={t(reduced).toast}
             className={cn(
-              "ef-notice pointer-events-auto flex max-w-full items-center gap-3 rounded-md py-2 pl-4 pr-2 font-sans text-[14px] font-medium shadow-ef-3",
+              "ef-notice pointer-events-auto col-start-1 row-start-1 flex max-w-full items-center gap-3 rounded-md py-2 pl-4 pr-2 font-sans text-[14px] font-medium shadow-ef-3",
               toast.tone === "error"
                 ? "bg-error text-on-error"
                 : "bg-text text-canvas",
