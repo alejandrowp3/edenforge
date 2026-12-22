@@ -144,6 +144,52 @@
     pointer-events: none;
     z-index: -1;
   }
+  .night {
+    background:
+      linear-gradient(
+        168deg,
+        transparent 54%,
+        color-mix(in srgb, var(--paper) 80%, transparent) 59%,
+        transparent 65%
+      ),
+      linear-gradient(
+        162deg,
+        transparent 68%,
+        color-mix(in srgb, var(--paper) 60%, transparent) 73%,
+        transparent 79%
+      ),
+      linear-gradient(
+        174deg,
+        transparent 80%,
+        color-mix(in srgb, var(--ef-el-water-fill) 16%, transparent) 85%,
+        transparent 91%
+      ),
+      radial-gradient(
+        ellipse 48% 66% at 28% 44%,
+        color-mix(in srgb, var(--ef-el-shade-fill) 30%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 44% 54% at 60% 66%,
+        color-mix(in srgb, var(--ef-el-water-fill) 24%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 36% 46% at 4% 52%,
+        color-mix(in srgb, var(--ef-el-fire-fill) 14%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 40% 48% at 96% 24%,
+        color-mix(in srgb, var(--ef-el-fire-fill) 20%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 60% 50% at 52% 6%,
+        color-mix(in srgb, var(--ef-el-shade-fill) 20%, transparent),
+        transparent
+      );
+  }
   .dark & .night {
     background:
       radial-gradient(
@@ -259,46 +305,6 @@
     text-shadow:
       0 1px 6px var(--ef-sunken),
       0 0 2px var(--ef-sunken);
-  }
-  @container (max-width:630px) {
-    .dark & .gear {
-      opacity: 0.45;
-    }
-  }
-  .gear {
-    position: absolute;
-    aspect-ratio: 1;
-    color: var(--ef-gold);
-    opacity: 0.22;
-  }
-  .dark & .gear {
-    opacity: 0.8;
-    filter: drop-shadow(
-      0 0 10px color-mix(in srgb, var(--ef-gold) 45%, transparent)
-    );
-  }
-  .gear .ember {
-    stroke: var(--ef-el-fire-fill);
-    stroke-opacity: 0.16;
-  }
-  .gear-a {
-    width: max(380px, 46cqw);
-    top: max(-190px, -23cqw);
-    right: max(-150px, -18cqw);
-  }
-  .gear-b {
-    width: max(320px, 38cqw);
-    bottom: max(-160px, -19cqw);
-    left: max(-170px, -20cqw);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gear {
-      animation: ef-turn 140s linear infinite;
-    }
-    .gear-b {
-      animation-duration: 190s;
-      animation-direction: reverse;
-    }
   }
   .bar {
     height: var(--bar);
@@ -1006,11 +1012,5 @@
 @keyframes ef-draw-arc {
   from {
     stroke-dashoffset: 255;
-  }
-}
-
-@keyframes ef-turn {
-  to {
-    rotate: 1turn;
   }
 }
