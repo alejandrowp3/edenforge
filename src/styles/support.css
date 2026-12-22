@@ -91,17 +91,6 @@
   border-radius: var(--ef-r-sm);
   padding: 6px 10px;
 }
-/* Primary buttons by their own class, not by the `isolate` layout utility any button might carry. */
-:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet, .ef-onboarding)
-  button.ef-primary {
-  border-radius: 6px;
-  background: var(--ef-primary-top);
-}
-:is(.ef-public, .ef-mail, .ef-teams, .ef-sheet, .ef-onboarding)
-  button.ef-primary
-  > .clip-bevel {
-  display: none;
-}
 @media (width<40rem) {
   .ef-sheet :is(input, textarea, select) {
     font-size: 16px;

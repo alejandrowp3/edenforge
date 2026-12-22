@@ -155,8 +155,12 @@ function Line({
             {seat.assigned ? (
               <Card seat={seat} />
             ) : (
-              <span className="flex h-full min-h-24 items-center justify-center rounded-md border border-dashed border-border-control font-sans text-[12px] text-text-3">
-                Empty
+              // Shaped like a card, so an empty line stands as tall as a filled one.
+              <span className="flex h-full flex-col rounded-md border border-dashed border-border-control font-sans text-[12px] text-text-3">
+                <span className="grid aspect-[1/2] place-items-center">
+                  Empty
+                </span>
+                <span className="h-[51px]" />
               </span>
             )}
           </li>

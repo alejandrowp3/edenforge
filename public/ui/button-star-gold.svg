@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40">
+  <!-- EdenForge button ornament, own drawing: a compass star in a ring with pointed wings. -->
+  <g fill="#c4a04a">
+    <path fill-opacity="0.09" d="M80 0 84.5 15.5 100 20 84.5 24.500 80 40 75.500 24.500 60 20 75.500 15.500Z"/>
+    <path fill-opacity="0.06" d="M92 8 85 20 92 32 80 25 68 32 75 20 68 8 80 15Z"/>
+    <path fill-opacity="0.07" d="M4 20 34 13 58 20 34 27Z M156 20 126 13 102 20 126 27Z"/>
+    <path fill-opacity="0.05" d="M26 20 40 8 54 20 40 32Z M134 20 120 8 106 20 120 32Z"/>
+  </g>
+  <g fill="none" stroke="#c4a04a">
+    <circle cx="80" cy="20" r="13.500" stroke-opacity="0.12"/>
+    <circle cx="80" cy="20" r="17.500" stroke-opacity="0.06" stroke-width="2" stroke-dasharray="2 3"/>
+  </g>
+</svg>

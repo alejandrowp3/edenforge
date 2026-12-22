@@ -166,19 +166,6 @@
 @utility pt-safe {
   padding-top: var(--ef-safe-top);
 }
-/* Clipped bevel used by the single primary action of a view. */
-@utility clip-bevel {
-  clip-path: polygon(
-    var(--ef-bevel) 0,
-    calc(100% - var(--ef-bevel)) 0,
-    100% var(--ef-bevel),
-    100% calc(100% - var(--ef-bevel)),
-    calc(100% - var(--ef-bevel)) 100%,
-    var(--ef-bevel) 100%,
-    0 calc(100% - var(--ef-bevel)),
-    0 var(--ef-bevel)
-  );
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

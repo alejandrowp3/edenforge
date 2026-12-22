@@ -441,7 +441,7 @@ export function AlphabetRail({
                 !enabled
                   ? "text-[color-mix(in_oklab,var(--ef-text-3)_45%,transparent)]"
                   : letter === shown
-                    ? "bg-primary-bottom text-on-primary"
+                    ? "ef-selected"
                     : "text-gold-ink",
               )}
             >

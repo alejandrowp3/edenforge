@@ -88,6 +88,14 @@ next-env.d.ts
 !/public/brand/
 /public/brand/*
 !/public/brand/app-icon.svg
+
+# Original button frame and ornament (drawn for EdenForge; see docs/design-system.md)
+!/public/ui/
+/public/ui/*
+!/public/ui/button-frame.svg
+!/public/ui/button-star.svg
+!/public/ui/field-frame.svg
+!/public/ui/button-star-gold.svg
 !/public/brand/app-icon-maskable.svg
 !/public/brand/favicon.svg
 !/public/brand/symbol-on-light.svg

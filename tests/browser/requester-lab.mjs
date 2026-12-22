@@ -1427,7 +1427,7 @@ const toLinkReady = async (page) => {
   return dialog;
 };
 const isPrimary = (locator) =>
-  locator.evaluate((el) => !!el.querySelector(".clip-bevel"));
+  locator.evaluate((el) => el.classList.contains("ef-primary"));
 const isFocused = (locator) =>
   locator.evaluate((el) => el === document.activeElement);
 

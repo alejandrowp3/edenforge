@@ -1,0 +1,81 @@
+/* The button, field and selector frames (public/ui). Two layers behind the label: the face, clipped to the frame's
+   outline and carrying the star, and the bevelled rim as a nine-slice so its corners never stretch.
+   Kept off the button itself so the focus ring is not clipped. */
+.ef-btn::before,
+.ef-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.ef-btn::before {
+  --face: linear-gradient(var(--ef-cta-quiet), var(--ef-cta-quiet));
+  background: var(--face);
+  clip-path: polygon(
+    7px 0,
+    calc(100% - 7px) 0,
+    calc(100% - 4.4px) 3.5px,
+    100% 6.5px,
+    100% calc(100% - 6.5px),
+    calc(100% - 4.4px) calc(100% - 3.5px),
+    calc(100% - 7px) 100%,
+    7px 100%,
+    4.4px calc(100% - 3.5px),
+    0 calc(100% - 6.5px),
+    0 6.5px,
+    4.4px 3.5px
+  );
+}
+.ef-btn::after {
+  border: 12px solid transparent;
+  border-image: url("/ui/button-frame.svg") 12 stretch;
+}
+.ef-primary::before {
+  --face: linear-gradient(
+    var(--ef-cta-top),
+    var(--ef-cta-bottom)
+  );
+}
+.ef-destructive::before {
+  --face: linear-gradient(var(--ef-error), var(--ef-error));
+}
+/* The star marks the actions that commit; secondary buttons stay plain so their labels read first. */
+.ef-primary::before,
+.ef-destructive::before {
+  background:
+    url("/ui/button-star.svg") center / auto 100% no-repeat,
+    var(--face);
+}
+.ef-secondary::before {
+  background:
+    url("/ui/button-star-gold.svg") center / auto 100% no-repeat,
+    var(--face);
+}
+.ef-secondary::after {
+  opacity: 0.88;
+}
+
+/* Fields, chips and selectors: the same outline as the buttons, as one fine rule without bevel or star.
+   An invalid field keeps its plain red border. */
+:is(input, select, textarea).border:not([aria-invalid="true"]),
+.ef-field:not(.ef-status) {
+  border-image: url("/ui/field-frame.svg") 5 / 5px stretch;
+}
+/* What is chosen takes the primary button's face, so selection and action read as one set. */
+.ef-selected {
+  background-image: linear-gradient(
+    var(--ef-cta-top),
+    var(--ef-cta-bottom)
+  );
+  color: var(--ef-cta-text);
+}
+.ef-status .ef-selected {
+  background-image: none;
+  color: var(--ef-text);
+}
+/* On the dark ground the secondary recedes: a face close to the panel and a dimmer rim, so the one bright
+   button is the action. */
+.dark .ef-secondary::after {
+  opacity: 0.5;
+}
