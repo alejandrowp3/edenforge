@@ -8,10 +8,12 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  startTransition,
   useState,
   useSyncExternalStore,
   type ChangeEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { Lock, RefreshCw, Search, Share2 } from "lucide-react";
 import {
@@ -28,6 +30,7 @@ import {
   type ToastMessage,
 } from "../../components/ui/feedback";
 import { EditorialIndex } from "./editorial-index";
+import { MoreRecords } from "./more-records";
 import {
   lastAtOrAbove,
   letterStore,
@@ -229,6 +232,23 @@ function tileLoad(
     position += sections[s].items.length;
   if (position === 0) return "lead";
   return position < EAGER_TILES ? "eager" : "lazy";
+}
+
+/** Codex records drawn at first, and added each time the end of the list comes near. */
+const FIRST_RECORDS = 12;
+const MORE_RECORDS = 24;
+
+function firstRecords<S extends { items: readonly unknown[] }>(
+  sections: readonly S[],
+  limit: number,
+): S[] {
+  const kept: S[] = [];
+  for (const section of sections) {
+    if (limit <= 0) break;
+    kept.push({ ...section, items: section.items.slice(0, limit) });
+    limit -= section.items.length;
+  }
+  return kept;
 }
 
 export function CollectionScreen({
@@ -447,6 +467,34 @@ export function CollectionScreen({
         ? sectionByLetter(ordered, (identity) => identity.letter)
         : [{ letter: "", items: ordered }],
     [ordered, byName],
+  );
+  // Only the records near the reader are drawn: all of them at once held a phone's main thread for seconds.
+  const [limit, setLimit] = useState(FIRST_RECORDS);
+  const recordSections = useMemo(
+    () => firstRecords(sections, limit),
+    [sections, limit],
+  );
+  const moreRecords = limit < ordered.length;
+  const sectionsRef = useRef(sections);
+  useEffect(() => {
+    sectionsRef.current = sections;
+  }, [sections]);
+  /** Draws through a letter's section before anything measures or scrolls to it. */
+  const drawThrough = useCallback((letter: string) => {
+    let through = 0;
+    for (const section of sectionsRef.current) {
+      through += section.items.length;
+      if (section.letter === letter) {
+        flushSync(() =>
+          setLimit((now) => Math.max(now, through + MORE_RECORDS)),
+        );
+        return;
+      }
+    }
+  }, []);
+  const drawMore = useCallback(
+    () => startTransition(() => setLimit((now) => now + MORE_RECORDS)),
+    [],
   );
   const gridSections = useMemo(
     () =>
@@ -724,6 +772,7 @@ export function CollectionScreen({
     (letter: string, mode: "glide" | "direct" = "glide") => {
       const main = scroller();
       if (!main) return;
+      drawThrough(letter);
       // The destination is looked up again at every measure: search, filters, a view change or a resize can replace
       // or move the section during the jump. A section that is gone or hidden (another screen) gives no target, and
       // the jump then ends without moving the reader.
@@ -840,7 +889,7 @@ export function CollectionScreen({
         frame = requestAnimationFrame(glide);
       } else glide();
     },
-    [reduced, reading],
+    [reduced, reading, drawThrough],
   );
   // A change of search, filters or order replaces the list under a jump: the jump stops where the reader is.
   useEffect(() => () => flight.current?.cancel(), [filters]);
@@ -892,6 +941,7 @@ export function CollectionScreen({
     // A view or density change re-anchors on the letter being read (the one asked for, during a jump).
     flight.current?.cancel();
     anchor.current = stuck && byName ? reading.get() : null;
+    if (anchor.current) drawThrough(anchor.current);
     apply();
   }
   useLayoutEffect(() => {
@@ -1342,47 +1392,50 @@ export function CollectionScreen({
                 index={catalogIndex}
               />
             ) : view === "codex" ? (
-              sections.map((section) => (
-                <section
-                  key={section.letter || "all"}
-                  data-sec={section.letter}
-                  id={letterId(section.letter)}
-                  tabIndex={-1}
-                  className={collectionSection}
-                >
-                  <div className={recordGrid(effectiveDensity)}>
-                    {section.items.map((identity) => (
-                      <CharacterRecord
-                        key={identity.id}
-                        identity={identity}
-                        visible={visibleByIdentity.get(identity.id) ?? []}
-                        density={effectiveDensity}
-                        expanded={expanded.has(identity.id)}
-                        onExpand={onExpand}
-                        progress={collection.forms}
-                        points={pointsFor(collection, identity.id)}
-                        portraitSrc={portraitFor(
-                          identity.forms.find((form) => form.portrait) ??
-                            identity.forms[0],
-                          effectiveDensity === "comfortable"
-                            ? "card"
-                            : "thumbnail",
-                        )}
-                        portraitOf={recordPortraitOf}
-                        thumbnailOf={portraitFor}
-                        load={
-                          identity.id === ordered[0]?.id
-                            ? "lead"
-                            : identity.id === ordered[1]?.id
-                              ? "eager"
-                              : "lazy"
-                        }
-                        actions={actions}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))
+              <>
+                {recordSections.map((section) => (
+                  <section
+                    key={section.letter || "all"}
+                    data-sec={section.letter}
+                    id={letterId(section.letter)}
+                    tabIndex={-1}
+                    className={collectionSection}
+                  >
+                    <div className={recordGrid(effectiveDensity)}>
+                      {section.items.map((identity) => (
+                        <CharacterRecord
+                          key={identity.id}
+                          identity={identity}
+                          visible={visibleByIdentity.get(identity.id) ?? []}
+                          density={effectiveDensity}
+                          expanded={expanded.has(identity.id)}
+                          onExpand={onExpand}
+                          progress={collection.forms}
+                          points={pointsFor(collection, identity.id)}
+                          portraitSrc={portraitFor(
+                            identity.forms.find((form) => form.portrait) ??
+                              identity.forms[0],
+                            effectiveDensity === "comfortable"
+                              ? "card"
+                              : "thumbnail",
+                          )}
+                          portraitOf={recordPortraitOf}
+                          thumbnailOf={portraitFor}
+                          load={
+                            identity.id === ordered[0]?.id
+                              ? "lead"
+                              : identity.id === ordered[1]?.id
+                                ? "eager"
+                                : "lazy"
+                          }
+                          actions={actions}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {moreRecords && <MoreRecords drawn={limit} onNear={drawMore} />}
+              </>
             ) : (
               <ul className="ef-gallery">
                 {gridSections.map((section, s) =>
