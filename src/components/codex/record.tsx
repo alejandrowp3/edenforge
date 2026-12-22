@@ -221,16 +221,23 @@ export const CharacterRecord = memo(
                 {weaponName(lead.weapon)}
               </>
             )}
-            {lightShadow && points !== undefined && (
+            {lightShadow && (sharedTraits || points !== undefined) && (
               <>
                 {sharedTraits && (
                   <span aria-hidden="true" className="text-text-3">
                     ·
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1.5 text-gold-ink">
+                <span
+                  className="inline-flex items-center gap-1.5 text-gold-ink"
+                  title={titleCase(lightShadow)}
+                >
                   <AlignmentIcon alignment={lightShadow} size={14} />
-                  {titleCase(lightShadow)} {points}
+                  {points === undefined ? (
+                    <span className="sr-only">{titleCase(lightShadow)}</span>
+                  ) : (
+                    `${titleCase(lightShadow)} ${points}`
+                  )}
                 </span>
               </>
             )}
