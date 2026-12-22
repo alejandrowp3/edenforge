@@ -1,8 +1,18 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Check, Search, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+
+// What is chosen looks like the primary button: same bevelled face and star.
+const chosen =
+  "ef-selected ef-btn ef-primary relative isolate border-transparent text-cta-text";
 
 export function SearchField({
   value,
@@ -74,12 +84,12 @@ export function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "ef-field flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
+        "flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
         "h-11 lg:h-[38px]",
         check ? "px-[13px]" : "pl-[9px] pr-[11px]",
         pressed
-          ? "ef-selected border-border-deco"
-          : "border-border-control bg-surface text-text-2",
+          ? chosen
+          : "ef-field border-border-control bg-surface text-text-2",
       )}
     >
       {check ? (
@@ -131,6 +141,36 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  // One thumb that slides to the chosen option. Until it has been measured (server render, first paint) the
+  // option wears the look itself.
+  const [thumb, setThumb] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }>();
+  useLayoutEffect(() => {
+    const root = group.current;
+    if (!root) return;
+    const measure = () => {
+      const chosenOption = root.querySelector<HTMLElement>(
+        '[aria-checked="true"]',
+      );
+      if (!chosenOption?.offsetWidth) return setThumb(undefined);
+      setThumb({
+        x: chosenOption.offsetLeft,
+        y: chosenOption.offsetTop,
+        width: chosenOption.offsetWidth,
+        height: chosenOption.offsetHeight,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    for (const option of root.querySelectorAll("button"))
+      observer.observe(option);
+    return () => observer.disconnect();
+  }, [value, options.length]);
   function onKeyDown(event: KeyboardEvent) {
     const step = ["ArrowRight", "ArrowDown"].includes(event.key)
       ? 1
@@ -155,7 +195,7 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "ef-field gap-0.5 rounded-md border border-border bg-secondary p-[3px]",
+        "ef-field relative isolate gap-0.5 rounded-md border border-border bg-secondary p-[3px]",
         variant === "view" ? "flex" : "grid",
         className,
       )}
@@ -165,6 +205,21 @@ export function SegmentedControl<T extends string>({
           : undefined
       }
     >
+      {thumb && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "ef-thumb pointer-events-none absolute left-0 top-0 rounded-sm transition-[transform,width,height] duration-[220ms] ease-out motion-reduce:transition-none",
+            chosen,
+            "absolute",
+          )}
+          style={{
+            width: thumb.width,
+            height: thumb.height,
+            transform: `translate(${thumb.x}px, ${thumb.y}px)`,
+          }}
+        />
+      )}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -180,18 +235,20 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             style={variant === "view" ? { height: 36 } : { minHeight: height }}
             className={cn(
-              "flex items-center justify-center gap-[7px] rounded-sm font-sans text-[14px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
+              "relative z-[1] flex items-center justify-center gap-[7px] rounded-sm font-sans text-[14px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
               variant === "view"
                 ? cn(
                     "min-w-10 whitespace-nowrap border px-2.5 font-semibold",
                     selected
-                      ? "ef-selected border-border-deco"
+                      ? thumb
+                        ? "border-transparent text-cta-text"
+                        : chosen
                       : "border-transparent text-text-2",
                   )
                 : cn(
                     "px-1 py-1 text-center",
                     selected
-                      ? "ef-selected font-semibold"
+                      ? cn(thumb ? "text-cta-text" : chosen, "font-semibold")
                       : "font-medium text-text-2",
                   ),
             )}
