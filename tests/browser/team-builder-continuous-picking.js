@@ -1,0 +1,222 @@
+// Guest Team Builder: filling a team without leaving the picker, on a desktop, a tablet drawer and a touch phone.
+// Usage: playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
+// playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-continuous-picking.js. Synthetic data only.
+async (opener) => {
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const shots = ".playwright-cli/continuous-picking/"
+  const report = []
+  const browser = opener.context().browser()
+  async function run(name, options, flow) {
+    const context = await browser.newContext(options)
+    // Signed out, whether or not this server has accounts configured.
+    await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: false, account: null } }))
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    const errors = []
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)) })
+    page.on("pageerror", (e) => errors.push("pageerror " + e.message))
+    const ok = (c, m) => { if (!c) throw new Error("FAIL " + name + ": " + m) }
+    const tools = {
+      page, ok,
+      shot: (n) => page.screenshot({ path: shots + name + "-" + n + ".png" }),
+      focus: () => page.evaluate(() => { const a = document.activeElement; return a.id || a.getAttribute("aria-label") || a.textContent.trim().slice(0, 60) || a.tagName }),
+      seats: () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams.at(-1).team.slots.map((s) => s.assignment && s.assignment.formId)),
+      heading: (text) => page.getByRole("heading", { level: 2, name: text, exact: true }).waitFor(),
+      status: (text) => page.getByRole("status").filter({ hasText: text }).first().waitFor(),
+      top: (selector) => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+      overflow: () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    }
+    try {
+      await page.goto(origin + "/teams")
+      await page.getByRole("heading", { name: "Start your first team" }).waitFor()
+      await flow(tools)
+      ok(await tools.overflow() <= 0, "horizontal overflow " + await tools.overflow())
+      ok(errors.length === 0, "console errors: " + errors.join(" | "))
+      report.push(name + " ok")
+    } finally { await context.close() }
+  }
+
+  await run("desktop", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, focus, seats, heading, status, top }) => {
+    const pick = async (words) => { await page.keyboard.type(words); await page.keyboard.press("Enter") }
+    await shot("01-empty")
+    await page.getByRole("button", { name: "Create a team" }).click()
+    await heading("Choose for position I")
+    await page.getByRole("heading", { level: 2, name: "Team 1" }).waitFor()
+    ok(await focus() === "roster-search", "search has focus on arrival, got " + await focus())
+    await page.waitForTimeout(700)
+    ok(await page.getByRole("complementary", { name: "Roster" }).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 72 && r.bottom <= innerHeight }), "the whole picker is on screen")
+    await shot("02-picker")
+    // An empty search never picks, even with Enter.
+    await page.keyboard.press("Enter")
+    ok((await seats()).every((id) => id === null), "Enter without a search placed someone")
+    // The whole front line with the keyboard alone, by name, element, weapon and Light or Shadow.
+    await page.waitForTimeout(400)
+    const before = await top("#formation-title")
+    await pick("aldo")
+    await heading("Choose for position II")
+    await status("Placed Aldo in Front 1.")
+    ok(await focus() === "roster-search" && await page.locator("#roster-search").inputValue() === "", "search is empty and ready")
+    ok(await top("#formation-title") === before, "the notice moved the formation from " + before + " to " + await top("#formation-title"))
+    await page.keyboard.type("fire katana")
+    await page.waitForTimeout(150)
+    await shot("03-search")
+    await page.keyboard.press("Enter")
+    await heading("Choose for position III")
+    await pick("shadow bow")
+    await heading("Choose for position IV")
+    // Undo goes back to the position it emptied.
+    await page.getByRole("button", { name: "Undo" }).click()
+    await heading("Choose for position III")
+    ok((await seats())[2] === null, "undo emptied III")
+    await pick("staff water")
+    await heading("Choose for position IV")
+    await pick("anabel")
+    await heading("Frontline complete")
+    ok((await seats()).slice(0, 4).every(Boolean) && (await seats())[4] === null, "four in front, reserves untouched")
+    ok(await top("#formation-title") === before, "the finished step moved the formation")
+    await page.waitForTimeout(700)
+    await shot("04-complete")
+    await page.getByRole("button", { name: "Add reserves" }).click()
+    await heading("Choose for position V")
+    // Choosing someone who already plays moves them, and leaves their position to fill.
+    await pick("aldo")
+    await status("Moved Aldo from Front 1 to Reserve 1.")
+    await heading("Choose for position VI")
+    await page.getByRole("button", { name: "Undo" }).click()
+    await heading("Choose for position V")
+    ok((await seats())[0] === "aldo", "undo returned Aldo to I")
+    // Escape empties the search first, then leaves; the formation keeps focus.
+    await page.keyboard.type("healer")
+    await page.getByText("Nothing matches “healer”.").waitFor()
+    await shot("05-nothing")
+    await page.keyboard.press("Escape")
+    ok(await page.locator("#roster-search").inputValue() === "", "Escape cleared the search")
+    await page.keyboard.press("Escape")
+    await page.getByRole("complementary", { name: "Roster" }).waitFor({ state: "detached" })
+    await page.waitForTimeout(200)
+    ok(await focus() === "seat-4", "focus back on the position, got " + await focus())
+    // Replacing asks nothing when nothing is lost, and Undo is exact.
+    await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Replace", exact: true }).click()
+    await page.getByText("Replacing Aldo, Normal Style").waitFor()
+    await pick("shion")
+    await status("Replaced Aldo in Front 1 with Shion.")
+    await page.getByRole("complementary", { name: "Roster" }).waitFor({ state: "detached" })
+    ok(await page.getByRole("dialog").count() === 0, "no confirmation without a note")
+    await shot("06-replaced")
+    await page.getByRole("button", { name: "Undo" }).click()
+    await status("Undone.")
+    ok((await seats())[0] === "aldo", "undo restored Aldo")
+    // With a note it still asks.
+    if (!(await page.getByLabel(/^Note for/).count())) await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for/).fill("Opens the fight")
+    await page.getByLabel(/^Note for/).blur()
+    await page.waitForTimeout(300)
+    await page.getByRole("button", { name: "Replace", exact: true }).click()
+    await pick("shion")
+    const ask = page.getByRole("dialog", { name: "Replace the character in Front 1?" })
+    await ask.getByText(/also removes its character note\./).waitFor()
+    await ask.getByRole("button", { name: "Cancel" }).click()
+    ok((await seats())[0] === "aldo", "cancel kept Aldo")
+    // A second team also starts in the picker, under an unused name.
+    await page.getByRole("button", { name: "New team" }).click()
+    await page.getByRole("heading", { level: 2, name: "Team 2" }).waitFor()
+    await heading("Choose for position I")
+    // An empty position's intent is one step from its picker.
+    await page.getByRole("button", { name: "Set a position intent" }).click()
+    await page.getByLabel(/^Position intent/).fill("Healer")
+    await page.getByLabel(/^Position intent/).press("Enter")
+    await page.keyboard.press("Escape")
+    await page.locator("#seat-2").click()
+    await heading("Choose for position III")
+    await page.locator("#seat-4").click()
+    await heading("Choose for position V")
+    // Filters cover weapon and Light or Shadow too.
+    await page.getByRole("button", { name: "Filters" }).click()
+    await page.getByRole("group", { name: "Weapon" }).getByRole("button", { name: "Katana" }).click()
+    await page.getByRole("group", { name: "Light or Shadow" }).getByRole("button", { name: "Shadow" }).click()
+    await page.getByRole("button", { name: "Filters · 2" }).waitFor()
+    await shot("07-filters")
+  })
+
+  await run("hero", { viewport: { width: 1280, height: 800 } }, async ({ page, ok, seats, heading }) => {
+    // Every position on the empty table is a way in.
+    await page.getByRole("button", { name: "Choose a traveller for position III" }).click()
+    await heading("Choose for position III")
+    await page.keyboard.type("aldo")
+    await page.keyboard.press("Enter")
+    await heading("Choose for position IV")
+    await page.keyboard.type("akane")
+    await page.keyboard.press("Enter")
+    // The front line wraps to its first gap.
+    await heading("Choose for position I")
+    ok((await seats())[2] === "aldo", "Aldo in III")
+  })
+
+  await run("sidekick", { viewport: { width: 1280, height: 800 } }, async ({ page }) => {
+    await page.getByRole("button", { name: "Choose the Main Sidekick" }).click()
+    await page.getByRole("region", { name: /Sidekick editor/ }).waitFor()
+  })
+
+  await run("tablet", { viewport: { width: 820, height: 1180 } }, async ({ page, ok, shot, focus, seats, heading }) => {
+    await page.getByRole("button", { name: "Create a team" }).click()
+    const drawer = page.getByRole("dialog", { name: "Roster" })
+    await drawer.waitFor()
+    await heading("Choose for position I")
+    ok(await focus() === "roster-search", "drawer: search has focus, got " + await focus())
+    await page.keyboard.type("aldo")
+    await page.keyboard.press("Enter")
+    await heading("Choose for position II")
+    ok((await seats())[0] === "aldo", "typing and Enter placed Aldo")
+    await drawer.getByRole("status").filter({ hasText: "Placed Aldo in Front 1." }).waitFor()
+    await shot("01-second")
+    await drawer.getByRole("button", { name: "Undo" }).click()
+    await heading("Choose for position I")
+    ok((await seats())[0] === null, "undo from the drawer")
+    await page.keyboard.press("Escape")
+    await drawer.waitFor({ state: "detached" })
+    await page.waitForTimeout(250)
+    ok(await focus() === "seat-0", "drawer: focus back on the position, got " + await focus())
+  })
+
+  await run("phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, async ({ page, ok, shot, focus, seats, heading }) => {
+    await shot("01-empty")
+    let taps = 1
+    await page.getByRole("button", { name: "Create a team" }).tap()
+    const picker = page.getByRole("dialog", { name: "Roster" })
+    await heading("Choose for position I")
+    ok(/^Choose for position I$/.test(await focus()), "phone: the title has focus, not the keyboard, got " + await focus())
+    await page.waitForTimeout(400)
+    await shot("02-picker")
+    for (const numeral of ["II", "III", "IV"]) {
+      await picker.getByRole("button", { name: /^Place .*\. (Not recorded as owned|Owned)\.$/ }).nth(taps * 3).tap()
+      taps += 1
+      await heading("Choose for position " + numeral)
+    }
+    await page.waitForTimeout(400)
+    await shot("03-fourth")
+    await picker.getByRole("button", { name: /^Place .*\. (Not recorded as owned|Owned)\.$/ }).nth(taps * 3).tap()
+    taps += 1
+    await heading("Frontline complete")
+    ok((await seats()).slice(0, 4).every(Boolean), "four placed")
+    report.push("phone: " + taps + " taps for the front line, creation included")
+    await page.waitForTimeout(400)
+    await shot("04-complete")
+    await picker.getByRole("button", { name: "Done" }).tap()
+    await picker.waitFor({ state: "detached" })
+    await page.waitForTimeout(400)
+    await shot("05-team")
+    // Tapping a position goes straight to its picker, and leaving does not open another sheet.
+    await page.locator("#seat-4").tap()
+    await heading("Choose for position V")
+    await page.getByRole("button", { name: "Filters" }).tap()
+    await page.waitForTimeout(200)
+    await shot("06-filters")
+    await picker.getByRole("button", { name: "Done" }).tap()
+    await picker.waitFor({ state: "detached" })
+    ok(await page.getByRole("dialog").count() === 0, "no sheet behind the picker")
+  })
+  return report.join("\n")
+}

@@ -24,6 +24,8 @@ type Result = {
   status: Outcome;
   message?: string;
   committed?: Committed;
+  /** The team `create` made, so the caller can open its picker. */
+  createdId?: string;
   /** The team an import created, so the caller can open it. */
   importedId?: string;
   /** Why a shared team could not be fetched inside the lock, so the caller can tell a closed link from a failure. */
@@ -239,16 +241,20 @@ export function createGuestTeamStore({
       listenForChanges(() => {
         read();
       }),
-    create: (name) =>
-      update((saved) => {
+    create: async (name) => {
+      let createdId: string | undefined;
+      const result = await update((saved) => {
         const library = saved ?? emptyLibrary();
         const team = createTeam(makeId(), name);
+        createdId = team.id;
         return {
           ...library,
           teams: [...library.teams, { team, revision: 1 }],
           selectedId: team.id,
         };
-      }),
+      });
+      return result.status === "saved" ? { ...result, createdId } : result;
+    },
     duplicate: (expected, name) =>
       changeTeam(expected, (library, index) => {
         const source = library.teams[index].team;

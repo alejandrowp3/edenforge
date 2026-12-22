@@ -1,3 +1,4 @@
+import { isEmptyBuild } from "./build.ts";
 import type { CharacterCatalog } from "./formation.ts";
 import {
   positions,
@@ -119,6 +120,34 @@ export function editForPick(
     default:
       return null;
   }
+}
+
+/**
+ * Where the picker goes after filling `from`: the next empty frontline position, wrapping from IV to I, or the other
+ * reserve. Null when that row has no empty position left.
+ */
+export function nextEmptySeat(team: Team, from: Position): Position | null {
+  const row: Position[] =
+    from < 4
+      ? [1, 2, 3].map((step) => ((from + step) % 4) as Position)
+      : [from === 4 ? 5 : 4];
+  return row.find((position) => !team.slots[position].assignment) ?? null;
+}
+
+/** The first empty position of the team, frontline first, or null when all six are filled. */
+export function firstEmptySeat(team: Team): Position | null {
+  return positions.find((position) => !team.slots[position].assignment) ?? null;
+}
+
+/**
+ * What replacing an assignment would delete, in words, or null when nothing the player wrote or equipped is lost.
+ * Undo brings back the character and its note, but not its equipment, so both are confirmed first.
+ */
+export function lostOnReplace(assignment: Assignment): string | null {
+  const equipment = !isEmptyBuild(assignment.build);
+  if (assignment.notes)
+    return equipment ? "character note and equipment" : "character note";
+  return equipment ? "equipment" : null;
 }
 
 export type MoveChoice = { to: Position; method: "move" | "swap" };

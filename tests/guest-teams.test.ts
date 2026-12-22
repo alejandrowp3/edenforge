@@ -11,6 +11,7 @@ import {
   guestTeamStorageKey,
   maxGuestTeamBytes,
   readGuestTeamLibrary,
+  provisionalTeamName,
   selectedGuestTeam,
   teamVersion,
 } from "../src/features/team-builder/library.ts";
@@ -117,6 +118,19 @@ test("guest teams hydrate, save independent revisions and remember selection acr
     reloaded().library?.teams.map(({ revision }) => revision),
     [2, 2],
   );
+});
+
+test("a team can start under an unused provisional name and tells the caller which team it is", async () => {
+  const session = browser();
+  const state = session.tab();
+  state().hydrate();
+  assert.equal(provisionalTeamName([]), "Team 1");
+  const created = await state().create(provisionalTeamName([]));
+  assert.equal(created.status, "saved");
+  assert.equal(created.createdId, current(state).entry.team.id);
+  await state().create("team 3");
+  // Two teams exist and "Team 3" is taken, whatever its capitals.
+  assert.equal(provisionalTeamName(state().library!.teams), "Team 4");
 });
 
 test("guest formations, legacy references, Sidekicks, duplicate IDs and deletion survive reload", async () => {

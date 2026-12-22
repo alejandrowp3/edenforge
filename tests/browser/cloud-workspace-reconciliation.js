@@ -100,11 +100,9 @@ async (opener) => {
     });
     await row("Existing team").waitFor();
   };
-  const create = async (name) => {
-    await button("New team").first().click();
-    await page.getByLabel("Team name").fill(name);
-    await button("Create team").click();
-  };
+  // One Cloud team exists, so the provisional name of the next one is "Team 2".
+  const created = "Team 2";
+  const create = () => button("New team").first().click();
   const refresh = async () => {
     const response = page.waitForResponse(
       (r) => r.url().endsWith("/api/teams") && r.request().method() === "GET",
@@ -123,25 +121,24 @@ async (opener) => {
       await held.promise;
       await acknowledge(route, cmd);
     };
-    await create("Deleted before acknowledgment");
+    await create();
     await arrived.promise;
     held.resolve();
     await status("Saved to Cloud.");
-    await absent("Deleted before acknowledgment");
+    await absent(created);
 
     step = "uncertain creation and original receipt";
     let original;
     handlePost = (route, cmd) => {
       original = cmd;
-      teams = [entry(resultId, "Deleted after uncertain save"), base];
+      teams = [entry(resultId, created), base];
       return route.abort("failed");
     };
-    await create("Deleted after uncertain save");
+    await create();
     await status("Save outcome unknown");
-    await button("Close dialog").click();
     teams = [base];
     await refresh();
-    await absent("Deleted after uncertain save");
+    await absent(created);
     handlePost = (route, cmd) => {
       if (JSON.stringify(cmd) !== JSON.stringify(original))
         throw Error("Retry changed the command");
@@ -153,16 +150,16 @@ async (opener) => {
       .getByRole("button", { name: "Retry exact save", exact: true })
       .click();
     await status("Saved to Cloud.");
-    await absent("Deleted after uncertain save");
+    await absent(created);
 
     step = "later revision survives";
     handlePost = (route, cmd) => {
       teams = [entry(resultId, "Newer revision", 2), base];
       return acknowledge(route, cmd);
     };
-    await create("Earlier revision");
+    await create();
     await row("Newer revision").waitFor();
-    await absent("Earlier revision");
+    await absent(created);
 
     step = "deleted duplicate cannot be selected";
     await row("Existing team").click();
@@ -191,21 +188,19 @@ async (opener) => {
       teams = [entry(baseId, "Recovered team")];
       return acknowledge(route, cmd);
     };
-    await create("Before recovery");
+    await create();
     await status("Cloud teams were recovered.");
-    await button("Close dialog").click();
     await row("Recovered team").waitFor();
-    await absent("Before recovery");
+    await absent(created);
 
     step = "failed reconciliation and offline rejection";
     handlePost = (route, cmd) => {
       readStatus = 503;
       return acknowledge(route, cmd);
     };
-    await create("Unverified team");
+    await create();
     await status("current library could not be verified");
-    await button("Close dialog").click();
-    await absent("Unverified team");
+    await absent(created);
     await absent("Recovered team");
     await context.setOffline(true);
     await button("Refresh Cloud teams").waitFor({ state: "hidden" });

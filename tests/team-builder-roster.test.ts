@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { formSchema, type Form } from "../src/features/catalog/schema.ts";
+import {
+  matchKind,
+  searchRoster,
+  searchTerms,
+  type Group,
+} from "../src/features/team-builder/roster-search.ts";
+
+const form = (
+  id: string,
+  name: string,
+  extra: Partial<Record<keyof Form, unknown>> = {},
+) =>
+  formSchema.parse({
+    id,
+    identityId: id,
+    sourceId: id,
+    style: "NS",
+    name,
+    elements: ["fire"],
+    weapon: "sword",
+    lightShadow: "light",
+    ...extra,
+  });
+const aldo = form("aldo", "Aldo");
+const aldoAs = form("aldo-as", "Aldo", { identityId: "aldo", style: "AS" });
+const akane = form("akane-ac", "Akane", {
+  alias: "Blooming Blade",
+  style: "AC",
+  elements: ["earth"],
+  weapon: "katana",
+  lightShadow: "shadow",
+});
+const firella = form("firella", "Firella", {
+  elements: ["none"],
+  weapon: "ax",
+});
+const retainer = form("vares", "Azure Retainer", { elements: ["water"] });
+const groups: Group[] = [
+  { id: "akane-ac", forms: [akane], head: akane },
+  { id: "aldo", forms: [aldo, aldoAs], head: aldo },
+  { id: "firella", forms: [firella], head: firella },
+  { id: "vares", forms: [retainer], head: retainer },
+];
+const ids = (query: string, accepts: (form: Form) => boolean = () => true) =>
+  searchRoster(groups, searchTerms(query), accepts).flatMap((group) =>
+    group.forms.map(({ id }) => id),
+  );
+
+test("the roster understands names, elements, weapons, styles and Light or Shadow", () => {
+  assert.deepEqual(ids("blooming"), ["akane-ac"]);
+  assert.deepEqual(ids("Katana"), ["akane-ac"]);
+  assert.deepEqual(ids("shadow"), ["akane-ac"]);
+  assert.deepEqual(ids("another style"), ["aldo-as"]);
+  assert.deepEqual(ids("water"), ["vares"]);
+  assert.deepEqual(ids("axe"), ["firella"]);
+  assert.deepEqual(ids("non-elemental"), ["firella"]);
+  // Words combine, in any order and across kinds.
+  assert.deepEqual(ids("sword aldo another"), ["aldo-as"]);
+  assert.deepEqual(ids("fire katana"), []);
+  // The stable identity still finds a character shown under another name.
+  assert.deepEqual(ids("vares"), ["vares"]);
+  // Roles are not catalog facts, so they match nobody.
+  assert.deepEqual(ids("healer"), []);
+  assert.equal(ids("").length, 5);
+});
+
+test("a name match comes before forms that only share the element, so Enter picks the name", () => {
+  assert.deepEqual(ids("fire"), ["firella", "aldo", "aldo-as"]);
+  assert.equal(matchKind(firella, ["fire"]), "name");
+  assert.equal(matchKind(aldo, ["fire"]), "trait");
+  assert.equal(matchKind(akane, ["fire"]), null);
+});
+
+test("ownership and filters narrow a group to its matching forms", () => {
+  assert.deepEqual(
+    ids("aldo", ({ style }) => style === "AS"),
+    ["aldo-as"],
+  );
+});

@@ -2,6 +2,7 @@
 
 import { EmptyTable } from "./empty-table";
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -28,11 +29,12 @@ import { ShareSheet } from "../team-sharing/share-sheet";
 import { readOnlyReason, useCloudWorkspace } from "./cloud-workspace";
 import { CopyDeviceTeams } from "./cloud-copy";
 import type { Catalog } from "../catalog/schema";
-import { TeamEditor } from "./editor";
+import { TeamEditor, type Selection } from "./editor";
 import { ChoiceDialog, NameDialog } from "./fields";
 import {
   encodeGuestTeamLibrary,
   maxGuestTeams,
+  provisionalTeamName,
   selectedGuestTeam,
   teamVersion,
   type GuestTeamEntry,
@@ -50,7 +52,6 @@ import {
 } from "./runtime";
 
 type Dialog =
-  | { kind: "create" }
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
   | { kind: "delete"; entry: GuestTeamEntry; libraryId: string };
 
@@ -182,6 +183,13 @@ function Workspace({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  /** A team that was just created and what its editor should open first. */
+  const [start, setStart] = useState<{
+    teamId: string;
+    selection: Selection;
+  } | null>(null);
+  const started = useCallback(() => setStart(null), []);
 
   const teams = useMemo(() => library?.teams ?? [], [library]);
   // Persisted selection is a write. Without Web Locks the player can still browse with a temporary selection.
@@ -205,6 +213,24 @@ function Workspace({
     const result = await backend.select(library.id, next.team.id);
     if (result.status !== "saved") setMessage(explainResult(result));
   }
+
+  /** Creates a team under a provisional name and goes straight to choosing for one of its positions. */
+  async function createAt(selection: Selection) {
+    if (creating) return;
+    setCreating(true);
+    setMessage(null);
+    const result = await backend.create(provisionalTeamName(teams));
+    setCreating(false);
+    if (result.status !== "saved") {
+      // The Cloud status strip already explains a Cloud save and holds its recovery.
+      if (!cloud) setMessage(explainResult(result));
+      return;
+    }
+    setView("team");
+    setViewId(null);
+    if (result.createdId) setStart({ teamId: result.createdId, selection });
+  }
+  const createTeam = () => void createAt({ kind: "seat", position: 0 });
 
   async function duplicate(target: GuestTeamEntry) {
     if (!library) return;
@@ -318,7 +344,8 @@ function Workspace({
               <Button
                 variant="primary"
                 disabled={!writable || teams.length >= maxGuestTeams}
-                onClick={() => setDialog({ kind: "create" })}
+                loading={creating}
+                onClick={createTeam}
                 icon={<Plus size={16} aria-hidden="true" />}
               >
                 New team
@@ -357,11 +384,18 @@ function Workspace({
 
       {empty && (
         <EmptyTable
+          disabled={!writable || creating}
+          local={!cloud}
+          onSeat={(position) => void createAt({ kind: "seat", position })}
+          onSidekick={(position) =>
+            void createAt({ kind: "sidekick", position })
+          }
           action={
             <Button
               variant="primary"
               disabled={!writable}
-              onClick={() => setDialog({ kind: "create" })}
+              loading={creating}
+              onClick={createTeam}
               icon={<Plus size={16} aria-hidden="true" />}
             >
               Create a team
@@ -411,7 +445,7 @@ function Workspace({
               }
               writable={writable}
               onOpen={(next) => void open(next)}
-              onCreate={() => setDialog({ kind: "create" })}
+              onCreate={createTeam}
               onDuplicate={(next) => void duplicate(next)}
               onDelete={(next) =>
                 library &&
@@ -436,6 +470,10 @@ function Workspace({
               library={library}
               source={source}
               writable={writable}
+              start={
+                start?.teamId === entry.team.id ? start.selection : undefined
+              }
+              onStarted={started}
               onRename={(target) =>
                 setDialog({
                   kind: "rename",
@@ -472,23 +510,6 @@ function Workspace({
           onReviewLinks={() => {
             setView("links");
             closeShare();
-          }}
-        />
-      )}
-      {dialog?.kind === "create" && (
-        <NameDialog
-          title="New team"
-          eyebrow={cloud ? "Cloud team" : "Guest team"}
-          submitLabel="Create team"
-          initial="New team"
-          onClose={() => setDialog(null)}
-          onSubmit={async (name) => {
-            const result = await backend.create(name);
-            if (result.status === "saved") {
-              setView("team");
-              setViewId(null);
-            }
-            return result;
           }}
         />
       )}

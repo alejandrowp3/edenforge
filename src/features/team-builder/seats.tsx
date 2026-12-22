@@ -77,7 +77,7 @@ function seatDescription(props: SeatProps) {
   const label = positionLabels[position];
   const base = assignment
     ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.`
-    : `${label}: empty.`;
+    : `${label}: empty. Choose a traveller.`;
   return `${base}${intent ? ` Intent: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
 }
 
@@ -165,7 +165,11 @@ export function FrontSeat(props: SeatProps) {
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 pb-2 pt-1.5">
           <span className="font-serif text-[15px] leading-[1.15] [overflow-wrap:anywhere] md:text-[19px]">
-            {visibleName(props) ?? "Empty"}
+            {visibleName(props) ?? (
+              <>
+                Add<span className="max-md:hidden"> a traveller</span>
+              </>
+            )}
           </span>
           {form && visibleAlias(form) && (
             <span className="font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">

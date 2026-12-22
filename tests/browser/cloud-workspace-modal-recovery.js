@@ -128,14 +128,19 @@ async (opener) => {
         .getByRole("button", { name: "Modal fixture", exact: true })
         .click();
       await page.locator("#seat-0").click();
-      await page.getByRole("button", { name: "Choose a traveller" }).click();
       const modal = page.getByRole("dialog", { name: "Roster" });
-      await modal
-        .getByRole("button", { name: /^Place Aldo/ })
-        .first()
-        .click();
+      if (mode === "success") {
+        await modal.locator("#roster-search").fill("aldo");
+        await page.keyboard.press("Enter");
+      } else
+        await modal
+          .getByRole("button", { name: /^Place Aldo/ })
+          .first()
+          .click();
       await observed;
       if (mode === "success") {
+        // Words typed while the save is on its way are the search for the next position.
+        await page.keyboard.type("akane");
         await modal
           .getByText("Saving to Cloud… Waiting for confirmation.")
           .waitFor();
@@ -144,8 +149,7 @@ async (opener) => {
         release();
       }
       if (["switch", "account", "team"].includes(mode)) {
-        await page.getByRole("button", { name: "Close roster" }).click();
-        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Finish later" }).click();
         if (mode === "switch")
           await page
             .getByRole("button", { name: "Teams on this device" })
@@ -174,7 +178,8 @@ async (opener) => {
               exact: false,
             })
             .first()
-            .waitFor();
+            // The explanation sits in "Storage and sync", which starts closed.
+            .waitFor({ state: "attached" });
         else
           await page
             .getByRole("heading", { name: "Second fixture", exact: true })
@@ -222,6 +227,11 @@ async (opener) => {
             .first()
             .waitFor();
         if (count !== 2) throw Error("Unexpected mutation count");
+        if (
+          mode === "success" &&
+          (await modal.locator("#roster-search").inputValue()) !== "akane"
+        )
+          throw Error("Typing during a save did not start the next search");
       }
       const active = await page.evaluate(() => ({
         tag: document.activeElement?.tagName,
@@ -274,7 +284,6 @@ async (opener) => {
     await p.goto(origin + "/teams");
     await p.getByRole("button", { name: "Modal fixture", exact: true }).click();
     await p.locator("#seat-0").click();
-    await p.getByRole("button", { name: "Choose a traveller" }).click();
     const modal = p.getByRole("dialog", { name: "Roster" });
     await modal
       .getByRole("button", { name: /^Place Aldo/ })
