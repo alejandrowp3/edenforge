@@ -46,6 +46,7 @@ async (opener) => {
   ok(await page.getByRole("region", { name: /editor/ }).count() === 0, "console closed")
   // Intent
   await page.locator("#seat-3").click()
+  await page.getByRole("button", { name: "Set a position intent" }).click()
   await page.getByLabel(/^Position intent/).fill("Healer wanted")
   await page.getByLabel(/^Position intent/).press("Enter")
   await page.waitForTimeout(250)
@@ -53,12 +54,11 @@ async (opener) => {
   ok(lib.teams[0].team.slots[3].intent === "Healer wanted", "intent saved on empty position")
   // Alter keep both: dewey-ac with dewey-ac-as
   const place = async (seat, query, name, all) => {
-    if (await page.getByRole("region", { name: /editor/ }).count()) await page.keyboard.press("Escape")
-    await page.locator(seat).click()
-    await page.getByRole("button", { name: /^(Choose a traveller|Replace)$/ }).click()
     const roster = page.getByRole("complementary", { name: "Roster" })
+    if ((await page.getByRole("region", { name: /editor/ }).count()) || (await roster.count())) await page.keyboard.press("Escape")
+    await page.locator(seat).click()
     if (all) await roster.getByRole("radio", { name: /All forms/ }).click()
-    await roster.getByLabel("Search by name, style or alias").fill(query)
+    await roster.getByLabel("Search by name, element, weapon or style").fill(query)
     await roster.getByRole("button", { name }).first().click()
   }
   await place("#seat-3", "dewey", /^Place Dewey · Red Clad Flam., Alter Character in Front 4/, true)

@@ -43,6 +43,7 @@ async (opener) => {
   await page.getByRole("status").filter({ hasText: /Removed Aldo/ }).waitFor()
   ok(await page.getByRole("button", { name: "Undo" }).count() === 1, "undo offered")
   await tab2.locator("#seat-1").click()
+  await tab2.getByRole("button", { name: "Set a position intent" }).click()
   await tab2.getByLabel(/^Position intent/).fill("Changed elsewhere")
   await tab2.getByLabel(/^Position intent/).press("Enter")
   await tab2.waitForTimeout(300)

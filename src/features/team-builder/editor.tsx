@@ -40,24 +40,40 @@ import {
   classifyPick,
   editForPick,
   inverseEdit,
+  lostOnReplace,
+  nextEmptySeat,
   positionLabels,
+  positionNumerals,
   sidekickLabels,
   type PickOutcome,
 } from "./picks";
 import { formTitle, ownershipFor, purposes as presetPurposes } from "./present";
-import { RosterDock, RosterModal } from "./roster";
+import {
+  RosterBack,
+  RosterComplete,
+  RosterContent,
+  RosterDock,
+  RosterModal,
+} from "./roster";
 import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
 import { ElementBalance, frontlineBalance } from "./balance";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
 import { pointsFor } from "../collection/model";
 import { summarizeTeam, type CollectionAvailability } from "./composition";
+import { useSettled } from "./double-click";
 import { TeamSummary } from "./summary";
 
 type Snapshot = { version: TeamVersion; team: Team };
-type Selection =
+export type Selection =
   | { kind: "seat"; position: Position }
   | { kind: "sidekick"; position: SidekickPosition };
+/**
+ * What the roster is doing. `fill` offers one empty position after another, `replace` changes the selected character
+ * and closes, and `done` offers the next step once a row is full (`last` is where focus returns).
+ */
+type Picker =
+  { mode: "fill" } | { mode: "replace" } | { mode: "done"; last: Position };
 type Notice = {
   tone: "success" | "error";
   message: string;
@@ -71,6 +87,19 @@ type Pending = {
 };
 
 const seatKey = (position: Position) => `seat-${position}`;
+
+/** Undo leaves with its message. If focus went with it, continue in the open picker, or at the given seat. */
+function returnFocus(seat: string) {
+  window.setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body)
+      return;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    for (const id of [touch ? "" : "roster-search", "roster-title", seat]) {
+      const target = document.getElementById(id);
+      if (target) return target.focus({ preventScroll: true });
+    }
+  }, 60);
+}
 
 function focusLater(id: string) {
   const focus = () =>
@@ -104,6 +133,9 @@ export function TeamEditor({
   cloud = false,
   readOnlyMessage,
   recovery,
+  saveIssue,
+  start,
+  onStarted,
   onRename,
   onDuplicate,
   onShare,
@@ -120,6 +152,11 @@ export function TeamEditor({
   readOnlyMessage?: string;
   /** Exact-retry recovery shown beside the editor while a Cloud save is unconfirmed. */
   recovery?: ReactNode;
+  /** Why the last Cloud save was turned down, once that is known. */
+  saveIssue?: string;
+  /** A team that was just created opens here at once: a position's picker or a Sidekick. */
+  start?: Selection;
+  onStarted?: () => void;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   /** Present only where Team sharing is enabled. */
@@ -152,12 +189,69 @@ export function TeamEditor({
   );
 
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [customPurpose, setCustomPurpose] = useState(false);
   const consoleRef = useRef<HTMLElement>(null);
+
+  // While filling, the target is always an empty position. Whatever fills it moves the picker on: this pick, the exact
+  // retry of an unconfirmed Cloud save, or another tab. So the next pick can never replace someone by accident.
+  if (
+    picker?.mode === "fill" &&
+    selection?.kind === "seat" &&
+    team.slots[selection.position].assignment
+  ) {
+    const next = nextEmptySeat(team, selection.position);
+    if (next === null) {
+      setPicker({ mode: "done", last: selection.position });
+      setSelection(null);
+    } else setSelection({ kind: "seat", position: next });
+  }
+  // Removing or moving the character that was being replaced leaves nobody to replace.
+  if (
+    picker?.mode === "replace" &&
+    selection?.kind === "seat" &&
+    !team.slots[selection.position].assignment
+  )
+    setPicker(null);
+  // Editing is possible again, so an earlier "outcome unknown" is settled: say what came of it, or nothing.
+  // An issue that was there before editing stopped is an older save's, already told.
+  const [held, setHeld] = useState({ writable, issue: saveIssue });
+  if (held.writable !== writable) {
+    setHeld({ writable, issue: saveIssue });
+    if (writable && notice?.tone === "error")
+      setNotice(
+        saveIssue && saveIssue !== held.issue
+          ? { tone: "error", message: saveIssue }
+          : null,
+      );
+  }
+  // An undone placement goes back to the position it emptied, once the team shows it empty (a Cloud team follows its
+  // save by a moment) and unless the player has gone somewhere else since.
+  const [returning, setReturning] = useState<{
+    position: Position;
+    picker: Picker | null;
+    selection: Selection | null;
+  } | null>(null);
+  if (returning) {
+    if (returning.picker !== picker || returning.selection !== selection)
+      setReturning(null);
+    else if (!team.slots[returning.position].assignment) {
+      setReturning(null);
+      setSelection({ kind: "seat", position: returning.position });
+      setPicker({ mode: "fill" });
+    }
+  }
+  const settled = useSettled(
+    [picker?.mode, selection?.kind, selection?.position, !pending].join(" "),
+  );
+  // What is open now, for saves that finish after the player has moved on to something else.
+  const live = useRef({ picker, selection });
+  useEffect(() => {
+    live.current = { picker, selection };
+  });
 
   const version = teamVersion(library, entry);
   const snapshot = (): Snapshot => ({ version, team });
@@ -167,12 +261,13 @@ export function TeamEditor({
     const form = forms.get(assignment.formId);
     return form ? formTitle(form) : "Unavailable form";
   };
+  const applying = useRef(false);
   const seatFocusOnly = useRef(false);
   useEffect(() => {
     if (seatFocusOnly.current) {
       // After a move the destination seat keeps focus; the console only follows the character.
       seatFocusOnly.current = false;
-    } else if (selection && medium && !picking)
+    } else if (selection && medium && !picker)
       consoleRef.current?.focus({ preventScroll: true });
     if (selection && medium)
       consoleRef.current?.scrollIntoView({ block: "nearest" });
@@ -209,6 +304,20 @@ export function TeamEditor({
     });
   }
 
+  /** Sends one edit. A Cloud save shows as pending until it is confirmed. */
+  async function commit(target: TeamVersion, edit: GuestTeamEdit) {
+    if (cloud) setSaving(true);
+    // A control that is disabled while the save is pending loses focus; give it back afterwards.
+    const origin = document.activeElement;
+    try {
+      return await editTeam(target, edit);
+    } finally {
+      setSaving(false);
+      if (cloud && origin instanceof HTMLElement && origin !== document.body)
+        restoreFocus(origin);
+    }
+  }
+
   async function run(
     edit: GuestTeamEdit,
     options: {
@@ -229,17 +338,7 @@ export function TeamEditor({
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
-    if (cloud) setSaving(true);
-    // A control that is disabled while the save is pending loses focus; give it back afterwards.
-    const origin = document.activeElement;
-    let result: TeamResult;
-    try {
-      result = await editTeam(snap.version, edit);
-    } finally {
-      setSaving(false);
-      if (cloud && origin instanceof HTMLElement && origin !== document.body)
-        restoreFocus(origin);
-    }
+    const result = await commit(snap.version, edit);
     if (result.status !== "saved") {
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
@@ -273,7 +372,21 @@ export function TeamEditor({
   async function undo() {
     const pendingUndo = notice?.undo;
     if (!pendingUndo) return;
-    const result = await editTeam(pendingUndo.version, pendingUndo.edit);
+    const { edit } = pendingUndo;
+    const result = await commit(pendingUndo.version, edit);
+    if (result.status === "saved") {
+      const now = live.current;
+      const stayed = now.picker === picker && now.selection === selection;
+      if (
+        stayed &&
+        (picker?.mode === "fill" || picker?.mode === "done") &&
+        (edit.kind === "remove" ||
+          (edit.kind === "move" && edit.args[2] === "move"))
+      )
+        setReturning({ position: edit.args[0], picker, selection });
+      const [target] = edit.args;
+      if (typeof target === "number") returnFocus(seatKey(target));
+    }
     setNotice(
       result.status === "saved"
         ? { tone: "success", message: "Undone." }
@@ -297,21 +410,48 @@ export function TeamEditor({
   const clearEquipmentRequest = useCallback(() => setEquipmentFor(null), []);
   /** A tap on a seat's equipment area: select the seat and open its equipment dialog. */
   function openSeatEquipment(position: Position) {
-    setPicking(false);
+    setPicker(null);
     setSelection({ kind: "seat", position });
     setEquipmentFor(position);
   }
-  function selectSeat(position: Position) {
-    setPicking(false);
-    setSelection((current) =>
-      current?.kind === "seat" && current.position === position
-        ? null
-        : { kind: "seat", position },
-    );
+  /** Opens the picker for an empty position, and keeps it open for the ones after it. */
+  function fill(position: Position) {
+    setSelection({ kind: "seat", position });
+    setPicker({ mode: "fill" });
   }
+  /** An empty position goes straight to the picker; a filled one opens its console. */
+  function openSeat(position: Position) {
+    // A Cloud save in flight is waiting for confirmation, not read-only: the picker can already open.
+    if (!team.slots[position].assignment && (writable || saving)) {
+      fill(position);
+      return;
+    }
+    setPicker(null);
+    setSelection({ kind: "seat", position });
+  }
+  function selectSeat(position: Position) {
+    const current =
+      selection?.kind === "seat" && selection.position === position;
+    if (current && picker?.mode === "fill")
+      document.getElementById("roster-search")?.focus({ preventScroll: true });
+    else if (current) {
+      setPicker(null);
+      setSelection(null);
+    } else openSeat(position);
+  }
+  // A new team opens its first picker in a later task, once this editor is on screen.
+  useEffect(() => {
+    if (!start) return;
+    const timer = setTimeout(() => {
+      setSelection(start);
+      setPicker(start.kind === "seat" ? { mode: "fill" } : null);
+      onStarted?.();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [start, onStarted]);
   function closeConsole(refocus = true) {
     const current = selection;
-    setPicking(false);
+    setPicker(null);
     setSelection(null);
     if (refocus && current)
       focusLater(
@@ -321,12 +461,39 @@ export function TeamEditor({
       );
   }
   function closeRoster() {
-    setPicking(false);
-    if (selection?.kind === "seat") focusLater(seatKey(selection.position));
+    const position =
+      picker?.mode === "done"
+        ? picker.last
+        : selection?.kind === "seat"
+          ? selection.position
+          : null;
+    setPicker(null);
+    // An empty position has nothing to edit, so leaving the picker goes back to the formation.
+    if (picker?.mode !== "replace") setSelection(null);
+    if (position !== null) focusLater(seatKey(position));
+  }
+  /** From the picker of an empty position to its console, where its intent is written. */
+  function openIntent() {
+    setPicker(null);
+    window.requestAnimationFrame(() => {
+      consoleRef.current?.focus({ preventScroll: true });
+      consoleRef.current?.scrollIntoView({ block: "nearest" });
+    });
   }
 
-  function finishPlacement(position: Position) {
-    setPicking(false);
+  /** Ends a pick made for `from`. The character can have landed elsewhere: another style of someone already playing. */
+  function finishPlacement(from: Position, position = from) {
+    // While filling, the picker stays open and has already moved to the next empty position.
+    if (picker?.mode === "fill") return;
+    // A slow save can finish after the player has opened something else, which then stays as it is.
+    const now = live.current;
+    if (
+      now.picker !== picker ||
+      now.selection?.kind !== "seat" ||
+      now.selection.position !== from
+    )
+      return;
+    setPicker(null);
     if (!medium) setSelection(null);
     focusLater(seatKey(position));
   }
@@ -343,11 +510,17 @@ export function TeamEditor({
     message: string,
   ) {
     const edit = editForPick(snap.team, position, form.id, outcome, forms);
-    if (!edit) return;
-    rememberPickSource(form.id);
-    const result = await run(edit, { snap, message, undoable: true });
-    if (result.status === "saved") finishPlacement(position);
-    else clearPickSource();
+    // One choice at a time: a second one sent before the first is applied would be about an older team.
+    if (!edit || applying.current) return;
+    applying.current = true;
+    try {
+      rememberPickSource(form.id);
+      const result = await run(edit, { snap, message, undoable: true });
+      if (result.status === "saved") finishPlacement(position);
+      else clearPickSource();
+    } finally {
+      applying.current = false;
+    }
   }
 
   function pick(position: Position, form: Form) {
@@ -389,14 +562,19 @@ export function TeamEditor({
         return;
       case "replace": {
         const old = forms.get(outcome.occupant.formId);
+        const replaced = `Replaced ${old ? formTitle(old) : "the character"} in ${label} with ${title}.`;
+        const lost = lostOnReplace(outcome.occupant);
+        if (!lost) {
+          void applyPick(snap, position, form, outcome, replaced);
+          return;
+        }
         confirm({
           title: `Replace the character in ${label}?`,
           eyebrow: "Occupied position",
           body: (
             <p>
               {old ? formTitle(old) : "The current character"} is in {label}.
-              Replacing it with {title} also removes its character note
-              {outcome.occupant.notes ? "" : " (it has none)"}. The position’s
+              Replacing it with {title} also removes its {lost}. The position’s
               intent stays.
             </p>
           ),
@@ -406,49 +584,26 @@ export function TeamEditor({
               variant: "primary",
               onChoose: async () => {
                 setPending(null);
-                await applyPick(
-                  snap,
-                  position,
-                  form,
-                  outcome,
-                  `Replaced the character in ${label} with ${title}.`,
-                );
+                await applyPick(snap, position, form, outcome, replaced);
               },
             },
           ],
         });
         return;
       }
+      // Notes and equipment travel with the character and Undo is exact, so a move needs no question.
       case "move-existing": {
         const from = positionLabels[outcome.from];
-        confirm({
-          title: `${title} is already in ${from}`,
-          eyebrow: "No duplicates",
-          body: (
-            <p>
-              A form can appear once in a team. Move it to {label} instead
-              {outcome.method === "swap"
-                ? `; ${nameOf(position) ?? "the occupant"} takes ${from}.`
-                : "."}
-            </p>
-          ),
-          choices: [
-            {
-              label: `Move to ${label}`,
-              variant: "primary",
-              onChoose: async () => {
-                setPending(null);
-                await applyPick(
-                  snap,
-                  position,
-                  form,
-                  outcome,
-                  `Moved ${title} to ${label}.`,
-                );
-              },
-            },
-          ],
-        });
+        const other = nameOf(position);
+        void applyPick(
+          snap,
+          position,
+          form,
+          outcome,
+          outcome.method === "swap"
+            ? `Moved ${title} from ${from} to ${label}. ${other} is now in ${from}.`
+            : `Moved ${title} from ${from} to ${label}.`,
+        );
         return;
       }
       case "identity-conflict": {
@@ -482,7 +637,8 @@ export function TeamEditor({
                   undoable: true,
                   message: `Switched ${at} to ${title}. The character note was kept.`,
                 });
-                if (result.status === "saved") finishPlacement(outcome.at);
+                if (result.status === "saved")
+                  finishPlacement(position, outcome.at);
               },
             },
           ],
@@ -520,7 +676,8 @@ export function TeamEditor({
                   undoable: true,
                   message: `Switched ${at} to ${title}.`,
                 });
-                if (result.status === "saved") finishPlacement(outcome.at);
+                if (result.status === "saved")
+                  finishPlacement(position, outcome.at);
               },
             },
             {
@@ -725,16 +882,12 @@ export function TeamEditor({
       return;
     if (/^[1-6]$/.test(event.key)) {
       event.preventDefault();
-      setPicking(false);
-      setSelection({
-        kind: "seat",
-        position: (Number(event.key) - 1) as Position,
-      });
-    } else if (event.key === "/" && picking) {
+      openSeat((Number(event.key) - 1) as Position);
+    } else if (event.key === "/" && picker) {
       event.preventDefault();
       document.getElementById("roster-search")?.focus();
     } else if (event.key === "Escape") {
-      if (picking) closeRoster();
+      if (picker) closeRoster();
       else if (selection) closeConsole();
     }
   });
@@ -781,7 +934,13 @@ export function TeamEditor({
         writable={writable}
         begin={begin}
         onClose={() => closeConsole()}
-        onChoose={() => setPicking(true)}
+        onChoose={() =>
+          setPicker({
+            mode: team.slots[selection.position].assignment
+              ? "replace"
+              : "fill",
+          })
+        }
         onStyle={(form) => pick(selection.position, form)}
         onMove={(to, method) => void move(selection.position, to, method)}
         onReorder={(to) => void move(selection.position, to, "reorder")}
@@ -931,19 +1090,82 @@ export function TeamEditor({
         : summary.filledFrontline + summary.filledReserves === 0
           ? "Empty"
           : "Draft";
-  const rosterProps =
-    selection?.kind === "seat" && picking
-      ? {
-          catalog,
-          team,
-          position: selection.position,
-          source,
-          onPick: (form: Form) => pick(selection.position, form),
-          onClose: closeRoster,
-          saving,
-          notice: recovery,
-        }
-      : null;
+  const strip = !wide;
+  const roster =
+    picker?.mode === "done" ? (
+      <RosterComplete
+        catalog={catalog}
+        team={team}
+        strip={strip}
+        onSeat={openSeat}
+        onSidekicks={() => {
+          setPicker(null);
+          setSelection({
+            kind: "sidekick",
+            position: team.sidekicks.main ? "sub" : "main",
+          });
+        }}
+        onClose={closeRoster}
+        notice={strip && recovery}
+      />
+    ) : picker && selection?.kind === "seat" ? (
+      <RosterContent
+        catalog={catalog}
+        team={team}
+        position={selection.position}
+        source={source}
+        filling={picker.mode === "fill"}
+        strip={strip}
+        leading={!medium && <RosterBack onClose={closeRoster} />}
+        onPick={(form) => pick(selection.position, form)}
+        onSeat={selectSeat}
+        onIntent={openIntent}
+        onClose={closeRoster}
+        saving={saving}
+        notice={strip && recovery}
+      />
+    ) : null;
+  // Beside or under what the player touches, never above it: a notice must not push the formation away.
+  const outcome = notice && (
+    <div
+      className={cn(
+        "pointer-events-auto flex w-full items-center gap-x-3 rounded-md border px-3 py-1 font-sans text-[14px] shadow-ef-2",
+        notice.tone === "error"
+          ? "border-error bg-error-tint text-text"
+          : "border-border bg-sunken text-text",
+      )}
+    >
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        {notice.message}
+        {/* Focus stays in the search, so the move to the next position is said here. */}
+        {picker?.mode === "fill" && selection?.kind === "seat" && (
+          <span className="sr-only">
+            {" "}
+            Now choosing for position {positionNumerals[selection.position]}.
+          </span>
+        )}
+      </span>
+      {notice.tone === "success" && undoValid && (
+        <Button
+          variant="tertiary"
+          className="px-3"
+          onClick={() => void undo()}
+          icon={<Undo2 size={16} aria-hidden="true" />}
+        >
+          Undo
+        </Button>
+      )}
+      <button
+        type="button"
+        aria-label="Dismiss message"
+        onClick={() => setNotice(null)}
+        className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+      >
+        ×
+      </button>
+    </div>
+  );
+  const covered = Boolean(roster) && !wide;
 
   const warnings = issues;
   // Which form sits where: seats are measured and glide only when this changes.
@@ -981,9 +1203,15 @@ export function TeamEditor({
   return (
     <section
       aria-labelledby="team-title"
+      onMouseDownCapture={settled}
+      onClickCapture={settled}
       className="flex min-w-0 flex-col gap-4"
     >
-      <SeatMotion teamId={team.id} seating={seating} narrowed={picking} />
+      <SeatMotion
+        teamId={team.id}
+        seating={seating}
+        narrowed={picker !== null}
+      />
       <div
         data-save-recovery=""
         role="group"
@@ -1052,48 +1280,10 @@ export function TeamEditor({
       </header>
 
       <div
-        role="status"
-        aria-live="polite"
-        className={cn(!notice && "sr-only")}
-      >
-        {notice && (
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 font-sans text-[14px]",
-              notice.tone === "error"
-                ? "border-error bg-error-tint text-text"
-                : "border-border bg-sunken text-text",
-            )}
-          >
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              {notice.message}
-            </span>
-            {notice.tone === "success" && undoValid && (
-              <Button
-                variant="tertiary"
-                onClick={() => void undo()}
-                icon={<Undo2 size={16} aria-hidden="true" />}
-              >
-                Undo
-              </Button>
-            )}
-            <button
-              type="button"
-              aria-label="Dismiss message"
-              onClick={() => setNotice(null)}
-              className="grid size-11 place-items-center rounded-sm text-text-2 hover:bg-secondary"
-            >
-              ×
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div
         className={cn(
           "grid min-w-0 gap-4",
           wide &&
-            rosterProps &&
+            roster &&
             "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
         )}
       >
@@ -1161,7 +1351,7 @@ export function TeamEditor({
             <ElementBalance balance={balance} />
           </section>
 
-          {selection && medium && consoleBody && (
+          {selection && medium && consoleBody && picker?.mode !== "fill" && (
             <section
               ref={consoleRef}
               tabIndex={-1}
@@ -1198,7 +1388,7 @@ export function TeamEditor({
                       selection.position === position
                     }
                     onSelect={(next) => {
-                      setPicking(false);
+                      setPicker(null);
                       setSelection((current) =>
                         current?.kind === "sidekick" &&
                         current.position === next
@@ -1221,12 +1411,23 @@ export function TeamEditor({
               </ul>
             </InlineNotice>
           )}
+
+          {/* Always the same height, and it follows the bottom of the screen while the formation is in view. */}
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none sticky bottom-3 z-20 flex h-14 flex-none items-end"
+          >
+            {!covered && outcome}
+          </div>
         </div>
 
-        {rosterProps && wide && <RosterDock {...rosterProps} />}
+        {roster && wide && (
+          <RosterDock listing={picker?.mode !== "done"}>{roster}</RosterDock>
+        )}
       </div>
 
-      {selection && !medium && consoleBody && !picking && (
+      {selection && !medium && consoleBody && !picker && (
         <Dialog
           title={consoleTitle}
           eyebrow={consoleEyebrow}
@@ -1236,8 +1437,14 @@ export function TeamEditor({
           {consoleBody}
         </Dialog>
       )}
-      {rosterProps && !wide && (
-        <RosterModal variant={medium ? "drawer" : "full"} {...rosterProps} />
+      {roster && !wide && (
+        <RosterModal
+          variant={medium ? "drawer" : "full"}
+          footer={outcome}
+          onClose={closeRoster}
+        >
+          {roster}
+        </RosterModal>
       )}
       {pending && (
         <ChoiceDialog

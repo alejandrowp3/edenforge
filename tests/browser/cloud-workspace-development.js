@@ -92,8 +92,12 @@ async (opener) => {
         ? "Create a team"
         : "New team",
     ).click();
+    // A new team starts in the picker for its first position, under a provisional name.
+    await page.getByRole("complementary", { name: "Roster" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Rename Team \d+$/ }).click();
     await page.getByLabel("Team name").fill(name);
-    await button("Create team").click();
+    await button("Save name").click();
     await heading(name);
   }
   async function rename(name, p = page) {
@@ -107,12 +111,10 @@ async (opener) => {
     await field.press("Control+Enter");
   }
   async function placed(label) {
-    if (await page.getByRole("region", { name: /editor/ }).count())
-      await page.keyboard.press("Escape");
+    const roster = page.getByRole("complementary", { name: "Roster" });
+    if (await roster.count()) await page.keyboard.press("Escape");
     await page.locator("#seat-0").click();
-    await button("Choose a traveller").click();
-    await page
-      .getByRole("complementary", { name: "Roster" })
+    await roster
       .getByRole("button", { name: new RegExp("^Place " + label) })
       .first()
       .click();

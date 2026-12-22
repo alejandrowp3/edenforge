@@ -97,6 +97,16 @@ export function selectedGuestTeam(
   return library?.teams.find(({ team }) => team.id === library.selectedId);
 }
 
+/** A name no team in the library uses yet, so a player can start choosing characters and name the team later. */
+export function provisionalTeamName(teams: readonly GuestTeamEntry[]): string {
+  const names = new Set(
+    teams.map(({ team }) => team.name.trim().toLocaleLowerCase("en")),
+  );
+  let number = teams.length + 1;
+  while (names.has(`team ${number}`)) number += 1;
+  return `Team ${number}`;
+}
+
 export function teamVersion(
   library: GuestTeamLibrary,
   entry: GuestTeamEntry,

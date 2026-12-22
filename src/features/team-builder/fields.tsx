@@ -161,7 +161,7 @@ export function CommitField<Token>({
   );
 }
 
-/** Create or rename. Stays open with the typed name when the save is refused. */
+/** Rename. Stays open with the typed name when the save is refused. */
 export function NameDialog({
   title,
   eyebrow,

@@ -169,7 +169,7 @@ for (const engine of engines) {
     check((await perceivable(page)).includes(alter.alias), `${tag} collection: Alter title shown`);
     await page.locator("input[type=search]").fill("Vares");
     await page.getByRole("button", { name: /^Details for Azure Retainer/ }).first().click();
-    await page.getByRole("heading", { name: "Azure Retainer" }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "Azure Retainer" }).waitFor();
     await expectSafe(page, `${tag} character detail`, { alias: false });
 
     await takeViolations();
@@ -177,14 +177,13 @@ for (const engine of engines) {
     // Team Builder: seat Azure Retainer (found by "Vares") and the Alter form.
     await page.goto(origin + "/teams");
     await page.getByRole("button", { name: "Create a team" }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Create team" }).click();
-    for (const [slot, query, pick] of [
-      ["Front 1: empty.", "Vares", /Azure Retainer/],
-      ["Front 2: empty.", alter.alias, new RegExp(alter.alias)],
+    // The picker opens by itself and moves on to the next position after each choice.
+    for (const [title, query, pick] of [
+      ["Choose for position I", "Vares", /^Place Azure Retainer/],
+      ["Choose for position II", alter.alias, new RegExp("^Place .*" + alter.alias)],
     ]) {
-      await page.getByRole("button", { name: slot }).click();
-      await page.locator("button:has-text('Choose a traveller')").first().click();
-      await page.locator("input[aria-label='Search by name, style or alias']").fill(query);
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await page.locator("#roster-search").fill(query);
       // A dialog on small screens, an inline panel on wide ones.
       const option = page.getByRole("button", { name: pick }).first();
       await option.waitFor({ timeout: 10000 }).catch(async (error) => {
@@ -195,8 +194,8 @@ for (const engine of engines) {
       check(!/Vares/.test(await perceivable(page)), `${tag} roster search "${query}": "Vares" not displayed`);
       await option.click();
       await page.waitForTimeout(400);
-      if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
     }
+    await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     await expectSafe(page, `${tag} team builder seats`);
     await page.screenshot({ path: path.join(shots, `${engine}-${viewport.width}-teams.png`), fullPage: true });

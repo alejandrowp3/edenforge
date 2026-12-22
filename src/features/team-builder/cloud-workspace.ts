@@ -373,6 +373,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
       after = confirmed.teams.find(
         (item) => item.team.id === one.teamId && item.revision === one.revision,
       );
+    let createdId: string | undefined;
     if (
       (operation.kind === "create" ||
         operation.kind === "duplicate" ||
@@ -383,6 +384,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
         confirmed.teams.some(({ team }) => team.id === teamId),
       );
       if (live) setSelected(live.teamId);
+      if (operation.kind === "create") createdId = live?.teamId;
     }
     if (before && after && edit && after.revision === before.revision + 1)
       return {
@@ -397,7 +399,7 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
           after: after.team,
         },
       };
-    return { state: "verified", committed: undefined } as const;
+    return { state: "verified", committed: undefined, createdId } as const;
   }
 
   function send(pending: Pending): Promise<Result> {
@@ -495,7 +497,11 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
           phase: "saved",
           message: "Saved to Cloud.",
         });
-        return { status: "saved", committed: result.committed };
+        return {
+          status: "saved",
+          committed: result.committed,
+          createdId: "createdId" in result ? result.createdId : undefined,
+        };
       } catch {
         if (!active()) return failure("This account is no longer active.");
         const message =

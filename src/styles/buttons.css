@@ -107,8 +107,15 @@ label.ef-field:focus-within {
   background-image: none;
   color: var(--ef-text);
 }
+/* The face is drawn by pseudo-elements, which contrast checks cannot see under a label that is not inside them. This
+   solid colour lies hidden behind the face, clear of its notched corners, and says what the label sits on. */
+.ef-thumb {
+  padding: 7px;
+  background: var(--ef-cta-bottom) content-box;
+}
 /* On the status tabs the thumb is only the underline. */
 .ef-status .ef-thumb {
+  background: none;
   border-radius: 0;
   box-shadow: inset 0 -2px var(--ef-owned);
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isRepeat } from "../src/features/team-builder/double-click.ts";
 import { test } from "node:test";
 import { formSchema } from "../src/features/catalog/schema.ts";
 import {
@@ -14,8 +15,11 @@ import {
 import {
   classifyPick,
   editForPick,
+  firstEmptySeat,
   inverseEdit,
+  lostOnReplace,
   moveChoices,
+  nextEmptySeat,
 } from "../src/features/team-builder/picks.ts";
 import {
   classifySidekickPick,
@@ -117,6 +121,58 @@ test("style replacement keeps the assignment note and an occupied position asks 
   assert.equal(replace.kind, "replace");
   team = apply(team, editForPick(team, 2, "iphi", replace, catalog)!);
   assert.equal(team.slots[2].assignment?.notes, undefined);
+});
+
+test("the picker moves to the next empty position of the same row", () => {
+  let team = empty();
+  assert.equal(firstEmptySeat(team), 0);
+  team = place(team, 0, "toova");
+  assert.equal(nextEmptySeat(team, 0), 1);
+  // Starting in the middle wraps from IV to the first gap.
+  team = place(team, 3, "iphi");
+  assert.equal(nextEmptySeat(team, 3), 1);
+  team = place(team, 1, "toova-ac");
+  assert.equal(nextEmptySeat(team, 1), 2);
+  const full = {
+    ...team,
+    slots: team.slots.map((slot, index) =>
+      index === 2
+        ? { ...slot, assignment: { id: "x", formId: "other" } }
+        : slot,
+    ) as Team["slots"],
+  };
+  // A full frontline never spills into the optional reserves by itself.
+  assert.equal(nextEmptySeat(full, 2), null);
+  assert.equal(firstEmptySeat(full), 4);
+  assert.equal(nextEmptySeat(full, 4), 5);
+  assert.equal(nextEmptySeat(full, 5), 4);
+  // Moving a character out of II leaves II as the next position to fill.
+  const moved = apply(team, { kind: "move", args: [1, 2, "move", team.slots] });
+  assert.equal(nextEmptySeat(moved, 2), 1);
+});
+
+test("replacing asks first only when a note or equipment would be lost", () => {
+  const assignment = { id: "a", formId: "iphi" };
+  assert.equal(lostOnReplace(assignment), null);
+  assert.equal(lostOnReplace({ ...assignment, build: {} }), null);
+  assert.equal(
+    lostOnReplace({ ...assignment, notes: "Opens" }),
+    "character note",
+  );
+  const build = { weapon: { kind: "user-defined" as const, name: "Blade" } };
+  assert.equal(lostOnReplace({ ...assignment, build }), "equipment");
+  assert.equal(
+    lostOnReplace({ ...assignment, notes: "Opens", build }),
+    "character note and equipment",
+  );
+  // Without either, Undo restores exactly who was there.
+  const team = place(empty(), 1, "iphi");
+  const outcome = classifyPick(team, 1, "toova", catalog);
+  const edit = editForPick(team, 1, "toova", outcome, catalog)!;
+  const replaced = apply(team, edit);
+  const undone = apply(replaced, inverseEdit(edit, team, replaced, catalog)!);
+  assert.equal(undone.slots[1].assignment?.formId, "iphi");
+  assert.equal(undone.slots[1].assignment?.notes, undefined);
 });
 
 test("inverse edits restore intent-bound positions and refuse a changed team", () => {
@@ -314,4 +370,20 @@ test("an Undo cannot overwrite a change saved by another tab", async () => {
   const stored = read(second).entry.team;
   assert.equal(stored.slots[0].assignment, null);
   assert.equal(stored.slots[1].intent, "Changed elsewhere");
+});
+
+test("only a second click on the same spot, soon after one that moved the editor on, is ignored", () => {
+  const first = { x: 300, y: 400, at: 1000 };
+  const again = (at: number, x = 300, y = 400) => ({ x, y, at });
+  assert.equal(isRepeat(again(1150), first, 1030), true);
+  assert.equal(isRepeat(again(1480, 320, 385), first, 1030), true);
+  // Pressed while a slow page was still drawing the step.
+  assert.equal(isRepeat(again(1150), first, 1900), true);
+  assert.equal(isRepeat(again(1550), first, 1030), false);
+  assert.equal(isRepeat(again(1150, 300, 520), first, 1030), false);
+  // A slow save, or a choice made with Enter: the step is recent and the click before it is not.
+  assert.equal(isRepeat(again(2400), first, 2200), false);
+  // Nothing has moved since the first click, or there was none.
+  assert.equal(isRepeat(again(1150), first, 900), false);
+  assert.equal(isRepeat(again(1150), null, 1030), false);
 });

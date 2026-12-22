@@ -1,43 +1,98 @@
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "../../lib/cn";
+import {
+  frontlinePositions,
+  reservePositions,
+  sidekickPositions,
+  type Position,
+  type SidekickPosition,
+} from "./model";
+import { positionNumerals, sidekickLabels } from "./picks";
 
 const arch = { borderRadius: "50% 50% 4px 4px / 36% 36% 4px 4px" };
+const seat =
+  "group grid w-full justify-items-center gap-1.5 rounded-md outline-offset-4 disabled:opacity-60";
+const plate =
+  "relative grid w-full place-items-center border border-dashed border-border-control bg-sunken text-text-3 transition-colors duration-fast group-enabled:group-hover:border-text-3 group-enabled:group-hover:bg-secondary group-enabled:group-hover:text-text";
 
-/** An unfilled seat: a dashed plate with the numeral. Decorative; the page text says the same in words. */
-function Plate({ label, className }: { label: string; className?: string }) {
+/** An unfilled position: choosing it starts the team with that position's picker open. */
+function Plate({
+  label,
+  name,
+  className,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  name: string;
+  className?: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <li className="grid justify-items-center gap-1.5">
-      <span
-        style={arch}
-        className={cn(
-          "relative grid aspect-[4/5] w-full place-items-center border border-dashed border-border-control bg-sunken text-text-3",
-          className,
-        )}
+    <li>
+      <button
+        type="button"
+        aria-label={name}
+        disabled={disabled}
+        onClick={onClick}
+        className={seat}
       >
-        <Plus size={18} aria-hidden="true" />
-      </span>
-      <span className="font-serif text-[15px] text-text-2">{label}</span>
+        <span style={arch} className={cn(plate, "aspect-[4/5]", className)}>
+          <Plus size={18} aria-hidden="true" />
+        </span>
+        <span className="font-serif text-[15px] text-text-2">{label}</span>
+      </button>
     </li>
   );
 }
 
-function Medallion({ label }: { label: string }) {
+function Medallion({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <li className="grid justify-items-center gap-1.5">
-      <span className="grid size-14 place-items-center rounded-full border border-dashed border-border-control bg-sunken text-text-3">
-        <Plus size={16} aria-hidden="true" />
-      </span>
-      <span className="font-sans text-[13px] text-text-2">{label}</span>
+    <li>
+      <button
+        type="button"
+        aria-label={`Choose the ${label}`}
+        disabled={disabled}
+        onClick={onClick}
+        className={seat}
+      >
+        <span className={cn(plate, "size-14 rounded-full")}>
+          <Plus size={16} aria-hidden="true" />
+        </span>
+        <span className="font-sans text-[13px] text-text-2">{label}</span>
+      </button>
     </li>
   );
 }
 
 /**
- * The first thing a player sees in the Team Builder: the table itself, empty, so the product is visible before there is
- * anything to put on it. Four frontline seats, two reserves and the Main and Sub Sidekicks, then one clear action.
+ * The first thing a player sees in the Team Builder: the table itself, empty. Every position is a way in: choosing one
+ * creates the team and opens the picker for it, and the main action starts at position I.
  */
-export function EmptyTable({ action }: { action: ReactNode }) {
+export function EmptyTable({
+  action,
+  disabled,
+  local,
+  onSeat,
+  onSidekick,
+}: {
+  action: ReactNode;
+  disabled: boolean;
+  /** False for Cloud teams, which are not kept on this device. */
+  local: boolean;
+  onSeat: (position: Position) => void;
+  onSidekick: (position: SidekickPosition) => void;
+}) {
   return (
     <section
       aria-labelledby="empty-team-title"
@@ -51,32 +106,49 @@ export function EmptyTable({ action }: { action: ReactNode }) {
           Start your first team
         </h2>
         <p className="max-w-[46ch] font-sans text-[16px] leading-relaxed text-text-2">
-          Arrange four frontline positions and two optional reserves, add Main
-          and Sub Sidekicks, and keep notes.
+          Choose four frontline travellers. Two reserves, Main and Sub Sidekicks
+          and notes are optional, and you can name the team later.
         </p>
         {action}
         <p className="font-sans text-[14px] text-text-2">
-          Your teams stay on this device. Planning never changes your
-          collection.
+          {local && "Your teams stay on this device. "}Planning never changes
+          your collection.
         </p>
       </div>
-      <div
-        aria-hidden="true"
-        className="grid gap-5 rounded-lg border border-border bg-canvas p-4 md:p-6"
-      >
+      <div className="grid gap-5 rounded-lg border border-border bg-canvas p-4 md:p-6">
         <ol className="m-0 grid list-none grid-cols-4 gap-2 p-0 md:gap-4">
-          {["I", "II", "III", "IV"].map((numeral) => (
-            <Plate key={numeral} label={numeral} />
+          {frontlinePositions.map((position) => (
+            <Plate
+              key={position}
+              label={positionNumerals[position]}
+              name={`Choose a traveller for position ${positionNumerals[position]}`}
+              disabled={disabled}
+              onClick={() => onSeat(position)}
+            />
           ))}
         </ol>
         <div className="grid gap-5 border-t border-border pt-4 sm:grid-cols-[1fr_1fr]">
           <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0">
-            <Plate label="Reserve" className="aspect-[5/2]" />
-            <Plate label="Reserve" className="aspect-[5/2]" />
+            {reservePositions.map((position) => (
+              <Plate
+                key={position}
+                label="Reserve"
+                name={`Choose a traveller for reserve ${positionNumerals[position]}`}
+                className="aspect-[5/2]"
+                disabled={disabled}
+                onClick={() => onSeat(position)}
+              />
+            ))}
           </ol>
           <ol className="m-0 grid list-none grid-cols-2 content-center gap-3 p-0">
-            <Medallion label="Main Sidekick" />
-            <Medallion label="Sub Sidekick" />
+            {sidekickPositions.map((position) => (
+              <Medallion
+                key={position}
+                label={sidekickLabels[position]}
+                disabled={disabled}
+                onClick={() => onSidekick(position)}
+              />
+            ))}
           </ol>
         </div>
       </div>
