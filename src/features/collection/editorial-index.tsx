@@ -11,10 +11,9 @@ import {
   ElementIcon,
   elementKey,
   elementLabels,
-  PathIcon,
+  AlignmentIcon,
   weaponName,
 } from "../../components/icons";
-import { paths } from "../../components/icon-paths";
 import { letterId } from "../../components/codex/navigation";
 import { styleShort } from "../../components/codex/controls";
 import { type Form, styleLabels } from "../catalog/schema";
@@ -51,10 +50,7 @@ export function EditorialIndex({
   const attunement = (f: Form) =>
     f.lightShadow && (
       <span className="inline-flex items-center gap-1" title={f.lightShadow}>
-        <PathIcon
-          d={f.lightShadow === "light" ? paths.sun : paths.moon}
-          size={15}
-        />
+        <AlignmentIcon alignment={f.lightShadow} size={15} />
         {points(f.identityId) ?? "—"}
       </span>
     );

@@ -8,6 +8,7 @@ import { IconButton } from "../../components/ui/button";
 import {
   ElementLabel,
   StarGlyph,
+  ArmorIcon,
   WeaponIcon,
   elementKey,
   titleCase,
@@ -300,24 +301,30 @@ export function CharacterDetail({
                 )}
                 {form.armor && (
                   <span>
-                    {form.armor === "necklace" ? (
-                      <Gem size={18} />
-                    ) : form.armor === "ring" ? (
-                      <svg
-                        width="19"
-                        height="19"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                      >
-                        <circle cx="12" cy="14" r="7.5" />
-                        <path d="M12 6 8.5 3 10 1.5h4L15.5 3Z" />
-                      </svg>
-                    ) : (
-                      <Circle size={16} />
-                    )}
+                    <ArmorIcon
+                      armor={form.armor}
+                      size={18}
+                      fallback={
+                        form.armor === "necklace" ? (
+                          <Gem size={18} />
+                        ) : form.armor === "ring" ? (
+                          <svg
+                            width="19"
+                            height="19"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                          >
+                            <circle cx="12" cy="14" r="7.5" />
+                            <path d="M12 6 8.5 3 10 1.5h4L15.5 3Z" />
+                          </svg>
+                        ) : (
+                          <Circle size={16} />
+                        )
+                      }
+                    />
                     {titleCase(form.armor)}
                   </span>
                 )}

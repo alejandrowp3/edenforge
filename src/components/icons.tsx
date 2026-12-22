@@ -1,4 +1,6 @@
 import { clsx } from "clsx";
+import type { ReactNode } from "react";
+import { GameIcon } from "./game-icon";
 import {
   checkPath,
   elementPaths,
@@ -85,11 +87,18 @@ export function ElementIcon({
 }) {
   const key = elementKey(element);
   return (
-    <PathIcon
-      d={elementPaths[key][1]}
+    <GameIcon
+      name={"element-" + key}
       size={size}
-      stroke={2}
-      className={clsx(elementInk[key], className)}
+      className={className}
+      fallback={
+        <PathIcon
+          d={elementPaths[key][1]}
+          size={size}
+          stroke={2}
+          className={clsx(elementInk[key], className)}
+        />
+      }
     />
   );
 }
@@ -121,11 +130,69 @@ export function WeaponIcon({
   className?: string;
 }) {
   const entry = weapon ? weaponPaths[weapon] : undefined;
-  return <PathIcon d={entry?.[1] ?? ""} size={size} className={className} />;
+  const drawn = (
+    <PathIcon d={entry?.[1] ?? ""} size={size} className={className} />
+  );
+  return weapon && entry ? (
+    <GameIcon
+      name={"weapon-" + weapon}
+      size={size}
+      className={className}
+      fallback={drawn}
+    />
+  ) : (
+    drawn
+  );
 }
 
 export const weaponName = (weapon?: string) =>
   weapon ? (weaponPaths[weapon]?.[0] ?? titleCase(weapon)) : "—";
+
+/** Accessory type: the in-game icon when published, otherwise the glyph the caller already drew. */
+export function ArmorIcon({
+  armor,
+  size = 14,
+  fallback,
+}: {
+  armor?: string;
+  size?: number;
+  fallback: ReactNode;
+}) {
+  return armor ? (
+    <GameIcon name={"armor-" + armor} size={size} fallback={fallback} />
+  ) : (
+    <>{fallback}</>
+  );
+}
+
+/** Light or Shadow alignment: the in-game icon when published, otherwise the drawn sun or moon. */
+export function AlignmentIcon({
+  alignment,
+  size = 14,
+  stroke = 1.9,
+  className,
+}: {
+  alignment: "light" | "shadow";
+  size?: number;
+  stroke?: number;
+  className?: string;
+}) {
+  return (
+    <GameIcon
+      name={"alignment-" + alignment}
+      size={size}
+      className={className}
+      fallback={
+        <PathIcon
+          d={alignment === "light" ? paths.sun : paths.moon}
+          size={size}
+          stroke={stroke}
+          className={className}
+        />
+      }
+    />
+  );
+}
 
 /** Four-point Stellar Awakening star. Filled when recorded, dashed outline when eligibility is unknown. */
 export function StarGlyph({

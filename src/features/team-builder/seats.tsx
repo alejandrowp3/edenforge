@@ -185,6 +185,7 @@ export function FrontSeat(props: SeatProps) {
               collectionKnown={props.collectionKnown}
               lightShadow={form?.lightShadow}
               weaponType={form?.weapon}
+              armorType={form?.armor}
             />
           )}
           <span
