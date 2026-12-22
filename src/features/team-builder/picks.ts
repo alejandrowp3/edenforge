@@ -140,14 +140,33 @@ export function firstEmptySeat(team: Team): Position | null {
 }
 
 /**
- * What replacing an assignment would delete, in words, or null when nothing the player wrote or equipped is lost.
- * Undo brings back the character and its note, but not its equipment, so both are confirmed first.
+ * What the player wrote or equipped that goes away with this assignment, in words, or null when there is nothing.
+ * Replacing asks first for either one, even where Undo could bring it back.
  */
-export function lostOnReplace(assignment: Assignment): string | null {
+export function lostOnReplace(
+  assignment: Omit<Assignment, "id">,
+): string | null {
   const equipment = !isEmptyBuild(assignment.build);
   if (assignment.notes)
     return equipment ? "character note and equipment" : "character note";
   return equipment ? "equipment" : null;
+}
+
+/**
+ * The part of that loss that Undo cannot bring back, or null when Undo is exact. On this device it always is. The
+ * Cloud command that puts a character back takes a form of this catalog and a note, but no equipment.
+ */
+export function lostDespiteUndo(
+  assignment: Omit<Assignment, "id">,
+  catalog: CharacterCatalog,
+  cloud: boolean,
+): string | null {
+  if (!cloud) return null;
+  return lostOnReplace(
+    catalog.has(assignment.formId)
+      ? { ...assignment, notes: undefined }
+      : assignment,
+  );
 }
 
 export type MoveChoice = { to: Position; method: "move" | "swap" };
@@ -163,7 +182,8 @@ export function moveChoices(team: Team, from: Position): MoveChoice[] {
 }
 
 /**
- * The edit that exactly reverses a saved edit, or null when it has no safe inverse.
+ * The edit that exactly reverses a saved edit, or null when it has no safe inverse. A character that comes back brings
+ * everything recorded for it, under a new assignment ID; see `lostDespiteUndo` for what Cloud teams leave out.
  * It is applied with the revision the edit produced, so any later change (including one from another tab) refuses it.
  */
 export function inverseEdit(
@@ -184,29 +204,13 @@ export function inverseEdit(
       if (!old) return { kind: "remove", args: [position, now] };
       return edit.kind === "style"
         ? { kind: "style", args: [position, now, old.formId, catalog] }
-        : {
-            kind: "assign",
-            args: [
-              position,
-              { formId: old.formId, notes: old.notes },
-              now,
-              catalog,
-            ],
-          };
+        : { kind: "assign", args: [position, old, now, catalog] };
     }
     case "remove": {
       const [position] = edit.args;
       const old = previous(position);
       return old && !current(position)
-        ? {
-            kind: "assign",
-            args: [
-              position,
-              { formId: old.formId, notes: old.notes },
-              null,
-              catalog,
-            ],
-          }
+        ? { kind: "assign", args: [position, old, null, catalog] }
         : null;
     }
     case "move": {

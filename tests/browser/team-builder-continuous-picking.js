@@ -216,6 +216,51 @@ async (opener) => {
     await heading("Choose for position II")
   })
 
+  await run("equipment", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, heading, status, settle }) => {
+    // Everything stored for position I except the assignment ID, whatever the key order.
+    const first = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots[0].assignment, (key, value) => key === "id" ? undefined : value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : value))
+    await page.getByRole("button", { name: "Create a team" }).click()
+    await heading("Choose for position I")
+    await page.keyboard.type("aldo")
+    await page.keyboard.press("Enter")
+    await heading("Choose for position II")
+    await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("edenforge-guest-teams"))
+      Object.assign(saved.library.teams[0].team.slots[0].assignment, { notes: "Opens the fight", build: { weapon: { kind: "user-defined", name: "Test Blade" }, armor: [{ kind: "user-defined", name: "Test Ring" }], grastas: [{ kind: "user-defined", name: "Test Grasta", note: "Two of these" }] } })
+      localStorage.setItem("edenforge-guest-teams", JSON.stringify(saved))
+    })
+    await page.reload()
+    const original = await first()
+    ok(original.includes("Test Blade") && original.includes("Test Grasta"), "seeded " + original)
+    // Removing needs no question here, because Undo brings back the note and the equipment too.
+    await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Remove", exact: true }).click()
+    await status("Removed Aldo from Front 1.")
+    ok(await page.getByRole("dialog").count() === 0 && !(await first()).includes("Test"), "removed at once")
+    await page.getByRole("button", { name: "Undo" }).click()
+    await status("Undone.")
+    ok(await first() === original, "Undo after Remove left " + await first())
+    // Replacing still asks, and its Undo is as exact.
+    if (!(await page.getByRole("button", { name: "Replace", exact: true }).count())) await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Replace", exact: true }).click()
+    await page.keyboard.type("shion")
+    await page.keyboard.press("Enter")
+    const ask = page.getByRole("dialog", { name: "Replace the character in Front 1?" })
+    await ask.getByText(/also removes its character note and equipment\. The position’s intent stays\./).waitFor()
+    // The button appears where Replace was, and a script is fast enough to look like a double click.
+    await settle()
+    await ask.getByRole("button", { name: "Replace with Shion" }).click()
+    await status("Replaced Aldo in Front 1 with Shion.")
+    await page.getByRole("button", { name: "Undo" }).click()
+    await status("Undone.")
+    ok(await first() === original, "Undo after Replace left " + await first())
+    await page.reload()
+    ok(await first() === original, "not saved")
+    await page.locator("#seat-0").waitFor()
+    for (const name of ["Test Blade", "Test Ring", "Test Grasta"]) await page.getByText(name).first().waitFor()
+    await shot("01-restored")
+  })
+
   await run("sidekick", { viewport: { width: 1280, height: 800 } }, async ({ page }) => {
     await page.getByRole("button", { name: "Choose the Main Sidekick" }).click()
     await page.getByRole("region", { name: /Sidekick editor/ }).waitFor()

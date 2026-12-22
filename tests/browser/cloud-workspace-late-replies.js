@@ -1,4 +1,4 @@
-// Slow, lost and late Cloud replies while the player keeps going. Synthetic session and Teams replies only.
+// Slow, lost and late Cloud replies while the player keeps going, and what a Cloud Undo leaves out. Synthetic session and Teams replies only.
 // Needs accounts configured with placeholder values and EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1. Usage:
 // playwright-cli -s=<session> open http://localhost:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/cloud-workspace-late-replies.js
@@ -13,7 +13,7 @@ async (opener) => {
   const entry = (n, name, forms) => ({ revision: 1, team: { version: 1, id: uuid(2, n), name, slots: slots(forms), sidekicks: { main: null, sub: null } } })
   async function run(name, forms, flow, viewport = { width: 1440, height: 900 }) {
     const context = await browser.newContext({ viewport })
-    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, seen: new Map(), next: 100 }
+    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, edits: [], seen: new Map(), next: 100 }
     await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
     const apply = (operation) => {
       if (operation.kind === "create") {
@@ -22,8 +22,9 @@ async (opener) => {
         return { teamId: made.team.id, revision: 1 }
       }
       const found = server.teams.find((item) => item.team.id === operation.teamId)
+      server.edits.push(operation.edit)
       const edit = operation.edit, all = found.team.slots
-      if (edit.kind === "assign") all[edit.position].assignment = { id: uuid(3, ++server.next), formId: edit.formId }
+      if (edit.kind === "assign") all[edit.position].assignment = { id: uuid(3, ++server.next), formId: edit.formId, notes: edit.notes }
       else if (edit.kind === "remove") all[edit.position].assignment = null
       else throw new Error("Unexpected edit " + edit.kind)
       return { teamId: found.team.id, revision: ++found.revision }
@@ -118,6 +119,40 @@ async (opener) => {
     ok(await sheet.getByText("Save outcome unknown", { exact: false }).count() === 0, "the notice outlived the retry")
     ok(server.teams[0].team.slots[3].assignment === null && server.teams[0].revision === 3, "the retry was applied twice")
   }, { width: 390, height: 844 })
+
+  for (const [name, viewport] of [["equipment", { width: 1440, height: 900 }], ["equipment on a phone", { width: 390, height: 844 }]])
+    await run(name, ["aldo"], async ({ page, server, ok }) => {
+      const seat = () => server.teams[0].team.slots[0].assignment
+      Object.assign(seat(), { notes: "Opens the fight", build: { weapon: { kind: "user-defined", name: "Test Blade" } } })
+      await page.reload()
+      await page.getByRole("button", { name: "Alpha", exact: true }).click()
+      const remove = page.getByRole("button", { name: "Remove", exact: true })
+      const ask = page.getByRole("dialog", { name: "Remove the character in Front 1?" })
+      const open = async () => { if (!(await remove.count())) await page.locator("#seat-0").click(); await remove.click(); await ask.waitFor() }
+      // The Cloud command that puts a character back has no equipment, so this asks first.
+      await open()
+      await ask.getByText(/also removes its character note and equipment\. Undo cannot bring back the equipment\./).waitFor()
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: ".playwright-cli/continuous-picking/cloud-" + name.replaceAll(" ", "-") + ".png" })
+      await ask.getByRole("button", { name: "Cancel" }).click()
+      await ask.waitFor({ state: "detached" })
+      ok(server.edits.length === 0 && seat().build, "Cancel changed the team")
+      await open()
+      await ask.getByRole("button", { name: "Remove from Front 1" }).click()
+      await page.getByText("Removed Aldo from Front 1.").waitFor()
+      ok(seat() === null, "nothing was removed")
+      await page.getByRole("button", { name: "Undo" }).click()
+      await page.getByText("Undone, without the equipment.").waitFor()
+      ok(seat().formId === "aldo" && seat().notes === "Opens the fight" && !("build" in server.edits.at(-1)), "Undo sent " + JSON.stringify(server.edits.at(-1)))
+      // Without equipment Undo is exact again, so nothing is asked.
+      if (!(await remove.count())) await page.locator("#seat-0").click()
+      await remove.click()
+      await page.getByText("Removed Aldo from Front 1.").waitFor()
+      ok(await ask.count() === 0, "asked with nothing to lose")
+      await page.getByRole("button", { name: "Undo" }).click()
+      await page.getByText("Undone.", { exact: true }).waitFor()
+      ok(seat().notes === "Opens the fight", "the note was lost")
+    }, viewport)
 
   await run("lost creation", null, async ({ page, server, ok }) => {
     server.lose = true
