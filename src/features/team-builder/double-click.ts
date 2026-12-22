@@ -3,7 +3,13 @@ import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 type Click = { x: number; y: number; at: number };
 
 // The last click on the page. The picker can open under a click made before it existed, so the workspace keeps this.
-let last: Click | null = null;
+let last: (Click & { repeats?: string }) | null = null;
+
+/** Controls marked `data-repeats` are pressed several times in a row on purpose, although each press is a step. */
+const repeats = (event: { target: EventTarget | null }) =>
+  event.target instanceof Element
+    ? event.target.closest<HTMLElement>("[data-repeats]")?.dataset.repeats
+    : undefined;
 
 /**
  * Whether a press or click is the second half of a double click or double tap whose first half moved the editor on:
@@ -31,7 +37,8 @@ const place = (
 export function useClickMemory() {
   useEffect(() => {
     const remember = (event: globalThis.MouseEvent) => {
-      if (event.detail !== 0) last = place(event);
+      if (event.detail !== 0)
+        last = { ...place(event), repeats: repeats(event) };
     };
     // Bubbling, so a handler compares a click with the one before it.
     window.addEventListener("click", remember);
@@ -53,7 +60,9 @@ export function useSettled(step: string) {
   return (event: MouseEvent) => {
     if (event.detail === 0) return;
     const now = place(event);
-    const repeat = isRepeat(now, last, since.current);
+    const again = repeats(event);
+    const repeat =
+      !(again && again === last?.repeats) && isRepeat(now, last, since.current);
     // A press that was ignored has no click either, however late it is released.
     const ignored = repeat || (event.type === "click" && held.current);
     held.current = event.type === "mousedown" && repeat;

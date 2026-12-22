@@ -206,6 +206,7 @@ export function SeatConsole(props: SeatConsoleProps) {
               <Button
                 className="h-10 px-3 text-[14px]"
                 disabled={!writable || position === 0}
+                data-repeats="earlier"
                 onClick={() => props.onReorder((position - 1) as Position)}
                 icon={<ArrowLeft size={16} aria-hidden="true" />}
                 aria-label={
@@ -219,6 +220,7 @@ export function SeatConsole(props: SeatConsoleProps) {
               <Button
                 className="h-10 px-3 text-[14px]"
                 disabled={!writable || position === 5}
+                data-repeats="later"
                 onClick={() => props.onReorder((position + 1) as Position)}
                 icon={<ArrowRight size={16} aria-hidden="true" />}
                 aria-label={

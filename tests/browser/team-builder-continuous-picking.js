@@ -196,6 +196,12 @@ async (opener) => {
     await page.getByRole("complementary", { name: "Roster" }).waitFor({ state: "detached" })
     await page.waitForTimeout(250)
     ok(await page.evaluate(() => document.activeElement.id) === "seat-0", "focus after switching a style elsewhere")
+    // Pressing Later twice in a row is two moves, not a double click.
+    if (!(await page.getByRole("button", { name: "Later, to Front 2" }).count())) await page.locator("#seat-0").click()
+    await settle()
+    await twice(page.getByRole("button", { name: "Later, to Front 2" }), 200)
+    await page.waitForTimeout(400)
+    ok((await seats())[2] === "shion-as", "Later twice left " + JSON.stringify(await seats()))
     await settle()
     await twice(page.getByRole("button", { name: "New team" }), 150)
     await page.getByRole("heading", { level: 2, name: "Team 2" }).waitFor()
