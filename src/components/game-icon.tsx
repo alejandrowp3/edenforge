@@ -37,7 +37,7 @@ export function GameIcon({
   const src = gameIconSource(name);
   if (!src || failed.has(name)) return <>{fallback}</>;
   // The game art carries its own disc and margin, so it needs more room than a drawn glyph to stay legible.
-  const box = Math.round(size * 1.3);
+  const box = Math.round(size * 1.45);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
