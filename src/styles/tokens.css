@@ -82,6 +82,11 @@
   --ef-party-name: #EBD49A;
   --ef-party-foot: #1F3784;
   --ef-party-foot-text: #FFFFFF;
+  --ef-cta-quiet: #FFFFFF;
+  --ef-cta-top: #463683;
+  --ef-cta-bottom: #1D1645;
+  --ef-cta-edge: #120D28;
+  --ef-cta-text: #F6F1FF;
   --ef-plate: #FFFEFBF5;
   --ef-skeleton: #E3E0D2;
   --ef-skeleton-sheen: rgba(255,251,238,0.82);
@@ -165,6 +170,11 @@
   --ef-party-name: #EBD49A;
   --ef-party-foot: #1B2E6B;
   --ef-party-foot-text: #FFFFFF;
+  --ef-cta-quiet: #132231;
+  --ef-cta-top: #3E63B8;
+  --ef-cta-bottom: #243C86;
+  --ef-cta-edge: #0E1730;
+  --ef-cta-text: #F6F1FF;
   --ef-plate: #142636F5;
   --ef-skeleton: #1C3441;
   --ef-skeleton-sheen: rgba(201,174,118,0.16);

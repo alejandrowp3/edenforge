@@ -129,10 +129,6 @@
   border-radius: 6px;
   clip-path: none;
 }
-/* The flat toolbar drops only the primary button's bevel layers, never an icon inside another tool. */
-.ef-tools .ef-primary > .clip-bevel {
-  display: none;
-}
 .ef-counts {
   gap: 0;
   text-align: left;
@@ -193,6 +189,7 @@
 .ef-toolbar .ef-status {
   padding: 0;
   background: none;
+  border: 0;
 }
 .ef-status [role="radio"] {
   padding-inline: 12px;
@@ -602,9 +599,6 @@
   }
 }
 
-.ef-tools .ef-primary {
-  background: var(--ef-primary-top);
-}
 .ef-engraving {
   position: relative;
 }

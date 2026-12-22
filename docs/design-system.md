@@ -9,7 +9,7 @@ The approved Visual Experience 2.0 evolves v1 in place: elemental **stages** (`.
 ## Tokens
 
 - `src/styles/edenforge.tokens.json` is authoritative. `pnpm tokens:build` generates `src/styles/tokens.css` (`--ef-*`, `:root` light, `.dark` dark) and `src/styles/theme.css` (Tailwind `@theme inline` mappings). A test fails if they drift. Never hand-edit the generated files.
-- `src/styles/tailwind.css` holds the type scale, breakpoints and utilities (`clip-bevel`, `pb-safe`, `font-numeric`).
+- `src/styles/tailwind.css` holds the type scale, breakpoints and utilities (`pb-safe`, `font-numeric`).
 - Use semantic classes: `bg-surface text-text border-border`, `text-gold-ink`, `bg-owned-tint text-owned-ink`, `text-el-fire`, `shadow-ef-2`, `rounded-md`, `duration-fast ease-out`. Small gold text is always `gold-ink`; `gold` is decorative.
 - Themes: next-themes with `attribute="class"` (`.dark` on `<html>`). Preference key `theme` is unchanged. Do not add `data-theme`.
 
@@ -34,7 +34,7 @@ The collection uses the **Adaptive Wide-Screen Codex** composition: the filter p
 
 ## Components
 
-- `src/components/ui/`: `Button` (one `primary` per view; use `buttonClass` for links), `IconButton`, `SearchField`, `FilterChip`, `SegmentedControl` (`track` or `view`), `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
+- `src/components/ui/`: `Button` (one `primary` per view, framed variants share one shape after the game's buttons: the frame and star in `public/ui`, applied by `styles/buttons.css`; use `buttonClass` for links), `IconButton`, `SearchField`, `FilterChip`, `SegmentedControl` (`track` or `view`), `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
 - `src/components/dialog.tsx`: native `<dialog>`; `auto` is a centred dialog from 640px and a bottom sheet below; `right` is the filter drawer.
 - `src/components/codex/`: `PortraitArt` (crest fallback), `StyleBadge`, ownership and awakening controls, `RarityStars`, `FormChip`, `FormCard`, `PortraitTile`, `CharacterRecord`, `CompletionSummary`, `ViewSwitcher`, `LetterHeading`, `AlphabetRail`, `LetterSheet`. They are presentational; data and actions come from `src/features/collection/`.
 - `src/components/icon-paths.ts`: the approved icon paths (elements, weapons, navigation, star).

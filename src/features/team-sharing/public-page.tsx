@@ -5,12 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Copy } from "lucide-react";
 import { Symbol } from "../../components/brand/brand";
-import {
-  Button,
-  buttonClass,
-  primaryClass,
-  PrimaryFrame,
-} from "../../components/ui/button";
+import { Button, buttonClass, primaryClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
@@ -87,7 +82,6 @@ function Unavailable() {
           </p>
           <div className="mt-1.5 flex flex-wrap justify-center gap-2">
             <Link href="/teams" className={cn(primaryClass, "px-[18px]")}>
-              <PrimaryFrame />
               Open my teams
             </Link>
             <Link href="/teams" className={buttonClass("secondary")}>

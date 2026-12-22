@@ -11,45 +11,26 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon?: ReactNode;
 };
 
+// One family, after the game's buttons: a serif label on a bevelled, gold-rimmed face with a star behind it.
+// The frame is drawn by .ef-btn in styles/buttons.css; variants change only the face and label colours.
 const base =
-  "relative inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap font-sans text-[15px] font-medium tracking-[0.005em] select-none " +
-  "transition-[background-color,border-color,transform,color,filter] duration-fast ease-standard active:translate-y-px " +
+  "relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-5 font-serif text-[16px] tracking-[0.015em] select-none " +
+  "transition-[transform,color,filter] duration-fast ease-standard active:translate-y-px " +
   "disabled:opacity-45 disabled:active:translate-y-0";
-const variants: Record<Exclude<Variant, "primary">, string> = {
-  secondary:
-    "rounded-md border border-border-control bg-surface px-4 text-text hover:bg-secondary",
-  tertiary: "rounded-md px-3 text-gold-ink hover:bg-secondary",
-  destructive:
-    "rounded-md border border-error bg-error px-4 text-on-error hover:brightness-95",
+const variants: Record<Variant, string> = {
+  primary:
+    "ef-btn ef-primary text-cta-text [text-shadow:0_1px_2px_rgba(0,0,0,.65)] hover:brightness-115",
+  secondary: "ef-btn ef-secondary text-text hover:brightness-110",
+  tertiary: "rounded-sm text-gold-ink hover:bg-secondary",
+  destructive: "ef-btn ef-destructive text-on-error hover:brightness-105",
 };
 
 /** Class names for links that should look like buttons. */
-export function buttonClass(
-  variant: Exclude<Variant, "primary">,
-  className?: string,
-) {
+export function buttonClass(variant: Variant, className?: string) {
   return cn(base, variants[variant], className);
 }
 
-/** The bevelled primary button frame: gold hairline layer under a navy gradient layer, both clipped. */
-export function PrimaryFrame() {
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        className="clip-bevel absolute inset-0 -z-10 bg-border-deco"
-      />
-      <span
-        aria-hidden="true"
-        className="clip-bevel absolute inset-px -z-10 bg-linear-to-b from-primary-top to-primary-bottom"
-      />
-    </>
-  );
-}
-
-export const primaryClass =
-  "ef-primary relative isolate inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap px-4 font-sans text-[15px] font-semibold text-on-primary " +
-  "transition-[filter,transform] duration-fast hover:brightness-110 active:translate-y-px disabled:opacity-45";
+export const primaryClass = buttonClass("primary");
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
   {
@@ -78,21 +59,6 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
       {children}
     </>
   );
-  if (variant === "primary") {
-    return (
-      <button
-        ref={ref}
-        type={type}
-        disabled={disabled || loading}
-        aria-busy={loading || undefined}
-        className={cn(primaryClass, className)}
-        {...rest}
-      >
-        <PrimaryFrame />
-        {content}
-      </button>
-    );
-  }
   return (
     <button
       ref={ref}

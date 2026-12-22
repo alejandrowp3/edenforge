@@ -241,6 +241,31 @@
       "dark": "#FFFFFF",
       "usage": "Figures on a party card foot"
     },
+    "cta-quiet": {
+      "light": "#FFFFFF",
+      "dark": "#132231",
+      "usage": "Secondary button face"
+    },
+    "cta-top": {
+      "light": "#463683",
+      "dark": "#3E63B8",
+      "usage": "Primary button face, top"
+    },
+    "cta-bottom": {
+      "light": "#1D1645",
+      "dark": "#243C86",
+      "usage": "Primary button face, bottom"
+    },
+    "cta-edge": {
+      "light": "#120D28",
+      "dark": "#0E1730",
+      "usage": "Primary button gap between its rules"
+    },
+    "cta-text": {
+      "light": "#F6F1FF",
+      "dark": "#F6F1FF",
+      "usage": "Primary button label"
+    },
     "plate": {
       "light": "#FFFEFBF5",
       "dark": "#142636F5",

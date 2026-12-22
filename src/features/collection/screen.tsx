@@ -16,12 +16,7 @@ import {
 import { flushSync } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { Lock, RefreshCw, Search, Share2 } from "lucide-react";
-import {
-  Button,
-  PrimaryFrame,
-  buttonClass,
-  primaryClass,
-} from "../../components/ui/button";
+import { Button, buttonClass, primaryClass } from "../../components/ui/button";
 import { Dialog } from "../../components/dialog";
 import { SearchField, SegmentedControl } from "../../components/ui/fields";
 import {
@@ -1090,7 +1085,6 @@ export function CollectionScreen({
                   onClick={() => setSheet("share")}
                   className={primaryClass}
                 >
-                  <PrimaryFrame />
                   <Share2 size={17} strokeWidth={1.8} aria-hidden="true" />
                   Share
                 </button>
@@ -1243,7 +1237,7 @@ export function CollectionScreen({
             aria-expanded={sheet === "filters"}
             aria-haspopup="dialog"
             onClick={() => setSheet("filters")}
-            className="relative flex h-11 min-w-11 flex-none items-center justify-center gap-2 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-semibold text-text transition-colors duration-fast hover:bg-secondary"
+            className={buttonClass("secondary", "min-w-11 flex-none px-3")}
           >
             <PathIcon d={paths.sliders} size={18} />
             <span className="max-[365px]:sr-only">Filters</span>

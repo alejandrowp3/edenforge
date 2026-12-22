@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { primaryClass, PrimaryFrame } from "../../../components/ui/button";
+import { primaryClass } from "../../../components/ui/button";
 import { Button } from "../../../components/ui/button";
 import { catalogQuery, type CatalogReference } from "../../catalog/query";
 import type {
@@ -117,7 +117,6 @@ function PublicBuilder({
         done={() => (
           <>
             <a href={contributionsHref} className={primaryClass}>
-              <PrimaryFrame />
               View my contributions
             </a>
             <Button

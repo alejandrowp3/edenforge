@@ -20,7 +20,7 @@ export function SearchField({
   return (
     <label
       className={cn(
-        "flex h-11 min-w-0 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus",
+        "ef-field flex h-11 min-w-0 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus",
         className,
       )}
     >
@@ -74,11 +74,11 @@ export function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
+        "ef-field flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
         "h-11 lg:h-[38px]",
         check ? "px-[13px]" : "pl-[9px] pr-[11px]",
         pressed
-          ? "border-selected-border bg-selected text-text"
+          ? "ef-selected border-border-deco"
           : "border-border-control bg-surface text-text-2",
       )}
     >
@@ -155,8 +155,8 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "gap-0.5 rounded-md bg-secondary p-[3px]",
-        variant === "view" ? "flex border border-border" : "grid",
+        "ef-field gap-0.5 rounded-md border border-border bg-secondary p-[3px]",
+        variant === "view" ? "flex" : "grid",
         className,
       )}
       style={
@@ -185,13 +185,13 @@ export function SegmentedControl<T extends string>({
                 ? cn(
                     "min-w-10 whitespace-nowrap border px-2.5 font-semibold",
                     selected
-                      ? "border-border-deco bg-primary-bottom text-on-primary"
+                      ? "ef-selected border-border-deco"
                       : "border-transparent text-text-2",
                   )
                 : cn(
                     "px-1 py-1 text-center",
                     selected
-                      ? "bg-surface font-semibold text-text shadow-[var(--ef-shadow-1),inset_0_0_0_1px_var(--ef-border)]"
+                      ? "ef-selected font-semibold"
                       : "font-medium text-text-2",
                   ),
             )}
@@ -199,7 +199,7 @@ export function SegmentedControl<T extends string>({
             {option.icon}
             {!option.hideLabel && <span>{option.label}</span>}
             {option.count !== undefined && (
-              <span className="font-medium tabular-nums text-text-3">
+              <span className="font-medium tabular-nums opacity-70">
                 {option.count}
               </span>
             )}
