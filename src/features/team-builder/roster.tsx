@@ -214,7 +214,7 @@ export function RosterContent({
   leading?: ReactNode;
   onPick: (form: Form) => void;
   onSeat: (position: Position) => void;
-  /** Leave the picker for this position's intent. */
+  /** Leave the picker for this position's role. */
   onIntent: () => void;
   onClose: () => void;
   /** A Cloud save is waiting for confirmation. Nothing is shown as saved yet. */
@@ -341,7 +341,8 @@ export function RosterContent({
     }
   }
 
-  function lane(form: Form) {
+  /** What a form's button says and does, as a tile or as a row of the list. */
+  function choice(form: Form) {
     const ownership = ownershipFor(source, form);
     const exact = party.byForm.get(form.id);
     const other =
@@ -352,14 +353,108 @@ export function RosterContent({
         : other !== undefined
           ? `Other style in ${positionLabels[other]}`
           : null;
+    return {
+      ownership,
+      exact,
+      other,
+      note,
+      button: {
+        type: "button" as const,
+        "data-form-id": form.id,
+        "aria-disabled": saving || undefined,
+        "aria-label": `Place ${formLabel(form)} in ${positionLabels[position]}. ${ownershipText[ownership].label}.${note ? ` ${note}.` : ""}`,
+      },
+    };
+  }
+
+  /** One form, one press: portrait, element, style, name and weapon, three to a row. */
+  function tile(form: Form) {
+    const { ownership, exact, other, button } = choice(form);
+    return (
+      <li key={form.id} className="min-w-0 [content-visibility:auto]">
+        <button
+          {...button}
+          onClick={() => choose(form)}
+          className={cn(
+            "flex size-full min-w-0 flex-col overflow-hidden border text-left font-sans transition-colors duration-fast hover:bg-secondary",
+            exact !== undefined
+              ? "border-owned"
+              : form === first
+                ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
+                : "border-border",
+            saving && "cursor-progress opacity-60",
+          )}
+        >
+          <span className="relative block w-full">
+            <PortraitArt
+              name={form.name}
+              element={elementOf(form)}
+              src={renditionSource(form, catalog, "card")}
+              stage
+              initialSize={26}
+              glyphSize={0}
+              frameOpacity={0}
+              className="aspect-[4/3] rounded-none"
+              objectY={30}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute bottom-1 left-1 flex gap-0.5 rounded-full bg-plate p-1"
+            >
+              {form.elements.map((element) => (
+                <ElementIcon key={element} element={element} size={13} />
+              ))}
+            </span>
+            {form.style !== "NS" && (
+              <StyleBadge
+                style={form.style}
+                label={styleLabels[form.style]}
+                className="absolute bottom-1 right-1"
+              />
+            )}
+          </span>
+          <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 text-[12.5px] leading-tight text-text-2">
+            <span className="font-serif text-[15px] leading-[1.15] text-text [overflow-wrap:anywhere]">
+              {form.name}
+            </span>
+            {form.alias && isAlter(form) && (
+              <span className="font-medium text-gold-ink [overflow-wrap:anywhere]">
+                {form.alias}
+              </span>
+            )}
+            {form.weapon && <span>{weaponName(form.weapon)}</span>}
+            {/* The scope or the line above the list already says it for every tile. */}
+            {scope === "all" && source.status === "available" && (
+              <OwnershipMark ownership={ownership} />
+            )}
+            {(exact ?? other) !== undefined && (
+              <span className="font-medium text-owned-ink">
+                {exact !== undefined
+                  ? `In ${positionNumerals[exact]}`
+                  : `Other style in ${positionNumerals[other!]}`}
+              </span>
+            )}
+            {form === first && (
+              <span
+                aria-hidden="true"
+                className="font-medium [@media(pointer:coarse)]:hidden"
+              >
+                Press Enter
+              </span>
+            )}
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+  function lane(form: Form) {
+    const { ownership, exact, note, button } = choice(form);
     return (
       <button
         key={form.id}
-        type="button"
-        data-form-id={form.id}
-        aria-disabled={saving || undefined}
+        {...button}
         onClick={() => choose(form)}
-        aria-label={`Place ${formLabel(form)} in ${positionLabels[position]}. ${ownershipText[ownership].label}.${note ? ` ${note}.` : ""}`}
         className={cn(
           "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border bg-surface px-2 py-1.5 text-left font-sans transition-colors duration-fast hover:bg-secondary",
           exact !== undefined
@@ -461,20 +556,20 @@ export function RosterContent({
                 </>
               )}
             </p>
-            {filling && (
+            {filling && (intent || party.byForm.size > 0) && (
               <button
                 type="button"
                 onClick={onIntent}
                 className="-mx-1 -mb-1.5 min-h-8 rounded-sm px-1 text-left font-sans text-[13px] text-text-2 underline decoration-border-control underline-offset-4 hover:text-text [overflow-wrap:anywhere]"
               >
                 {intent
-                  ? `Position intent: ${intent}. Change`
-                  : "Set a position intent"}
+                  ? `Role: ${intent}. Change`
+                  : "Set a role for this position"}
               </button>
             )}
             {!filling && intent && (
               <p className="font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
-                Position intent: {intent}
+                Role: {intent}
               </p>
             )}
           </div>
@@ -663,7 +758,7 @@ export function RosterContent({
             {formCount > 0 &&
               (terms.length && !first
                 ? " Already in the party: choose a form to move it here."
-                : " Choose the exact form.")}
+                : view === "list" && " Choose the exact form.")}
             {source.status === "unavailable" &&
               " Ownership is unknown because the collection is unavailable here."}
           </p>
@@ -728,38 +823,8 @@ export function RosterContent({
             </p>
           </div>
         ) : view === "crest" ? (
-          <ul className="m-0 grid list-none gap-2.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
-            {shown.map((group) => (
-              <li
-                key={group.id}
-                className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-raised [content-visibility:auto]"
-              >
-                <span className="relative block">
-                  <PortraitArt
-                    name={group.head.name}
-                    element={elementOf(group.head)}
-                    src={renditionSource(group.head, catalog, "card")}
-                    stage
-                    initialSize={30}
-                    glyphSize={13}
-                    frameOpacity={0}
-                    className="aspect-[16/10] rounded-none"
-                    objectY={30}
-                  />
-                  {isAlter(group.head) && (
-                    <Badge tone="solid" className="absolute right-1.5 top-1.5">
-                      ALTER
-                    </Badge>
-                  )}
-                </span>
-                <div className="flex flex-1 flex-col gap-1.5 p-2">
-                  <div>{name(group)}</div>
-                  <div className="flex flex-col gap-1">
-                    {group.forms.map(lane)}
-                  </div>
-                </div>
-              </li>
-            ))}
+          <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 @[300px]:grid-cols-3">
+            {shown.flatMap((group) => group.forms.map(tile))}
           </ul>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -876,7 +941,7 @@ export function RosterComplete({
           </h2>
           <p className="mt-1 font-sans text-[15px] text-text-2">
             {next === null
-              ? "Choose anyone to change their style, intent or equipment."
+              ? "Choose anyone to change their style, role or equipment."
               : frontline
                 ? "It is ready to use. Reserves and Sidekicks are optional."
                 : "The frontline still has empty positions."}
@@ -911,7 +976,11 @@ export function RosterComplete({
   );
 }
 
-/** Desktop roster dock: beside the formation from 1280px, only while positions are being filled. */
+/** What sits beside the formation from 1280px: the picker, or the selected character or Sidekick. */
+export const dockClass =
+  "sticky top-3 min-w-0 scroll-my-3 self-start rounded-lg border border-border bg-surface";
+
+/** The picker in the dock, only while positions are being filled. */
 export function RosterDock({
   listing,
   children,
@@ -930,7 +999,8 @@ export function RosterDock({
       ref={ref}
       aria-label="Roster"
       className={cn(
-        "sticky top-3 flex min-w-0 scroll-my-3 flex-col self-start overflow-hidden rounded-lg border border-border bg-surface",
+        dockClass,
+        "flex flex-col overflow-hidden",
         // The screen without the 72px masthead and a 12px margin on each side.
         listing && "h-[calc(100dvh-96px)] min-h-[420px]",
       )}

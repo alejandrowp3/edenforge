@@ -43,6 +43,7 @@ async (opener) => {
   }
 
   await run("desktop", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, focus, seats, heading, status, top }) => {
+    const role = (seat) => page.evaluate((seat) => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams.at(-1).team.slots[seat].intent, seat)
     const pick = async (words) => { await page.keyboard.type(words); await page.keyboard.press("Enter") }
     await shot("01-empty")
     await page.getByRole("button", { name: "Create a team" }).click()
@@ -131,10 +132,15 @@ async (opener) => {
     await page.getByRole("button", { name: "New team" }).click()
     await page.getByRole("heading", { level: 2, name: "Team 2" }).waitFor()
     await heading("Choose for position I")
-    // An empty position's intent is one step from its picker.
-    await page.getByRole("button", { name: "Set a position intent" }).click()
-    await page.getByLabel(/^Position intent/).fill("Healer")
-    await page.getByLabel(/^Position intent/).press("Enter")
+    // Nothing asks about roles, purpose or balance before there is anyone in the team.
+    for (const text of ["Set a role for this position", "Composition", "Purpose and strategy"]) ok(await page.getByText(text).count() === 0, text + " in an empty team")
+    await pick("aldo")
+    await heading("Choose for position II")
+    await page.getByRole("button", { name: "Set a role for this position" }).click()
+    await page.getByLabel(/^Role in position II/).fill("Buffs")
+    await page.getByLabel(/^Role in position II/).press("Enter")
+    await page.waitForTimeout(300)
+    ok(await role(1) === "Buffs", "typed role saved, got " + await role(1))
     await page.keyboard.press("Escape")
     await page.locator("#seat-2").click()
     await heading("Choose for position III")
@@ -246,7 +252,7 @@ async (opener) => {
     await page.keyboard.type("shion")
     await page.keyboard.press("Enter")
     const ask = page.getByRole("dialog", { name: "Replace the character in Front 1?" })
-    await ask.getByText(/also removes its character note and equipment\. The position’s intent stays\./).waitFor()
+    await ask.getByText(/also removes its character note and equipment\. The position’s role stays\./).waitFor()
     // The button appears where Replace was, and a script is fast enough to look like a double click.
     await settle()
     await ask.getByRole("button", { name: "Replace with Shion" }).click()
@@ -259,6 +265,58 @@ async (opener) => {
     await page.locator("#seat-0").waitFor()
     for (const name of ["Test Blade", "Test Ring", "Test Grasta"]) await page.getByText(name).first().waitFor()
     await shot("01-restored")
+  })
+
+  // The panel opens beside what was pressed: nothing on the page moves, whichever position it is.
+  await run("panel", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, focus, heading, settle }) => {
+    const role = () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots[4].intent)
+    await page.getByRole("button", { name: "Create a team" }).click()
+    await heading("Choose for position I")
+    for (const [name, numeral] of [["aldo", "II"], ["shion", "III"], ["anabel", "IV"]]) {
+      await page.keyboard.type(name)
+      await page.keyboard.press("Enter")
+      await heading("Choose for position " + numeral)
+    }
+    await page.locator("#seat-4").click()
+    await heading("Choose for position V")
+    await page.keyboard.type("alma")
+    await page.keyboard.press("Enter")
+    await heading("Choose for position VI")
+    await page.keyboard.press("Escape")
+    await page.getByRole("heading", { name: "Composition" }).waitFor()
+    await settle()
+    for (const id of ["seat-0", "seat-4", "sidekick-sub"]) {
+      const target = page.locator("#" + id)
+      await target.scrollIntoViewIfNeeded()
+      const before = await target.boundingBox()
+      await target.click()
+      const panel = page.getByRole("region", { name: /editor$/ })
+      await panel.waitFor()
+      await settle()
+      const after = await target.boundingBox(), side = await panel.boundingBox()
+      ok(Math.abs(after.y - before.y) <= 8 && Math.abs(after.x - before.x) <= 2, id + " moved from " + JSON.stringify(before) + " to " + JSON.stringify(after))
+      ok(side.x >= after.x + after.width && side.y < 900 && side.y + side.height > 72, id + ": the panel is not beside it " + JSON.stringify(side))
+      ok(/editor$/.test(await focus()), id + ": focus went to " + await focus())
+      ok(await page.getByRole("heading", { name: "Composition" }).count() === 0, id + ": the team's own panel is still there")
+      if (id === "seat-4") {
+        // A suggestion replaces half-typed text, and pressing it again clears it.
+        await page.getByLabel(/^Role in position V/).fill("half ty")
+        await page.getByRole("button", { name: "Healer", exact: true }).click()
+        await page.waitForTimeout(300)
+        ok(await role() === "Healer" && await panel.getByRole("alert").count() === 0, "suggested role, got " + await role())
+        await page.getByRole("button", { name: "Healer", exact: true }).click()
+        await page.waitForTimeout(300)
+        ok(await role() === undefined, "cleared role, got " + await role())
+        await shot("01-reserve")
+      }
+    }
+    // Text written about the team is still there after looking at someone.
+    await page.keyboard.press("Escape")
+    await page.getByLabel("Strategy notes").fill("Zone first")
+    await page.locator("#seat-1").click()
+    await page.getByRole("region", { name: "Front 2 editor" }).waitFor()
+    await page.keyboard.press("Escape")
+    ok(await page.getByLabel("Strategy notes").inputValue() === "Zone first", "strategy notes lost")
   })
 
   await run("sidekick", { viewport: { width: 1280, height: 800 } }, async ({ page }) => {
@@ -314,12 +372,35 @@ async (opener) => {
     await picker.waitFor({ state: "detached" })
     await page.waitForTimeout(400)
     await shot("05-team")
+    // The team is what the screen shows first, and the rest waits behind one button.
+    await page.evaluate(() => scrollTo(0, 0))
+    const places = await page.evaluate(() => ["#seat-0", "#sidekick-main"].map((id) => Math.round(document.querySelector(id).getBoundingClientRect().top)))
+    ok(places[0] < 220 && places[1] < 700, "the team starts at " + places)
+    await page.getByRole("button", { name: "My teams" }).tap()
+    const menu = page.getByRole("dialog", { name: "My teams" })
+    await menu.getByText(/^Ownership source: Guest collection/).waitFor()
+    await settle()
+    await shot("06-menu")
+    await menu.getByRole("button", { name: "Duplicate Team 1" }).tap()
+    await page.getByRole("heading", { level: 2, name: "Team 1 copy" }).waitFor()
+    await page.getByRole("button", { name: "My teams" }).tap()
+    await menu.getByRole("button", { name: "Team 1", exact: true }).tap()
+    await page.getByRole("heading", { level: 2, name: "Team 1", exact: true }).waitFor()
+    await page.waitForTimeout(200)
+    ok(await focus() === "team-title", "focus after changing team went to " + await focus())
+    await page.getByRole("button", { name: "My teams" }).tap()
+    await menu.getByRole("button", { name: "Rename Team 1" }).tap()
+    const rename = page.getByRole("dialog", { name: "Rename team" })
+    await rename.getByRole("button", { name: "Cancel" }).tap()
+    await rename.waitFor({ state: "detached" })
+    ok(await focus() === "My teams", "focus after Rename went to " + await focus())
+    await settle()
     // Tapping a position goes straight to its picker, and leaving does not open another sheet.
     await page.locator("#seat-4").tap()
     await heading("Choose for position V")
     await page.getByRole("button", { name: "Filters" }).tap()
     await page.waitForTimeout(200)
-    await shot("06-filters")
+    await shot("07-filters")
     await picker.getByRole("button", { name: "Done" }).tap()
     await picker.waitFor({ state: "detached" })
     ok(await page.getByRole("dialog").count() === 0, "no sheet behind the picker")

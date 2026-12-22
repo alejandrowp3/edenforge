@@ -34,8 +34,14 @@ async (opener) => {
     await page.reload()
     await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
     // Signed in as A: ownership is unknown, never taken from the device's guest collection.
+    // Said in the team's summary, on the seat and in the panel that takes the summary's place.
+    const unknown = async () => {
+      await page.getByRole("button", { name: /^Front 1: Aldo.*Ownership unknown/i }).waitFor()
+      await page.getByRole("region", { name: "Front 1 editor" }).getByText("Unknown", { exact: true }).first().waitFor()
+    }
+    await page.getByText(/^Ownership unknown/).first().waitFor()
     await page.locator("#seat-0").click()
-    await page.getByText("Ownership unknown").first().waitFor()
+    await unknown()
     ok(await page.getByText("Owned", { exact: true }).count() === 0, "no Owned claim while signed in")
     report.push("signed in as A: ownership unknown")
     // Switch to account B from another tab, as a real sign-in would signal it.
@@ -44,7 +50,8 @@ async (opener) => {
     await other.goto(origin + "/teams")
     await other.evaluate(() => localStorage.setItem("edenforge-auth-change", crypto.randomUUID()))
     await page.waitForTimeout(800)
-    await page.getByText("Ownership unknown").first().waitFor()
+    if (!(await page.getByRole("region", { name: "Front 1 editor" }).count())) await page.locator("#seat-0").click()
+    await unknown()
     ok(await page.getByText("Owned", { exact: true }).count() === 0, "no Owned claim after switching accounts")
     report.push("switched to B: still unknown, no leak from A or the guest collection")
     // The session disappears (expired): ownership stays unknown, not reinterpreted as the guest collection.

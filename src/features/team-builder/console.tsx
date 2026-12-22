@@ -1,6 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import {
+  useId,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,11 +15,12 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { StyleBadge } from "../../components/codex/controls";
+import { PortraitArt } from "../../components/codex/portrait";
 import { ElementLabel, WeaponIcon, weaponName } from "../../components/icons";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
-import { styleLabels, type Form } from "../catalog/schema";
+import { renditionSource } from "../catalog/portrait";
+import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
 import { type BuildField, type CatalogEdit, type OreEdit } from "./build";
 import { BuildBoard } from "./build-slots";
@@ -25,8 +31,13 @@ import type {
   SidekickReference,
   Team,
 } from "./model";
-import { moveChoices, positionLabels, sidekickLabels } from "./picks";
-import { formTitle, ownershipText } from "./present";
+import {
+  moveChoices,
+  positionLabels,
+  positionNumerals,
+  sidekickLabels,
+} from "./picks";
+import { elementOf, formTitle, ownershipText, roles } from "./present";
 import { OwnershipMark } from "./seats";
 import {
   sameSidekick,
@@ -36,10 +47,11 @@ import {
 } from "./sidekicks";
 import type { TeamResult } from "./runtime";
 
-export function ConsoleHeader({
+/** Who the panel is about. In a dialog (`bare`) the dialog's own heading says it, and only the details are left. */
+function ConsoleHeader({
   eyebrow,
   title,
-  alias,
+  portrait,
   children,
   onClose,
   bare = false,
@@ -47,25 +59,21 @@ export function ConsoleHeader({
   bare?: boolean;
   eyebrow: string;
   title: string;
-  alias?: string;
-  children?: React.ReactNode;
+  portrait?: ReactNode;
+  children?: ReactNode;
   onClose?: () => void;
 }) {
   if (bare) return <>{children}</>;
   return (
     <div className="flex items-start gap-3">
+      {portrait}
       <div className="min-w-0 flex-1">
         <p className="font-sans text-[13px] font-medium text-gold-ink">
           {eyebrow}
         </p>
-        <h3 className="font-serif text-[22px] leading-[1.15] [overflow-wrap:anywhere]">
+        <h3 className="font-serif text-[24px] leading-[1.15] [overflow-wrap:anywhere]">
           {title}
         </h3>
-        {alias && (
-          <p className="font-sans text-[13px] font-medium text-gold-ink [overflow-wrap:anywhere]">
-            {alias}
-          </p>
-        )}
         {children}
       </div>
       {onClose && (
@@ -82,12 +90,40 @@ export function ConsoleHeader({
   );
 }
 
+/** One of the equal actions under the name: an icon over one or two words, five to a row in the narrowest panel. */
+function Action({
+  icon,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-sm border border-border-control bg-surface px-0.5 font-sans text-[12.5px] whitespace-nowrap max-[360px]:text-[11px] font-semibold text-text transition-colors duration-fast hover:bg-secondary disabled:opacity-45 aria-expanded:border-selected-border aria-expanded:bg-selected",
+        className,
+      )}
+      {...rest}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+/** Words after a label that say nothing has to be filled in. */
+const Optional = () => (
+  <span className="font-normal text-text-2"> (optional)</span>
+);
+
 type Token = unknown;
 
 export type SeatConsoleProps = {
   /** The seat card asked for the equipment dialog. */
   openEquipment?: boolean;
   onEquipmentOpened?: () => void;
+  catalog: Catalog;
   position: Position;
   team: Team;
   form: Form | undefined;
@@ -125,7 +161,7 @@ export type SeatConsoleProps = {
   ) => Promise<TeamResult>;
 };
 
-/** Seat console: style lanes, position intent, character note and every move path. Shared by the inline panel and the mobile sheet. */
+/** Seat console: every move path, style, equipment, the position's role and the character's note. One column, for the panel beside the formation and the sheets on smaller screens. */
 export function SeatConsole(props: SeatConsoleProps) {
   const { position, team, form, siblings, writable } = props;
   const { assignment, intent } = team.slots[position];
@@ -134,120 +170,170 @@ export function SeatConsole(props: SeatConsoleProps) {
   const unknownForm = assignment && !form;
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
-      <div className="flex min-w-0 flex-col gap-3 @[640px]:flex-row @[640px]:items-start @[640px]:justify-between @[640px]:gap-4">
-        <ConsoleHeader
-          eyebrow={label}
-          title={
-            assignment
-              ? form
-                ? formTitle(form)
-                : "Unavailable form"
-              : "Empty position"
-          }
-          onClose={props.onClose}
-          bare={props.bare}
+    <div className="flex min-w-0 flex-col gap-5">
+      <ConsoleHeader
+        eyebrow={label}
+        title={
+          assignment
+            ? form
+              ? formTitle(form)
+              : "Unavailable form"
+            : "Empty position"
+        }
+        portrait={
+          form && (
+            <span className="ef-arch block w-16 shrink-0">
+              <PortraitArt
+                name={form.name}
+                element={elementOf(form)}
+                src={renditionSource(form, props.catalog, "card")}
+                fallbackSrc={renditionSource(form, props.catalog, "thumbnail")}
+                stage
+                initialSize={26}
+                glyphSize={0}
+                frameOpacity={0}
+                className="aspect-[4/5] rounded-none"
+                objectY={36}
+              />
+            </span>
+          )
+        }
+        onClose={props.onClose}
+        bare={props.bare}
+      >
+        {form && (
+          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-[13px] text-text-2">
+            <span>{styleLabels[form.style]}</span>
+            {form.elements.length > 0 ? (
+              form.elements.map((element, index) => (
+                <ElementLabel
+                  key={`${element}${index}`}
+                  element={element}
+                  size={13}
+                />
+              ))
+            ) : (
+              <span>No element recorded</span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <WeaponIcon weapon={form.weapon} size={13} />
+              {form.weapon ? weaponName(form.weapon) : "No weapon recorded"}
+            </span>
+            <OwnershipMark ownership={props.ownership} />
+          </p>
+        )}
+        {unknownForm && (
+          <p className="mt-1 font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
+            Reference: {assignment.formId}. This form is not in this catalog
+            version, so its details are unknown. Replace or remove it.
+          </p>
+        )}
+        {!assignment && (
+          <p className="mt-1 font-sans text-[13px] text-text-2">
+            Optional. Choose a traveller, or say which role this position needs.
+          </p>
+        )}
+      </ConsoleHeader>
+
+      {assignment ? (
+        <div
+          role="group"
+          aria-label={`${label} actions`}
+          className="grid grid-cols-5 gap-1.5"
         >
-          {form && (
-            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-[13px] text-text-2">
-              <span>{styleLabels[form.style]}</span>
-              {form.elements.length > 0 ? (
-                form.elements.map((element, index) => (
-                  <ElementLabel
-                    key={`${element}${index}`}
-                    element={element}
-                    size={13}
-                  />
-                ))
-              ) : (
-                <span>No element recorded</span>
-              )}
-              <span className="inline-flex items-center gap-1.5">
-                <WeaponIcon weapon={form.weapon} size={13} />
-                {form.weapon ? weaponName(form.weapon) : "No weapon recorded"}
-              </span>
-              <OwnershipMark ownership={props.ownership} />
-            </p>
-          )}
-          {unknownForm && (
-            <p className="mt-1 font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
-              Reference: {assignment.formId}. This form is not in this catalog
-              version, so its details are unknown. Replace or remove it.
-            </p>
-          )}
-          {!assignment && (
-            <p className="mt-1 font-sans text-[13px] text-text-2">
-              Optional. Choose a traveller, or set the intent for this position.
-            </p>
-          )}
-        </ConsoleHeader>
-        <div className="flex flex-wrap gap-2 @[640px]:flex-none @[640px]:justify-end">
-          <Button
-            className="h-10 px-3 text-[14px]"
-            variant={assignment ? "secondary" : "primary"}
+          <Action
             disabled={!writable}
             onClick={props.onChoose}
-            icon={<Users size={16} aria-hidden="true" />}
+            icon={<Users size={17} aria-hidden="true" />}
           >
-            {assignment ? "Replace" : "Choose a traveller"}
-          </Button>
-          {assignment && (
-            <>
-              <Button
-                className="h-10 px-3 text-[14px]"
-                aria-expanded={moving}
-                aria-controls={`moves-${position}`}
-                disabled={!writable}
-                onClick={() => setMoving((open) => !open)}
-                icon={<ArrowRightLeft size={16} aria-hidden="true" />}
-              >
-                Move to…
-              </Button>
-              <Button
-                className="h-10 px-3 text-[14px]"
-                disabled={!writable || position === 0}
-                data-repeats="earlier"
-                onClick={() => props.onReorder((position - 1) as Position)}
-                icon={<ArrowLeft size={16} aria-hidden="true" />}
-                aria-label={
-                  position === 0
-                    ? "Earlier (already first)"
-                    : `Earlier, to ${positionLabels[position - 1]}`
-                }
-              >
-                Earlier
-              </Button>
-              <Button
-                className="h-10 px-3 text-[14px]"
-                disabled={!writable || position === 5}
-                data-repeats="later"
-                onClick={() => props.onReorder((position + 1) as Position)}
-                icon={<ArrowRight size={16} aria-hidden="true" />}
-                aria-label={
-                  position === 5
-                    ? "Later (already last)"
-                    : `Later, to ${positionLabels[position + 1]}`
-                }
-              >
-                Later
-              </Button>
-              <span
-                aria-hidden="true"
-                className="mx-1 hidden w-px self-stretch bg-border @[640px]:block"
-              />
-              <Button
-                className="h-10 px-3 text-[14px] hover:bg-error-tint hover:text-error"
-                variant="tertiary"
-                disabled={!writable}
-                onClick={props.onRemove}
-                icon={<Trash2 size={16} aria-hidden="true" />}
-              >
-                Remove
-              </Button>
-            </>
-          )}
+            Replace
+          </Action>
+          <Action
+            aria-expanded={moving}
+            aria-controls={`moves-${position}`}
+            disabled={!writable}
+            onClick={() => setMoving((open) => !open)}
+            icon={<ArrowRightLeft size={17} aria-hidden="true" />}
+          >
+            Move to…
+          </Action>
+          <Action
+            disabled={!writable || position === 0}
+            data-repeats="earlier"
+            onClick={() => props.onReorder((position - 1) as Position)}
+            icon={<ArrowLeft size={17} aria-hidden="true" />}
+            aria-label={
+              position === 0
+                ? "Earlier (already first)"
+                : `Earlier, to ${positionLabels[position - 1]}`
+            }
+          >
+            Earlier
+          </Action>
+          <Action
+            disabled={!writable || position === 5}
+            data-repeats="later"
+            onClick={() => props.onReorder((position + 1) as Position)}
+            icon={<ArrowRight size={17} aria-hidden="true" />}
+            aria-label={
+              position === 5
+                ? "Later (already last)"
+                : `Later, to ${positionLabels[position + 1]}`
+            }
+          >
+            Later
+          </Action>
+          <Action
+            className="hover:border-error hover:bg-error-tint hover:text-error"
+            disabled={!writable}
+            onClick={props.onRemove}
+            icon={<Trash2 size={17} aria-hidden="true" />}
+          >
+            Remove
+          </Action>
         </div>
-      </div>
+      ) : (
+        <Button
+          className="self-start"
+          variant="primary"
+          disabled={!writable}
+          onClick={props.onChoose}
+          icon={<Users size={16} aria-hidden="true" />}
+        >
+          Choose a traveller
+        </Button>
+      )}
+
+      {assignment && moving && (
+        <div id={`moves-${position}`} className="flex flex-col gap-1.5">
+          <p className="font-sans text-[13px] text-text-2">
+            Move {form?.name ?? "this character"} to another position. An
+            occupied position swaps places.
+          </p>
+          <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
+            {moveChoices(team, position).map(({ to, method }) => {
+              const other = props.nameAt(to);
+              return (
+                <li key={to}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoving(false);
+                      props.onMove(to, method);
+                    }}
+                    className="flex min-h-11 size-full flex-col items-start justify-center rounded-sm border border-border-control bg-surface px-3 py-1.5 text-left font-sans text-[14px] hover:bg-secondary"
+                  >
+                    <span className="font-semibold">{positionLabels[to]}</span>
+                    <span className="text-[12.5px] text-text-2">
+                      {method === "swap" ? `Swap with ${other}` : "Empty"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {form && siblings.length > 1 && (
         <section aria-labelledby={`lanes-${position}`}>
@@ -255,14 +341,14 @@ export function SeatConsole(props: SeatConsoleProps) {
             id={`lanes-${position}`}
             className="mb-1.5 font-sans text-[13.5px] font-semibold"
           >
-            Forms of {form.name} · one per party
+            Style
           </h4>
-          <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+          <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr))]">
             {siblings.map((sibling) => {
               const current = sibling.id === form.id;
               const ownership = props.ownershipOf(sibling);
               return (
-                <li key={sibling.id}>
+                <li key={sibling.id} className="min-w-0">
                   <button
                     type="button"
                     aria-pressed={current}
@@ -270,20 +356,14 @@ export function SeatConsole(props: SeatConsoleProps) {
                     onClick={() => props.onStyle(sibling)}
                     aria-label={`${current ? "Current form" : "Switch to"} ${styleLabels[sibling.style]}. ${ownershipText[ownership].label}.`}
                     className={cn(
-                      "flex min-h-11 items-center gap-2 rounded-sm border px-2.5 font-sans text-[13.5px] disabled:opacity-100",
+                      "flex min-h-11 size-full flex-col items-start justify-center gap-0.5 rounded-sm border px-2.5 py-1.5 text-left font-sans text-[13.5px] font-semibold disabled:opacity-100",
                       current
-                        ? "border-selected-border bg-selected font-semibold"
+                        ? "border-selected-border bg-selected"
                         : "border-border-control bg-surface hover:bg-secondary disabled:opacity-50",
                     )}
                   >
-                    <StyleBadge
-                      style={sibling.style}
-                      label={styleLabels[sibling.style]}
-                    />
+                    {styleLabels[sibling.style]}
                     <OwnershipMark ownership={ownership} />
-                    <span className="text-text-2">
-                      {current ? "Current" : "Switch"}
-                    </span>
                   </button>
                 </li>
               );
@@ -311,12 +391,18 @@ export function SeatConsole(props: SeatConsoleProps) {
       )}
 
       <CommitField
-        label={`Position intent · stays with ${label}`}
-        hint="Describes the role of this position. It stays here when characters move."
+        label={
+          <>
+            Role in position {positionNumerals[position]}
+            <Optional />
+          </>
+        }
+        hint="Stays with the position when characters move."
         value={intent}
         maxLength={120}
+        presets={roles}
         disabled={!writable}
-        placeholder="For example: Main damage"
+        placeholder="Or write your own"
         begin={props.begin}
         onCommit={props.onIntent}
       />
@@ -324,50 +410,20 @@ export function SeatConsole(props: SeatConsoleProps) {
         <CommitField
           label={
             <>
-              Note for {form?.name ?? "this character"} · travels with the
-              character
+              Note for {form?.name ?? "this character"}
+              <Optional />
             </>
           }
-          hint="Kept when the character moves or switches style. Saves when you leave the field."
+          hint="Goes with the character. Saves when you leave the field."
           value={assignment.notes}
           maxLength={1000}
           multiline
+          rows={3}
           disabled={!writable}
           placeholder="Skills, order of actions, reminders"
           begin={props.begin}
           onCommit={props.onNote}
         />
-      )}
-
-      {assignment && moving && (
-        <div id={`moves-${position}`} className="flex flex-col gap-1.5">
-          <p className="font-sans text-[13px] text-text-2">
-            Move {form?.name ?? "this character"} to another position. An
-            occupied position swaps places.
-          </p>
-          <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))]">
-            {moveChoices(team, position).map(({ to, method }) => {
-              const other = props.nameAt(to);
-              return (
-                <li key={to}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoving(false);
-                      props.onMove(to, method);
-                    }}
-                    className="flex min-h-11 w-full flex-col items-start justify-center rounded-sm border border-border-control bg-surface px-3 py-1.5 text-left font-sans text-[14px] hover:bg-secondary"
-                  >
-                    <span className="font-semibold">{positionLabels[to]}</span>
-                    <span className="text-[12.5px] text-text-2">
-                      {method === "swap" ? `Swap with ${other}` : "Empty"}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
       )}
     </div>
   );
@@ -413,16 +469,27 @@ export function SidekickConsole({
     <div className="flex min-w-0 flex-col gap-4">
       <ConsoleHeader
         eyebrow={sidekickLabels[position]}
-        title={sidekickName(reference) ?? "Not set"}
+        title={sidekickName(reference) ?? "Choose a Sidekick"}
         onClose={onClose}
         bare={bare}
       >
-        <p className="mt-1 font-sans text-[13px] text-text-2">
-          {sidekickStatus(reference)}. This list is incomplete. EdenForge does
-          not check whether you have recruited a Sidekick or every in-game rule
-          for combining them.
-        </p>
+        {reference && (
+          <p className="mt-1 font-sans text-[13px] text-text-2">
+            {sidekickStatus(reference)}
+          </p>
+        )}
       </ConsoleHeader>
+      {reference && (
+        <Button
+          variant="tertiary"
+          className="-my-2 -ml-2 self-start px-2 hover:bg-error-tint hover:text-error"
+          disabled={!writable}
+          onClick={onRemove}
+          icon={<Trash2 size={16} aria-hidden="true" />}
+        >
+          Remove {sidekickLabels[position]}
+        </Button>
+      )}
 
       <section
         aria-labelledby={`${id}-candidates`}
@@ -445,7 +512,7 @@ export function SidekickConsole({
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-sans text-[15px] text-text outline-none placeholder:text-text-3 [&::-webkit-search-cancel-button]:hidden"
           />
         </label>
-        <ul className="m-0 grid max-h-[260px] list-none gap-1.5 overflow-y-auto p-0 [grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr))]">
+        <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
           {candidates.map((candidate) => {
             const next: SidekickReference = {
               kind: "catalog",
@@ -460,7 +527,7 @@ export function SidekickConsole({
                   disabled={!writable}
                   onClick={() => onSet(next)}
                   className={cn(
-                    "flex min-h-11 w-full flex-col items-start justify-center rounded-sm border px-3 py-1.5 text-left font-sans disabled:opacity-60",
+                    "flex min-h-11 size-full flex-col items-start justify-center rounded-sm border px-3 py-1.5 text-left font-sans disabled:opacity-60",
                     current
                       ? "border-selected-border bg-selected"
                       : "border-border-control bg-surface hover:bg-secondary",
@@ -470,9 +537,11 @@ export function SidekickConsole({
                     {candidate.name}
                     {candidate.style ? ` · ${candidate.style}` : ""}
                   </span>
-                  <span className="text-[12.5px] text-text-2">
-                    {sidekickStatus(next)}
-                  </span>
+                  {sidekickStatus(next) !== "Sidekick" && (
+                    <span className="text-[12.5px] text-text-2">
+                      {sidekickStatus(next)}
+                    </span>
+                  )}
                 </button>
               </li>
             );
@@ -539,17 +608,10 @@ export function SidekickConsole({
         </Button>
       </form>
 
-      {reference && (
-        <Button
-          variant="tertiary"
-          className="self-start"
-          disabled={!writable}
-          onClick={onRemove}
-          icon={<Trash2 size={16} aria-hidden="true" />}
-        >
-          Remove {sidekickLabels[position]}
-        </Button>
-      )}
+      <p className="font-sans text-[12.5px] text-text-2">
+        This list is incomplete. EdenForge does not check whether you have
+        recruited a Sidekick or every in-game rule for combining them.
+      </p>
     </div>
   );
 }

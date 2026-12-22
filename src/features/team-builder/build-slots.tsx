@@ -374,6 +374,9 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
       ? entry.name
       : (lookup.get(`${entry.domain}:${entry.id}`)?.name ?? entry.id);
   };
+  const bare = [weapon, armor, special, badges, grastas].every(
+    (group) => buildEntries(build, group.field).length === 0,
+  );
   const count = (group: Group) =>
     `${Math.min(buildEntries(build, group.field).length, group.slots)}/${group.slots}`;
   const grastaSummary = (() => {
@@ -387,39 +390,35 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
       : count(grastas);
   })();
   return (
-    <section
-      aria-label={`Build for ${name}`}
-      className="flex flex-col gap-3 rounded-md border border-border bg-surface-2 p-3"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="m-0 font-sans text-[15px] font-semibold text-text">
-            Build for {name}
-          </h3>
-          <p className="m-0 mt-1 font-sans text-[13px] text-text-2">
-            Weapon, armor, badges, Grastas and their ores. Shared with the team.
-          </p>
-        </div>
-        <Button
-          variant="secondary"
-          onClick={() => setOpen(true)}
-          icon={<Sword size={16} aria-hidden="true" />}
-        >
-          Equipment
-        </Button>
-      </div>
-      <dl className="m-0 grid gap-x-4 gap-y-1 font-sans text-[14px] [grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))]">
-        <SummaryItem label="Weapon" value={nameOf("weapon")} />
-        <SummaryItem label="Armor" value={nameOf("armor")} />
-        <SummaryItem label="Special" value={nameOf("special")} />
-        <SummaryItem label="Badges" value={count(badges)} muted />
-        <SummaryItem
-          label="Grastas"
-          value={grastaSummary}
-          muted={buildEntries(build, "grastas").length === 0}
-          wide
-        />
-      </dl>
+    <section aria-label={`Build for ${name}`} className="flex flex-col gap-2">
+      <h4 className="m-0 font-sans text-[13.5px] font-semibold text-text">
+        Equipment
+      </h4>
+      {bare ? (
+        <p className="m-0 font-sans text-[14px] text-text-2">
+          Nothing equipped yet.
+        </p>
+      ) : (
+        <dl className="m-0 grid gap-x-4 gap-y-1 font-sans text-[14px] [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
+          <SummaryItem label="Weapon" value={nameOf("weapon")} />
+          <SummaryItem label="Armor" value={nameOf("armor")} />
+          <SummaryItem label="Special" value={nameOf("special")} />
+          <SummaryItem label="Badges" value={count(badges)} muted />
+          <SummaryItem
+            label="Grastas"
+            value={grastaSummary}
+            muted={buildEntries(build, "grastas").length === 0}
+            wide
+          />
+        </dl>
+      )}
+      <Button
+        className="self-start"
+        onClick={() => setOpen(true)}
+        icon={<Sword size={16} aria-hidden="true" />}
+      >
+        Edit equipment
+      </Button>
       {open && (
         <Dialog
           title={`Equipment for ${name}`}

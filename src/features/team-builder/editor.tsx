@@ -56,6 +56,7 @@ import {
   RosterContent,
   RosterDock,
   RosterModal,
+  dockClass,
 } from "./roster";
 import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
@@ -138,6 +139,9 @@ export function TeamEditor({
   saveIssue,
   start,
   onStarted,
+  menu,
+  place,
+  below,
   onRename,
   onDuplicate,
   onShare,
@@ -159,6 +163,12 @@ export function TeamEditor({
   /** A team that was just created opens here at once: a position's picker or a Sidekick. */
   start?: Selection;
   onStarted?: () => void;
+  /** On a phone, the one button that holds this team's actions and the other teams. They would push the seats down. */
+  menu?: ReactNode;
+  /** Where this team is kept and whether a save is on its way, for the phone header. */
+  place?: string;
+  /** Something to offer after the formation rather than above it. */
+  below?: ReactNode;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   /** Present only where Team sharing is enabled. */
@@ -269,13 +279,19 @@ export function TeamEditor({
     if (seatFocusOnly.current) {
       // After a move the destination seat keeps focus; the console only follows the character.
       seatFocusOnly.current = false;
-    } else if (selection && medium && !picker)
-      consoleRef.current?.focus({ preventScroll: true });
-    if (selection && medium)
-      consoleRef.current?.scrollIntoView({ block: "nearest" });
+    } else if (selection && !picker) showConsole();
     // The console takes focus when it opens or moves to another seat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection?.kind, selection?.position, medium]);
+  }, [selection?.kind, selection?.position, wide]);
+  /** Focus goes to the panel beside the formation. The page moves only if the panel starts off the screen. */
+  function showConsole() {
+    const panel = consoleRef.current;
+    if (!panel) return;
+    panel.focus({ preventScroll: true });
+    const { top } = panel.getBoundingClientRect();
+    if (top < 0 || top > window.innerHeight / 2)
+      panel.scrollIntoView({ block: "nearest" });
+  }
 
   // The outcome renders a few frames after the save settles and may disable the control that had focus.
   // Watch for a couple of seconds and give focus back only if it was lost; stop as soon as it goes somewhere on purpose.
@@ -342,8 +358,16 @@ export function TeamEditor({
     }
     const result = await commit(snap.version, edit);
     if (result.status !== "saved") {
+      // A field tells its own outcome, unless the player has gone on to something else and it is out of sight.
+      const left =
+        live.current.selection !== selection || live.current.picker !== picker;
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
+      else if (left)
+        setNotice({
+          tone: "error",
+          message: `Your last change was not saved. ${explainResult(result)}`,
+        });
       return result;
     }
     if (!options.quiet) {
@@ -479,13 +503,10 @@ export function TeamEditor({
     if (picker?.mode !== "replace") setSelection(null);
     if (position !== null) focusLater(seatKey(position));
   }
-  /** From the picker of an empty position to its console, where its intent is written. */
+  /** From the picker of an empty position to its console, where its role is written. */
   function openIntent() {
     setPicker(null);
-    window.requestAnimationFrame(() => {
-      consoleRef.current?.focus({ preventScroll: true });
-      consoleRef.current?.scrollIntoView({ block: "nearest" });
-    });
+    window.requestAnimationFrame(showConsole);
   }
 
   /** Ends a pick made for `from`. The character can have landed elsewhere: another style of someone already playing. */
@@ -501,7 +522,8 @@ export function TeamEditor({
     )
       return;
     setPicker(null);
-    if (!medium) setSelection(null);
+    // The panel beside the formation goes on with the new character; a sheet would cover the seat it landed in.
+    if (!wide) setSelection(null);
     focusLater(seatKey(position));
   }
 
@@ -515,7 +537,7 @@ export function TeamEditor({
       <p>
         {nameOf(position)} is in {positionLabels[position]}. {action} also
         removes its {lostOnReplace(occupant)}.
-        {final && ` Undo cannot bring back the ${final}.`} The position’s intent
+        {final && ` Undo cannot bring back the ${final}.`} The position’s role
         stays.
       </p>
     );
@@ -935,7 +957,8 @@ export function TeamEditor({
         openEquipment={equipmentFor === selection.position}
         onEquipmentOpened={clearEquipmentRequest}
         key={`${selection.position}-${team.slots[selection.position].assignment?.id ?? "empty"}`}
-        bare={!medium}
+        bare={!wide}
+        catalog={catalog}
         position={selection.position}
         team={team}
         form={
@@ -1080,7 +1103,7 @@ export function TeamEditor({
       />
     ) : selection?.kind === "sidekick" ? (
       <SidekickConsole
-        bare={!medium}
+        bare={!wide}
         position={selection.position}
         reference={team.sidekicks[selection.position]}
         writable={writable}
@@ -1198,6 +1221,11 @@ export function TeamEditor({
     </div>
   );
   const covered = Boolean(roster) && !wide;
+  const filled = summary.filledFrontline + summary.filledReserves > 0;
+  // Nothing to sum up or explain before there is a team, unless something was already written about it.
+  const about = filled || Boolean(team.purpose || team.strategyNotes);
+  const docked = wide && Boolean(roster || consoleBody);
+  const beside = docked || (wide && about);
 
   const warnings = issues;
   // Which form sits where: seats are measured and glide only when this changes.
@@ -1239,11 +1267,7 @@ export function TeamEditor({
       onClickCapture={settled}
       className="flex min-w-0 flex-col gap-4"
     >
-      <SeatMotion
-        teamId={team.id}
-        seating={seating}
-        narrowed={picker !== null}
-      />
+      <SeatMotion teamId={team.id} seating={seating} narrowed={beside} />
       <div
         data-save-recovery=""
         role="group"
@@ -1253,73 +1277,89 @@ export function TeamEditor({
       >
         {recovery}
       </div>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-sans text-[13px] font-medium text-gold-ink">
-            {team.purpose ? `${team.purpose} · ` : ""}
-            {status}
-          </p>
-          <h2
-            id="team-title"
-            tabIndex={-1}
-            className="font-serif outline-none text-h1 [overflow-wrap:anywhere] md:text-display"
-          >
-            {team.name}
-          </h2>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!writable}
-            onClick={() => onRename(entry)}
-            icon={<Pencil size={16} aria-hidden="true" />}
-            aria-label={`Rename ${team.name}`}
-          >
-            Rename
-          </Button>
-          <Button
-            disabled={!writable}
-            onClick={() => onDuplicate(entry)}
-            icon={<Copy size={16} aria-hidden="true" />}
-            aria-label={`Duplicate ${team.name}`}
-          >
-            Duplicate
-          </Button>
-          {onShare && (
-            <Button
-              disabled={!writable}
-              onClick={() => onShare(entry)}
-              icon={<Share size={16} aria-hidden="true" />}
-              aria-label={`Share team: ${team.name}`}
-            >
-              Share team
-            </Button>
-          )}
-          <span
-            aria-hidden="true"
-            className="mx-1 hidden w-px self-stretch bg-border sm:block"
-          />
-          <Button
-            variant="tertiary"
-            className="hover:bg-error-tint hover:text-error"
-            disabled={!writable}
-            onClick={() => onDelete(entry)}
-            icon={<Trash2 size={16} aria-hidden="true" />}
-            aria-label={`Delete ${team.name}`}
-          >
-            Delete
-          </Button>
-        </div>
-      </header>
-
       <div
         className={cn(
           "grid min-w-0 gap-4",
-          wide &&
-            roster &&
-            "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
+          beside && "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
+          {menu ? (
+            <header className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2
+                  id="team-title"
+                  tabIndex={-1}
+                  className="outline-none [overflow-wrap:anywhere]"
+                >
+                  {team.name}
+                </h2>
+                <p className="mt-1 font-sans text-[13px] text-text-2">
+                  {status} · {place}
+                </p>
+              </div>
+              {menu}
+            </header>
+          ) : (
+            <header className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-sans text-[13px] font-medium text-gold-ink">
+                  {team.purpose ? `${team.purpose} · ` : ""}
+                  {status}
+                </p>
+                <h2
+                  id="team-title"
+                  tabIndex={-1}
+                  className="font-serif outline-none text-h1 [overflow-wrap:anywhere] md:text-display"
+                >
+                  {team.name}
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={!writable}
+                  onClick={() => onRename(entry)}
+                  icon={<Pencil size={16} aria-hidden="true" />}
+                  aria-label={`Rename ${team.name}`}
+                >
+                  Rename
+                </Button>
+                <Button
+                  disabled={!writable}
+                  onClick={() => onDuplicate(entry)}
+                  icon={<Copy size={16} aria-hidden="true" />}
+                  aria-label={`Duplicate ${team.name}`}
+                >
+                  Duplicate
+                </Button>
+                {onShare && (
+                  <Button
+                    disabled={!writable}
+                    onClick={() => onShare(entry)}
+                    icon={<Share size={16} aria-hidden="true" />}
+                    aria-label={`Share team: ${team.name}`}
+                  >
+                    Share team
+                  </Button>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="mx-1 hidden w-px self-stretch bg-border sm:block"
+                />
+                <Button
+                  variant="tertiary"
+                  className="hover:bg-error-tint hover:text-error"
+                  disabled={!writable}
+                  onClick={() => onDelete(entry)}
+                  icon={<Trash2 size={16} aria-hidden="true" />}
+                  aria-label={`Delete ${team.name}`}
+                >
+                  Delete
+                </Button>
+              </div>
+            </header>
+          )}
+
           <section
             aria-labelledby="formation-title"
             data-el={balance[0]?.[0]}
@@ -1383,21 +1423,13 @@ export function TeamEditor({
             <ElementBalance balance={balance} />
           </section>
 
-          {selection && medium && consoleBody && picker?.mode !== "fill" && (
-            <section
-              ref={consoleRef}
-              tabIndex={-1}
-              aria-label={`${consoleEyebrow} editor`}
-              className="rounded-lg border border-border bg-raised p-4 outline-none [animation:ef-rise_480ms_cubic-bezier(.2,.8,.2,1)_both] motion-reduce:animate-none md:p-5"
-            >
-              {consoleBody}
-            </section>
-          )}
-
           <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
               <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
+                <span className="-ml-1 font-sans text-[13px] text-text-2">
+                  optional
+                </span>
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
                 {reservePositions.map((position) => (
@@ -1408,6 +1440,9 @@ export function TeamEditor({
             <div>
               <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Sidekicks
+                <span className="-ml-1 font-sans text-[13px] text-text-2">
+                  optional
+                </span>
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
                 {(["main", "sub"] as const).map((position) => (
@@ -1434,6 +1469,7 @@ export function TeamEditor({
             </div>
           </div>
 
+          {below}
           {warnings.length > 0 && (
             <InlineNotice tone="warning" title="Worth a look">
               <ul className="m-0 list-disc pl-4">
@@ -1457,16 +1493,156 @@ export function TeamEditor({
         {roster && wide && (
           <RosterDock listing={picker?.mode !== "done"}>{roster}</RosterDock>
         )}
+        {wide && !roster && consoleBody && (
+          <section
+            ref={consoleRef}
+            tabIndex={-1}
+            aria-label={`${consoleEyebrow} editor`}
+            // The screen without the 72px masthead and a 12px margin on each side, as in the picker.
+            className={cn(
+              dockClass,
+              "max-h-[calc(100dvh-96px)] overflow-y-auto border-t-2 border-t-border-deco p-5 outline-none",
+            )}
+          >
+            {consoleBody}
+          </section>
+        )}
+        {/* Beside the formation while nothing else is, under it on smaller screens. It stays mounted behind the picker
+            and the console: a note that could not be saved keeps its text and says why. */}
+        {about && (
+          <div
+            hidden={docked}
+            className={cn(
+              "flex min-w-0 flex-col gap-5",
+              wide &&
+                "rounded-lg border border-t-2 border-border border-t-border-deco bg-surface p-5",
+            )}
+          >
+            {filled && (
+              <TeamSummary team={team} catalog={catalog} source={source} />
+            )}
+            <section
+              aria-labelledby="purpose-title"
+              data-paper={wide ? undefined : ""}
+              className="flex flex-col gap-3"
+            >
+              <h3 id="purpose-title" className="font-serif text-[20px]">
+                Purpose and strategy{" "}
+                <span className="font-sans text-[13px] text-text-2">
+                  optional
+                </span>
+              </h3>
+              <div
+                className={cn(
+                  "grid gap-4",
+                  !wide && "md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]",
+                )}
+              >
+                <div className="flex min-w-0 flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="team-purpose"
+                      className="font-sans text-[13.5px] font-semibold"
+                    >
+                      Purpose
+                    </label>
+                    <select
+                      id="team-purpose"
+                      // Stays focusable while its own save waits for confirmation; a second change is refused with a clear message.
+                      disabled={!writable && !saving}
+                      value={
+                        purposeIsCustom || customPurpose
+                          ? "__custom"
+                          : (team.purpose ?? "")
+                      }
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__custom") {
+                          setCustomPurpose(true);
+                          return;
+                        }
+                        setCustomPurpose(false);
+                        void run(
+                          {
+                            kind: "details",
+                            args: [{ purpose: value || undefined }],
+                          },
+                          {
+                            message: value
+                              ? `Purpose set to ${value}.`
+                              : "Purpose cleared.",
+                          },
+                        );
+                      }}
+                      className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <option value="">No purpose</option>
+                      {presetPurposes.map((purpose) => (
+                        <option key={purpose} value={purpose}>
+                          {purpose}
+                        </option>
+                      ))}
+                      <option value="__custom">Custom…</option>
+                    </select>
+                  </div>
+                  {(purposeIsCustom || customPurpose) && (
+                    <CommitField
+                      label="Custom purpose"
+                      value={team.purpose}
+                      maxLength={120}
+                      disabled={!writable}
+                      begin={begin}
+                      onCommit={(value, snap) =>
+                        run(
+                          {
+                            kind: "details",
+                            args: [{ purpose: value || undefined }],
+                          },
+                          { snap, quiet: true },
+                        )
+                      }
+                    />
+                  )}
+                </div>
+                <CommitField
+                  label="Strategy notes"
+                  hint="Free text for the plan, the question you want answered, or reminders. Saves when you leave the field."
+                  value={team.strategyNotes}
+                  maxLength={4000}
+                  multiline
+                  disabled={!writable}
+                  placeholder="What is this team for, and what would you like feedback on?"
+                  begin={begin}
+                  onCommit={(value, snap) =>
+                    run(
+                      {
+                        kind: "details",
+                        args: [{ strategyNotes: value || undefined }],
+                      },
+                      { snap, quiet: true },
+                    )
+                  }
+                />
+              </div>
+            </section>
+          </div>
+        )}
       </div>
 
-      {selection && !medium && consoleBody && !picker && (
+      {selection && !wide && consoleBody && !picker && (
         <Dialog
           title={consoleTitle}
           eyebrow={consoleEyebrow}
-          placement="bottom"
+          placement={medium ? "sheet" : "bottom"}
           onClose={() => closeConsole()}
         >
-          {consoleBody}
+          {medium ? (
+            <div className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-6 pt-1">
+              {consoleBody}
+            </div>
+          ) : (
+            consoleBody
+          )}
         </Dialog>
       )}
       {roster && !wide && (
@@ -1488,105 +1664,6 @@ export function TeamEditor({
           {pending.body}
         </ChoiceDialog>
       )}
-
-      <TeamSummary team={team} catalog={catalog} source={source} />
-
-      <section
-        aria-labelledby="purpose-title"
-        data-paper=""
-        className="flex flex-col gap-3"
-      >
-        <h3 id="purpose-title" className="font-serif text-[20px]">
-          Purpose and strategy
-        </h3>
-        <div className="grid gap-4 md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="team-purpose"
-                className="font-sans text-[13.5px] font-semibold"
-              >
-                Purpose
-              </label>
-              <select
-                id="team-purpose"
-                // Stays focusable while its own save waits for confirmation; a second change is refused with a clear message.
-                disabled={!writable && !saving}
-                value={
-                  purposeIsCustom || customPurpose
-                    ? "__custom"
-                    : (team.purpose ?? "")
-                }
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === "__custom") {
-                    setCustomPurpose(true);
-                    return;
-                  }
-                  setCustomPurpose(false);
-                  void run(
-                    {
-                      kind: "details",
-                      args: [{ purpose: value || undefined }],
-                    },
-                    {
-                      message: value
-                        ? `Purpose set to ${value}.`
-                        : "Purpose cleared.",
-                    },
-                  );
-                }}
-                className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <option value="">No purpose</option>
-                {presetPurposes.map((purpose) => (
-                  <option key={purpose} value={purpose}>
-                    {purpose}
-                  </option>
-                ))}
-                <option value="__custom">Custom…</option>
-              </select>
-            </div>
-            {(purposeIsCustom || customPurpose) && (
-              <CommitField
-                label="Custom purpose"
-                value={team.purpose}
-                maxLength={120}
-                disabled={!writable}
-                begin={begin}
-                onCommit={(value, snap) =>
-                  run(
-                    {
-                      kind: "details",
-                      args: [{ purpose: value || undefined }],
-                    },
-                    { snap, quiet: true },
-                  )
-                }
-              />
-            )}
-          </div>
-          <CommitField
-            label="Strategy notes"
-            hint="Free text for the plan, the question you want answered, or reminders. Saves when you leave the field."
-            value={team.strategyNotes}
-            maxLength={4000}
-            multiline
-            disabled={!writable}
-            placeholder="What is this team for, and what would you like feedback on?"
-            begin={begin}
-            onCommit={(value, snap) =>
-              run(
-                {
-                  kind: "details",
-                  args: [{ strategyNotes: value || undefined }],
-                },
-                { snap, quiet: true },
-              )
-            }
-          />
-        </div>
-      </section>
     </section>
   );
 }

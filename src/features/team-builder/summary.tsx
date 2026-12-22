@@ -26,8 +26,10 @@ function Stat({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-raised p-3">
-      <dt className="font-sans text-[13px] font-medium text-text-3">{label}</dt>
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 border-t border-border py-2">
+      <dt className="font-sans text-[13px] font-medium leading-[1.55] text-text-2">
+        {label}
+      </dt>
       <dd className="m-0 font-sans text-[14px] text-text [overflow-wrap:anywhere]">
         {children}
       </dd>
@@ -43,7 +45,7 @@ function alignment(
   if (value.knownIdentities === 0) {
     return (
       <>
-        <span className="font-numeric text-[20px]">Unknown</span>
+        Unknown
         <span className="block text-[12.5px] text-text-2">
           No recorded {label} points for these characters
         </span>
@@ -52,7 +54,7 @@ function alignment(
   }
   return (
     <>
-      <span className="font-numeric text-[20px]">{value.subtotal}</span>
+      <span className="font-numeric">{value.subtotal}</span>
       <span className="block text-[12.5px] text-text-2">
         Known subtotal from {value.knownIdentities}{" "}
         {noun(value.knownIdentities, "character")}
@@ -91,7 +93,10 @@ export function TeamSummary({
       <h3 id="summary-title" className="font-serif text-[20px]">
         Composition
       </h3>
-      <dl className="m-0 grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))]">
+      <p className="-mt-2 font-sans text-[14px] text-text-2">
+        Choose anyone to change their style, role or equipment.
+      </p>
+      <dl className="m-0 border-b border-border">
         <Stat label="Positions">
           {summary.filledFrontline} of 4 frontline · {summary.filledReserves} of
           2 reserve

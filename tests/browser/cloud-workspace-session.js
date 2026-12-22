@@ -77,10 +77,12 @@ async (opener) => {
     if (!test) throw Error(reason);
   };
   const rename = async (name) => {
-    await page
+    // The list of teams goes away once the only one is open.
+    const listed = page
       .locator("nav[aria-label=Teams]")
-      .getByRole("button", { name: "Account A fixture", exact: true })
-      .click();
+      .getByRole("button", { name: "Account A fixture", exact: true });
+    await listed.or(button("Rename Account A fixture")).first().waitFor();
+    if (await listed.count()) await listed.click();
     await button("Rename Account A fixture").click();
     await page.getByLabel("Team name").fill(name);
     await button("Save name").click();

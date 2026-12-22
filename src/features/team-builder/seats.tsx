@@ -78,10 +78,10 @@ function seatDescription(props: SeatProps) {
   const base = assignment
     ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.`
     : `${label}: empty. Add a traveller.`;
-  return `${base}${intent ? ` Intent: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
+  return `${base}${intent ? ` Role: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
 }
 
-/** Frontline seat: a crest tile with the numeral, style, name, ownership and the position's intent. */
+/** Frontline seat: a crest tile with the numeral, style, name, ownership and, once it is set, the position's role. */
 export function FrontSeat(props: SeatProps) {
   const { position, team, form, catalog, ownership, selected, onSelect } =
     props;
@@ -192,16 +192,11 @@ export function FrontSeat(props: SeatProps) {
               armorType={form?.armor}
             />
           )}
-          <span
-            className={cn(
-              "mx-auto mt-auto block max-w-full pt-2 text-center font-sans text-[13px] font-medium leading-tight [overflow-wrap:anywhere]",
-              slot.intent
-                ? "rounded-full border border-border-deco bg-surface-2 px-2.5 py-0.5 text-gold-ink"
-                : "text-text-3",
-            )}
-          >
-            {slot.intent || "No intent"}
-          </span>
+          {slot.intent && (
+            <span className="mx-auto mt-auto block max-w-full rounded-full border border-border-deco bg-surface-2 px-2.5 py-0.5 text-center font-sans text-[13px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
+              {slot.intent}
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -254,7 +249,8 @@ export function ReserveSeat(props: SeatProps) {
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-sans text-[13px] font-medium text-text-3">
-            {positionNumerals[position]} · {slot.intent || "No intent"}
+            Reserve {positionNumerals[position]}
+            {slot.intent ? ` · ${slot.intent}` : ""}
           </span>
           <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
             {visibleName(props) ?? "Add a traveller"}
@@ -293,7 +289,7 @@ export function SidekickSeat({
         aria-label={`${sidekickLabels[position]}: ${name ?? "not set"}. ${sidekickStatus(reference)}.`}
         onClick={() => onSelect(position)}
         className={cn(
-          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-[34px] border border-transparent py-1 pl-1 pr-4 text-left transition-[border-color,box-shadow] duration-fast",
+          "flex size-full min-h-[72px] min-w-0 items-center gap-3 rounded-[34px] border border-transparent py-1 pl-1 pr-4 text-left max-[90rem]:gap-2 max-[90rem]:pr-2 transition-[border-color,box-shadow] duration-fast",
           selected
             ? "border-selected-border shadow-[0_0_0_1px_var(--ef-selected-border)]"
             : "hover:bg-secondary/60",
@@ -302,7 +298,7 @@ export function SidekickSeat({
         <span
           aria-hidden="true"
           className={cn(
-            "grid aspect-square size-[60px] shrink-0 self-center place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
+            "grid aspect-square size-11 shrink-0 self-center min-[90rem]:size-[60px] place-items-center rounded-full border-2 border-border-deco bg-raised font-serif text-[24px] text-gold-ink shadow-ef-1",
             !reference && "border-dashed",
           )}
         >

@@ -43,6 +43,9 @@ export const elementOf = (form: Form) =>
 
 export { portraitSource } from "../catalog/portrait.ts";
 
+/** Shortcuts for a position's role. Any other text can be typed. */
+export const roles = ["Main damage", "Support", "Healer", "Tank"] as const;
+
 export const purposes = [
   "Superboss",
   "Farming",

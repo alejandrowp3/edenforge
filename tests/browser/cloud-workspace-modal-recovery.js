@@ -150,6 +150,9 @@ async (opener) => {
       }
       if (["switch", "account", "team"].includes(mode)) {
         await page.getByRole("button", { name: "Finish later" }).click();
+        // On a phone the other teams and the other library are behind one button.
+        if (mode !== "account")
+          await page.getByRole("button", { name: "My teams" }).click();
         if (mode === "switch")
           await page
             .getByRole("button", { name: "Teams on this device" })

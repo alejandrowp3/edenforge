@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
+import { FilterChip } from "../../components/ui/fields";
 import { cn } from "../../lib/cn";
 import { explainResult, type TeamResult } from "./runtime";
 
@@ -29,6 +30,7 @@ export function CommitField<Token>({
   maxLength,
   multiline = false,
   rows = 4,
+  presets,
   disabled = false,
   placeholder,
   begin,
@@ -40,6 +42,8 @@ export function CommitField<Token>({
   maxLength: number;
   multiline?: boolean;
   rows?: number;
+  /** Common answers, one press each. Pressing the current one clears it. */
+  presets?: readonly string[];
   disabled?: boolean;
   placeholder?: string;
   begin: () => Token;
@@ -52,6 +56,7 @@ export function CommitField<Token>({
   const [error, setError] = useState<string | null>(null);
   const token = useRef<{ value: Token } | null>(null);
   const cancelled = useRef(false);
+  const sending = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   useEffect(() => {
@@ -65,7 +70,7 @@ export function CommitField<Token>({
     if (draft === base) setDraft(current);
   }
 
-  async function commit() {
+  async function commit(value = draft) {
     const started = token.current ?? { value: begin() };
     token.current = null;
     if (cancelled.current) {
@@ -73,14 +78,18 @@ export function CommitField<Token>({
       setDraft(current);
       return;
     }
-    const next = draft.trim();
+    const next = value.trim();
+    // Leaving the field while the same text is still being saved is not a second change.
+    if (next === sending.current) return;
     if (next === current) {
       setDraft(current);
       return;
     }
     setSaving(true);
     setJustSaved(false);
+    sending.current = next;
     const result = await onCommit(next, started.value);
+    sending.current = null;
     setSaving(false);
     setError(result.status === "saved" ? null : explainResult(result));
     if (result.status === "saved") setJustSaved(true);
@@ -123,6 +132,29 @@ export function CommitField<Token>({
       >
         {label}
       </label>
+      {presets && (
+        <fieldset
+          disabled={disabled}
+          aria-label="Suggestions"
+          // A press keeps focus in the text field, so half-typed text is replaced instead of being saved first.
+          onMouseDown={(event) => event.preventDefault()}
+          className="m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0 disabled:opacity-60"
+        >
+          {presets.map((preset) => (
+            <FilterChip
+              key={preset}
+              pressed={draft.trim() === preset}
+              onClick={() => {
+                const next = draft.trim() === preset ? "" : preset;
+                setDraft(next);
+                void commit(next);
+              }}
+            >
+              {preset}
+            </FilterChip>
+          ))}
+        </fieldset>
+      )}
       {multiline ? (
         <textarea rows={rows} className={cn(control, "py-2.5")} {...handlers} />
       ) : (

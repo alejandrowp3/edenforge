@@ -44,11 +44,11 @@ async (opener) => {
   await page.waitForTimeout(150)
   ok(await page.evaluate(() => document.activeElement.id) === "seat-2", "focus on seat after Esc")
   ok(await page.getByRole("region", { name: /editor/ }).count() === 0, "console closed")
-  // Intent
+  // Role of a position nobody has yet: advice can be asked for a gap.
   await page.locator("#seat-3").click()
-  await page.getByRole("button", { name: "Set a position intent" }).click()
-  await page.getByLabel(/^Position intent/).fill("Healer wanted")
-  await page.getByLabel(/^Position intent/).press("Enter")
+  await page.getByRole("button", { name: "Set a role for this position" }).click()
+  await page.getByLabel(/^Role in position IV/).fill("Healer wanted")
+  await page.getByLabel(/^Role in position IV/).press("Enter")
   await page.waitForTimeout(250)
   lib = await data()
   ok(lib.teams[0].team.slots[3].intent === "Healer wanted", "intent saved on empty position")
@@ -75,10 +75,10 @@ async (opener) => {
   // Sidekicks
   await page.locator("#sidekick-main").click()
   const sk = page.getByRole("region", { name: /Sidekick editor/ })
-  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
+  await sk.getByRole("button", { name: "Kumos", exact: true }).click()
   await page.getByRole("status").filter({ hasText: "Main Sidekick set to Kumos" }).waitFor()
   await page.locator("#sidekick-sub").click()
-  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
+  await sk.getByRole("button", { name: "Kumos", exact: true }).click()
   const mv = page.getByRole("dialog", { name: /Kumos is already the Main Sidekick/ })
   await mv.waitFor()
   await mv.getByRole("button", { name: "Move to Sub Sidekick" }).click()
@@ -94,7 +94,7 @@ async (opener) => {
   ok(lib.teams[0].team.sidekicks.main.kind === "user-defined", "user-defined stored")
   // Occupied destination: choosing Kumos for Main swaps atomically in one revision
   const revisionBefore = lib.teams[0].revision
-  await sk.getByRole("button", { name: /^Kumos\s*Sidekick/ }).first().click()
+  await sk.getByRole("button", { name: "Kumos", exact: true }).click()
   const swap = page.getByRole("dialog", { name: /Kumos is already the Sub Sidekick/ })
   await swap.waitFor()
   await swap.getByRole("button", { name: "Swap Sidekicks" }).click()

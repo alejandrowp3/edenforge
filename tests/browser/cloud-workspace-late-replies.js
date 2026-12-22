@@ -113,6 +113,8 @@ async (opener) => {
     // Undo from the finished step: its recovery is in the same sheet.
     server.lose = true
     await sheet.getByRole("button", { name: "Undo" }).click()
+    await sheet.getByRole("button", { name: "Retry exact save" }).waitFor()
+    ok(await page.locator("[data-cloud-status] button").count() === 0 && await page.locator("[data-save-recovery] button").count() > 0, "the phone does not tell it once, by the team")
     await sheet.getByRole("button", { name: "Retry exact save" }).click()
     await saved()
     await page.waitForTimeout(300)
