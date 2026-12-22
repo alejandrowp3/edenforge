@@ -117,3 +117,6 @@ next-env.d.ts
 !/docs/images/readme-collection.png
 !/docs/images/readme-team-builder.png
 !/docs/images/readme-team-builder-mobile.png
+
+# Artwork staged into a deployment folder; never committed (rights unverified).
+/public/art/

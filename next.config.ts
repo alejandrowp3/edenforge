@@ -18,6 +18,17 @@ const config: NextConfig = {
   async headers() {
     const csp = requestCspHeader(process.env);
     return [
+      // Published artwork is versioned by its ?v= revision, so a browser can keep it.
+      {
+        source: "/art/:path*",
+        has: [{ type: "query" as const, key: "v" }],
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
       // The administration view is private. Next itself marks its responses private and no-store.
       {
         source: "/admin",
