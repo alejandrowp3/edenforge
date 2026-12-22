@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formSchema, type Form } from "../src/features/catalog/schema.ts";
 import {
+  firstToPlace,
   matchKind,
   searchRoster,
   searchTerms,
@@ -38,6 +39,12 @@ const firella = form("firella", "Firella", {
   weapon: "ax",
 });
 const retainer = form("vares", "Azure Retainer", { elements: ["water"] });
+const moonlight = form("hismena-ac", "Hismena", {
+  alias: "Moonlight Flower",
+  style: "AC",
+  elements: ["water"],
+  lightShadow: "shadow",
+});
 const groups: Group[] = [
   { id: "akane-ac", forms: [akane], head: akane },
   { id: "aldo", forms: [aldo, aldoAs], head: aldo },
@@ -72,6 +79,42 @@ test("a name match comes before forms that only share the element, so Enter pick
   assert.equal(matchKind(firella, ["fire"]), "name");
   assert.equal(matchKind(aldo, ["fire"]), "trait");
   assert.equal(matchKind(akane, ["fire"]), null);
+});
+
+test("a word inside a name comes after what it describes", () => {
+  const found = searchRoster(
+    [{ id: "hismena-ac", forms: [moonlight], head: moonlight }, ...groups],
+    searchTerms("light"),
+    () => true,
+  );
+  assert.equal(found[0].head.lightShadow, "light");
+  assert.equal(found.at(-1)?.id, "hismena-ac");
+  assert.equal(matchKind(moonlight, ["light"]), "inside");
+  assert.equal(matchKind(moonlight, ["moon"]), "name");
+});
+
+test("Enter never moves someone who already plays, so repeating a search fills the next position", () => {
+  const party = (seats: [Form, number][]) => ({
+    byForm: new Map(seats.map(([item, seat]) => [item.id, seat])),
+    byIdentity: new Map(seats.map(([item, seat]) => [item.identityId, seat])),
+  });
+  const swords = searchRoster(groups, searchTerms("sword"), () => true);
+  assert.equal(firstToPlace(swords, party([]), 0)?.id, "aldo");
+  // Aldo plays: neither his form nor his other style is offered to Enter.
+  assert.equal(firstToPlace(swords, party([[aldo, 0]]), 1)?.id, "vares");
+  assert.equal(
+    firstToPlace(
+      swords,
+      party([
+        [aldo, 0],
+        [retainer, 1],
+      ]),
+      2,
+    ),
+    undefined,
+  );
+  // Replacing Aldo offers his other style, never the form that is already there.
+  assert.equal(firstToPlace(swords, party([[aldo, 0]]), 0)?.id, "aldo-as");
 });
 
 test("ownership and filters narrow a group to its matching forms", () => {

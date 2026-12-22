@@ -49,6 +49,7 @@ import {
   type Position,
   type Team,
 } from "./model";
+import { useSettled } from "./double-click";
 import { firstEmptySeat, positionLabels, positionNumerals } from "./picks";
 import {
   elementOf,
@@ -58,7 +59,12 @@ import {
   ownershipText,
 } from "./present";
 import { renditionSource } from "../catalog/portrait";
-import { searchRoster, searchTerms, type Group } from "./roster-search";
+import {
+  firstToPlace,
+  searchRoster,
+  searchTerms,
+  type Group,
+} from "./roster-search";
 import { OwnershipMark } from "./seats";
 
 const pageSize = 36;
@@ -104,7 +110,7 @@ function accepts(form: Form, filters: Filters) {
   );
 }
 
-/** Where the formation stands, in the same words above the list and on the finished step. */
+/** Where the formation stands, above the list. */
 function progress(team: Team, position: Position) {
   const row = position < 4 ? frontlinePositions : reservePositions;
   const set = row.filter((seat) => team.slots[seat].assignment).length;
@@ -126,7 +132,7 @@ function SeatStrip({
   return (
     <ol
       aria-label="Positions"
-      className="m-0 grid list-none grid-cols-6 gap-1.5 p-0"
+      className="m-0 grid list-none grid-cols-6 gap-1.5 p-0 [@media(max-height:480px)]:hidden"
     >
       {positions.map((seat) => {
         const { assignment } = team.slots[seat];
@@ -233,6 +239,7 @@ export function RosterContent({
   const [limit, setLimit] = useState(pageSize);
   const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const deferred = useDeferredValue(search);
 
@@ -249,6 +256,7 @@ export function RosterContent({
   // Typing can start at once with a keyboard. On a touch screen that would raise the on-screen keyboard over the list,
   // so the title takes focus there instead.
   useEffect(() => {
+    root.current?.scrollTo({ top: 0 });
     list.current?.scrollTo({ top: 0 });
     const touch = window.matchMedia("(pointer: coarse)").matches;
     (touch ? title : input).current?.focus({ preventScroll: true });
@@ -293,7 +301,9 @@ export function RosterContent({
     (sum, set) => sum + set.size,
     0,
   );
-  const first = terms.length ? visible[0]?.forms[0] : undefined;
+  const first = terms.length
+    ? firstToPlace(visible, party, position)
+    : undefined;
   const elsewhere =
     visible.length === 0 && scope === "owned"
       ? find(deferred, true).reduce((sum, group) => sum + group.forms.length, 0)
@@ -408,10 +418,16 @@ export function RosterContent({
 
   return (
     <div
-      className="ef-picker @container flex min-h-0 flex-1 flex-col"
+      ref={root}
+      // A short screen has no room for a fixed header over the list, so everything scrolls together there.
+      className={cn(
+        "ef-picker @container flex min-h-0 flex-1 flex-col [@media(max-height:480px)]:block [@media(max-height:480px)]:overflow-y-auto",
+        filtersOpen &&
+          "[@media(max-height:760px)]:block [@media(max-height:760px)]:overflow-y-auto",
+      )}
       onKeyDown={typeAhead}
     >
-      <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 pt-4">
+      <div className="flex flex-col gap-3 border-b border-border px-4 pb-3 pt-4 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:py-2">
         {notice}
         <div className="flex items-start gap-2">
           {!filling && leading}
@@ -498,6 +514,8 @@ export function RosterContent({
               restart();
             }}
             onKeyDown={(event) => {
+              // Enter and Escape belong to the input method while it is composing a word.
+              if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape") {
                 // One step at a time: Escape empties the search, then closes the picker.
                 event.preventDefault();
@@ -509,8 +527,8 @@ export function RosterContent({
               if (event.key !== "Enter") return;
               event.preventDefault();
               // Only a search picks with Enter, and always from what is typed now, not from a list still catching up.
-              if (!search.trim()) return;
-              const match = find(search)[0]?.forms[0];
+              if (!search.trim() || event.repeat) return;
+              const match = firstToPlace(find(search), party, position);
               if (match) choose(match);
             }}
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-sans text-[15px] text-text outline-none placeholder:text-text-3 [&::-webkit-search-cancel-button]:hidden"
@@ -555,7 +573,7 @@ export function RosterContent({
         {filtersOpen && (
           <div
             id="roster-filters"
-            className="-mx-1 flex max-h-[38dvh] flex-col gap-2.5 overflow-y-auto px-1 py-0.5"
+            className="-mx-1 flex max-h-[38dvh] flex-col gap-2.5 overflow-y-auto px-1 py-0.5 [@media(max-height:760px)]:max-h-none"
           >
             <FilterGroup label="Element">
               {elements.map((element) => (
@@ -620,7 +638,13 @@ export function RosterContent({
           </div>
         )}
       </div>
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3">
+      <div
+        ref={list}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3 [@media(max-height:480px)]:overflow-visible [@media(max-height:480px)]:pt-1",
+          filtersOpen && "[@media(max-height:760px)]:overflow-visible",
+        )}
+      >
         <div className="mb-3 flex items-center justify-between gap-3">
           <p
             role="status"
@@ -628,7 +652,10 @@ export function RosterContent({
           >
             {visible.length} character{visible.length === 1 ? "" : "s"} ·{" "}
             {formCount} form{formCount === 1 ? "" : "s"}.
-            {formCount > 0 && " Choose the exact form."}
+            {formCount > 0 &&
+              (terms.length && !first
+                ? " Already in the party: choose a form to move it here."
+                : " Choose the exact form.")}
             {source.status === "unavailable" &&
               " Ownership is unknown because the collection is unavailable here."}
           </p>
@@ -801,6 +828,7 @@ export function RosterComplete({
   onSeat,
   onSidekicks,
   onClose,
+  notice,
 }: {
   catalog: Catalog;
   team: Team;
@@ -808,15 +836,21 @@ export function RosterComplete({
   onSeat: (position: Position) => void;
   onSidekicks: () => void;
   onClose: () => void;
+  /** Recovery controls for an unconfirmed Cloud save, as in the list. */
+  notice?: ReactNode;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const next = firstEmptySeat(team);
   const frontline = next === null || next > 3;
+  const reserves = reservePositions.every(
+    (seat) => team.slots[seat].assignment,
+  );
   const sidekicks = !team.sidekicks.main || !team.sidekicks.sub;
   return (
-    <div className="ef-picker flex min-h-0 flex-1 flex-col">
+    <div className="ef-picker flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="flex flex-col gap-4 px-4 pb-5 pt-5">
+        {notice}
         <div>
           <h2
             ref={title}
@@ -827,7 +861,9 @@ export function RosterComplete({
               ? "All six travellers set"
               : frontline
                 ? "Frontline complete"
-                : "Reserves complete"}
+                : reserves
+                  ? "Reserves complete"
+                  : "The frontline has room"}
           </h2>
           <p className="mt-1 font-sans text-[15px] text-text-2">
             {next === null
@@ -869,13 +905,17 @@ export function RosterComplete({
 /** Desktop roster dock: beside the formation from 1280px, only while positions are being filled. */
 export function RosterDock({
   listing,
+  step,
   children,
 }: {
   /** A list keeps one height, so it neither shrinks with a search nor grows while its portraits are laid out. */
   listing: boolean;
+  /** Changes whenever the picker moves on. */
+  step: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const settled = useSettled(step);
   // The team's header can leave most of the list below the screen: opening the picker brings all of it into view, once.
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest" });
@@ -884,6 +924,8 @@ export function RosterDock({
     <aside
       ref={ref}
       aria-label="Roster"
+      onMouseDownCapture={settled}
+      onClickCapture={settled}
       className={cn(
         "sticky top-3 flex min-w-0 scroll-my-3 flex-col self-start overflow-hidden rounded-lg border border-border bg-surface",
         // The screen without the 72px masthead and a 12px margin on each side.
@@ -898,17 +940,21 @@ export function RosterDock({
 /** Tablet drawer (640–1279px) and full-screen mobile picker (below 640px), both native modal dialogs. */
 export function RosterModal({
   variant,
+  step,
   footer,
   onClose,
   children,
 }: {
   variant: "drawer" | "full";
+  /** Changes whenever the picker moves on. */
+  step: string;
   /** The outcome of the last edit and its Undo. The page's own notice is covered while the sheet is open. */
   footer: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const settled = useSettled(step);
   // Opened before the content's own effects run: showModal() moves focus to the first control, and the picker then
   // puts it where the player starts.
   useLayoutEffect(() => {
@@ -927,6 +973,8 @@ export function RosterModal({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      onMouseDownCapture={settled}
+      onClickCapture={settled}
       className={cn(
         "fixed inset-0 m-0 max-h-none max-w-none overflow-hidden border-0 bg-surface p-0 text-text shadow-ef-3 backdrop:bg-overlay",
         variant === "drawer"
@@ -938,7 +986,12 @@ export function RosterModal({
         {children}
         <div
           role="status"
-          className="flex-none border-t border-border bg-surface px-3 pb-[calc(0.5rem+var(--ef-safe-bottom))] pt-2 empty:hidden"
+          // Always present, so the first message is announced too.
+          className={
+            footer
+              ? "flex-none border-t border-border bg-surface px-3 pb-[calc(0.5rem+var(--ef-safe-bottom))] pt-2 [@media(max-height:480px)]:border-0 [@media(max-height:480px)]:p-0 [@media(max-height:480px)]:pb-[var(--ef-safe-bottom)]"
+              : "sr-only"
+          }
         >
           {footer}
         </div>

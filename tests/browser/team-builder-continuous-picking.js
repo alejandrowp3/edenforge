@@ -26,6 +26,7 @@ async (opener) => {
       heading: (text) => page.getByRole("heading", { level: 2, name: text, exact: true }).waitFor(),
       status: (text) => page.getByRole("status").filter({ hasText: text }).first().waitFor(),
       top: (selector) => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+      settle: () => page.waitForTimeout(450),
       overflow: () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     }
     try {
@@ -35,6 +36,9 @@ async (opener) => {
       ok(await tools.overflow() <= 0, "horizontal overflow " + await tools.overflow())
       ok(errors.length === 0, "console errors: " + errors.join(" | "))
       report.push(name + " ok")
+    } catch (error) {
+      await tools.shot("failed").catch(() => {})
+      throw new Error(name + ": " + error.message)
     } finally { await context.close() }
   }
 
@@ -80,8 +84,11 @@ async (opener) => {
     await shot("04-complete")
     await page.getByRole("button", { name: "Add reserves" }).click()
     await heading("Choose for position V")
-    // Choosing someone who already plays moves them, and leaves their position to fill.
+    // Enter never moves someone who already plays; choosing them in the list does, and leaves their position to fill.
     await pick("aldo")
+    await page.getByText("Already in the party: choose a form to move it here.").waitFor()
+    ok((await seats())[0] === "aldo" && (await seats())[4] === null, "Enter moved Aldo")
+    await page.getByRole("button", { name: /^Place Aldo, Normal Style/ }).click()
     await status("Moved Aldo from Front 1 to Reserve 1.")
     await heading("Choose for position VI")
     await page.getByRole("button", { name: "Undo" }).click()
@@ -155,6 +162,38 @@ async (opener) => {
     ok((await seats())[2] === "aldo", "Aldo in III")
   })
 
+  await run("repeats", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, seats, heading, status, settle }) => {
+    const twice = async (locator, gap) => { await locator.scrollIntoViewIfNeeded(); const b = await locator.boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.click(x, y); await page.waitForTimeout(gap); await page.mouse.click(x, y) }
+    await page.getByRole("button", { name: "Create a team" }).click()
+    await heading("Choose for position I")
+    await settle()
+    // The second click of a double click is not a choice, even when the list has changed under the pointer.
+    await page.keyboard.type("shion")
+    await page.waitForTimeout(150)
+    await twice(page.locator('[data-form-id="shion"]'), 150)
+    await heading("Choose for position II")
+    await page.waitForTimeout(300)
+    ok(JSON.stringify(await seats()) === JSON.stringify(["shion", null, null, null, null, null]), "double click placed " + JSON.stringify(await seats()))
+    // Repeating a search fills the next positions with other characters.
+    for (const numeral of ["III", "IV"]) {
+      await page.keyboard.type("fire katana")
+      await page.keyboard.press("Enter")
+      await heading("Choose for position " + numeral)
+    }
+    const party = await seats()
+    ok(party[0] === "shion" && party[1] && party[2] && party[1] !== party[2], "repeated search placed " + JSON.stringify(party))
+    // A trait comes before a word inside a name: "light" is not Moonlight Flower.
+    await page.keyboard.type("light")
+    await page.keyboard.press("Enter")
+    await heading("Frontline complete")
+    ok(await page.evaluate(async (id) => (await (await fetch("/data/characters.v1.json")).json()).forms.find((f) => f.id === id).lightShadow, (await seats())[3]) === "light", "light placed " + (await seats())[3])
+    await settle()
+    await twice(page.getByRole("button", { name: "New team" }), 150)
+    await page.getByRole("heading", { level: 2, name: "Team 2" }).waitFor()
+    await page.waitForTimeout(500)
+    await heading("Choose for position I")
+  })
+
   await run("sidekick", { viewport: { width: 1280, height: 800 } }, async ({ page }) => {
     await page.getByRole("button", { name: "Choose the Main Sidekick" }).click()
     await page.getByRole("region", { name: /Sidekick editor/ }).waitFor()
@@ -181,7 +220,7 @@ async (opener) => {
     ok(await focus() === "seat-0", "drawer: focus back on the position, got " + await focus())
   })
 
-  await run("phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, async ({ page, ok, shot, focus, seats, heading }) => {
+  await run("phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, async ({ page, ok, shot, focus, seats, heading, settle }) => {
     await shot("01-empty")
     let taps = 1
     await page.getByRole("button", { name: "Create a team" }).tap()
@@ -194,15 +233,15 @@ async (opener) => {
       await picker.getByRole("button", { name: /^Place .*\. (Not recorded as owned|Owned)\.$/ }).nth(taps * 3).tap()
       taps += 1
       await heading("Choose for position " + numeral)
+      // Each tile is scrolled to the same spot, where a tap this fast would be the second half of a double tap.
+      await settle()
     }
-    await page.waitForTimeout(400)
     await shot("03-fourth")
     await picker.getByRole("button", { name: /^Place .*\. (Not recorded as owned|Owned)\.$/ }).nth(taps * 3).tap()
     taps += 1
     await heading("Frontline complete")
     ok((await seats()).slice(0, 4).every(Boolean), "four placed")
     report.push("phone: " + taps + " taps for the front line, creation included")
-    await page.waitForTimeout(400)
     await shot("04-complete")
     await picker.getByRole("button", { name: "Done" }).tap()
     await picker.waitFor({ state: "detached" })
@@ -217,6 +256,21 @@ async (opener) => {
     await picker.getByRole("button", { name: "Done" }).tap()
     await picker.waitFor({ state: "detached" })
     ok(await page.getByRole("dialog").count() === 0, "no sheet behind the picker")
+  })
+
+  // A phone on its side: nothing fixed may cover the list or the filters.
+  await run("landscape", { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }, async ({ page, ok, shot, seats, heading }) => {
+    await page.getByRole("button", { name: "Create a team" }).tap()
+    await heading("Choose for position I")
+    await page.locator("[data-form-id]").first().tap()
+    await heading("Choose for position II")
+    await shot("01-second")
+    await page.getByRole("button", { name: "Filters" }).tap()
+    await page.locator("#roster-filters").getByRole("button", { name: "Fire" }).tap()
+    await page.locator("#roster-filters").getByRole("button", { name: "Clear filters" }).tap()
+    await page.locator("[data-form-id]").nth(6).tap()
+    await heading("Choose for position III")
+    ok((await seats())[1], "chose with the filters open")
   })
   return report.join("\n")
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isRepeat } from "../src/features/team-builder/double-click.ts";
 import { test } from "node:test";
 import { formSchema } from "../src/features/catalog/schema.ts";
 import {
@@ -369,4 +370,19 @@ test("an Undo cannot overwrite a change saved by another tab", async () => {
   const stored = read(second).entry.team;
   assert.equal(stored.slots[0].assignment, null);
   assert.equal(stored.slots[1].intent, "Changed elsewhere");
+});
+
+test("only a second click on the same spot, right after a step, is part of a double click", () => {
+  const step = { x: 300, y: 400, at: 1000 };
+  assert.equal(isRepeat({ x: 300, y: 400, at: 1150 }, step), true);
+  assert.equal(isRepeat({ x: 320, y: 385, at: 1300 }, step), true);
+  // Pressed while a slow page was still drawing the step.
+  assert.equal(isRepeat({ x: 300, y: 400, at: 980 }, step), true);
+  assert.equal(isRepeat({ x: 300, y: 400, at: 1450 }, step), false);
+  assert.equal(isRepeat({ x: 300, y: 520, at: 1150 }, step), false);
+  // Nothing was clicked before, as after choosing with Enter.
+  assert.equal(
+    isRepeat({ x: 300, y: 400, at: 1150 }, { x: NaN, y: NaN, at: 1000 }),
+    false,
+  );
 });

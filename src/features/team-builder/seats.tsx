@@ -77,7 +77,7 @@ function seatDescription(props: SeatProps) {
   const label = positionLabels[position];
   const base = assignment
     ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.`
-    : `${label}: empty. Choose a traveller.`;
+    : `${label}: empty. Add a traveller.`;
   return `${base}${intent ? ` Intent: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
 }
 

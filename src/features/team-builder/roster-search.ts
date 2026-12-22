@@ -28,40 +28,81 @@ const traitWords = (form: Form) =>
     ].join(" "),
   );
 
+const kinds = ["name", "trait", "inside"] as const;
+
 /**
- * How a form answers a search: "name" when every word is in its name, title or identity, "trait" when some words
- * describe it instead (fire, katana, shadow, another style), null when a word matches nothing.
+ * How a form answers a search, by its weakest word: "name" when a word of its name, title or identity starts with it,
+ * "trait" when it describes the form (fire, katana, shadow, another style), "inside" when it is only somewhere in the
+ * name ("light" in Moonlight), null when it matches nothing.
  */
 export function matchKind(
   form: Form,
   terms: readonly string[],
-): "name" | "trait" | null {
+): (typeof kinds)[number] | null {
   const name = nameText(form);
-  const rest = terms.filter((term) => !name.includes(term));
-  if (!rest.length) return "name";
-  const words = traitWords(form);
-  return rest.every((term) => words.some((word) => word.startsWith(term)))
-    ? "trait"
-    : null;
+  const names = name.split(/[^\p{L}\p{N}]+/u);
+  const traits = traitWords(form);
+  let weakest = 0;
+  for (const term of terms) {
+    const starts = (word: string) => word.startsWith(term);
+    const kind =
+      names.some(starts) || name.startsWith(term)
+        ? 0
+        : traits.some(starts)
+          ? 1
+          : name.includes(term)
+            ? 2
+            : null;
+    if (kind === null) return null;
+    weakest = Math.max(weakest, kind);
+  }
+  return kinds[weakest];
 }
 
-/** The groups that answer a search, with only their matching forms. Name matches come first, so Enter picks a name. */
+/**
+ * The groups that answer a search, with only their matching forms. Names come first, so Enter picks a name; a word
+ * found in the middle of a name comes last, so "light" lists Light characters before a Shadow one called Moonlight.
+ */
 export function searchRoster(
   groups: readonly Group[],
   terms: readonly string[],
   accepts: (form: Form) => boolean,
 ): Group[] {
-  const named: Group[] = [];
-  const described: Group[] = [];
+  const ranked: Group[][] = kinds.map(() => []);
   for (const group of groups) {
-    let byName = false;
+    let best: number = kinds.length;
     const forms = group.forms.filter((form) => {
-      if (!accepts(form)) return false;
-      const kind = matchKind(form, terms);
-      byName ||= kind === "name";
+      const kind = accepts(form) ? matchKind(form, terms) : null;
+      if (kind) best = Math.min(best, kinds.indexOf(kind));
       return kind !== null;
     });
-    if (forms.length) (byName ? named : described).push({ ...group, forms });
+    if (forms.length) ranked[best].push({ ...group, forms });
   }
-  return [...named, ...described];
+  return ranked.flat();
+}
+
+/** Where the party's forms and identities already play. */
+export type Party = {
+  byForm: ReadonlyMap<string, number>;
+  byIdentity: ReadonlyMap<string, number>;
+};
+
+/**
+ * The form Enter picks: the first one whose character is not playing yet, or another style of the one being replaced.
+ * Repeating "fire katana" would otherwise move the same character along and empty the position it had, so moving
+ * someone takes choosing them in the list.
+ */
+export function firstToPlace(
+  groups: readonly Group[],
+  party: Party,
+  position: number,
+) {
+  return groups
+    .flatMap((group) => group.forms)
+    .find((form) => {
+      const seat = party.byIdentity.get(form.identityId);
+      return (
+        seat === undefined || (seat === position && !party.byForm.has(form.id))
+      );
+    });
 }

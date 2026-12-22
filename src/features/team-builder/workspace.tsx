@@ -1,5 +1,6 @@
 "use client";
 
+import { useClickMemory } from "./double-click";
 import { EmptyTable } from "./empty-table";
 import {
   useCallback,
@@ -8,6 +9,7 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -153,6 +155,7 @@ function Workspace({
   controls,
   readOnlyMessage,
   saveRecovery,
+  saveIssue,
   sharing = false,
 }: {
   catalog: Catalog;
@@ -163,6 +166,7 @@ function Workspace({
   cloud?: boolean;
   readOnlyMessage?: string;
   saveRecovery?: ReactNode;
+  saveIssue?: string;
   storage?: Pick<GuestState, "issue" | "recovery"> & { canLock: boolean };
   controls?: ReactNode;
 }) {
@@ -214,9 +218,11 @@ function Workspace({
     if (result.status !== "saved") setMessage(explainResult(result));
   }
 
+  useClickMemory();
   /** Creates a team under a provisional name and goes straight to choosing for one of its positions. */
   async function createAt(selection: Selection) {
     if (creating) return;
+    const origin = document.activeElement;
     setCreating(true);
     setMessage(null);
     const result = await backend.create(provisionalTeamName(teams));
@@ -224,13 +230,33 @@ function Workspace({
     if (result.status !== "saved") {
       // The Cloud status strip already explains a Cloud save and holds its recovery.
       if (!cloud) setMessage(explainResult(result));
+      // The button was disabled meanwhile and lost focus. It comes back within a few frames, or stays disabled until
+      // an unconfirmed Cloud save is resolved: then continue at the Cloud status.
+      const lost = () => {
+        const now = document.activeElement;
+        return !now || now === document.body || now.matches(":disabled");
+      };
+      const giveBack = (frames: number) =>
+        window.requestAnimationFrame(() => {
+          if (!lost()) return;
+          if (origin instanceof HTMLElement) origin.focus();
+          if (!lost()) return;
+          if (frames > 0) giveBack(frames - 1);
+          else
+            document.querySelector<HTMLElement>("[data-cloud-status]")?.focus();
+        });
+      giveBack(12);
       return;
     }
     setView("team");
     setViewId(null);
     if (result.createdId) setStart({ teamId: result.createdId, selection });
   }
-  const createTeam = () => void createAt({ kind: "seat", position: 0 });
+  const createTeam = (event?: MouseEvent) => {
+    // The second half of a double click would create another team.
+    if (event && event.detail > 1) return;
+    void createAt({ kind: "seat", position: 0 });
+  };
 
   async function duplicate(target: GuestTeamEntry) {
     if (!library) return;
@@ -445,7 +471,7 @@ function Workspace({
               }
               writable={writable}
               onOpen={(next) => void open(next)}
-              onCreate={createTeam}
+              onCreate={() => createTeam()}
               onDuplicate={(next) => void duplicate(next)}
               onDelete={(next) =>
                 library &&
@@ -465,6 +491,7 @@ function Workspace({
               cloud={cloud}
               readOnlyMessage={readOnlyMessage}
               recovery={saveRecovery}
+              saveIssue={saveIssue}
               catalog={catalog}
               entry={entry}
               library={library}
@@ -690,7 +717,12 @@ function CloudStatus({
     />
   );
   return (
-    <div id={anchorId} tabIndex={-1} className="min-h-[51px] outline-none">
+    <div
+      id={anchorId}
+      data-cloud-status=""
+      tabIndex={-1}
+      className="min-h-[51px] outline-none"
+    >
       {tone && notice ? (
         <InlineNotice tone={tone} actions={actions}>
           {notice}
@@ -795,6 +827,11 @@ function SignedInWorkspace({
           phase: cloud.work?.phase,
         })}
         saveRecovery={<CloudRecovery cloud={cloud} />}
+        saveIssue={
+          ["stale", "rejected", "unverified"].includes(cloud.work?.phase ?? "")
+            ? cloud.work?.message
+            : undefined
+        }
         sharing={sharing}
         controls={
           <>
