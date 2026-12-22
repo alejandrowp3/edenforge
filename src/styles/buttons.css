@@ -62,6 +62,26 @@
 .ef-field:not(.ef-status) {
   border-image: url("/ui/field-frame.svg") 5 / 5px stretch;
 }
+/* Selects draw their own chevron, clear of the frame. */
+select:not([multiple]) {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("/ui/chevron.svg");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+}
+/* A focused field thickens its own notched outline; a rounded ring around it did not follow the corners. The
+   transparent outline still shows in forced-colors mode. */
+:is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
+label.ef-field:focus-within {
+  outline: 2px solid transparent;
+  border-image: url("/ui/field-focus.svg") 5 / 5px stretch;
+}
+.dark :is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
+.dark label.ef-field:focus-within {
+  border-image: url("/ui/field-focus-dark.svg") 5 / 5px stretch;
+}
 /* What is chosen takes the primary button's face, so selection and action read as one set. The letter rail is
    too small for a frame and keeps the colour alone; the status tabs stay underlined. */
 .ef-status .ef-selected::before,

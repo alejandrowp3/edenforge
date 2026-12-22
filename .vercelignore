@@ -90,6 +90,9 @@ next-env.d.ts
 !/public/ui/button-frame.svg
 !/public/ui/button-star.svg
 !/public/ui/field-frame.svg
+!/public/ui/field-focus.svg
+!/public/ui/field-focus-dark.svg
+!/public/ui/chevron.svg
 !/public/ui/button-star-gold.svg
 !/public/brand/app-icon-maskable.svg
 !/public/brand/favicon.svg
