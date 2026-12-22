@@ -31,6 +31,9 @@ export function GameIcon({
   if (!src || failed.has(name)) return <>{fallback}</>;
   // The game art carries its own disc and margin, so it needs more room than a drawn glyph to stay legible.
   const box = Math.round(size * 1.45);
+  // The wing and moon are cut to their edges while the other files keep a margin: match it, and lift the wing,
+  // whose weight sits low.
+  const bare = name.startsWith("alignment-");
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -41,7 +44,13 @@ export function GameIcon({
       height={box}
       decoding="async"
       className={className ? className + " shrink-0" : "shrink-0"}
-      style={{ width: box, height: box, objectFit: "contain" }}
+      style={{
+        width: box,
+        height: box,
+        objectFit: "contain",
+        padding: bare ? box * 0.08 : undefined,
+        translate: name === "alignment-light" ? "0 -4%" : undefined,
+      }}
       onError={() => {
         failed.add(name);
         rerender((n) => n + 1);
