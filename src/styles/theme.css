@@ -43,6 +43,10 @@
   --color-info: var(--ef-info);
   --color-info-tint: var(--ef-info-tint);
   --color-overlay: var(--ef-overlay);
+  --color-party-plate: var(--ef-party-plate);
+  --color-party-name: var(--ef-party-name);
+  --color-party-foot: var(--ef-party-foot);
+  --color-party-foot-text: var(--ef-party-foot-text);
   --color-plate: var(--ef-plate);
   --color-skeleton: var(--ef-skeleton);
   --color-skeleton-sheen: var(--ef-skeleton-sheen);
