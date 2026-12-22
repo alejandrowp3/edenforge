@@ -464,6 +464,7 @@ export function PreviewCard({
                       points={undefined}
                       lightShadow={undefined}
                       weaponType={slot.form?.weapon}
+                      armorType={slot.form?.armor}
                     />
                   </div>
                 ))}
@@ -610,6 +611,7 @@ function FrontTile({
           points={undefined}
           lightShadow={undefined}
           weaponType={slot.form?.weapon}
+          armorType={slot.form?.armor}
         />
         {slot.note && notesOpen && (
           <Reveal>
@@ -676,6 +678,7 @@ function ReserveTile({
         points={undefined}
         lightShadow={undefined}
         weaponType={slot.form?.weapon}
+        armorType={slot.form?.armor}
       />
       {slot.note && notesOpen && (
         <p

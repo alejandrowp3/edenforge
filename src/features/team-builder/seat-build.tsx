@@ -6,7 +6,7 @@ import { equipmentQuery } from "../catalog/equipment-query";
 import { buildEntries, type Build, type EquipmentReference } from "./build";
 import { describe, slotLocked, type Entry } from "./equipment-entries";
 import { Lock, Plus, ShieldHalf } from "lucide-react";
-import { WeaponIcon } from "../../components/icons";
+import { ArmorIcon, WeaponIcon } from "../../components/icons";
 import { GrastaMark } from "./equipment-icons";
 import { cn } from "../../lib/cn";
 
@@ -121,6 +121,7 @@ export function SeatBuild({
   points,
   lightShadow,
   weaponType,
+  armorType,
   variant = "seat",
   plain = false,
   collectionKnown = true,
@@ -135,6 +136,7 @@ export function SeatBuild({
   points: number | undefined;
   lightShadow: "light" | "shadow" | undefined;
   weaponType: string | undefined;
+  armorType: string | undefined;
 }) {
   const lookup = useEquipmentLookup(build);
   const first = (field: "weapon" | "armor") => {
@@ -167,7 +169,13 @@ export function SeatBuild({
         )}
         {armor && (
           <Chip
-            icon={<ShieldHalf size={13} aria-hidden="true" />}
+            icon={
+              <ArmorIcon
+                armor={armorType}
+                size={13}
+                fallback={<ShieldHalf size={13} aria-hidden="true" />}
+              />
+            }
             label={armor}
           />
         )}
@@ -208,7 +216,13 @@ export function SeatBuild({
           )}
           {armor ? (
             <Chip
-              icon={<ShieldHalf size={13} aria-hidden="true" />}
+              icon={
+                <ArmorIcon
+                  armor={armorType}
+                  size={13}
+                  fallback={<ShieldHalf size={13} aria-hidden="true" />}
+                />
+              }
               label={armor}
             />
           ) : (
@@ -259,7 +273,11 @@ export function SeatBuild({
             <WeaponIcon weapon={weaponType} size={13} />
           </GearTile>
           <GearTile filled={!!armor}>
-            <ShieldHalf size={13} aria-hidden="true" />
+            <ArmorIcon
+              armor={armorType}
+              size={13}
+              fallback={<ShieldHalf size={13} aria-hidden="true" />}
+            />
           </GearTile>
         </span>
         <span

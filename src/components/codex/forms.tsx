@@ -7,13 +7,13 @@ import {
 } from "../../features/collection/awakening";
 import { burst, bursts, pointOf, reducedMotion } from "../../lib/fx";
 
-import { Info, Plus, Check, Moon, Sun, SunMoon } from "lucide-react";
+import { Info, Plus, Check, SunMoon } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { styleLabels, type Form } from "../../features/catalog/schema";
 import type { FormProgress } from "../../features/collection/model";
 import {
   ElementIcon,
-  PathIcon,
+  AlignmentIcon,
   SealGlyph,
   StarGlyph,
   WeaponIcon,
@@ -21,7 +21,6 @@ import {
   elementLabels,
   weaponName,
 } from "../icons";
-import { paths } from "../icon-paths";
 import {
   AwakenButton,
   OwnershipButton,
@@ -212,11 +211,7 @@ export function FormCard({
                   title={form.lightShadow === "light" ? "Light" : "Shadow"}
                   className="flex text-text-3"
                 >
-                  <PathIcon
-                    d={form.lightShadow === "light" ? paths.sun : paths.moon}
-                    size={14}
-                    stroke={1.9}
-                  />
+                  <AlignmentIcon alignment={form.lightShadow} size={14} />
                 </span>
               )}
             </div>
@@ -319,15 +314,13 @@ function reflect(event: React.PointerEvent<HTMLElement>) {
 /** Light or Shadow points recorded for the form's identity (shared by NS/AS/ES; an Alter has its own). Rendered only
  *  for a recorded value, so 0 is shown and an absent record shows nothing. */
 function PointsMark({ form, points }: { form: Form; points: number }) {
-  const Icon =
-    form.lightShadow === "shadow"
-      ? Moon
-      : form.lightShadow === "light"
-        ? Sun
-        : SunMoon;
   return (
     <span className="ef-points" data-alignment={form.lightShadow ?? "unknown"}>
-      <Icon size={12} aria-hidden />
+      {form.lightShadow ? (
+        <AlignmentIcon alignment={form.lightShadow} size={12} />
+      ) : (
+        <SunMoon size={12} aria-hidden />
+      )}
       {points}
     </span>
   );
