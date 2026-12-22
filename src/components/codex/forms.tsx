@@ -159,12 +159,13 @@ export function FormCard({
       className={cn(
         "@container min-w-0 rounded-md border p-2.5 transition-[background-color,border-color] duration-fast",
         withArt
-          ? // Frosted rows over the card's character art: the colour passes through, the text stays readable.
+          ? // Frosted rows over the card's character art: a lifted surface for what you own, a flat one for the
+            // rest. The buttons say "owned"; the row does not repeat it in colour.
             owned
-            ? "border-owned/30 bg-owned-tint/55"
+            ? "border-border bg-raised/60 shadow-ef-1"
             : "border-border/50 bg-surface/55"
           : owned
-            ? "border-owned bg-owned-tint"
+            ? "border-border bg-raised shadow-ef-1"
             : "border-border bg-surface",
       )}
     >

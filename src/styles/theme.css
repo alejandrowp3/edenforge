@@ -88,6 +88,7 @@
   --radius-lg: var(--ef-r-lg);
   --radius-xl: var(--ef-r-xl);
   --radius-full: var(--ef-r-full);
+  --shadow-ef-card: var(--ef-shadow-card);
   --shadow-ef-1: var(--ef-shadow-1);
   --shadow-ef-2: var(--ef-shadow-2);
   --shadow-ef-3: var(--ef-shadow-3);

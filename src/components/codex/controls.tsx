@@ -227,12 +227,12 @@ export function OwnershipButton({
       className={cn(
         "flex h-11 min-w-0 flex-1 items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         owned
-          ? // Quiet tint in light mode so 200+ owned rows rest the eye; the solid fill stays for dark mode.
-            "border-owned/45 bg-owned-soft text-owned-ink dark:border-owned dark:bg-owned dark:text-on-owned"
+          ? // A recorded fact, not a call to action: a tint and a filled seal, so 200+ owned rows rest the eye.
+            "border-owned/70 bg-surface bg-[linear-gradient(var(--ef-owned-tint),var(--ef-owned-tint))] text-owned-ink"
           : "border-dashed border-border-control bg-surface text-text",
       )}
     >
-      <SealPop presses={presses} owned={owned} size={16} tone="current" />
+      <SealPop presses={presses} owned={owned} size={18} />
       {owned ? "Owned" : "Not owned"}
     </button>
   );
@@ -266,7 +266,7 @@ export function AwakenButton({
       className={cn(
         "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         awakened && !unverified
-          ? "border-sa bg-sa text-on-sa"
+          ? "border-sa bg-surface bg-[linear-gradient(var(--ef-sa-tint),var(--ef-sa-tint))] text-sa-ink"
           : cn(
               "bg-surface",
               unknown || unverified

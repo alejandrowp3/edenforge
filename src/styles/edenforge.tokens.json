@@ -411,6 +411,10 @@
     }
   },
   "shadow": {
+    "shadow-card": {
+      "light": "0 1px 2px rgba(31,48,71,0.10), 0 10px 24px -8px rgba(31,48,71,0.18)",
+      "dark": "inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 4px rgba(2,7,14,0.45), 0 14px 28px -10px rgba(2,7,14,0.75)"
+    },
     "shadow-1": {
       "light": "0 1px 0 rgba(140,118,74,0.18)",
       "dark": "0 1px 0 rgba(0,0,0,0.28)"
