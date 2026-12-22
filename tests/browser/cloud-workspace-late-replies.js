@@ -13,7 +13,7 @@ async (opener) => {
   const entry = (n, name, forms) => ({ revision: 1, team: { version: 1, id: uuid(2, n), name, slots: slots(forms), sidekicks: { main: null, sub: null } } })
   async function run(name, forms, flow, viewport = { width: 1440, height: 900 }) {
     const context = await browser.newContext({ viewport })
-    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, edits: [], seen: new Map(), next: 100 }
+    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, refuse: false, edits: [], seen: new Map(), next: 100 }
     await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
     const apply = (operation) => {
       if (operation.kind === "create") {
@@ -32,6 +32,11 @@ async (opener) => {
     await context.route("**/api/teams", async (route) => {
       if (route.request().method() === "GET") return route.fulfill({ json: { generation: uuid(1, 1), teams: server.teams } })
       const command = route.request().postDataJSON()
+      if (server.refuse) {
+        server.refuse = false
+        await new Promise((done) => setTimeout(done, 300))
+        return route.fulfill({ status: 422, json: { error: "invalid" } })
+      }
       if (!server.seen.has(command.commandId)) server.seen.set(command.commandId, apply(command.operation))
       const lost = server.lose
       server.lose = false
@@ -123,7 +128,7 @@ async (opener) => {
   }, { width: 390, height: 844 })
 
   for (const [name, viewport] of [["equipment", { width: 1440, height: 900 }], ["equipment on a phone", { width: 390, height: 844 }]])
-    await run(name, ["aldo"], async ({ page, server, ok }) => {
+    await run(name, ["aldo"], async ({ page, server, ok, focus }) => {
       const seat = () => server.teams[0].team.slots[0].assignment
       Object.assign(seat(), { notes: "Opens the fight", build: { weapon: { kind: "user-defined", name: "Test Blade" } } })
       await page.reload()
@@ -151,7 +156,14 @@ async (opener) => {
       await remove.click()
       await page.getByText("Removed Aldo from Front 1.").waitFor()
       ok(await ask.count() === 0, "asked with nothing to lose")
-      await page.getByRole("button", { name: "Undo" }).click()
+      // Refused, and so not saved: the same Undo is still there, with the focus, and works.
+      server.refuse = true
+      // Remove gives focus back a moment after its message; nobody presses Undo within it.
+      await page.waitForTimeout(400)
+      await page.getByRole("button", { name: "Undo" }).press("Enter")
+      await page.waitForTimeout(900)
+      ok(seat() === null && await focus() === "team-undo", "after a refused Undo, focus is on " + await focus())
+      await page.getByRole("button", { name: "Undo" }).press("Enter")
       await page.getByText("Undone.", { exact: true }).waitFor()
       ok(seat().notes === "Opens the fight", "the note was lost")
     }, viewport)

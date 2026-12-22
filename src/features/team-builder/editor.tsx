@@ -90,6 +90,7 @@ type Pending = {
 };
 
 const seatKey = (position: Position) => `seat-${position}`;
+const undoId = "team-undo";
 
 /** Undo leaves with its message. If focus went with it, continue in the open picker, or at the given seat. */
 function returnFocus(seat: string) {
@@ -236,7 +237,7 @@ export function TeamEditor({
     if (writable && notice?.tone === "error")
       setNotice(
         saveIssue && saveIssue !== held.issue
-          ? { tone: "error", message: saveIssue }
+          ? { tone: "error", message: saveIssue, undo: notice.undo }
           : null,
       );
   }
@@ -297,15 +298,16 @@ export function TeamEditor({
   // Watch for a couple of seconds and give focus back only if it was lost; stop as soon as it goes somewhere on purpose.
   function restoreFocus(origin: HTMLElement, attempt = 0) {
     requestAnimationFrame(() => {
-      if (!origin.isConnected) return;
+      // Undo leaves while the save is pending and comes back if nothing was saved: wait for it by id.
+      const target = origin.isConnected
+        ? origin
+        : document.getElementById(origin.id);
+      if (!target && origin.id !== undoId) return;
       const now = document.activeElement;
       const lost = !now || now === document.body || now.matches(":disabled");
       if (!lost && now !== origin) return;
-      if (lost) {
-        // The editor can re-render from the refreshed library, so look the target up again by id.
-        const target = origin;
-        if (target && !target.matches(":disabled"))
-          target.focus({ preventScroll: true });
+      if (lost && target) {
+        if (!target.matches(":disabled")) target.focus({ preventScroll: true });
         // Editing stays off until an unconfirmed save is resolved: land on its recovery controls.
         else
           (
@@ -427,6 +429,8 @@ export function TeamEditor({
               result.status === "stale"
                 ? "Undo is no longer available because this team changed since."
                 : explainResult(result),
+            // Nothing was saved, so the same Undo still fits this team: the player can press it again.
+            undo: result.status === "stale" ? undefined : pendingUndo,
           },
     );
   }
@@ -1200,8 +1204,9 @@ export function TeamEditor({
           </span>
         )}
       </span>
-      {notice.tone === "success" && undoValid && (
+      {undoValid && (
         <Button
+          id={undoId}
           variant="tertiary"
           className="px-3"
           onClick={() => void undo()}

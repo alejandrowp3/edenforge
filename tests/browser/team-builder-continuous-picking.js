@@ -222,7 +222,7 @@ async (opener) => {
     await heading("Choose for position II")
   })
 
-  await run("equipment", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, heading, status, settle }) => {
+  await run("equipment", { viewport: { width: 1440, height: 900 } }, async ({ page, ok, shot, focus, heading, status, settle }) => {
     // Everything stored for position I except the assignment ID, whatever the key order.
     const first = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots[0].assignment, (key, value) => key === "id" ? undefined : value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : value))
     await page.getByRole("button", { name: "Create a team" }).click()
@@ -260,6 +260,22 @@ async (opener) => {
     await page.getByRole("button", { name: "Undo" }).click()
     await status("Undone.")
     ok(await first() === original, "Undo after Replace left " + await first())
+    // An Undo that could not be saved stays, and works once the browser can save again.
+    if (!(await page.getByRole("button", { name: "Remove", exact: true }).count())) await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Remove", exact: true }).click()
+    await status("Removed Aldo from Front 1.")
+    await page.evaluate(() => {
+      const save = Storage.prototype.setItem
+      Storage.prototype.setItem = function () { Storage.prototype.setItem = save; throw new DOMException("full", "QuotaExceededError") }
+    })
+    await page.getByRole("button", { name: "Undo" }).press("Enter")
+    await status("Browser storage could not save the change.")
+    await page.waitForTimeout(200)
+    ok(await focus() === "team-undo", "focus left Undo for " + await focus())
+    ok(!(await first()).includes("Test"), "a failed Undo changed the team")
+    await page.getByRole("button", { name: "Undo" }).press("Enter")
+    await status("Undone.")
+    ok(await first() === original, "the second Undo left " + await first())
     await page.reload()
     ok(await first() === original, "not saved")
     await page.locator("#seat-0").waitFor()
