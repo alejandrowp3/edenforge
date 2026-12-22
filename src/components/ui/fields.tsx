@@ -182,11 +182,10 @@ export function SegmentedControl<T extends string>({
     const index = options.findIndex((option) => option.value === value);
     const next = options[(index + step + options.length) % options.length];
     onChange(next.value);
-    window.requestAnimationFrame(() =>
-      group.current
-        ?.querySelector<HTMLElement>(`[data-value="${next.value}"]`)
-        ?.focus(),
-    );
+    // At once: a frame later it could take focus back from wherever the player has gone since.
+    group.current
+      ?.querySelector<HTMLElement>(`[data-value="${next.value}"]`)
+      ?.focus();
   }
   return (
     <div
