@@ -31,7 +31,6 @@ import {
   Satellites,
   type PortraitSource,
 } from "./orbit";
-import { nightSky } from "./night-sky";
 import {
   type EditorCloud,
   Meter,
@@ -207,7 +206,6 @@ export function CharacterDetail({
             } as CSSProperties
           }
         >
-          {nightSky}
           {sky}
           <div className="bar">
             <button className="link" aria-label={backLabel} onClick={onBack}>
