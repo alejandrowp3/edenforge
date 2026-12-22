@@ -6,7 +6,7 @@ import { equipmentQuery } from "../catalog/equipment-query";
 import { buildEntries, type Build, type EquipmentReference } from "./build";
 import { describe, slotLocked, type Entry } from "./equipment-entries";
 import { Lock, Plus, ShieldHalf } from "lucide-react";
-import { ArmorIcon, WeaponIcon } from "../../components/icons";
+import { AlignmentIcon, ArmorIcon, WeaponIcon } from "../../components/icons";
 import { GrastaMark } from "./equipment-icons";
 import { cn } from "../../lib/cn";
 
@@ -200,7 +200,8 @@ export function SeatBuild({
       className="mt-1.5 flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg pt-1 font-sans transition-colors hover:bg-surface-2/60"
     >
       {pointsText && (
-        <span className="mx-auto rounded-full border border-border-control bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-text">
+        <span className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-border-control bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-text">
+          {lightShadow && <AlignmentIcon alignment={lightShadow} size={12} />}
           {pointsText}
         </span>
       )}

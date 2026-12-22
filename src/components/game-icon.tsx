@@ -1,25 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { artworkUrl } from "../features/catalog/artwork-url";
 
 /** Icons that failed once stay on the drawn fallback for the rest of the session. */
 const failed = new Set<string>();
 
 /**
- * In-game icon (element, weapon, accessory) from the public artwork store, with the drawn glyph as fallback.
+ * In-game icon (element, weapon, accessory) from the published artwork, with the drawn glyph as fallback.
  * Off unless NEXT_PUBLIC_GAME_ICONS is "true", so no request goes out before the files are published.
  */
 export function gameIconSource(name: string): string | null {
   if (process.env.NEXT_PUBLIC_GAME_ICONS !== "true") return null;
-  try {
-    const base = new URL(process.env.NEXT_PUBLIC_ARTWORK_BASE_URL ?? "");
-    if (base.protocol !== "https:" && base.hostname !== "localhost")
-      return null;
-    if (!base.pathname.endsWith("/")) base.pathname += "/";
-    return new URL("icons/" + name + ".png?v=1", base).href;
-  } catch {
-    return null;
-  }
+  return artworkUrl("icons/" + name + ".png?v=1", { allowLocalhost: true });
 }
 
 export function GameIcon({
@@ -37,7 +30,7 @@ export function GameIcon({
   const src = gameIconSource(name);
   if (!src || failed.has(name)) return <>{fallback}</>;
   // The game art carries its own disc and margin, so it needs more room than a drawn glyph to stay legible.
-  const box = Math.round(size * 1.3);
+  const box = Math.round(size * 1.45);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img

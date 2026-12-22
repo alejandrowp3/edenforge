@@ -1,3 +1,4 @@
+import { artworkUrl } from "../src/features/catalog/artwork-url.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { portraitSource } from "../src/features/catalog/portrait.ts";
@@ -84,6 +85,28 @@ test("all artwork variants resolve from one provider-neutral asset key", () => {
         portraitSource(form, { ...catalog, scope: "local" }, variant),
         `/local-catalog/portraits/sample${suffix}.webp?v=v1`,
       );
+    }
+  } finally {
+    if (before === undefined) delete process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;
+    else process.env.NEXT_PUBLIC_ARTWORK_BASE_URL = before;
+  }
+});
+
+test("artwork can ship with the site under a path of its own", () => {
+  const before = process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;
+  try {
+    process.env.NEXT_PUBLIC_ARTWORK_BASE_URL = "/art/";
+    assert.equal(artworkUrl("sample.webp?v=v1"), "/art/sample.webp?v=v1");
+    process.env.NEXT_PUBLIC_ARTWORK_BASE_URL = "/art";
+    assert.equal(artworkUrl("sample.webp"), "/art/sample.webp");
+    for (const bad of [
+      "//other.example/",
+      "/\\other.example/",
+      "art/",
+      "/art/?a",
+    ]) {
+      process.env.NEXT_PUBLIC_ARTWORK_BASE_URL = bad;
+      assert.equal(artworkUrl("sample.webp"), null, bad);
     }
   } finally {
     if (before === undefined) delete process.env.NEXT_PUBLIC_ARTWORK_BASE_URL;

@@ -1,3 +1,4 @@
+import { artworkUrl } from "./artwork-url.ts";
 import type { Catalog, Form } from "./schema";
 
 /** A catalog key stays independent of the public asset provider and can be disabled. */
@@ -25,24 +26,9 @@ export function portraitSource(
     );
   if (!form.portrait.assetKey)
     return "/portraits/" + form.id + suffix + ".webp?v=" + catalog.version;
-  try {
-    const base = new URL(process.env.NEXT_PUBLIC_ARTWORK_BASE_URL ?? "");
-    if (
-      base.protocol !== "https:" ||
-      base.username ||
-      base.password ||
-      base.search ||
-      base.hash
-    )
-      return null;
-    if (!base.pathname.endsWith("/")) base.pathname += "/";
-    return new URL(
-      form.portrait.assetKey + suffix + ".webp?v=" + form.portrait.revision,
-      base,
-    ).href;
-  } catch {
-    return null;
-  }
+  return artworkUrl(
+    form.portrait.assetKey + suffix + ".webp?v=" + form.portrait.revision,
+  );
 }
 
 /**

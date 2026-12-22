@@ -1,18 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
-import {
-  Check,
-  LockKeyhole,
-  Minus,
-  Moon,
-  Pencil,
-  Plus,
-  Star,
-  Sun,
-} from "lucide-react";
+import { Check, LockKeyhole, Minus, Pencil, Plus, Star } from "lucide-react";
 import { InlineNotice } from "../../components/ui/feedback";
 import { Dialog } from "../../components/dialog";
 import { Button, IconButton } from "../../components/ui/button";
-import { StarGlyph, titleCase } from "../../components/icons";
+import { AlignmentIcon, StarGlyph, titleCase } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
 import type { SharePrivacy } from "./hosted-share";
@@ -48,7 +39,6 @@ export function Meter({
   const label = pointLabel(form);
   const missing = absence(visibility, "points");
   const hidden = value === undefined && missing !== "Unrecorded";
-  const Icon = form.lightShadow === "shadow" ? Moon : Sun;
   const content = (
     <>
       <span className="digits">
@@ -62,7 +52,10 @@ export function Meter({
       </span>
       <span>
         <small>
-          <Icon size={21} />
+          <AlignmentIcon
+            alignment={form.lightShadow === "shadow" ? "shadow" : "light"}
+            size={21}
+          />
           {label}
         </small>
         <em>

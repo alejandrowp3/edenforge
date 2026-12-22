@@ -8,6 +8,7 @@ import type { Form } from "../../features/catalog/schema";
 import type { Identity } from "../../features/collection/identities";
 import type { FormProgress } from "../../features/collection/model";
 import {
+  AlignmentIcon,
   ElementIcon,
   WeaponIcon,
   elementKey,
@@ -227,7 +228,8 @@ export const CharacterRecord = memo(
                     ·
                   </span>
                 )}
-                <span className="text-gold-ink">
+                <span className="inline-flex items-center gap-1.5 text-gold-ink">
+                  <AlignmentIcon alignment={lightShadow} size={14} />
                   {titleCase(lightShadow)} {points}
                 </span>
               </>

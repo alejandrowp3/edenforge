@@ -495,7 +495,11 @@ test("one policy for every document (P10-A); /s, /t, /r and /admin keep exactly 
   assert.deepEqual(documents, [
     `Content-Security-Policy-Report-Only: ${requestCsp({})}`,
   ]);
-  assert.equal(rules.length, 5, "no other rule exists");
+  // The only other rule caches versioned artwork.
+  assert.deepEqual(bySource.get("/art/:path*"), [
+    "Cache-Control: public, max-age=31536000, immutable",
+  ]);
+  assert.equal(rules.length, 6, "no other rule exists");
   // The document rule covers every page and no API route or build file.
   const matcher = new RegExp(
     "^/" + documentCspSource.slice("/:path".length) + "$",
