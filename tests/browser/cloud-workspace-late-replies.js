@@ -1,0 +1,131 @@
+// Slow, lost and late Cloud replies while the player keeps going. Synthetic session and Teams replies only.
+// Needs accounts configured with placeholder values and EDENFORGE_CLOUD_TEAMS_DEVELOPMENT=1. Usage:
+// playwright-cli -s=<session> open http://localhost:<port>/teams, then
+// playwright-cli -s=<session> run-code --filename=tests/browser/cloud-workspace-late-replies.js
+async (opener) => {
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const browser = opener.context().browser()
+  const report = []
+  const uuid = (group, n) => group + "0000000-0000-4000-8000-" + String(n).padStart(12, "0")
+  const slots = (forms) => Array.from({ length: 6 }, (_, i) => ({ assignment: forms[i] ? { id: uuid(3, i + 1), formId: forms[i] } : null }))
+  const entry = (n, name, forms) => ({ revision: 1, team: { version: 1, id: uuid(2, n), name, slots: slots(forms), sidekicks: { main: null, sub: null } } })
+  async function run(name, forms, flow, viewport = { width: 1440, height: 900 }) {
+    const context = await browser.newContext({ viewport })
+    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, seen: new Map(), next: 100 }
+    await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
+    const apply = (operation) => {
+      if (operation.kind === "create") {
+        const made = entry(++server.next, operation.name, [])
+        server.teams.unshift(made)
+        return { teamId: made.team.id, revision: 1 }
+      }
+      const found = server.teams.find((item) => item.team.id === operation.teamId)
+      const edit = operation.edit, all = found.team.slots
+      if (edit.kind === "assign") all[edit.position].assignment = { id: uuid(3, ++server.next), formId: edit.formId }
+      else if (edit.kind === "remove") all[edit.position].assignment = null
+      else throw new Error("Unexpected edit " + edit.kind)
+      return { teamId: found.team.id, revision: ++found.revision }
+    }
+    await context.route("**/api/teams", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { generation: uuid(1, 1), teams: server.teams } })
+      const command = route.request().postDataJSON()
+      if (!server.seen.has(command.commandId)) server.seen.set(command.commandId, apply(command.operation))
+      const lost = server.lose
+      server.lose = false
+      await new Promise((done) => setTimeout(done, server.delay))
+      if (lost) return route.abort("failed").catch(() => {})
+      return route.fulfill({ json: { generation: uuid(1, 1), commandId: command.commandId, teams: [server.seen.get(command.commandId)] } }).catch(() => {})
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    const ok = (c, m) => { if (!c) throw new Error("FAIL " + m) }
+    const tools = {
+      page, server, ok,
+      heading: (text) => page.getByRole("heading", { level: 2, name: text, exact: true }).waitFor(),
+      pick: async (words) => { await page.keyboard.type(words); await page.keyboard.press("Enter") },
+      focus: () => page.evaluate(() => document.activeElement.id || document.activeElement.getAttribute("aria-label") || document.activeElement.tagName),
+      saved: () => page.getByText("Saved to Cloud.", { exact: true }).first().waitFor(),
+    }
+    try {
+      await page.goto(origin + "/teams")
+      if (forms) {
+        await page.getByRole("button", { name: "Alpha", exact: true }).click()
+        await page.locator("#team-title").waitFor()
+      } else await page.getByRole("heading", { name: "Start your first team" }).waitFor()
+      await flow(tools)
+      report.push(name + " ok")
+    } catch (error) {
+      throw new Error(name + ": " + error.message)
+    } finally { await context.close() }
+  }
+
+  await run("slow replace leaves the next picker alone", ["aldo", "shion"], async ({ page, server, ok, heading, pick, focus }) => {
+    server.delay = 900
+    await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Replace", exact: true }).click()
+    await page.getByText("Replacing Aldo, Normal Style").waitFor()
+    await pick("akane")
+    await page.locator("#seat-2").click()
+    await heading("Choose for position III")
+    await page.keyboard.type("anabel")
+    await page.getByText("Replaced Aldo in Front 1 with Akane.").waitFor()
+    await page.waitForTimeout(300)
+    await heading("Choose for position III")
+    ok(await page.locator("#roster-search").inputValue() === "anabel" && await focus() === "roster-search", "the search was lost")
+  })
+
+  await run("slow undo", [null, "shion"], async ({ page, server, ok, heading, pick, focus }) => {
+    const undo = page.getByRole("button", { name: "Undo" })
+    await page.locator("#seat-0").click()
+    await heading("Choose for position I")
+    await pick("aldo")
+    await heading("Choose for position III")
+    server.delay = 900
+    await undo.click()
+    await page.getByText("Saving to Cloud… Waiting for confirmation.").waitFor()
+    // It goes back to the position it emptied, ready to choose again.
+    await heading("Choose for position I")
+    await page.waitForTimeout(150)
+    ok(await focus() === "roster-search", "undo left focus on " + await focus())
+    server.delay = 0
+    await pick("aldo")
+    await heading("Choose for position III")
+    server.delay = 900
+    // Not when the player has opened another position meanwhile.
+    await undo.click()
+    await page.locator("#seat-4").click()
+    await page.getByText("Undone.").waitFor()
+    await page.waitForTimeout(300)
+    await heading("Choose for position V")
+    ok(server.teams[0].team.slots[0].assignment === null, "undo was not saved")
+  })
+
+  await run("lost reply on a phone", ["aldo", "shion", "akane"], async ({ page, server, ok, heading, saved }) => {
+    const sheet = page.getByRole("dialog", { name: "Roster" })
+    await page.locator("#seat-3").click()
+    await heading("Choose for position IV")
+    await page.locator("#roster-search").fill("anabel")
+    await page.keyboard.press("Enter")
+    await heading("Frontline complete")
+    // Undo from the finished step: its recovery is in the same sheet.
+    server.lose = true
+    await sheet.getByRole("button", { name: "Undo" }).click()
+    await sheet.getByRole("button", { name: "Retry exact save" }).click()
+    await saved()
+    await page.waitForTimeout(300)
+    ok(await sheet.getByText("Save outcome unknown", { exact: false }).count() === 0, "the notice outlived the retry")
+    ok(server.teams[0].team.slots[3].assignment === null && server.teams[0].revision === 3, "the retry was applied twice")
+  }, { width: 390, height: 844 })
+
+  await run("lost creation", null, async ({ page, server, ok }) => {
+    server.lose = true
+    await page.getByRole("button", { name: "Choose a traveller for position III" }).focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("button", { name: "Retry exact save" }).first().waitFor()
+    await page.waitForTimeout(400)
+    ok(await page.evaluate(() => document.activeElement.hasAttribute("data-cloud-status")), "focus was lost")
+  })
+  return report.join("\n")
+}

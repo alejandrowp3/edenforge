@@ -28,10 +28,10 @@ const traitWords = (form: Form) =>
     ].join(" "),
   );
 
-const kinds = ["name", "trait", "inside"] as const;
+const kinds = ["exact", "name", "trait", "inside"] as const;
 
 /**
- * How a form answers a search, by its weakest word: "name" when a word of its name, title or identity starts with it,
+ * How a form answers a search: "exact" when the search is its whole name or title. Otherwise by the weakest word: "name" when a word of its name, title or identity starts with it,
  * "trait" when it describes the form (fire, katana, shadow, another style), "inside" when it is only somewhere in the
  * name ("light" in Moonlight), null when it matches nothing.
  */
@@ -39,19 +39,22 @@ export function matchKind(
   form: Form,
   terms: readonly string[],
 ): (typeof kinds)[number] | null {
+  const whole = terms.join(" ");
+  if ([form.name, form.alias].some((name) => name && fold(name) === whole))
+    return "exact";
   const name = nameText(form);
   const names = name.split(/[^\p{L}\p{N}]+/u);
   const traits = traitWords(form);
-  let weakest = 0;
+  let weakest = 1;
   for (const term of terms) {
     const starts = (word: string) => word.startsWith(term);
     const kind =
       names.some(starts) || name.startsWith(term)
-        ? 0
+        ? 1
         : traits.some(starts)
-          ? 1
+          ? 2
           : name.includes(term)
-            ? 2
+            ? 3
             : null;
     if (kind === null) return null;
     weakest = Math.max(weakest, kind);
@@ -90,15 +93,26 @@ export type Party = {
 /**
  * The form Enter picks: the first one whose character is not playing yet, or another style of the one being replaced.
  * Repeating "fire katana" would otherwise move the same character along and empty the position it had, so moving
- * someone takes choosing them in the list.
+ * someone takes choosing them in the list. A search that names someone who plays picks nobody else: "kid" is not Lokido.
  */
 export function firstToPlace(
   groups: readonly Group[],
+  terms: readonly string[],
   party: Party,
   position: number,
 ) {
-  return groups
+  const found = groups
     .flatMap((group) => group.forms)
+    .map((form) => ({ form, kind: matchKind(form, terms) }));
+  const has = (kind: (typeof kinds)[number]) =>
+    found.some((item) => item.kind === kind);
+  const named = has("exact");
+  const described = has("name") || has("trait");
+  return found
+    .filter(({ kind }) =>
+      named ? kind === "exact" : !described || kind !== "inside",
+    )
+    .map(({ form }) => form)
     .find((form) => {
       const seat = party.byIdentity.get(form.identityId);
       return (

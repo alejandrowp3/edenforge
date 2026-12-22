@@ -49,7 +49,6 @@ import {
   type Position,
   type Team,
 } from "./model";
-import { useSettled } from "./double-click";
 import { firstEmptySeat, positionLabels, positionNumerals } from "./picks";
 import {
   elementOf,
@@ -302,7 +301,7 @@ export function RosterContent({
     0,
   );
   const first = terms.length
-    ? firstToPlace(visible, party, position)
+    ? firstToPlace(visible, terms, party, position)
     : undefined;
   const elsewhere =
     visible.length === 0 && scope === "owned"
@@ -314,6 +313,8 @@ export function RosterContent({
     setSpent(search);
     // Until a Cloud save is confirmed the search stays; the next words replace it instead of joining it.
     if (document.activeElement === input.current) input.current?.select();
+    // On a short screen the open filters fill the picker. They stay applied, and make room for the next choice.
+    if (window.matchMedia("(max-height: 760px)").matches) setFiltersOpen(false);
     onPick(form);
   }
 
@@ -439,6 +440,7 @@ export function RosterContent({
             </p>
             <h2
               ref={title}
+              id="roster-title"
               tabIndex={-1}
               className="font-serif text-[24px] leading-[1.15] outline-none"
             >
@@ -514,8 +516,9 @@ export function RosterContent({
               restart();
             }}
             onKeyDown={(event) => {
-              // Enter and Escape belong to the input method while it is composing a word.
-              if (event.nativeEvent.isComposing) return;
+              // Enter and Escape belong to the input method while it is composing a word (229 is how Safari says so).
+              if (event.nativeEvent.isComposing || event.keyCode === 229)
+                return;
               if (event.key === "Escape") {
                 // One step at a time: Escape empties the search, then closes the picker.
                 event.preventDefault();
@@ -528,7 +531,12 @@ export function RosterContent({
               event.preventDefault();
               // Only a search picks with Enter, and always from what is typed now, not from a list still catching up.
               if (!search.trim() || event.repeat) return;
-              const match = firstToPlace(find(search), party, position);
+              const match = firstToPlace(
+                find(search),
+                searchTerms(search),
+                party,
+                position,
+              );
               if (match) choose(match);
             }}
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-sans text-[15px] text-text outline-none placeholder:text-text-3 [&::-webkit-search-cancel-button]:hidden"
@@ -854,6 +862,7 @@ export function RosterComplete({
         <div>
           <h2
             ref={title}
+            id="roster-title"
             tabIndex={-1}
             className="font-serif text-[26px] leading-[1.15] outline-none"
           >
@@ -905,17 +914,13 @@ export function RosterComplete({
 /** Desktop roster dock: beside the formation from 1280px, only while positions are being filled. */
 export function RosterDock({
   listing,
-  step,
   children,
 }: {
   /** A list keeps one height, so it neither shrinks with a search nor grows while its portraits are laid out. */
   listing: boolean;
-  /** Changes whenever the picker moves on. */
-  step: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const settled = useSettled(step);
   // The team's header can leave most of the list below the screen: opening the picker brings all of it into view, once.
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest" });
@@ -924,8 +929,6 @@ export function RosterDock({
     <aside
       ref={ref}
       aria-label="Roster"
-      onMouseDownCapture={settled}
-      onClickCapture={settled}
       className={cn(
         "sticky top-3 flex min-w-0 scroll-my-3 flex-col self-start overflow-hidden rounded-lg border border-border bg-surface",
         // The screen without the 72px masthead and a 12px margin on each side.
@@ -940,21 +943,17 @@ export function RosterDock({
 /** Tablet drawer (640–1279px) and full-screen mobile picker (below 640px), both native modal dialogs. */
 export function RosterModal({
   variant,
-  step,
   footer,
   onClose,
   children,
 }: {
   variant: "drawer" | "full";
-  /** Changes whenever the picker moves on. */
-  step: string;
   /** The outcome of the last edit and its Undo. The page's own notice is covered while the sheet is open. */
   footer: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const settled = useSettled(step);
   // Opened before the content's own effects run: showModal() moves focus to the first control, and the picker then
   // puts it where the player starts.
   useLayoutEffect(() => {
@@ -973,8 +972,6 @@ export function RosterModal({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      onMouseDownCapture={settled}
-      onClickCapture={settled}
       className={cn(
         "fixed inset-0 m-0 max-h-none max-w-none overflow-hidden border-0 bg-surface p-0 text-text shadow-ef-3 backdrop:bg-overlay",
         variant === "drawer"

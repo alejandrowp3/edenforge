@@ -372,17 +372,18 @@ test("an Undo cannot overwrite a change saved by another tab", async () => {
   assert.equal(stored.slots[1].intent, "Changed elsewhere");
 });
 
-test("only a second click on the same spot, right after a step, is part of a double click", () => {
-  const step = { x: 300, y: 400, at: 1000 };
-  assert.equal(isRepeat({ x: 300, y: 400, at: 1150 }, step), true);
-  assert.equal(isRepeat({ x: 320, y: 385, at: 1300 }, step), true);
+test("only a second click on the same spot, soon after one that moved the editor on, is ignored", () => {
+  const first = { x: 300, y: 400, at: 1000 };
+  const again = (at: number, x = 300, y = 400) => ({ x, y, at });
+  assert.equal(isRepeat(again(1150), first, 1030), true);
+  assert.equal(isRepeat(again(1480, 320, 385), first, 1030), true);
   // Pressed while a slow page was still drawing the step.
-  assert.equal(isRepeat({ x: 300, y: 400, at: 980 }, step), true);
-  assert.equal(isRepeat({ x: 300, y: 400, at: 1450 }, step), false);
-  assert.equal(isRepeat({ x: 300, y: 520, at: 1150 }, step), false);
-  // Nothing was clicked before, as after choosing with Enter.
-  assert.equal(
-    isRepeat({ x: 300, y: 400, at: 1150 }, { x: NaN, y: NaN, at: 1000 }),
-    false,
-  );
+  assert.equal(isRepeat(again(1150), first, 1900), true);
+  assert.equal(isRepeat(again(1550), first, 1030), false);
+  assert.equal(isRepeat(again(1150, 300, 520), first, 1030), false);
+  // A slow save, or a choice made with Enter: the step is recent and the click before it is not.
+  assert.equal(isRepeat(again(2400), first, 2200), false);
+  // Nothing has moved since the first click, or there was none.
+  assert.equal(isRepeat(again(1150), first, 900), false);
+  assert.equal(isRepeat(again(1150), null, 1030), false);
 });

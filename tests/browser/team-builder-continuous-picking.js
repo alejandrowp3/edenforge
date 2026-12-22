@@ -26,7 +26,7 @@ async (opener) => {
       heading: (text) => page.getByRole("heading", { level: 2, name: text, exact: true }).waitFor(),
       status: (text) => page.getByRole("status").filter({ hasText: text }).first().waitFor(),
       top: (selector) => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top)),
-      settle: () => page.waitForTimeout(450),
+      settle: () => page.waitForTimeout(550),
       overflow: () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     }
     try {
@@ -187,11 +187,27 @@ async (opener) => {
     await page.keyboard.press("Enter")
     await heading("Frontline complete")
     ok(await page.evaluate(async (id) => (await (await fetch("/data/characters.v1.json")).json()).forms.find((f) => f.id === id).lightShadow, (await seats())[3]) === "light", "light placed " + (await seats())[3])
+    // Replacing with another style of someone who plays elsewhere switches it there, and still closes the picker.
+    await page.locator("#seat-1").click()
+    await page.getByRole("button", { name: "Replace", exact: true }).click()
+    await page.keyboard.type("shion")
+    await page.locator('[data-form-id="shion-as"]').click()
+    await page.getByRole("dialog").getByRole("button", { name: "Replace in Front 1" }).click()
+    await page.getByRole("complementary", { name: "Roster" }).waitFor({ state: "detached" })
+    await page.waitForTimeout(250)
+    ok(await page.evaluate(() => document.activeElement.id) === "seat-0", "focus after switching a style elsewhere")
     await settle()
     await twice(page.getByRole("button", { name: "New team" }), 150)
     await page.getByRole("heading", { level: 2, name: "Team 2" }).waitFor()
     await page.waitForTimeout(500)
     await heading("Choose for position I")
+    // Opening the picker narrows the formation: the second click must not land on the next position.
+    await page.keyboard.press("Escape")
+    await page.getByRole("complementary", { name: "Roster" }).waitFor({ state: "detached" })
+    await settle()
+    await twice(page.locator("#seat-1"), 150)
+    await page.waitForTimeout(300)
+    await heading("Choose for position II")
   })
 
   await run("sidekick", { viewport: { width: 1280, height: 800 } }, async ({ page }) => {
@@ -226,7 +242,7 @@ async (opener) => {
     await page.getByRole("button", { name: "Create a team" }).tap()
     const picker = page.getByRole("dialog", { name: "Roster" })
     await heading("Choose for position I")
-    ok(/^Choose for position I$/.test(await focus()), "phone: the title has focus, not the keyboard, got " + await focus())
+    ok(await focus() === "roster-title", "phone: the title has focus, not the keyboard, got " + await focus())
     await page.waitForTimeout(400)
     await shot("02-picker")
     for (const numeral of ["II", "III", "IV"]) {

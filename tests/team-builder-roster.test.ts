@@ -99,12 +99,16 @@ test("Enter never moves someone who already plays, so repeating a search fills t
     byIdentity: new Map(seats.map(([item, seat]) => [item.identityId, seat])),
   });
   const swords = searchRoster(groups, searchTerms("sword"), () => true);
-  assert.equal(firstToPlace(swords, party([]), 0)?.id, "aldo");
+  assert.equal(firstToPlace(swords, ["sword"], party([]), 0)?.id, "aldo");
   // Aldo plays: neither his form nor his other style is offered to Enter.
-  assert.equal(firstToPlace(swords, party([[aldo, 0]]), 1)?.id, "vares");
+  assert.equal(
+    firstToPlace(swords, ["sword"], party([[aldo, 0]]), 1)?.id,
+    "vares",
+  );
   assert.equal(
     firstToPlace(
       swords,
+      ["sword"],
       party([
         [aldo, 0],
         [retainer, 1],
@@ -114,7 +118,41 @@ test("Enter never moves someone who already plays, so repeating a search fills t
     undefined,
   );
   // Replacing Aldo offers his other style, never the form that is already there.
-  assert.equal(firstToPlace(swords, party([[aldo, 0]]), 0)?.id, "aldo-as");
+  assert.equal(
+    firstToPlace(swords, ["sword"], party([[aldo, 0]]), 0)?.id,
+    "aldo-as",
+  );
+});
+
+test("a search that names someone who already plays picks nobody else", () => {
+  const people = [
+    form("kid", "Kid"),
+    form("lokido", "Lokido"),
+    form("may", "May"),
+    form("mayu", "Mayu"),
+    form("toova", "Toova", { alias: "Violet Lancer", weapon: "lance" }),
+    form("violet", "Violet"),
+    form("lancer", "Rufus", { weapon: "lance" }),
+  ].map((item) => ({ id: item.identityId, forms: [item], head: item }));
+  const enter = (query: string, ...playing: string[]) => {
+    const seats = new Map(playing.map((id, seat) => [id, seat]));
+    const found = searchRoster(people, searchTerms(query), () => true);
+    return firstToPlace(
+      found,
+      searchTerms(query),
+      { byForm: seats, byIdentity: seats },
+      5,
+    )?.id;
+  };
+  assert.equal(enter("kid"), "kid");
+  assert.equal(enter("kid", "kid"), undefined);
+  assert.equal(enter("ki", "kid"), undefined);
+  assert.equal(enter("may", "may"), undefined);
+  assert.equal(enter("ma", "may"), "mayu");
+  assert.equal(enter("violet"), "violet");
+  // The start of a title is still a description others can answer.
+  assert.equal(enter("lance"), "toova");
+  assert.equal(enter("lance", "toova"), "lancer");
 });
 
 test("ownership and filters narrow a group to its matching forms", () => {
