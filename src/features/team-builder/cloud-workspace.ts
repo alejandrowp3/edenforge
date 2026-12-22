@@ -186,6 +186,7 @@ function cloudEdit(edit: GuestTeamEdit): CloudTeamEdit {
       };
     }
     case "assign": {
+      // The contract has no equipment here, so `lostDespiteUndo` makes the editor ask before it would be lost.
       const [position, { formId, notes }, expected] = edit.args;
       return { kind: edit.kind, position, formId, notes, expected };
     }

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { isRepeat } from "../src/features/team-builder/double-click.ts";
 import { test } from "node:test";
 import { formSchema } from "../src/features/catalog/schema.ts";
+import type { Build } from "../src/features/team-builder/build.ts";
+import { teamCommandSchema } from "../src/features/team-builder/cloud-contract.ts";
 import {
   applyGuestTeamEdit,
   type GuestTeamEdit,
@@ -17,6 +19,7 @@ import {
   editForPick,
   firstEmptySeat,
   inverseEdit,
+  lostDespiteUndo,
   lostOnReplace,
   moveChoices,
   nextEmptySeat,
@@ -173,6 +176,80 @@ test("replacing asks first only when a note or equipment would be lost", () => {
   const undone = apply(replaced, inverseEdit(edit, team, replaced, catalog)!);
   assert.equal(undone.slots[1].assignment?.formId, "iphi");
   assert.equal(undone.slots[1].assignment?.notes, undefined);
+});
+
+const equipped: Build = {
+  weapon: { kind: "user-defined", name: "Blade" },
+  armor: [{ kind: "user-defined", name: "Ring" }],
+  grastas: [{ kind: "user-defined", name: "Pain", note: "Two of these" }],
+};
+
+test("Undo after Remove and after Replace brings back the character, its note and its equipment", () => {
+  let team = editSlotIntent(place(empty(), 1, "iphi"), 1, "Opens");
+  team = apply(team, {
+    kind: "notes",
+    args: [1, team.slots[1].assignment!, "Goes first"],
+  });
+  team = apply(team, {
+    kind: "build",
+    args: [1, team.slots[1].assignment!, equipped],
+  });
+  const original = team.slots[1].assignment!;
+  assert.deepEqual(original.build, equipped);
+  const outcome = classifyPick(team, 1, "toova", catalog);
+  const changes: GuestTeamEdit[] = [
+    { kind: "remove", args: [1, original] },
+    editForPick(team, 1, "toova", outcome, catalog)!,
+  ];
+  for (const edit of changes) {
+    const after = apply(team, edit);
+    assert.equal(after.slots[1].assignment?.build, undefined);
+    const undone = apply(after, inverseEdit(edit, team, after, catalog)!);
+    // Only the assignment ID is new.
+    const id = undone.slots[1].assignment!.id;
+    assert.deepEqual(undone.slots[1], {
+      intent: "Opens",
+      assignment: { ...original, id },
+    });
+  }
+});
+
+test("what Undo cannot bring back is named first: nothing on this device, equipment in a Cloud team", () => {
+  const plain = { id: "a", formId: "iphi", notes: "Opens" };
+  const full = { ...plain, build: equipped };
+  assert.equal(lostDespiteUndo(full, catalog, false), null);
+  assert.equal(lostDespiteUndo(plain, catalog, true), null);
+  assert.equal(lostDespiteUndo({ ...plain, build: {} }, catalog, true), null);
+  assert.equal(lostDespiteUndo(full, catalog, true), "equipment");
+  // Cloud cannot put back a form that has left the catalog at all.
+  assert.equal(
+    lostDespiteUndo({ ...full, formId: "gone" }, catalog, true),
+    "character note and equipment",
+  );
+  assert.equal(
+    lostDespiteUndo({ ...full, formId: "gone" }, catalog, false),
+    null,
+  );
+  // The reason. Once the Cloud contract accepts equipment here, this fails and the question can go.
+  const assign = (extra: object) =>
+    teamCommandSchema.safeParse({
+      generation: "10000000-0000-4000-8000-000000000001",
+      commandId: "019b0000-0000-7000-8000-000000000001",
+      operation: {
+        kind: "edit",
+        teamId: "20000000-0000-4000-8000-000000000001",
+        revision: 1,
+        edit: {
+          kind: "assign",
+          position: 1,
+          formId: "iphi",
+          expected: null,
+          ...extra,
+        },
+      },
+    }).success;
+  assert.equal(assign({ notes: "Opens" }), true);
+  assert.equal(assign({ build: equipped }), false);
 });
 
 test("inverse edits restore intent-bound positions and refuse a changed team", () => {

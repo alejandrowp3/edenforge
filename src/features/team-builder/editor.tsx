@@ -31,6 +31,7 @@ import {
 import {
   frontlinePositions,
   reservePositions,
+  type Assignment,
   type Position,
   type SidekickPosition,
   type SidekickReference,
@@ -40,6 +41,7 @@ import {
   classifyPick,
   editForPick,
   inverseEdit,
+  lostDespiteUndo,
   lostOnReplace,
   nextEmptySeat,
   positionLabels,
@@ -387,9 +389,14 @@ export function TeamEditor({
       const [target] = edit.args;
       if (typeof target === "number") returnFocus(seatKey(target));
     }
+    const without =
+      edit.kind === "assign" && lostDespiteUndo(edit.args[1], forms, cloud);
     setNotice(
       result.status === "saved"
-        ? { tone: "success", message: "Undone." }
+        ? {
+            tone: "success",
+            message: without ? `Undone, without the ${without}.` : "Undone.",
+          }
         : {
             tone: "error",
             message:
@@ -501,6 +508,18 @@ export function TeamEditor({
   function confirm(next: Pending) {
     setPending(next);
   }
+  /** Says what goes away with a character, and which part of it Undo cannot bring back. */
+  function losing(action: string, position: Position, occupant: Assignment) {
+    const final = lostDespiteUndo(occupant, forms, cloud);
+    return (
+      <p>
+        {nameOf(position)} is in {positionLabels[position]}. {action} also
+        removes its {lostOnReplace(occupant)}.
+        {final && ` Undo cannot bring back the ${final}.`} The position’s intent
+        stays.
+      </p>
+    );
+  }
 
   async function applyPick(
     snap: Snapshot,
@@ -571,12 +590,10 @@ export function TeamEditor({
         confirm({
           title: `Replace the character in ${label}?`,
           eyebrow: "Occupied position",
-          body: (
-            <p>
-              {old ? formTitle(old) : "The current character"} is in {label}.
-              Replacing it with {title} also removes its {lost}. The position’s
-              intent stays.
-            </p>
+          body: losing(
+            `Replacing it with ${title}`,
+            position,
+            outcome.occupant,
           ),
           choices: [
             {
@@ -647,6 +664,10 @@ export function TeamEditor({
       }
       case "alter-style": {
         const at = positionLabels[outcome.at];
+        const { targetOccupant } = outcome;
+        const lost = targetOccupant && lostOnReplace(targetOccupant);
+        const final =
+          targetOccupant && lostDespiteUndo(targetOccupant, forms, cloud);
         confirm({
           title: `Two styles of ${form.name}`,
           eyebrow: "Unverified combination",
@@ -655,10 +676,10 @@ export function TeamEditor({
               Another style of this Alter is in {at}. The game’s rule for
               combining Alter styles is not verified, so EdenForge warns instead
               of blocking. Replace the style in {at}, or keep both
-              {outcome.targetOccupant
-                ? `; ${nameOf(position) ?? "the occupant"} in ${label} would be replaced`
+              {targetOccupant
+                ? `; ${nameOf(position) ?? "the occupant"} in ${label} would be replaced${lost ? `, which also removes its ${lost}` : ""}`
                 : ""}
-              .
+              .{final && ` Undo cannot bring back the ${final}.`}
             </p>
           ),
           choices: [
@@ -686,12 +707,7 @@ export function TeamEditor({
                 setPending(null);
                 const edit: GuestTeamEdit = {
                   kind: "assign",
-                  args: [
-                    position,
-                    { formId: form.id },
-                    outcome.targetOccupant,
-                    forms,
-                  ],
+                  args: [position, { formId: form.id }, targetOccupant, forms],
                 };
                 const result = await run(edit, {
                   snap,
@@ -738,19 +754,35 @@ export function TeamEditor({
     const snap = snapshot();
     const assignment = snap.team.slots[position].assignment;
     if (!assignment) return;
-    const who = nameOf(position);
-    const result = await run(
-      { kind: "remove", args: [position, assignment] },
-      {
-        snap,
-        message: `Removed ${who} from ${positionLabels[position]}.`,
-        undoable: true,
-      },
-    );
-    if (result.status === "saved") {
-      if (!medium) setSelection(null);
-      focusLater(seatKey(position));
-    }
+    const label = positionLabels[position];
+    const message = `Removed ${nameOf(position)} from ${label}.`;
+    const apply = async () => {
+      const result = await run(
+        { kind: "remove", args: [position, assignment] },
+        { snap, message, undoable: true },
+      );
+      if (result.status === "saved") {
+        if (!medium) setSelection(null);
+        focusLater(seatKey(position));
+      }
+    };
+    // Undo puts back everything else, so only what it cannot bring back needs a question.
+    if (!lostDespiteUndo(assignment, forms, cloud)) return apply();
+    confirm({
+      title: `Remove the character in ${label}?`,
+      eyebrow: "Occupied position",
+      body: losing("Removing it", position, assignment),
+      choices: [
+        {
+          label: `Remove from ${label}`,
+          variant: "destructive",
+          onChoose: async () => {
+            setPending(null);
+            await apply();
+          },
+        },
+      ],
+    });
   }
 
   async function setSidekick(
