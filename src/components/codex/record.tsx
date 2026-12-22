@@ -33,6 +33,10 @@ export type RecordProps = {
   /** Each form's own illustration (thumbnail or card), when it has one. */
   portraitOf: (form: Form) => string | null;
   actions: FormActions;
+  /** The small rendition, for rows that do not share the backdrop's illustration. */
+  thumbnailOf: (form: Form) => string | null;
+  /** "lead" or "eager" for the records on the first screen, so their art is not deferred. */
+  load?: "lazy" | "eager" | "lead";
 };
 
 /**
@@ -40,7 +44,15 @@ export type RecordProps = {
  * reuses the card rendition the form rows already load, so it costs no extra download; it is decorative (empty alt,
  * no pointer events) and sits under the content. Gradients over the image, not a mask, do the fades.
  */
-function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
+function CardBackdrop({
+  src,
+  dim,
+  load,
+}: {
+  src: string;
+  dim: boolean;
+  load: "lazy" | "eager" | "lead";
+}) {
   return (
     <span
       aria-hidden="true"
@@ -50,7 +62,8 @@ function CardBackdrop({ src, dim }: { src: string; dim: boolean }) {
       <img
         src={src}
         alt=""
-        loading="lazy"
+        loading={load === "lazy" ? "lazy" : "eager"}
+        fetchPriority={load === "lead" ? "high" : undefined}
         decoding="async"
         draggable={false}
         className={`absolute inset-0 size-full object-cover object-[50%_8%] ${dim ? "opacity-[.2] grayscale" : "opacity-[.8] dark:opacity-[.7]"}`}
@@ -100,6 +113,8 @@ export const CharacterRecord = memo(
     portraitSrc,
     portraitOf,
     actions,
+    thumbnailOf,
+    load = "lazy",
   }: RecordProps) {
     const panel = useId();
     const comfy = density === "comfortable";
@@ -139,7 +154,11 @@ export const CharacterRecord = memo(
       >
         {comfy &&
           (portraitSrc ? (
-            <CardBackdrop src={portraitSrc} dim={ownedCount === 0} />
+            <CardBackdrop
+              src={portraitSrc}
+              dim={ownedCount === 0}
+              load={load}
+            />
           ) : (
             <PlaceholderBackdrop element={element} />
           ))}
@@ -278,12 +297,15 @@ export const CharacterRecord = memo(
                 actions={actions}
                 art={
                   comfy
-                    ? portraitOf(form)
+                    ? portraitOf(form) === portraitSrc
+                      ? portraitSrc
+                      : thumbnailOf(form)
                     : total > 1 && portraitOf(form) !== portraitSrc
                       ? portraitOf(form)
                       : null
                 }
                 withArt={comfy}
+                load={load}
                 traitsInHeader={sharedTraits}
               />
             ))}
@@ -305,6 +327,8 @@ export const CharacterRecord = memo(
     a.portraitSrc === b.portraitSrc &&
     a.portraitOf === b.portraitOf &&
     a.actions === b.actions &&
+    a.thumbnailOf === b.thumbnailOf &&
+    a.load === b.load &&
     a.onExpand === b.onExpand &&
     sameForms(a.visible, b.visible) &&
     sameProgress(a, b),

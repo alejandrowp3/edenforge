@@ -1,3 +1,4 @@
+import { preload } from "react-dom";
 import { AppShell } from "../../components/app-shell";
 import demo from "../../../public/data/characters.v1.json";
 import { demoPath } from "../../features/catalog/schema.ts";
@@ -15,6 +16,12 @@ export default async function CodexLayout({
   const reference = local
     ? { url: "/local-catalog", version: local.version }
     : { url: demoPath, version: demo.version };
+  // Ask for the catalog with the document instead of after the scripts have run: every portrait waits for it.
+  if (!local)
+    preload(reference.url + "?v=" + encodeURIComponent(reference.version), {
+      as: "fetch",
+      crossOrigin: "anonymous",
+    });
   const shell = (
     <AppShell
       reference={reference}

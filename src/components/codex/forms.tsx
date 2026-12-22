@@ -133,6 +133,7 @@ export function FormCard({
   actions,
   art,
   withArt = false,
+  load = "lazy",
   traitsInHeader = false,
 }: {
   form: Form;
@@ -140,6 +141,7 @@ export function FormCard({
   actions: FormActions;
   /** Every row carries an image; a form without one gets an initial tile so the rows still line up. */
   withArt?: boolean;
+  load?: "lazy" | "eager" | "lead";
   /** The card header already states the element, weapon and Light/Shadow every form shares, so rows leave them out. */
   traitsInHeader?: boolean;
   /** This form's own illustration, when it has one that differs from the identity's main portrait. */
@@ -182,7 +184,7 @@ export function FormCard({
             <img
               src={art}
               alt=""
-              loading="lazy"
+              loading={load === "lazy" ? "lazy" : "eager"}
               decoding="async"
               className="h-[92px] w-[72px] shrink-0 rounded-sm bg-secondary object-cover object-top @[460px]:h-[120px] @[460px]:w-[92px]"
             />

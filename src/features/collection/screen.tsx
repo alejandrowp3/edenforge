@@ -1369,6 +1369,14 @@ export function CollectionScreen({
                             : "thumbnail",
                         )}
                         portraitOf={recordPortraitOf}
+                        thumbnailOf={portraitFor}
+                        load={
+                          identity.id === ordered[0]?.id
+                            ? "lead"
+                            : identity.id === ordered[1]?.id
+                              ? "eager"
+                              : "lazy"
+                        }
                         actions={actions}
                       />
                     ))}
