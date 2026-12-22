@@ -13,18 +13,18 @@
   --face: linear-gradient(var(--ef-cta-quiet), var(--ef-cta-quiet));
   background: var(--face);
   clip-path: polygon(
-    7px 0,
-    calc(100% - 7px) 0,
-    calc(100% - 4.4px) 3.5px,
-    100% 6.5px,
-    100% calc(100% - 6.5px),
-    calc(100% - 4.4px) calc(100% - 3.5px),
-    calc(100% - 7px) 100%,
-    7px 100%,
-    4.4px calc(100% - 3.5px),
-    0 calc(100% - 6.5px),
-    0 6.5px,
-    4.4px 3.5px
+    calc(7px * var(--rim, 1)) 0,
+    calc(100% - 7px * var(--rim, 1)) 0,
+    calc(100% - 4.4px * var(--rim, 1)) calc(3.5px * var(--rim, 1)),
+    100% calc(6.5px * var(--rim, 1)),
+    100% calc(100% - 6.5px * var(--rim, 1)),
+    calc(100% - 4.4px * var(--rim, 1)) calc(100% - 3.5px * var(--rim, 1)),
+    calc(100% - 7px * var(--rim, 1)) 100%,
+    calc(7px * var(--rim, 1)) 100%,
+    calc(4.4px * var(--rim, 1)) calc(100% - 3.5px * var(--rim, 1)),
+    0 calc(100% - 6.5px * var(--rim, 1)),
+    0 calc(6.5px * var(--rim, 1)),
+    calc(4.4px * var(--rim, 1)) calc(3.5px * var(--rim, 1))
   );
 }
 .ef-btn::after {
@@ -62,8 +62,41 @@
 .ef-field:not(.ef-status) {
   border-image: url("/ui/field-frame.svg") 5 / 5px stretch;
 }
-/* What is chosen takes the primary button's face, so selection and action read as one set. */
-.ef-selected {
+/* Selects draw their own chevron, clear of the frame. */
+select:not([multiple]) {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("/ui/chevron.svg");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+}
+/* A focused field thickens its own notched outline; a rounded ring around it did not follow the corners. The
+   transparent outline still shows in forced-colors mode. */
+:is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
+label.ef-field:focus-within {
+  outline: 2px solid transparent;
+  border-image: url("/ui/field-focus.svg") 5 / 5px stretch;
+}
+.dark :is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
+.dark label.ef-field:focus-within {
+  border-image: url("/ui/field-focus-dark.svg") 5 / 5px stretch;
+}
+/* What is chosen takes the primary button's face, so selection and action read as one set. The letter rail is
+   too small for a frame and keeps the colour alone; the status tabs stay underlined. */
+.ef-status .ef-selected::before,
+.ef-status .ef-selected::after {
+  content: none;
+}
+/* On a button-framed choice the face draws the colour, so nothing shows past the notched corners. */
+.ef-selected.ef-btn {
+  --rim: 0.75;
+  color: var(--ef-cta-text);
+}
+.ef-selected.ef-btn::after {
+  border-width: 9px;
+}
+.ef-selected:not(.ef-btn) {
   background-image: linear-gradient(
     var(--ef-cta-top),
     var(--ef-cta-bottom)
@@ -73,6 +106,19 @@
 .ef-status .ef-selected {
   background-image: none;
   color: var(--ef-text);
+}
+/* On the status tabs the thumb is only the underline. */
+.ef-status .ef-thumb {
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--ef-owned);
+}
+/* On the dark ground a selector keeps one gold outline, the chosen option's: the container's goes plain and the
+   bevel is dimmed so it does not glare on so short a piece. */
+.dark [role="radiogroup"].ef-field:not(.ef-status) {
+  border-image-source: none;
+}
+.dark .ef-selected.ef-btn::after {
+  opacity: 0.6;
 }
 /* On the dark ground the secondary recedes: a face close to the panel and a dimmer rim, so the one bright
    button is the action. */

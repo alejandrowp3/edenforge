@@ -167,8 +167,8 @@
       "usage": "Selected outline"
     },
     "focus": {
-      "light": "#055A75",
-      "dark": "#BAF8F2",
+      "light": "#7A5A14",
+      "dark": "#F4D98E",
       "usage": "Focus ring (2px, 2px offset)"
     },
     "success": {
