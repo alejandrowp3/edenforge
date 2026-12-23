@@ -1,0 +1,234 @@
+// Guest Team Builder: choosing equipment from lists that are there before any search, on a desktop and a touch phone.
+// Usage: playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
+// playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-equipment-lists.js. Synthetic data only.
+async (opener) => {
+  const origin = opener.url().startsWith("http") ? new URL(opener.url()).origin : "none"
+  if (!["127.0.0.1", "localhost"].includes(origin === "none" ? "" : new URL(origin).hostname))
+    throw new Error("Refusing to run against " + origin + ". Open the session on a local test server first.")
+  const shots = ".playwright-cli/equipment-lists/"
+  const browser = opener.context().browser()
+  const desktop = { viewport: { width: 1440, height: 900 } }
+  const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
+  async function run(name, options, { points, build, form = "mariel" }, flow) {
+    const context = await browser.newContext(options)
+    // Signed out, whether or not this server has accounts configured.
+    await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: false, account: null } }))
+    await context.addInitScript(({ points, build, form }) => {
+      if (localStorage.getItem("edenforge-guest-teams")) return
+      const slots = Array.from({ length: 6 }, (_, i) => ({ assignment: i ? null : { id: "a1", formId: form, ...(build ? { build } : {}) } }))
+      const team = { version: 1, id: "t1", name: "Gear Team", slots, sidekicks: { main: null, sub: null } }
+      localStorage.setItem("edenforge-guest-teams", JSON.stringify({ version: 1, library: { id: "lib", selectedId: "t1", teams: [{ revision: 1, team }] } }))
+      if (points !== undefined) localStorage.setItem("edenforge-collection", JSON.stringify({ state: { collection: { forms: { [form]: { owned: true } }, points: { [form]: points } } }, version: 1 }))
+    }, { points, build, form })
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    const errors = []
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)) })
+    page.on("pageerror", (e) => errors.push("pageerror " + e.message))
+    const ok = (c, m) => { if (!c) throw new Error("FAIL " + m) }
+    const board = page.getByRole("dialog", { name: /^Equipment for / })
+    const tools = {
+      page, ok, board,
+      shot: (n) => page.screenshot({ path: shots + name.replaceAll(" ", "-") + "-" + n + ".png" }),
+      saved: () => page.evaluate(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots[0].assignment.build ?? {}),
+      title: (text) => board.getByRole("heading", { level: 3, name: text, exact: true }).waitFor(),
+      slot: (label) => board.getByRole("button", { name: label, exact: true }),
+      rows: (list) => board.getByRole("group", { name: list + " results" }).getByRole("listitem").getByRole("button"),
+      focus: () => page.evaluate(() => document.activeElement.tagName + " " + (document.activeElement.type ?? "")),
+      settle: () => page.waitForTimeout(550),
+      // A second press in the same place within half a second is taken as a double click, and no person is that fast.
+      press: async (locator) => { await page.waitForTimeout(550); await locator.click() },
+    }
+    try {
+      await page.goto(origin + "/teams")
+      await page.locator("#seat-0").click()
+      await page.getByRole("button", { name: "Edit equipment" }).click()
+      await tools.slot("Add weapon, slot 1").or(board.getByRole("button", { name: /^Weapon 1:/ })).waitFor()
+      await flow(tools)
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      ok(wide <= 0, "horizontal overflow " + wide)
+      ok(errors.length === 0, "console errors: " + errors.join(" | "))
+      return name + " ok"
+    } catch (error) {
+      await tools.shot("failed").catch(() => {})
+      throw new Error(name + ": " + error.message)
+    } finally { await context.close() }
+  }
+
+  const flows = []
+  flows.push(() => run("fill grastas", desktop, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus }) => {
+    // No points are recorded: both late slots are open and say what the game asks for.
+    await slot("Add badge, slot 2").getByText("In the game it needs 120 Light points").waitFor()
+    await slot("Add Grasta, slot 4").getByText("In the game it needs 200 Light points").waitFor()
+    ok(await board.getByText(/^Reach /).count() === 0, "a slot is locked without recorded points")
+    await press(slot("Add Grasta, slot 1"))
+    await title("Choose Grasta for slot 1 of 4")
+    await rows("Grastas").first().waitFor()
+    ok((await board.getByRole("heading", { level: 4 }).allTextContents()).map((t) => t.replace(/\d+/, "")).join() === "Attack,Life,Support", "categories " + await board.getByRole("heading", { level: 4 }).allTextContents())
+    ok(await rows("Grastas").count() === 18, "previews " + await rows("Grastas").count())
+    await page.waitForFunction(() => document.activeElement.type === "search")
+    await shot("list")
+    // A press fills the slot and the list stays for the next one.
+    const first = await rows("Grastas").first().locator("span span").first().textContent()
+    await press(rows("Grastas").first())
+    await title("Choose Grasta for slot 2 of 4")
+    await board.getByRole("status").filter({ hasText: first + " is in slot 1. Choose for slot 2, or go back." }).waitFor()
+    ok(await focus() === "INPUT search", "focus after a pick " + await focus())
+    // Enter takes the first match, by name before stats, even with words out of order.
+    await page.keyboard.type("invincibility banquet")
+    await board.getByText("Press Enter").waitFor()
+    await page.keyboard.press("Enter")
+    await title("Choose Grasta for slot 3 of 4")
+    ok(await board.getByRole("searchbox").inputValue() === "", "the search stayed")
+    // A whole category, and it stays chosen for the next slot.
+    await press(board.getByRole("button", { name: /^See all \d+ in Support$/ }))
+    ok(await board.getByRole("button", { name: "Support", exact: true }).getAttribute("aria-pressed") === "true", "Support is not chosen")
+    ok(await rows("Grastas").count() > 40, "Support has " + await rows("Grastas").count())
+    await press(rows("Grastas").nth(8))
+    await title("Choose Grasta for slot 4 of 4")
+    await board.getByText(/^In the game this slot needs 200 Light points\. The points of Mariel are not known here/).waitFor()
+    await page.keyboard.type("zzz")
+    await board.getByText("Nothing in the catalog matches.").waitFor()
+    // Escape goes back one step at a time and never closes the dialog from the list.
+    await page.keyboard.press("Escape")
+    ok(await board.getByRole("searchbox").inputValue() === "", "Escape left the search")
+    await page.keyboard.press("Escape")
+    await slot("Add Grasta, slot 4").waitFor()
+    await press(slot("Add Grasta, slot 4"))
+    await page.waitForFunction(() => document.activeElement.type === "search")
+    await page.keyboard.type("My own Grasta")
+    await page.keyboard.press("Enter")
+    // The last slot goes back to the board.
+    await board.getByRole("button", { name: "Grastas 4: My own Grasta. Change" }).waitFor()
+    const { grastas } = await saved()
+    ok(grastas.length === 4 && grastas[1].id === "banquet-of-invincibility" && grastas[3].name === "My own Grasta", "saved " + JSON.stringify(grastas))
+    await shot("full")
+    await page.keyboard.press("Escape")
+    await board.waitFor({ state: "detached" })
+  }))
+
+  flows.push(() => run("weapon and armor", desktop, {}, async ({ page, ok, press, board, saved, title, slot, rows, shot }) => {
+    await press(slot("Add weapon, slot 1"))
+    await title("Choose weapon")
+    await board.getByText("Showing staff only, the type Mariel equips, highest MATK first.").waitFor()
+    await rows("Weapon").first().waitFor()
+    const power = (await rows("Weapon").allTextContents()).map((t) => Number(/MATK (\d+)/.exec(t)?.[1] ?? -1))
+    ok(power.length > 100 && power[0] > 200 && power.every((n, i) => i === 0 || n <= power[i - 1]), "order " + power.slice(0, 12))
+    await press(board.getByRole("button", { name: "Show all types" }))
+    await board.getByText(/^Showing the first 200 of 1,\d+\. Search to narrow it down\.$/).waitFor()
+    await press(board.getByRole("button", { name: "Show staff only" }))
+    await press(rows("Weapon").first())
+    await board.getByRole("button", { name: /^Weapon 1: / }).waitFor()
+    const before = (await saved()).weapon.id
+    // Changing it says what is there now, and replaces it.
+    await press(board.getByRole("button", { name: /^Weapon 1: / }))
+    await title("Change weapon")
+    await board.getByText(/^Now: ./).waitFor()
+    await shot("change")
+    await press(rows("Weapon").nth(3))
+    await board.getByRole("button", { name: /^Weapon 1: / }).waitFor()
+    ok((await saved()).weapon.id !== before, "the weapon stayed")
+    await press(slot("Add armor, slot 1"))
+    await board.getByText("Showing ring only, the type Mariel equips, highest DEF first.").waitFor()
+    await press(rows("Armor").first())
+    await board.getByRole("button", { name: /^Armor 1: / }).waitFor()
+    ok((await saved()).armor.length === 1, "armor " + JSON.stringify((await saved()).armor))
+  }))
+
+  const three = ["One", "Two", "Three"].map((name) => ({ kind: "user-defined", name }))
+  flows.push(() => run("recorded points", desktop, { points: 150, build: { grastas: three.slice(0, 2) } }, async ({ ok, press, board, saved, title, slot, rows, shot, settle }) => {
+    // 150 points open the second badge and leave the fourth Grasta locked.
+    await board.getByText("Reach 200 Light points").waitFor()
+    await board.getByText("150 recorded · 50 more needed").waitFor()
+    ok(await slot("Add badge, slot 2").count() === 1 && await slot("Add Grasta, slot 4").count() === 0, "slots")
+    await shot("board")
+    // The list does not move on to a locked slot.
+    await press(slot("Add Grasta, slot 3"))
+    await press(rows("Grastas").first())
+    await board.getByText("Reach 200 Light points").waitFor()
+    ok((await saved()).grastas.length === 3, "saved " + JSON.stringify((await saved()).grastas))
+    // Badges are listed by what they do, and both slots fill in a row.
+    await press(slot("Add badge, slot 1"))
+    await title("Choose badge for slot 1 of 2")
+    await press(rows("Badges").first())
+    await title("Choose badge for slot 2 of 2")
+    await settle()
+    ok(await board.getByText(/^In the game this slot needs/).count() === 0, "warned about recorded points")
+    await press(rows("Badges").first())
+    await board.getByRole("button", { name: /^Badges 2: / }).waitFor()
+    ok(new Set((await saved()).badges.map((b) => b.id)).size === 2, "badges " + JSON.stringify((await saved()).badges))
+  }))
+
+  flows.push(() => run("replace and ore", desktop, { build: { grastas: three } }, async ({ page, ok, press, board, saved, title, rows }) => {
+    // Replacing one of several fills no other slot.
+    await press(board.getByRole("button", { name: "Grastas 2: Two. Change" }))
+    await title("Change Grasta")
+    await board.getByText("Now: Two").waitFor()
+    await press(rows("Grastas").first())
+    await board.getByRole("button", { name: /^Grastas 3: / }).waitFor()
+    const left = (await saved()).grastas
+    ok(left.length === 3 && left[0].name === "One" && left[1].kind === "catalog" && left[2].name === "Three", "left " + JSON.stringify(left))
+    await press(board.getByRole("button", { name: "Ore for One: No ore. Change" }))
+    await title("Choose ore")
+    await page.waitForFunction(() => document.activeElement.type === "search")
+    ok((await rows("Ores").first().textContent()).startsWith("Dormant Ore"), "first ore " + await rows("Ores").first().textContent())
+    await press(rows("Ores").nth(1))
+    await press(board.getByRole("button", { name: /^Ore for One: (?!No ore)/ }))
+    await title("Change ore")
+    await press(board.getByRole("button", { name: "No ore", exact: true }))
+    await board.getByRole("button", { name: "Ore for One: No ore. Change" }).waitFor()
+    ok(!(await saved()).grastas.some((g) => g.ore), "ore left " + JSON.stringify((await saved()).grastas))
+  }))
+
+  flows.push(() => run("phone", phone, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus, settle }) => {
+    // The second tap of a double tap lands on what has just appeared: it is not a choice.
+    const twice = async (locator) => {
+      await locator.scrollIntoViewIfNeeded()
+      const box = await locator.boundingBox()
+      const at = [box.x + box.width / 2, box.y + box.height / 2]
+      await page.mouse.click(...at)
+      await page.waitForTimeout(120)
+      await page.mouse.click(...at)
+      await settle()
+    }
+    await twice(slot("Add Grasta, slot 1"))
+    await title("Choose Grasta for slot 1 of 4")
+    ok(!(await saved()).grastas, "a double tap on the slot chose " + JSON.stringify(await saved()))
+    // The title has the focus, so no on-screen keyboard covers the list.
+    ok(await focus() === "H3 ", "focus on a phone " + await focus())
+    await shot("list")
+    const close = board.getByRole("button", { name: "Close dialog" })
+    ok((await close.boundingBox()).y > 80, "the list opened scrolled, with the close button at " + (await close.boundingBox()).y)
+    await twice(rows("Grastas").nth(1))
+    await title("Choose Grasta for slot 2 of 4")
+    ok((await saved()).grastas.length === 1, "a double tap chose " + (await saved()).grastas.length)
+    ok(await focus() === "H3 ", "focus after a pick " + await focus())
+    await twice(board.getByRole("button", { name: /^See all \d+ in Attack$/ }))
+    ok((await saved()).grastas.length === 1, "a double tap on See all chose one")
+    // Deep in a long list the search and the way back stay in sight, and a choice brings the top back.
+    await rows("Grastas").last().scrollIntoViewIfNeeded()
+    const inSight = (locator) => locator.evaluate((el) => { const box = el.getBoundingClientRect(); return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el })
+    const bar = await board.getByRole("searchbox").evaluate((el) => { const top = el.closest(".sticky").getBoundingClientRect().top - el.closest(".ef-sheet").getBoundingClientRect().top; return Math.round(top) })
+    ok(bar >= 0 && bar <= 2, "rows show above the search bar, which is " + bar + "px down")
+    ok(await inSight(board.getByRole("searchbox")) && await inSight(board.getByRole("button", { name: "Equipment", exact: true })), "the search scrolled away")
+    await shot("deep")
+    await press(rows("Grastas").last())
+    await title("Choose Grasta for slot 3 of 4")
+    await settle()
+    ok(await inSight(board.getByRole("status")) && await inSight(rows("Grastas").first().locator("span span").first()), "a choice left the list deep")
+    ok((await saved()).grastas.length === 2, "the last row saved " + (await saved()).grastas.length)
+    await press(board.getByRole("button", { name: "Equipment", exact: true }))
+    await press(slot("Add weapon, slot 1"))
+    await settle()
+    await twice(rows("Weapon").first())
+    await board.getByRole("button", { name: /^Weapon 1: / }).waitFor()
+    ok((await saved()).weapon, "a double tap took the weapon off again")
+    await shot("board")
+  }))
+
+  // Two at a time: each flow has its own context, so they share nothing but the server.
+  const report = []
+  while (flows.length) report.push(...await Promise.all(flows.splice(0, 2).map((flow) => flow())))
+  return report
+}

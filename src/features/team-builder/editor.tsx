@@ -287,10 +287,10 @@ export function TeamEditor({
       closed.current = true;
     };
   }, []);
-  function unsaved(result: TeamResult) {
+  function unsaved(result: TeamResult, what = "What you last typed") {
     // An unconfirmed or paused Cloud save has its own notice, with what to do about it.
     if (cloud && result.status === "unavailable") return;
-    const message = `What you last typed was not saved. ${explainResult(result)}`;
+    const message = `${what} was not saved. ${explainResult(result)}`;
     setNotice((now) =>
       now?.undo
         ? {
@@ -1320,7 +1320,6 @@ export function TeamEditor({
         ? pointsFor(source.collection, current.identityId)
         : undefined;
     })(),
-    collectionKnown: source.status === "available",
     onSelect: selectSeat,
     onOpenEquipment: openSeatEquipment,
   });

@@ -292,12 +292,21 @@ export type CatalogEdit =
   | {
       add: { domain: (typeof equipmentDomains)[number]; id: string };
       catalogVersion: string;
+      /** The entry of a list the new one takes the place of. */
+      instead?: EquipmentReference;
     }
+  | { typed: string; instead: EquipmentReference }
   | { remove: string };
 
+const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
+  a.kind === "catalog"
+    ? b.kind === "catalog" && a.id === b.id
+    : b.kind === "user-defined" && a.name === b.name;
+
 /**
- * Add or remove one catalog reference in a field. A weapon or special Grasta is replaced, a list gets the entry once
- * (adding one that is already there changes nothing, so its ore stays). Typed names stay as they were. Throws an Error
+ * Add, replace or remove one entry in a field. A weapon or special Grasta is replaced, a list gets the entry once
+ * (adding one that is already there changes nothing, so its ore stays). With `instead` the new entry takes the slot of
+ * the old one in the same edit, and the old one's ore goes with it. Everything else stays as it was. Throws an Error
  * with a message for the player when the result cannot be saved.
  */
 export function withCatalogEdit(
@@ -308,15 +317,32 @@ export function withCatalogEdit(
   const kept = entriesOf(build, field) as Entry[];
   const next = { ...build } as Build;
   let list: Entry[];
-  if ("add" in edit) {
-    next.catalogVersion = edit.catalogVersion;
-    const reference: Entry = { kind: "catalog", ...edit.add };
+  if (!("remove" in edit)) {
+    let reference: Entry;
+    if ("add" in edit) {
+      next.catalogVersion = edit.catalogVersion;
+      reference = { kind: "catalog", ...edit.add };
+    } else {
+      const name = edit.typed.trim();
+      if (!name) throw new Error("Type a name.");
+      if (name.length > 120)
+        throw new Error("Each name can be up to 120 characters.");
+      reference = { kind: "user-defined", name };
+    }
+    const { instead } = edit;
+    const there = kept.some((entry) => sameEntry(entry, reference));
     if (isSingle(field)) list = [reference];
-    else if (
-      kept.some((entry) => entry.kind === "catalog" && entry.id === edit.add.id)
-    )
-      list = kept;
-    else list = [...kept, reference];
+    else if (instead) {
+      if (!kept.some((entry) => sameEntry(entry, instead)))
+        throw new Error(
+          "The item you are changing is no longer in this build. Go back and choose its slot again.",
+        );
+      if (sameEntry(instead, reference)) list = kept;
+      else
+        list = kept.flatMap((entry) =>
+          sameEntry(entry, instead) ? (there ? [] : [reference]) : [entry],
+        );
+    } else list = there ? kept : [...kept, reference];
   } else {
     list = kept.filter(
       (entry) => !(entry.kind === "catalog" && entry.id === edit.remove),

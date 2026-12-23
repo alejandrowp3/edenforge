@@ -28,6 +28,7 @@ async (opener) => {
       else if (edit.kind === "remove") all[edit.position].assignment = null
       else if (edit.kind === "notes") all[edit.position].assignment.notes = edit.notes
       else if (edit.kind === "intent") all[edit.position].intent = edit.intent
+      else if (edit.kind === "build") all[edit.position].assignment.build = edit.build
       else throw new Error("Unexpected edit " + edit.kind)
       return { teamId: found.team.id, revision: ++found.revision }
     }
@@ -128,6 +129,61 @@ async (opener) => {
     ok(await sheet.getByText("Save outcome unknown", { exact: false }).count() === 0, "the notice outlived the retry")
     ok(server.teams[0].team.slots[3].assignment === null && server.teams[0].revision === 3, "the retry was applied twice")
   }, { width: 390, height: 844 })
+
+  await run("equipment list with a slow save", ["mariel"], async ({ page, server, ok, focus }) => {
+    const board = page.getByRole("dialog", { name: "Equipment for Mariel" })
+    const rows = board.getByRole("group", { name: "Grastas results" }).getByRole("listitem").getByRole("button")
+    const title = (text) => board.getByRole("heading", { level: 3, name: text, exact: true }).waitFor()
+    const grastas = () => server.teams[0].team.slots[0].assignment.build?.grastas ?? []
+    await page.locator("#seat-0").click()
+    await page.getByRole("button", { name: "Edit equipment" }).click()
+    await board.getByRole("button", { name: "Add Grasta, slot 1" }).click()
+    await rows.first().waitFor()
+    await page.waitForTimeout(550)
+    // While a choice is being saved the list takes no other one, and moves on once it is confirmed.
+    server.delay = 900
+    await rows.nth(0).click()
+    await rows.nth(4).click({ force: true })
+    ok(await rows.nth(4).getAttribute("aria-disabled") === "true", "the list does not say it is saving")
+    await title("Choose Grasta for slot 1 of 4")
+    await title("Choose Grasta for slot 2 of 4")
+    ok(server.edits.length === 1 && grastas().length === 1, "saved " + JSON.stringify(server.edits))
+    ok((await focus()).length > 0 && await page.evaluate(() => document.activeElement.type) === "search", "focus " + await focus())
+    // A refused choice says so in the list, which keeps the search and the slot.
+    server.delay = 0
+    server.refuse = true
+    await page.keyboard.type("banquet")
+    await page.keyboard.press("Enter")
+    await board.getByRole("alert").waitFor()
+    await title("Choose Grasta for slot 2 of 4")
+    ok(await board.getByRole("searchbox").inputValue() === "banquet" && grastas().length === 1, "after a refusal " + grastas().length)
+    await page.keyboard.press("Enter")
+    await title("Choose Grasta for slot 3 of 4")
+    ok(grastas().length === 2 && grastas()[1].id === "banquet-of-invincibility", "retry left " + JSON.stringify(grastas()))
+    // Going back while a replacement is being saved neither closes the next list nor leaves both Grastas.
+    await page.keyboard.press("Escape")
+    server.delay = 1200
+    const [old] = grastas()
+    await board.getByRole("button", { name: /^Grastas 1: / }).click()
+    await title("Change Grasta")
+    // A press in the same place within half a second would count as a double click.
+    await page.waitForTimeout(550)
+    await rows.nth(7).click()
+    await board.getByRole("button", { name: "Equipment", exact: true }).click()
+    await board.getByRole("button", { name: "Add weapon, slot 1" }).click()
+    await title("Choose weapon")
+    await page.waitForTimeout(1500)
+    await title("Choose weapon")
+    ok(grastas().length === 2 && grastas()[0].id !== old.id && grastas()[1].id === "banquet-of-invincibility", "replacing left " + JSON.stringify(grastas()))
+    // A choice refused after closing the equipment is told on the page.
+    server.delay = 0
+    server.refuse = true
+    await board.getByRole("group", { name: "Weapon results" }).getByRole("listitem").nth(9).getByRole("button").click()
+    await page.keyboard.press("Escape")
+    await board.getByRole("button", { name: "Close dialog" }).click()
+    await page.getByText("The equipment you last chose was not saved.", { exact: false }).first().waitFor()
+    ok(!server.teams[0].team.slots[0].assignment.build.weapon, "a refused weapon was saved")
+  })
 
   for (const [name, viewport] of [["equipment", { width: 1440, height: 900 }], ["equipment on a phone", { width: 390, height: 844 }]])
     await run(name, ["aldo"], async ({ page, server, ok, focus }) => {

@@ -1,5 +1,6 @@
 import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
+import { searchTerms } from "./roster-search.ts";
 
 export type PickDomain = "grastas" | "weapons" | "armor" | "ores" | "badges";
 export const domainOf: Partial<Record<BuildField, PickDomain>> = {
@@ -21,33 +22,44 @@ export type Entry = {
   category?: string;
   /** The character forms a Grasta is tied to (a Valor Chant Grasta names its owner). */
   forms?: string[];
+  /** The stat a weapon or armor is chosen for, then the other one. Absent when the catalog has no numbers for it. */
+  power?: readonly [number, number];
   released?: boolean;
 };
+
+const powerOf = (main: number | undefined, other: number | undefined) =>
+  main === undefined ? undefined : ([main, other ?? 0] as const);
 
 export function describe(
   catalog: EquipmentCatalog,
   domain: PickDomain,
 ): Entry[] {
   if (domain === "weapons")
-    return catalog.weapons.map((w) => ({
-      id: w.id,
-      type: w.weaponType,
-      name: w.name,
-      released: w.released,
-      detail: [
-        w.weaponType,
+    return catalog.weapons.map((w) => {
+      // A staff is held for its magic attack, every other weapon for its attack.
+      const magic = w.weaponType === "staff";
+      const stats = [
         w.atk === undefined ? undefined : `ATK ${w.atk}`,
         w.matk === undefined ? undefined : `MATK ${w.matk}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    }));
+      ];
+      return {
+        id: w.id,
+        type: w.weaponType,
+        name: w.name,
+        released: w.released,
+        power: magic ? powerOf(w.matk, w.atk) : powerOf(w.atk, w.matk),
+        detail: [w.weaponType, ...(magic ? stats.reverse() : stats)]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    });
   if (domain === "armor")
     return catalog.armor.map((a) => ({
       id: a.id,
       type: a.armorType,
       name: a.name,
       released: a.released,
+      power: powerOf(a.def, a.mdef),
       detail: [
         a.armorType,
         a.def === undefined ? undefined : `DEF ${a.def}`,
@@ -83,6 +95,7 @@ export function describe(
       g.stats
         ?.map((s) => `${s.stat} ${s.value}${s.unit === "percent" ? "%" : ""}`)
         .join(", "),
+      g.awakened ? "Awakened" : undefined,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -99,9 +112,22 @@ export function equippableBy(
     : entries;
 }
 
-/** A slot that needs Light or Shadow points stays locked until the recorded points reach the threshold. */
+/** Highest main stat first, then the other stat, then the catalog order. Items without numbers go last. */
+export function strongestFirst(entries: Entry[]): Entry[] {
+  const none = [-1, -1] as const;
+  return [...entries].sort((a, b) => {
+    const [main, other] = a.power ?? none;
+    const [bMain, bOther] = b.power ?? none;
+    return bMain - main || bOther - other;
+  });
+}
+
+/**
+ * A slot that needs Light or Shadow points is locked only when the recorded points fall short. Points that are not
+ * recorded are unknown, not zero, so the slot stays open.
+ */
 export function slotLocked(need: number, points: number | undefined): boolean {
-  return need > 0 && (points === undefined || points < need);
+  return points !== undefined && points < need;
 }
 
 const specialCategories = ["vc", "special"];
@@ -137,12 +163,67 @@ export function oresFirst(entries: Entry[]): Entry[] {
   ];
 }
 
-export const badgeFilters = [
+export type Kind = { value: string; label: string };
+export type Section = Kind & { entries: Entry[] };
+
+/** The Grasta categories a list is split into. The last two only show when the player asks for them. */
+export const grastaKinds: readonly Kind[] = [
+  { value: "attack", label: "Attack" },
+  { value: "life", label: "Life" },
+  { value: "support", label: "Support" },
+  { value: "vc", label: "Valor Chant" },
+  { value: "special", label: "Special" },
+];
+
+/** Entries under their category, in the order of `kinds`. One without a known category goes under Others. */
+export function byKind(entries: Entry[], kinds: readonly Kind[]): Section[] {
+  const known = new Set(kinds.map((kind) => kind.value));
+  const kindOf = (entry: Entry) =>
+    entry.category && known.has(entry.category) ? entry.category : "other";
+  return (known.has("other") ? kinds : [...kinds, others])
+    .map((kind) => ({
+      ...kind,
+      entries: entries.filter((entry) => kindOf(entry) === kind.value),
+    }))
+    .filter((section) => section.entries.length > 0);
+}
+
+/**
+ * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. Matches by name
+ * alone lead their section, and a section with one leads the list, so the first entry is always the best answer.
+ */
+export function searchSections(sections: Section[], query: string): Section[] {
+  const terms = searchTerms(query);
+  if (!terms.length) return sections;
+  const has = (text: string) => {
+    const folded = text.toLocaleLowerCase("en");
+    return terms.every((term) => folded.includes(term));
+  };
+  const found = sections.flatMap((section) => {
+    const named = section.entries.filter((entry) => has(entry.name));
+    const rest = section.entries.filter(
+      (entry) =>
+        !named.includes(entry) &&
+        has(`${entry.name} ${entry.detail} ${section.label}`),
+    );
+    return named.length || rest.length
+      ? [{ ...section, entries: [...named, ...rest], named: named.length > 0 }]
+      : [];
+  });
+  return [
+    ...found.filter((s) => s.named),
+    ...found.filter((s) => !s.named),
+  ].map(({ value, label, entries }) => ({ value, label, entries }));
+}
+
+const others: Kind = { value: "other", label: "Others" };
+
+export const badgeKinds: readonly Kind[] = [
   { value: "stat", label: "Stats" },
   { value: "skill", label: "Skill" },
   { value: "ore", label: "Like an ore" },
   { value: "exp-git", label: "EXP / Git" },
   { value: "resist", label: "Status resist" },
   { value: "element-resist", label: "Element resist" },
-  { value: "other", label: "Others" },
-] as const;
+  others,
+];

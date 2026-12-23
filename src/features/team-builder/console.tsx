@@ -142,7 +142,8 @@ export type SeatConsoleProps = {
   onRemove: () => void;
   onIntent: (value: string, token: Token) => Promise<TeamResult>;
   onNote: (value: string, token: Token) => Promise<TeamResult>;
-  onUnsaved: (result: TeamResult) => void;
+  /** A save that failed once its field is gone. `what` starts the sentence when it was not typed. */
+  onUnsaved: (result: TeamResult, what?: string) => void;
   onBuild: (
     field: BuildField,
     value: string,
@@ -379,12 +380,16 @@ export function SeatConsole(props: SeatConsoleProps) {
           weaponType={form?.weapon}
           armorType={form?.armor}
           points={props.points}
+          lightShadow={form?.lightShadow}
           build={assignment.build}
           writable={writable}
           begin={props.begin}
           onBuild={props.onBuild}
           onBuildCatalog={props.onBuildCatalog}
           onGrastaOre={props.onGrastaOre}
+          onUnsaved={(result) =>
+            props.onUnsaved(result, "The equipment you last chose")
+          }
           formId={form?.id}
           autoOpen={props.openEquipment}
           onAutoOpened={props.onEquipmentOpened}
