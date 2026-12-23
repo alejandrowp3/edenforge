@@ -652,7 +652,11 @@ function Workspace({
                           60,
                         );
                       })}
-                      className="min-h-11 w-full px-3 py-2 text-left font-serif text-[15px] text-text-2 [overflow-wrap:anywhere] aria-[current]:font-semibold"
+                      className={cn(
+                        "block min-h-11 w-full rounded-sm border px-4 py-2 text-left font-serif text-[15px] [overflow-wrap:anywhere]",
+                        choiceClass(current),
+                        current && "font-semibold",
+                      )}
                     >
                       {candidate.team.name}
                     </button>
