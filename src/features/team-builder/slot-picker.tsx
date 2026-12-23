@@ -353,8 +353,10 @@ export function SlotPicker<Token>({
     if (at >= 0) return `${entry.name} is already in slot ${at + 1}.`;
     if (restricted)
       return `${entry.name} is another type, ${entry.type}. Show all types to choose it.`;
+    if (entry.category === "vc" && formId && !entry.forms?.includes(formId))
+      return `${entry.name} is another character's Valor Chant Grasta.`;
     if (group.field === "grastas")
-      return `${entry.name} goes in the special slot. Show those here too to choose it.`;
+      return `${entry.name} goes in the special slot. Show them here too to choose it.`;
     return `${entry.name} does not go in this slot.`;
   }
   const listed = results.reduce(
@@ -557,6 +559,7 @@ export function SlotPicker<Token>({
             onClick={() => {
               setShowSpecial((value) => !value);
               showKind(null);
+              settleFocus();
             }}
             className={textButton}
           >
@@ -574,7 +577,7 @@ export function SlotPicker<Token>({
               type="button"
               onClick={() => {
                 setShowAll((value) => !value);
-                toTop();
+                settleFocus();
               }}
               className={textButton}
             >

@@ -148,6 +148,11 @@ async (opener) => {
     await board.getByRole("searchbox").fill("elpis ax")
     await board.getByText("Elpis Ax is another type, ax. Show all types to choose it.").waitFor()
     await page.keyboard.press("Enter")
+    // Showing it leaves the search with the focus, so that Enter would take it now.
+    await press(board.getByRole("button", { name: "Show all types" }))
+    await board.getByText("Press Enter").waitFor()
+    ok(await focus() === "INPUT search", "focus after showing all types " + await focus())
+    await press(board.getByRole("button", { name: "Show staff only" }))
     // Enter twice chooses once: the second one does not open the slot again.
     await board.getByRole("searchbox").fill("luna baculus")
     await page.keyboard.press("Enter")

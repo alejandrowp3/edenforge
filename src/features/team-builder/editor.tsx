@@ -976,7 +976,8 @@ export function TeamEditor({
     if (event.target instanceof Element && event.target.closest("dialog"))
       return;
     // A press on an empty part of an open dialog leaves the focus on the page behind it, which is out of reach.
-    if (document.querySelector("dialog:modal")) return;
+    // Only "/" still works there, to go back to the search of the picker.
+    if (event.key !== "/" && document.querySelector("dialog:modal")) return;
     if (
       event.altKey &&
       (event.key === "ArrowLeft" || event.key === "ArrowRight")
