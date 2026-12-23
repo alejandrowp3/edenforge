@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
+import { SealedRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { readGuestCollection } from "../collection/store";
 import type { previewResponseSchema, requestDetailSchema } from "./api";
@@ -153,9 +154,10 @@ export function RequestDetail({
   if (status === "loading")
     return (
       <Shell onBack={onBack}>
-        <p role="status" className="font-sans text-text-2">
-          Loading this request…
-        </p>
+        <SealedRegion
+          message="Loading this request…"
+          className="min-h-[min(46vh,340px)]"
+        />
       </Shell>
     );
   if (!detail)

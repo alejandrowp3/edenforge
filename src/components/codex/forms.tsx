@@ -126,6 +126,26 @@ export function FormChip({
   );
 }
 
+/**
+ * Where everything in a form row goes; the loading placeholder uses the same boxes, so the two cannot drift apart.
+ * Wide: art, then the name over the stars, and on the row's middle line Details beside the buttons it belongs with.
+ * Narrow: Details closes the stars' line, flush with the right edge of the buttons below.
+ */
+export const formCard = {
+  frame: "@container min-w-0 rounded-md border p-2.5",
+  row: "flex min-w-0 flex-col gap-2.5 @[460px]:flex-row @[460px]:items-center @[460px]:gap-3",
+  about: "flex min-w-0 flex-1 gap-2.5 @[460px]:items-center",
+  art: "h-[92px] w-[72px] shrink-0 rounded-sm @[460px]:h-[120px] @[460px]:w-[92px]",
+  body: "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-2 gap-y-2.5",
+  name: "col-span-2 flex min-w-0 items-center gap-2 @[460px]:col-span-1",
+  rarity: "flex min-h-7 min-w-0 items-center @[460px]:col-start-1",
+  details:
+    "-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1.5 px-1.5 font-serif text-[13px] font-semibold @[460px]:col-start-2 @[460px]:row-span-2 @[460px]:row-start-1 @[460px]:my-0 @[460px]:mr-0 @[460px]:px-2.5 @[460px]:text-[14px]",
+  actions: "flex min-w-0 flex-col gap-2 @[460px]:w-[300px] @[460px]:shrink-0",
+  buttons:
+    "grid grid-cols-2 gap-1.5 [&>:only-child]:col-span-2 @[460px]:[&>:only-child]:col-span-1",
+};
+
 /** Comfortable record control: a full form card with two full-width buttons. */
 export function FormCard({
   form,
@@ -157,7 +177,8 @@ export function FormCard({
       role="group"
       aria-label={label}
       className={cn(
-        "@container min-w-0 rounded-md border p-2.5 transition-[background-color,border-color] duration-fast",
+        formCard.frame,
+        "transition-[background-color,border-color] duration-fast",
         withArt
           ? // Frosted rows over the card's character art: a lifted surface for what you own, a flat one for the
             // rest. The buttons say "owned"; the row does not repeat it in colour.
@@ -169,12 +190,15 @@ export function FormCard({
             : "border-border bg-surface",
       )}
     >
-      <div className="flex min-w-0 flex-col gap-2.5 @[460px]:flex-row @[460px]:items-center @[460px]:gap-6">
-        <div className="flex min-w-0 flex-1 gap-2.5 @[460px]:items-center">
+      <div className={formCard.row}>
+        <div className={formCard.about}>
           {!art && withArt && (
             <div
               aria-hidden="true"
-              className="relative grid h-[92px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-sm bg-secondary font-serif text-[24px] text-text-3 @[460px]:h-[120px] @[460px]:w-[92px]"
+              className={cn(
+                formCard.art,
+                "relative grid place-items-center overflow-hidden bg-secondary font-serif text-[24px] text-text-3",
+              )}
             >
               <CrestMandala className="opacity-50" />
               <span className="relative">{form.name.slice(0, 1)}</span>
@@ -187,11 +211,14 @@ export function FormCard({
               alt=""
               loading={load === "lazy" ? "lazy" : "eager"}
               decoding="async"
-              className="h-[92px] w-[72px] shrink-0 rounded-sm bg-secondary object-cover object-top @[460px]:h-[120px] @[460px]:w-[92px]"
+              className={cn(
+                formCard.art,
+                "bg-secondary object-cover object-top",
+              )}
             />
           )}
-          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className={formCard.body}>
+            <div className={formCard.name}>
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
               <span className="min-w-0 flex-1 truncate font-sans text-[13.5px] font-medium text-text font-stretch-normal">
                 {styleLabels[form.style]}
@@ -218,26 +245,27 @@ export function FormCard({
                 </span>
               )}
             </div>
-            <div className="-mb-1 flex min-h-7 items-center justify-between gap-2">
+            <div className={formCard.rarity}>
               <RarityStars
                 observed={form.rarities}
                 recorded={owned ? progress?.rarity : undefined}
               />
-              <button
-                type="button"
-                aria-label={`Details for ${label}`}
-                data-details-id={form.id}
-                onClick={(event) =>
-                  actions.onDetails(form, event.currentTarget)
-                }
-                className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-serif text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
-              >
-                <Info size={13} aria-hidden="true" /> Details
-              </button>
             </div>
+            <button
+              type="button"
+              aria-label={`Details for ${label}`}
+              data-details-id={form.id}
+              onClick={(event) => actions.onDetails(form, event.currentTarget)}
+              className={cn(
+                formCard.details,
+                "rounded-sm text-gold-ink hover:bg-secondary",
+              )}
+            >
+              <Info size={14} aria-hidden="true" /> Details
+            </button>
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-2 @[460px]:w-[300px] @[460px]:shrink-0">
+        <div className={formCard.actions}>
           {actions.readOnly ? (
             <div className="flex min-h-7 items-center gap-2 font-serif text-[13.5px] font-semibold">
               <span
@@ -264,7 +292,7 @@ export function FormCard({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5 [&>:only-child]:col-span-2 @[460px]:[&>:only-child]:col-span-1">
+            <div className={formCard.buttons}>
               <OwnershipButton
                 owned={owned}
                 label={`Ownership for ${label}`}

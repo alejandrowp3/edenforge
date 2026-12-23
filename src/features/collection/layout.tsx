@@ -1,3 +1,7 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { catalogStatus, reviewedOn } from "../catalog/status";
+
 export type CollectionVariant = "mine" | "preview" | "shared";
 
 export const collectionRosterRow = "flex min-w-0 items-start gap-2";
@@ -40,5 +44,31 @@ export function CollectionHeading({
               : "Shared Collection"}
       </h1>
     </div>
+  );
+}
+
+/** How far the catalog has been checked. Known before the catalog itself, so the placeholder shows it too. */
+export function CatalogNote() {
+  return (
+    <p className="font-sans text-small text-text-3">
+      Catalog partial, reviewed {reviewedOn(catalogStatus.reviewed)} against
+      game version {catalogStatus.gameVersion}.{" "}
+      <Link
+        href="/credits#accuracy"
+        className="underline underline-offset-2 hover:text-text"
+      >
+        What is checked
+      </Link>
+    </p>
+  );
+}
+
+/** The first-visit notice under the title. */
+export function FirstVisit({ action }: { action: ReactNode }) {
+  return (
+    <section className="ef-onboarding flex flex-wrap items-center justify-between gap-1 text-sm text-text-2">
+      <p>Use + to record ownership. Open a portrait to see progression.</p>
+      {action}
+    </section>
   );
 }

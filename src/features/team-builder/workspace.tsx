@@ -27,7 +27,8 @@ import { Dialog } from "../../components/dialog";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { LoadingRegion } from "../../components/ui/skeleton";
-import { TeamFormationSkeleton } from "./loading";
+import { TeamsLoading, TeamsSkeleton } from "./loading";
+import { layoutRemembered, rememberLayout } from "../../lib/layout-hint";
 import { cn } from "../../lib/cn";
 import { useIsMedium } from "../../lib/hooks";
 import { useAccountSession } from "../account/account";
@@ -71,16 +72,6 @@ type Asking =
 
 const noSubscribe = () => () => {};
 const pageWidth = "ef-volume ef-teams pb-16 pt-5";
-
-function WorkspaceSkeleton({ cloud }: { cloud: boolean }) {
-  return (
-    <LoadingRegion
-      message={cloud ? "Opening Cloud teams…" : "Opening guest teams…"}
-    >
-      <TeamFormationSkeleton />
-    </LoadingRegion>
-  );
-}
 
 /** Where ownership comes from when there is nothing to do about it. */
 function ownershipSource({
@@ -336,6 +327,28 @@ function Workspace({
   // On a phone the team comes first: everything about the library and the team's own actions waits behind one button.
   const compact =
     !medium && view === "team" && Boolean(entry && library && teams.length);
+  // The next placeholder takes the shape this page will open with, which is not always the one it has now: Cloud opens
+  // on its list, with no team chosen, and an account always starts on Cloud.
+  const opensWith =
+    status !== "ready" || (tabs && !cloud)
+      ? null
+      : teams.length === 0
+        ? "teams-none"
+        : cloud
+          ? "teams-library"
+          : teams.length === 1
+            ? "teams-one"
+            : "teams-many";
+  useEffect(() => {
+    if (opensWith)
+      rememberLayout(
+        opensWith,
+        ...(cloud ? (["teams-cloud"] as const) : []),
+        ...(sharing ? (["teams-sharing"] as const) : []),
+      );
+  }, [opensWith, cloud, sharing]);
+  // Cloud teams on their way: keep the place of the buttons that come with them.
+  const expected = status === "loading" && layoutRemembered("teams-library");
   // Turning the phone can take the menu away; it must not come back by itself.
   if (menuOpen && !compact) setMenuOpen(false);
   /** Leaves the menu for one of its actions. */
@@ -365,6 +378,10 @@ function Workspace({
   const storageProblem =
     !cloud && (status === "protected" || status === "unavailable");
 
+  // This device answers at once: the page's own placeholder stays until it has. With an account the way between Cloud and
+  // this device is already there.
+  if (status === "loading" && !tabs)
+    return <TeamsLoading message="Opening guest teams…" />;
   if (view === "links")
     return (
       <div className={pageWidth}>
@@ -399,11 +416,12 @@ function Workspace({
               </p>
             </div>
           </div>
-          {(teams.length > 0 || sharing) && (
+          {(teams.length > 0 || expected || sharing) && (
             <div className="flex flex-wrap gap-2">
-              {teams.length > 0 && (
+              {(teams.length > 0 || expected) && (
                 <Button
                   aria-pressed={view === "library"}
+                  disabled={expected}
                   onClick={() =>
                     setView(view === "library" ? "team" : "library")
                   }
@@ -421,10 +439,12 @@ function Workspace({
                   Published links
                 </Button>
               )}
-              {teams.length > 0 && view === "team" && (
+              {(teams.length > 0 || expected) && view === "team" && (
                 <Button
                   variant="primary"
-                  disabled={!writable || teams.length >= maxGuestTeams}
+                  disabled={
+                    expected || !writable || teams.length >= maxGuestTeams
+                  }
                   loading={creating}
                   onClick={createTeam}
                   icon={<Plus size={16} aria-hidden="true" />}
@@ -466,7 +486,13 @@ function Workspace({
         )}
       </div>
 
-      {status === "loading" && <WorkspaceSkeleton cloud={cloud} />}
+      {status === "loading" && (
+        <LoadingRegion
+          message={cloud ? "Opening Cloud teams…" : "Opening guest teams…"}
+        >
+          <TeamsSkeleton />
+        </LoadingRegion>
+      )}
 
       {empty && (
         <EmptyTable
@@ -1142,28 +1168,24 @@ function EnabledWorkspace({
         />
       </GuestTeamsProvider>
     );
+  if (session.state === "loading")
+    return <TeamsLoading message="Checking your account…" />;
   return (
     <div className={pageWidth}>
       <h1 className="font-serif text-h1">Teams</h1>
-      {session.state === "loading" ? (
-        <WorkspaceSkeleton cloud />
-      ) : (
-        <InlineNotice
-          tone="warning"
-          title={
-            session.state === "expired"
-              ? "Your session expired"
-              : "Cloud teams are unavailable"
-          }
-          actions={
-            <Button onClick={() => setDevice(true)}>
-              Teams on this device
-            </Button>
-          }
-        >
-          Use the account controls to reconnect to Cloud teams.
-        </InlineNotice>
-      )}
+      <InlineNotice
+        tone="warning"
+        title={
+          session.state === "expired"
+            ? "Your session expired"
+            : "Cloud teams are unavailable"
+        }
+        actions={
+          <Button onClick={() => setDevice(true)}>Teams on this device</Button>
+        }
+      >
+        Use the account controls to reconnect to Cloud teams.
+      </InlineNotice>
     </div>
   );
 }

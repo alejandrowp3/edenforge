@@ -1,9 +1,11 @@
-/* Loading placeholders (components/ui/skeleton.tsx). One material for every screen, drawn as proofs on parchment:
-   warm vellum bones in the placeholder's real geometry, plates framed by a gold hairline with the brand's hourglass
-   faint at the centre, text lines as rounded ink bars, controls as empty frames, and one shared pass of warm light
-   that crosses every bone (plates, blocks and lines) in the same direction at the same moment. Nothing pulses and
-   nothing animates its size or position: the light is a transform on a child layer. */
+/* Loading placeholders (components/ui/skeleton.tsx). The page before its ink: every frame, field and button is the real
+   one, dimmed and out of reach (.ef-waiting), and only what is still on its way is a bone. Portraits show the crest the
+   app draws for a character without art, engraved faint in gold; text is a line of ink that thins toward its end; one
+   shared pass of warm light crosses them all together. Nothing pulses and nothing animates its size or position. */
 /* Base material in the components layer, so a utility on one placeholder (size, radius, hidden) still applies. */
+:root {
+  --ef-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 10 84 84'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='50' cy='52' r='32' stroke-width='.8' opacity='.8'/%3E%3Ccircle cx='50' cy='52' r='27' stroke-width='.5' opacity='.6'/%3E%3Ccircle cx='50' cy='52' r='23.5' stroke-width='.4' stroke-dasharray='1 1.8' opacity='.7'/%3E%3Ccircle cx='50' cy='52' r='15' stroke-width='.5' opacity='.8'/%3E%3Cpath transform='rotate(0 50 52)' d='M50 52V15M47.6 30 50 24l2.4 6' stroke-width='.55' opacity='.8'/%3E%3Cpath transform='rotate(45 50 52)' d='M50 52V27' stroke-width='.4' opacity='.55'/%3E%3Cpath transform='rotate(90 50 52)' d='M50 52V15M47.6 30 50 24l2.4 6' stroke-width='.55' opacity='.8'/%3E%3Cpath transform='rotate(135 50 52)' d='M50 52V27' stroke-width='.4' opacity='.55'/%3E%3Cpath transform='rotate(180 50 52)' d='M50 52V15M47.6 30 50 24l2.4 6' stroke-width='.55' opacity='.8'/%3E%3Cpath transform='rotate(225 50 52)' d='M50 52V27' stroke-width='.4' opacity='.55'/%3E%3Cpath transform='rotate(270 50 52)' d='M50 52V15M47.6 30 50 24l2.4 6' stroke-width='.55' opacity='.8'/%3E%3Cpath transform='rotate(315 50 52)' d='M50 52V27' stroke-width='.4' opacity='.55'/%3E%3Cpath d='M50 33 54.2 47.8 69 52 54.2 56.2 50 71 45.8 56.2 31 52 45.8 47.8z' stroke-width='.5' opacity='.8'/%3E%3C/g%3E%3Cpath d='M50 22.5 52 28H48z' opacity='.7'/%3E%3C/svg%3E");
+}
 @layer components {
   .ef-bone {
     display: block;
@@ -15,7 +17,12 @@
   .ef-bone[data-bone="line"] {
     height: 1lh;
     border-radius: 0;
-    clip-path: inset(19% 0 round 999px);
+    background: linear-gradient(
+      90deg,
+      var(--ef-skeleton) 40%,
+      color-mix(in srgb, var(--ef-skeleton) 45%, transparent)
+    );
+    clip-path: inset(21% 0 round 999px);
   }
   /* A control whose frame is known before its label. The frame takes a trace of the gold hairline. */
   .ef-bone[data-bone="outline"] {
@@ -32,33 +39,104 @@
     overflow: hidden;
     isolation: isolate;
   }
-  /* A plate (portrait, seat, sheet): a gold hairline frame set in from the edge, following the plate's own corners
-     (an arch stays an arch), and the hourglass mark faint at the centre. */
+  /* What is not known yet, not even its shape: one sheet with its seal unbroken. */
+  .ef-sealed {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    min-height: 236px;
+    padding: 28px 20px;
+    border: 1px solid var(--ef-border);
+    border-top: 2px solid var(--ef-border-deco);
+    border-radius: 8px;
+    background: radial-gradient(
+      ellipse at 50% 38%,
+      var(--ef-surface),
+      color-mix(in srgb, var(--ef-skeleton) 26%, var(--ef-surface))
+    );
+    text-align: center;
+  }
+  /* Hairline rings around the seal, like the ones behind a shared team, fading into the paper. */
+  .ef-sealed > .ef-rings {
+    position: relative;
+  }
+  .ef-sealed > .ef-rings::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: 640px;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    border-radius: 50%;
+    opacity: 0.38;
+    --ring: var(--ef-border-deco);
+    background: radial-gradient(
+      circle closest-side,
+      transparent 158px,
+      var(--ring) 158.5px 159px,
+      transparent 159.5px 171px,
+      var(--ring) 171.5px 172px,
+      transparent 172.5px 250px,
+      var(--ring) 250.5px 251px,
+      transparent 251.5px
+    );
+    -webkit-mask: radial-gradient(circle closest-side, #000 45%, transparent);
+    mask: radial-gradient(circle closest-side, #000 45%, transparent);
+  }
+  .ef-sealed .ef-bone[data-bone="plate"] {
+    outline: 1px solid var(--ef-border-deco);
+    outline-offset: 3px;
+  }
+  /* A plate (portrait, seat, sheet): lit from above like the real stage, with the crest engraved at its centre. */
   .ef-bone[data-bone="plate"] {
     border-radius: 10px;
-    background: var(--ef-skeleton);
-    box-shadow:
-      inset 0 0 0 6px var(--ef-skeleton),
-      inset 0 0 0 7px
-        color-mix(in srgb, var(--ef-border-deco) 38%, var(--ef-skeleton));
+    background: radial-gradient(
+      ellipse at 46% 34%,
+      color-mix(in srgb, var(--ef-skeleton) 62%, var(--ef-surface)),
+      var(--ef-skeleton) 74%
+    );
   }
   .ef-bone[data-bone="plate"]::before {
     content: "";
     position: absolute;
     inset: 0;
     margin: auto;
-    width: min(32%, 44px);
+    width: min(78%, 210px);
+    max-height: 78%;
     aspect-ratio: 1;
-    background: color-mix(
-      in srgb,
-      var(--ef-border-deco) 42%,
-      var(--ef-skeleton)
-    );
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='24' r='21' stroke-width='2'/%3E%3Cpath d='M14.5 10.5h19M14.5 37.5h19' stroke-width='2.4'/%3E%3Cpath d='M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13' stroke-width='1.7'/%3E%3C/g%3E%3Cpath d='M20.6 18.2h6.8L24 23.6z'/%3E%3Cpath d='M24 26.2 30.2 36.6H17.8z'/%3E%3C/svg%3E")
-      center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='24' r='21' stroke-width='2'/%3E%3Cpath d='M14.5 10.5h19M14.5 37.5h19' stroke-width='2.4'/%3E%3Cpath d='M16.5 11 24 24l7.5-13M16.5 37 24 24l7.5 13' stroke-width='1.7'/%3E%3C/g%3E%3Cpath d='M20.6 18.2h6.8L24 23.6z'/%3E%3Cpath d='M24 26.2 30.2 36.6H17.8z'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    background: var(--ef-border-deco);
+    opacity: 0.42;
+    -webkit-mask: var(--ef-crest) center / contain no-repeat;
+    mask: var(--ef-crest) center / contain no-repeat;
   }
+  .ef-sealed .ef-bone[data-bone="plate"]::before {
+    width: 88%;
+    max-height: 88%;
+    opacity: 0.8;
+  }
+}
+
+/* The real controls while there is nothing for them to act on: there, but asleep. */
+.ef-waiting {
+  opacity: 0.5;
+  cursor: default;
+}
+/* A seat's arch keeps its gold rule, without the bright inner line of a real portrait. */
+.ef-skeleton .ef-arch > .ef-bone {
+  outline-color: color-mix(in srgb, var(--ef-folio-pearl) 22%, transparent);
+}
+/* A row further down waits further back, so the page ends in the paper instead of in a cut. */
+.ef-skeleton [data-far="1"] {
+  opacity: 0.72;
+}
+.ef-skeleton [data-far="2"] {
+  opacity: 0.42;
 }
 
 /* The passing light. One composited layer per bone, moved only with transform, so a frame of the sweep costs no
@@ -95,58 +173,52 @@
   }
 }
 
-/* Collection: a proof of the print, same frame, art and caption as .ef-print, without any character. */
+/* Collection: a print without its character. The same frame, ribbon, seal and caption as .ef-print. */
 .ef-proof {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   border-radius: 11px;
   padding: 1px;
-  background: var(--ef-border);
+  background: linear-gradient(
+    128deg,
+    var(--ef-folio-rim),
+    var(--ef-surface) 29%,
+    var(--ef-border) 78%,
+    var(--ef-folio-rim)
+  );
   box-shadow: 0 2px 2px var(--ef-folio-shadow);
 }
 .ef-proof > .ef-bone[data-bone="plate"] {
   aspect-ratio: 1;
   border-radius: 10px 10px 0 0;
+  border-bottom: 1px solid var(--ef-border);
 }
-.ef-proof > span:last-child {
-  position: relative;
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  min-height: 72px;
-  padding: 8px 45px 8px 14px;
+.ef-proof > .ef-caption {
   border-radius: 0 0 10px 10px;
-  border-top: 1px solid var(--ef-border);
   background: var(--ef-folio-paper);
   font-size: 13px;
   line-height: 1.35;
+  --ink: var(--ef-border-deco);
 }
-.ef-proof > span:last-child::before {
-  content: "";
-  position: absolute;
-  left: 14px;
-  top: -1px;
-  width: 28px;
-  border-top: 2px solid var(--ef-border-deco);
-}
-.ef-proof > span:last-child > :first-child {
+.ef-proof > .ef-caption > :first-child {
   font-size: 20px;
   line-height: 1.2;
+}
+.ef-proof > :is(.ef-ribbon, .ef-seal) {
+  opacity: 0.6;
+}
+.ef-proof > .ef-seal {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 @media (width < 40rem) {
   .ef-proof > .ef-bone[data-bone="plate"] {
     aspect-ratio: 1.1;
   }
-  .ef-proof > span:last-child {
-    min-height: 61px;
-    padding-left: 9px;
-    padding-right: 37px;
-  }
-  .ef-proof > span:last-child::before {
-    left: 9px;
-  }
-  .ef-proof > span:last-child > :first-child {
+  .ef-proof > .ef-caption > :first-child {
     font-size: 16px;
   }
 }
@@ -165,55 +237,58 @@
   }
 }
 
-/* The Collection's persisted view decides which placeholder shows. An inline script in the root layout copies it to
-   <html data-ef-view> before the first paint, so a Codex reader never sees the grid placeholder flash first. */
-.ef-skeleton [data-view]:not([data-view="grid"]),
-:root:is([data-ef-view="codex-compact"], [data-ef-view="codex-comfortable"])
+/* The last pair of cards is only within sight on a tall screen with two columns. */
+@media (width < 64rem) or (height < 70rem) {
+  .ef-skeleton [data-view="codex-comfortable"] [data-far="2"] {
+    display: none;
+  }
+}
+
+/* What the reader last had on this device decides the shape of the placeholder. An inline script in the root layout
+   writes it to <html> before the first paint: the Collection's saved view (data-ef-view) and the last layout of each
+   screen (data-ef-layout, lib/layout-hint.ts). Anything marked for another view or layout is not shown. */
+:root[data-ef-view="grid"] .ef-skeleton [data-view]:not([data-view~="grid"]),
+:root[data-ef-view="codex-compact"]
   .ef-skeleton
-  [data-view="grid"] {
+  [data-view]:not([data-view~="codex-compact"]),
+:root:not([data-ef-view="grid"], [data-ef-view="codex-compact"])
+  .ef-skeleton
+  [data-view]:not([data-view~="codex-comfortable"]),
+:root:not([data-ef-layout~="collection-first"])
+  .ef-skeleton
+  [data-when="collection-first"],
+:root:not([data-ef-layout~="collection-cloud"])
+  .ef-skeleton
+  [data-when="collection-cloud"],
+:root:not([data-ef-layout~="teams-none"]) .ef-skeleton [data-when="teams-none"],
+:root:is([data-ef-layout~="teams-none"], [data-ef-layout~="teams-library"])
+  .ef-skeleton
+  [data-when="teams-open"],
+:root:not([data-ef-layout~="teams-library"])
+  .ef-skeleton
+  [data-when="teams-library"],
+:root:not([data-ef-layout~="teams-many"]) .ef-skeleton [data-when="teams-many"],
+:root:not([data-ef-layout~="teams-cloud"])
+  .ef-skeleton
+  [data-when="teams-cloud"],
+:root[data-ef-layout~="teams-cloud"] .ef-skeleton [data-when="teams-device"],
+:root:not([data-ef-layout~="teams-sharing"])
+  .ef-skeleton
+  [data-when="teams-sharing"],
+:root:not([data-ef-layout~="requests-account"])
+  .ef-skeleton
+  [data-when="requests-account"],
+:root[data-ef-layout~="requests-account"]
+  .ef-skeleton
+  [data-when="requests-guest"] {
   display: none;
 }
-:root[data-ef-view="codex-compact"] .ef-skeleton [data-view="codex-compact"],
-:root[data-ef-view="codex-comfortable"]
+/* The side of a switch that was left chosen. */
+:root[data-ef-view="grid"] .ef-skeleton [data-side~="grid"],
+:root[data-ef-view="codex-compact"] .ef-skeleton [data-side~="codex-compact"],
+:root:not([data-ef-view="grid"], [data-ef-view="codex-compact"])
   .ef-skeleton
-  [data-view="codex-comfortable"] {
-  display: grid;
-}
-.ef-skeleton .ef-entry {
-  min-height: 75px;
-  padding: 6px;
-  gap: 12px;
-}
-.ef-skeleton .ef-entry > .ef-bone:first-child {
-  width: 56px;
-  height: 56px;
-  flex: none;
-  border-radius: 50%;
-}
-@media (width < 40rem) {
-  .ef-skeleton .ef-entry > .ef-bone:first-child {
-    width: 42px;
-    height: 42px;
-  }
-  .ef-skeleton .ef-entry > :nth-child(3) {
-    display: none;
-  }
-}
-.ef-skeleton .ef-index-layout > aside {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px;
-  border: 1px solid var(--ef-border);
-  border-left: 3px solid var(--ef-border-deco);
-  border-radius: 4px;
-  background: var(--ef-surface);
-}
-@media (width < 64rem) {
-  .ef-skeleton .ef-index-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ef-skeleton .ef-index-layout > aside {
-    display: none;
-  }
+  [data-side~="codex-comfortable"] {
+  background: linear-gradient(var(--ef-cta-top), var(--ef-cta-bottom));
+  color: var(--ef-cta-text);
 }

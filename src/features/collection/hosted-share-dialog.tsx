@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
+import { SealedRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { styleLabels, type Catalog } from "../catalog/schema";
 import { accountHeader } from "./cloud-model";
@@ -134,7 +135,7 @@ export function HostedShareDialog({
             Revocation blocks future opens. Visitors may still have saved copies
             or screenshots.
           </p>
-          {links.isPending && <p role="status">Loading shared links…</p>}
+          {links.isPending && <SealedRegion message="Loading shared links…" />}
           {links.error && (
             <InlineNotice
               tone="error"

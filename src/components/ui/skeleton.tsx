@@ -19,7 +19,8 @@ export function LoadingRegion({
       <p role="status" className="sr-only">
         {message}
       </p>
-      <div aria-hidden="true" className="contents">
+      {/* Inert as well as hidden: it holds real buttons and fields, and none of them does anything yet. */}
+      <div aria-hidden="true" inert className="contents">
         {children}
       </div>
     </div>
@@ -27,17 +28,78 @@ export function LoadingRegion({
 }
 
 /**
- * A shared link before access is confirmed. Deliberately neutral: a heading line and one sheet, the same for every
- * link, so no count, size or kind of private content can be read from the placeholder. Decorative; the page keeps its
- * own status line.
+ * Content whose shape is not known yet: a list that may be empty, a request, a link. One sealed sheet, the same every
+ * time, with what is being waited for written on it. It draws no rows, so it cannot suggest how many there are, or that
+ * there are any. The caption is the region's own message, already announced: here it is only drawn.
  */
-export function SharedViewSkeleton() {
+export function SealedSheet({
+  className,
+  children,
+}: {
+  className?: string;
+  children: string;
+}) {
   return (
-    <div aria-hidden="true" className="ef-skeleton mt-4 grid gap-3">
-      <Bone kind="line" className="w-[min(300px,70%)] text-[30px]" />
-      <Bone kind="line" className="w-[min(200px,50%)] text-[14px]" />
-      <Bone kind="plate" className="mt-1 h-[min(46vh,340px)] rounded-lg" />
+    <div className={cn("ef-sealed", className)}>
+      <span className="ef-rings">
+        <Bone kind="plate" className="size-[84px] rounded-full" />
+      </span>
+      <span className="flex items-center gap-3 text-gold">
+        <span className="h-px w-14 bg-current opacity-50" />
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2.5l2.1 7.4 7.4 2.1-7.4 2.1-2.1 7.4-2.1-7.4L2.5 12l7.4-2.1z" />
+        </svg>
+        <span className="h-px w-14 bg-current opacity-50" />
+      </span>
+      <span className="font-serif text-[17px] leading-tight text-text-2">
+        {children}
+      </span>
     </div>
+  );
+}
+
+/** A sealed sheet that announces itself. */
+export function SealedRegion({
+  message,
+  className,
+}: {
+  message: string;
+  className?: string;
+}) {
+  return (
+    <LoadingRegion message={message}>
+      <SealedSheet className={className}>{message}</SealedSheet>
+    </LoadingRegion>
+  );
+}
+
+/**
+ * A shared link before access is confirmed. Deliberately neutral: the banner every shared page opens with, sealed, and
+ * one sheet under it. It is the same for every link, valid or not, so no count, size or private content can be read
+ * from it. Only the banner's height follows the page: a team stands taller than a request.
+ */
+export function SharedViewSkeleton({
+  message,
+  tall = false,
+}: {
+  message: string;
+  tall?: boolean;
+}) {
+  return (
+    <LoadingRegion message={message} className="flex-1">
+      <SealedSheet
+        className={cn(
+          "rounded-none border-x-0 border-t-0",
+          tall ? "h-[250px] md:h-[550px]" : "h-[322px] md:h-[339px]",
+        )}
+      >
+        {message}
+      </SealedSheet>
+      <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3.5 pt-6 md:px-6 md:pt-8">
+        <Bone kind="line" className="w-[min(220px,60%)] text-[22px]" />
+        <Bone className="h-[min(34vh,260px)] rounded-lg opacity-50" />
+      </div>
+    </LoadingRegion>
   );
 }
 
@@ -57,7 +119,12 @@ export function Bone({
   style?: CSSProperties;
 }) {
   return (
-    <span data-bone={kind} className={cn("ef-bone", className)} style={style}>
+    <span
+      data-bone={kind}
+      // A frame has the notched gold rule of the fields and choices it stands for.
+      className={cn("ef-bone", kind === "outline" && "ef-field", className)}
+      style={style}
+    >
       {/* Every bone shares one delay and duration, so the sweeps move together. Measured in
           Chrome: staggered delays kept a style pass and a commit on the main
           thread every frame; one shared timing stays on the compositor. An outline

@@ -118,7 +118,8 @@ export function FilterChip({
 export type SegmentOption<T extends string> = {
   value: T;
   label: string;
-  count?: number;
+  /** A number, or its placeholder while it loads. */
+  count?: ReactNode;
   icon?: ReactNode;
   /** Hide the visible label (still the accessible name). */
   hideLabel?: boolean;

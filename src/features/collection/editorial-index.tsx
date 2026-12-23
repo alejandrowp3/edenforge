@@ -20,6 +20,34 @@ import { styleShort } from "../../components/codex/controls";
 import { type Form, styleLabels } from "../catalog/schema";
 import type { ArtworkVariant } from "../catalog/portrait";
 
+/** The two branches around the plate's portrait. */
+export function Laurels() {
+  return (
+    <>
+      {["left", "right"].map((side) => (
+        <svg
+          key={side}
+          aria-hidden="true"
+          viewBox="0 0 90 240"
+          className={"ef-laurel " + side}
+          fill="none"
+          stroke="currentColor"
+        >
+          <path d="M85 236Q13 149 12 6" />
+          {Array.from({ length: 10 }, (_, i) => (
+            <g
+              key={i}
+              transform={`translate(${13 + i * i * 0.62} ${42 + i * 19}) rotate(${-i * 3.6})`}
+            >
+              <path d="M0 0Q-18 -11 -12 -33Q-1 -16 0 0 M0 0Q2 -23 19 -31Q15 -11 0 0" />
+            </g>
+          ))}
+        </svg>
+      ))}
+    </>
+  );
+}
+
 export function EditorialIndex({
   sections,
   selected,
@@ -187,26 +215,7 @@ export function EditorialIndex({
             {element(active)}
           </div>
           <div className="ef-engraving" data-art={active.id}>
-            {["left", "right"].map((side) => (
-              <svg
-                key={side}
-                aria-hidden="true"
-                viewBox="0 0 90 240"
-                className={"ef-laurel " + side}
-                fill="none"
-                stroke="currentColor"
-              >
-                <path d="M85 236Q13 149 12 6" />
-                {Array.from({ length: 10 }, (_, i) => (
-                  <g
-                    key={i}
-                    transform={`translate(${13 + i * i * 0.62} ${42 + i * 19}) rotate(${-i * 3.6})`}
-                  >
-                    <path d="M0 0Q-18 -11 -12 -33Q-1 -16 0 0 M0 0Q2 -23 19 -31Q15 -11 0 0" />
-                  </g>
-                ))}
-              </svg>
-            ))}
+            <Laurels />
             <PortraitArt
               key={active.id}
               name={active.name}

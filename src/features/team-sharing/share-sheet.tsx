@@ -25,7 +25,7 @@ import {
 import { AlertTriangle, Check, Info, Link2, Lock, Share } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button, buttonClass } from "../../components/ui/button";
-import { Bone, LoadingRegion } from "../../components/ui/skeleton";
+import { SealedRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Catalog } from "../catalog/schema";
@@ -522,9 +522,7 @@ export function ShareSheet({
               : "The preview couldn’t be prepared."}
           </InlineNotice>
         ) : (
-          <LoadingRegion message="Preparing preview…">
-            <Bone kind="plate" className="h-72 rounded-lg" />
-          </LoadingRegion>
+          <SealedRegion message="Preparing preview…" className="h-72" />
         )}
         <p className="px-1 font-sans text-[12.5px] text-text-3">
           Stays private: collection, ownership, rarity, Light/Shadow, other
