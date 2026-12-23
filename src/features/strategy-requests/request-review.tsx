@@ -156,7 +156,7 @@ export function ProposalList({
       </div>
 
       {list.status === "loading" && (
-        <SealedRegion message="Loading proposals…" />
+        <SealedRegion slim message="Loading proposals…" />
       )}
       {list.status === "unavailable" && (
         <InlineNotice tone="error" title="These proposals can’t be shown">

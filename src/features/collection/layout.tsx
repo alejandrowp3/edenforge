@@ -13,6 +13,10 @@ export function recordGrid(density: "compact" | "comfortable") {
     : "grid gap-3.5 md:gap-5 [grid-template-columns:repeat(auto-fill,minmax(min(600px,100%),1fr))]";
 }
 
+/** Over the line below it, whose tall switch reaches up behind this one on a phone. */
+export const collectionToolbar =
+  "ef-toolbar sticky top-0 z-[5] bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] backdrop-blur-sm";
+
 export const collectionFrame =
   "flex min-h-full w-full items-start justify-center";
 export function CollectionHeading({

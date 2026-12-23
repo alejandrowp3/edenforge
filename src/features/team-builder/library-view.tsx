@@ -11,6 +11,7 @@ import type { Collection } from "../collection/model";
 import { maxGuestTeams, type GuestTeamEntry } from "./library";
 import { PartyStrip } from "./party-strip";
 import { sidekickName } from "./sidekicks";
+import { libraryCard, libraryGrid } from "./party-lines";
 
 const none = "No purpose";
 
@@ -143,7 +144,7 @@ export function TeamLibrary({
           </Button>
         </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(500px,100%),1fr))]">
+        <ul className={libraryGrid}>
           {shown.map((entry) => {
             const { team } = entry;
             const front = team.slots
@@ -160,7 +161,7 @@ export function TeamLibrary({
               <li
                 key={team.id}
                 className={cn(
-                  "flex min-w-0 flex-col gap-3 rounded-lg border bg-surface p-4",
+                  libraryCard,
                   selected ? "border-selected-border" : "border-border",
                 )}
               >

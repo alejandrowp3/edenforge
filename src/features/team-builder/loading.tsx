@@ -3,6 +3,7 @@
 import {
   ChevronDown,
   Copy,
+  FolderOpen,
   Library,
   Link2,
   Pencil,
@@ -13,6 +14,7 @@ import { cn } from "../../lib/cn";
 import { Button } from "../../components/ui/button";
 import { FilterChip, SearchField } from "../../components/ui/fields";
 import { Bone, LoadingRegion } from "../../components/ui/skeleton";
+import { Divider, libraryCard, libraryGrid, partyLines } from "./party-lines";
 
 const numerals = ["I", "II", "III", "IV"];
 const nothing = () => {};
@@ -284,12 +286,16 @@ function EmptyTableSkeleton() {
   );
 }
 
-/** A tab for each team. */
+/** The first two teams' tabs, or the only one. */
 function TeamTabs() {
   return (
     <div className="mb-4 flex gap-2 pb-1 max-sm:mb-[5px]">
       {["w-10", "w-14"].map((name) => (
-        <span key={name} className="grid place-items-center">
+        <span
+          key={name}
+          data-when={name === "w-14" ? "teams-many" : undefined}
+          className="grid place-items-center"
+        >
           <Bone kind="outline" className="col-start-1 row-start-1 h-11 w-22" />
           <Bone
             kind="line"
@@ -335,7 +341,70 @@ function CloudControls() {
   );
 }
 
-/** The library: its heading and search. How many teams are in it is not known, so it shows no cards. */
+/** A line of a team in the library: a crest where each portrait goes, over the bars of its name and points. */
+function PartyLine({
+  label,
+  seats,
+  columns,
+  share,
+}: {
+  label: string;
+  seats: number;
+  columns: string;
+  share: string;
+}) {
+  return (
+    <div className={cn("min-w-0", share)}>
+      <h4 className="mb-1 font-serif text-[13px] leading-none text-text-2">
+        {label}
+      </h4>
+      <div className={cn("grid gap-1", columns)}>
+        {Array.from({ length: seats }, (_, i) => (
+          <span
+            key={i}
+            className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border"
+          >
+            <Bone kind="plate" className="aspect-[1/2] rounded-none" />
+            <span className="grid h-[51px] place-items-center border-t border-border-deco/50 bg-secondary">
+              <Bone kind="line" className="w-3/5 text-[13px]" />
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LibraryTeam({ second = false }: { second?: boolean }) {
+  return (
+    <div
+      data-when={second ? "teams-many" : undefined}
+      data-far={second ? 1 : undefined}
+      className={cn(libraryCard, "border-border")}
+    >
+      <Bone kind="line" className="w-28 text-[20px] leading-[1.15]" />
+      <div className="@container">
+        <div className={partyLines.lines}>
+          <PartyLine label="Front line" seats={4} {...partyLines.front} />
+          <Divider className="ef-waiting" />
+          <PartyLine label="Reserves" seats={2} {...partyLines.reserves} />
+        </div>
+      </div>
+      <Bone kind="line" className="w-44 text-[13px]" />
+      <div className="ef-waiting flex flex-wrap gap-2">
+        <Button variant="primary" icon={<FolderOpen size={16} />}>
+          Open
+        </Button>
+        <Button icon={<Copy size={16} />}>Duplicate</Button>
+        <Button variant="tertiary" icon={<Trash2 size={16} />}>
+          Delete
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The library: its heading, its search and the teams there are for sure: one, or two when there were several. */
 function LibrarySkeleton() {
   return (
     <div className="flex flex-col gap-4 border-t-2 border-border-deco bg-surface p-[clamp(16px,2vw,32px)]">
@@ -359,7 +428,11 @@ function LibrarySkeleton() {
         onChange={nothing}
         className="ef-waiting"
       />
-      <Bone kind="plate" className="h-[260px] rounded-lg" />
+      <Bone kind="line" className="w-20 text-[13px]" />
+      <div className={libraryGrid}>
+        <LibraryTeam />
+        <LibraryTeam second />
+      </div>
     </div>
   );
 }

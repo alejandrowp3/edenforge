@@ -128,22 +128,24 @@ export function FormChip({
 
 /**
  * Where everything in a form row goes; the loading placeholder uses the same boxes, so the two cannot drift apart.
- * Wide: art, then the name over the stars, and on the row's middle line Details beside the buttons it belongs with.
- * Narrow: Details closes the stars' line, flush with the right edge of the buttons below.
+ * Details never takes room from the name. Widest: on the row's middle line, beside the buttons it belongs with. Wide: a
+ * third line under the name and the stars, starting where they start. Narrow, with the buttons below: it closes the
+ * stars' line, flush with their right edge.
  */
 export const formCard = {
   frame: "@container min-w-0 rounded-md border p-2.5",
-  row: "flex min-w-0 flex-col gap-2.5 @[460px]:flex-row @[460px]:items-center @[460px]:gap-3",
-  about: "flex min-w-0 flex-1 gap-2.5 @[460px]:items-center",
-  art: "h-[92px] w-[72px] shrink-0 rounded-sm @[460px]:h-[120px] @[460px]:w-[92px]",
-  body: "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-2 gap-y-2.5",
-  name: "col-span-2 flex min-w-0 items-center gap-2 @[460px]:col-span-1",
-  rarity: "flex min-h-7 min-w-0 items-center @[460px]:col-start-1",
+  row: "flex min-w-0 flex-col gap-2.5 @[520px]:flex-row @[520px]:items-center @[520px]:gap-3",
+  about: "flex min-w-0 flex-1 gap-2.5 @[520px]:items-center",
+  art: "h-[92px] w-[72px] shrink-0 rounded-sm @[520px]:h-[120px] @[520px]:w-[92px]",
+  body: "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-2 gap-y-2.5 @[520px]:gap-y-1.5 @[700px]:gap-y-2.5",
+  name: "col-span-2 flex min-w-0 items-center gap-2 @[700px]:col-span-1 @[700px]:has-[+:empty]:row-span-2",
+  rarity:
+    "flex min-h-7 min-w-0 items-center @[520px]:col-span-2 @[520px]:empty:hidden @[700px]:col-span-1 @[700px]:col-start-1",
   details:
-    "-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1.5 px-1.5 font-serif text-[13px] font-semibold @[460px]:col-start-2 @[460px]:row-span-2 @[460px]:row-start-1 @[460px]:my-0 @[460px]:mr-0 @[460px]:px-2.5 @[460px]:text-[14px]",
-  actions: "flex min-w-0 flex-col gap-2 @[460px]:w-[300px] @[460px]:shrink-0",
+    "-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1.5 px-1.5 font-serif text-[13px] font-semibold @[520px]:-ml-1.5 @[520px]:mr-0 @[520px]:justify-self-start @[520px]:text-[14px] @[700px]:col-start-2 @[700px]:row-span-2 @[700px]:row-start-1 @[700px]:mx-0 @[700px]:my-0 @[700px]:px-2.5",
+  actions: "flex min-w-0 flex-col gap-2 @[520px]:w-[300px] @[520px]:shrink-0",
   buttons:
-    "grid grid-cols-2 gap-1.5 [&>:only-child]:col-span-2 @[460px]:[&>:only-child]:col-span-1",
+    "grid grid-cols-2 gap-1.5 [&>:only-child]:col-span-2 @[520px]:[&>:only-child]:col-span-1",
 };
 
 /** Comfortable record control: a full form card with two full-width buttons. */

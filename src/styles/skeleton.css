@@ -61,6 +61,14 @@
     text-align: center;
   }
   /* Hairline rings around the seal, like the ones behind a shared team, fading into the paper. */
+  .ef-sealed[data-slim] {
+    grid-auto-flow: column;
+    place-content: center start;
+    align-items: center;
+    gap: 16px;
+    min-height: 64px;
+    padding: 10px 18px;
+  }
   .ef-sealed > .ef-rings {
     position: relative;
   }
@@ -123,7 +131,8 @@
 }
 
 /* The real controls while there is nothing for them to act on: there, but asleep. */
-.ef-waiting {
+.ef-waiting,
+.ef-skeleton a {
   opacity: 0.5;
   cursor: default;
 }
@@ -244,6 +253,13 @@
   }
 }
 
+/* Rows that only a tall screen has room for. */
+@media (height < 60rem) {
+  .ef-skeleton [data-tall] {
+    display: none;
+  }
+}
+
 /* What the reader last had on this device decides the shape of the placeholder. An inline script in the root layout
    writes it to <html> before the first paint: the Collection's saved view (data-ef-view) and the last layout of each
    screen (data-ef-layout, lib/layout-hint.ts). Anything marked for another view or layout is not shown. */
@@ -289,6 +305,5 @@
 :root:not([data-ef-view="grid"], [data-ef-view="codex-compact"])
   .ef-skeleton
   [data-side~="codex-comfortable"] {
-  background: linear-gradient(var(--ef-cta-top), var(--ef-cta-bottom));
   color: var(--ef-cta-text);
 }

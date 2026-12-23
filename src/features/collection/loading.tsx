@@ -3,14 +3,19 @@ import { cn } from "../../lib/cn";
 import { formCard } from "../../components/codex/forms";
 import { recordCard } from "../../components/codex/record";
 import { paths } from "../../components/icon-paths";
-import { PathIcon } from "../../components/icons";
+import { PathIcon, StarGlyph } from "../../components/icons";
 import { Button } from "../../components/ui/button";
-import { SearchField, SegmentedControl } from "../../components/ui/fields";
+import {
+  chosen,
+  SearchField,
+  SegmentedControl,
+} from "../../components/ui/fields";
 import { Bone, LoadingRegion } from "../../components/ui/skeleton";
 import { Laurels } from "./editorial-index";
 import {
   CatalogNote,
   CollectionHeading,
+  collectionToolbar,
   FirstVisit,
   recordGrid,
   type CollectionVariant,
@@ -23,7 +28,7 @@ const nothing = () => {};
 const Figure = ({ digits }: { digits: number }) => (
   <Bone
     kind="line"
-    className="inline-block align-bottom"
+    className="inline-block align-middle"
     style={{ width: `${digits}ch` }}
   />
 );
@@ -47,10 +52,18 @@ function Switch({
           key={label}
           data-side={when}
           className={cn(
-            "flex items-center justify-center gap-[7px] whitespace-nowrap rounded-sm border border-transparent px-2.5 font-serif text-[14px] font-semibold leading-[1.15] text-text-2",
+            "relative isolate flex items-center justify-center gap-[7px] whitespace-nowrap rounded-sm border border-transparent px-2.5 font-serif text-[14px] font-semibold leading-[1.15] text-text-2",
             tall ? "h-11 min-w-11" : "h-9 min-w-10",
           )}
         >
+          <span
+            data-view={when}
+            className={cn(
+              "ef-thumb rounded-sm",
+              chosen,
+              "absolute -inset-px -z-10",
+            )}
+          />
           <PathIcon d={path} size={17} />
           <span className="max-lg:hidden">{label}</span>
         </span>
@@ -139,7 +152,11 @@ function Card({ forms, row }: { forms: 1 | 2; row: number }) {
 /** A row of the Codex list. */
 function Entry({ row }: { row: number }) {
   return (
-    <div className="ef-entry" data-far={far(row / 3)}>
+    <div
+      className="ef-entry"
+      data-far={far(row / 3)}
+      data-tall={row > 7 ? "" : undefined}
+    >
       <div className="ef-selection">
         <Bone kind="plate" />
         <span className="min-w-0">
@@ -224,6 +241,7 @@ export function CollectionLoading({
           </span>
           <span className="ef-meter" />
           <span>
+            <StarGlyph size={17} />{" "}
             <b>
               <Figure digits={2} />
             </b>{" "}
@@ -238,7 +256,7 @@ export function CollectionLoading({
         </div>
       )}
 
-      <div className="ef-toolbar">
+      <div className={collectionToolbar}>
         <SearchField
           label="Search companions"
           placeholder="Name or alias"
@@ -303,8 +321,8 @@ export function CollectionLoading({
       </div>
 
       <ul data-view="grid" className="ef-gallery">
-        {Array.from({ length: 16 }, (_, i) => (
-          <li key={i}>
+        {Array.from({ length: 24 }, (_, i) => (
+          <li key={i} data-tall={i > 15 ? "" : undefined}>
             <span className="ef-proof">
               <Bone kind="plate" />
               <span className="ef-ribbon">&nbsp;</span>
@@ -320,7 +338,7 @@ export function CollectionLoading({
 
       <div data-view="codex-compact" className="ef-index-layout">
         <div>
-          {Array.from({ length: 8 }, (_, i) => (
+          {Array.from({ length: 12 }, (_, i) => (
             <Entry key={i} row={i} />
           ))}
         </div>

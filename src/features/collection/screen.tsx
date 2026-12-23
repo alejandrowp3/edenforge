@@ -90,6 +90,7 @@ import {
   collectionFrame,
   collectionRosterRow,
   collectionSection,
+  collectionToolbar,
   recordGrid,
   CatalogNote,
   FirstVisit,
@@ -1204,10 +1205,7 @@ export function CollectionScreen({
               ? "0 1px 0 var(--ef-border), 0 8px 16px -12px rgba(0,0,0,0.35)"
               : "0 1px 0 transparent",
           }}
-          className={cn(
-            "ef-toolbar",
-            "sticky top-0 z-[5] bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] backdrop-blur-sm transition-shadow duration-base",
-          )}
+          className={cn(collectionToolbar, "transition-shadow duration-base")}
         >
           <SearchField
             label="Search companions"

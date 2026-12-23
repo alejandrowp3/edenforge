@@ -334,16 +334,17 @@ function Workspace({
       ? null
       : teams.length === 0
         ? "teams-none"
-        : cloud
-          ? "teams-library"
-          : teams.length === 1
-            ? "teams-one"
-            : "teams-many";
+        : teams.length === 1
+          ? "teams-one"
+          : "teams-many";
   useEffect(() => {
     if (opensWith)
       rememberLayout(
         opensWith,
         ...(cloud ? (["teams-cloud"] as const) : []),
+        ...(cloud && opensWith !== "teams-none"
+          ? (["teams-library"] as const)
+          : []),
         ...(sharing ? (["teams-sharing"] as const) : []),
       );
   }, [opensWith, cloud, sharing]);

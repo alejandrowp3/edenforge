@@ -15,12 +15,13 @@ export function LoadingRegion({
   children: ReactNode;
 }) {
   return (
-    <div aria-busy="true" className={cn("ef-skeleton", className)}>
+    <div className={cn("ef-skeleton", className)}>
+      {/* Outside the busy part: some screen readers hold back what is announced from inside one. */}
       <p role="status" className="sr-only">
         {message}
       </p>
       {/* Inert as well as hidden: it holds real buttons and fields, and none of them does anything yet. */}
-      <div aria-hidden="true" inert className="contents">
+      <div aria-busy="true" aria-hidden="true" inert className="contents">
         {children}
       </div>
     </div>
@@ -33,12 +34,24 @@ export function LoadingRegion({
  * there are any. The caption is the region's own message, already announced: here it is only drawn.
  */
 export function SealedSheet({
+  slim = false,
   className,
   children,
 }: {
+  /** One band as tall as a row, for a list whose answer is often a single line. */
+  slim?: boolean;
   className?: string;
   children: string;
 }) {
+  if (slim)
+    return (
+      <div data-slim="" className={cn("ef-sealed", className)}>
+        <Bone kind="plate" className="size-9 rounded-full" />
+        <span className="font-serif text-[15px] leading-tight text-text-2">
+          {children}
+        </span>
+      </div>
+    );
   return (
     <div className={cn("ef-sealed", className)}>
       <span className="ef-rings">
@@ -61,14 +74,18 @@ export function SealedSheet({
 /** A sealed sheet that announces itself. */
 export function SealedRegion({
   message,
+  slim,
   className,
 }: {
   message: string;
+  slim?: boolean;
   className?: string;
 }) {
   return (
     <LoadingRegion message={message}>
-      <SealedSheet className={className}>{message}</SealedSheet>
+      <SealedSheet slim={slim} className={className}>
+        {message}
+      </SealedSheet>
     </LoadingRegion>
   );
 }

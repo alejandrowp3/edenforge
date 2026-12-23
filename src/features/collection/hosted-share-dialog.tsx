@@ -135,7 +135,9 @@ export function HostedShareDialog({
             Revocation blocks future opens. Visitors may still have saved copies
             or screenshots.
           </p>
-          {links.isPending && <SealedRegion message="Loading shared links…" />}
+          {links.isPending && (
+            <SealedRegion slim message="Loading shared links…" />
+          )}
           {links.error && (
             <InlineNotice
               tone="error"

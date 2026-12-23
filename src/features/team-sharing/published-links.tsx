@@ -249,7 +249,7 @@ export function PublishedLinks({ onBack }: { onBack: () => void }) {
         </InlineNotice>
       ) : overview.isPending ? (
         // One sheet, not rows: the number of published links is not known yet.
-        <SealedRegion message="Loading published links…" />
+        <SealedRegion slim message="Loading published links…" />
       ) : overview.isError ? (
         <InlineNotice
           tone="error"

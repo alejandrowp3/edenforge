@@ -11,8 +11,8 @@ export const layoutTokens = [
   "collection-first",
   "collection-started",
   "collection-cloud",
-  // Team Builder: the empty table, one team, several (a tab for each) or the library; the Cloud controls; and the
-  // Published links button.
+  // Team Builder: the empty table, one team or several (a tab for each); whether it opens on the list of them instead of
+  // on one; the Cloud controls; and the Published links button.
   "teams-none",
   "teams-one",
   "teams-many",
@@ -28,18 +28,26 @@ export type LayoutToken = (typeof layoutTokens)[number];
 const known = (token: string): token is LayoutToken =>
   (layoutTokens as readonly string[]).includes(token);
 
-/** Replaces what is remembered for one screen. The other screens keep theirs. */
+/**
+ * Replaces what is remembered for one screen. The other screens keep theirs: on the page what it shows now, in storage
+ * only what they saved themselves. So a first guess is never kept as if it had been seen, and two tabs do not undo each
+ * other.
+ */
 export function rememberLayout(...tokens: LayoutToken[]) {
   const screen = tokens[0].split("-")[0] + "-";
   const root = document.documentElement;
-  const others = (root.dataset.efLayout ?? "")
-    .split(" ")
-    .filter((token) => known(token) && !token.startsWith(screen));
-  const next = [...others, ...tokens].join(" ");
-  if (root.dataset.efLayout === next) return;
-  root.dataset.efLayout = next;
+  const update = (now: string | null | undefined) =>
+    [
+      ...(now ?? "")
+        .split(" ")
+        .filter((token) => known(token) && !token.startsWith(screen)),
+      ...tokens,
+    ].join(" ");
+  root.dataset.efLayout = update(root.dataset.efLayout);
   try {
-    window.localStorage.setItem(key, next);
+    const saved = window.localStorage.getItem(key);
+    const next = update(saved);
+    if (saved !== next) window.localStorage.setItem(key, next);
   } catch {
     // Only the shape of a placeholder: keep it for this page.
   }

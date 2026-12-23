@@ -12,7 +12,7 @@ import { Check, Search, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 // What is chosen looks like the primary button: same bevelled face and star.
-const chosen =
+export const chosen =
   "ef-selected ef-btn ef-primary relative isolate border-transparent text-cta-text";
 
 /** The look of anything the player chooses between: a fine gold outline, and the primary face once chosen. */
