@@ -23,7 +23,7 @@ import { renditionSource } from "../catalog/portrait";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema";
 import type { TeamOwnership } from "./composition";
 import { type BuildField, type CatalogEdit, type OreEdit } from "./build";
-import { BuildBoard } from "./build-slots";
+import { BuildBoard, type OreSlot } from "./build-slots";
 import { CommitField } from "./fields";
 import type {
   Position,
@@ -144,11 +144,6 @@ export type SeatConsoleProps = {
   onNote: (value: string, token: Token) => Promise<TeamResult>;
   /** A save that failed once its field is gone. `what` starts the sentence when it was not typed. */
   onUnsaved: (result: TeamResult, what?: string) => void;
-  onBuild: (
-    field: BuildField,
-    value: string,
-    token: Token,
-  ) => Promise<TeamResult>;
   /** Light or Shadow points recorded for this character in the collection, when there are any. */
   points?: number;
   onBuildCatalog: (
@@ -157,7 +152,7 @@ export type SeatConsoleProps = {
     token: Token,
   ) => Promise<TeamResult>;
   onGrastaOre: (
-    index: number,
+    of: OreSlot,
     edit: OreEdit,
     token: Token,
   ) => Promise<TeamResult>;
@@ -384,11 +379,10 @@ export function SeatConsole(props: SeatConsoleProps) {
           build={assignment.build}
           writable={writable}
           begin={props.begin}
-          onBuild={props.onBuild}
           onBuildCatalog={props.onBuildCatalog}
           onGrastaOre={props.onGrastaOre}
           onUnsaved={(result) =>
-            props.onUnsaved(result, "The equipment you last chose")
+            props.onUnsaved(result, "Your last equipment change")
           }
           formId={form?.id}
           autoOpen={props.openEquipment}

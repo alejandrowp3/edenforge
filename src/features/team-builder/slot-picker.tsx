@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -17,11 +18,10 @@ import { cn } from "../../lib/cn";
 import type { EquipmentCatalog } from "../catalog/equipment";
 import {
   buildEntries,
-  typedLines,
   type EquipmentReference,
   type OreReference,
 } from "./build";
-import type { BuildBoardProps, Group } from "./build-slots";
+import type { BuildBoardProps, Group, OreSlot } from "./build-slots";
 import { useSettled } from "./double-click";
 import {
   badgeKinds,
@@ -30,6 +30,7 @@ import {
   domainOf,
   equippableBy,
   grastaKinds,
+  missingFrom,
   oresFirst,
   regularGrastas,
   searchSections,
@@ -45,8 +46,8 @@ import { explainResult, type TeamResult } from "./runtime";
 export type Picking = {
   group: Group;
   replacing?: EquipmentReference;
-  /** Picking the ore of the Grasta at this position. */
-  oreOf?: number;
+  /** Picking the ore of this Grasta. */
+  oreOf?: OreSlot;
   /** The ore that Grasta carries now. */
   ore?: OreReference;
 };
@@ -58,7 +59,7 @@ const flatLimit = 200;
 
 const textButton =
   "rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus";
-const help = "m-0 font-sans text-[13.5px] text-text-2";
+const help = "m-0 font-sans text-[13.5px] text-text-2 [overflow-wrap:anywhere]";
 
 /** The Light or Shadow points of a character, by the name the game gives them. */
 export const pointsName = (alignment: "light" | "shadow" | undefined) =>
@@ -82,7 +83,6 @@ export function SlotPicker<Token>({
   points,
   lightShadow,
   begin,
-  onBuild,
   onBuildCatalog,
   onGrastaOre,
   formId,
@@ -93,7 +93,8 @@ export function SlotPicker<Token>({
   catalog: UseQueryResult<EquipmentCatalog>;
   /** The answer to a save that arrives after leaving the list. */
   onLate: (result: TeamResult) => void;
-  onClose: () => void;
+  /** Back to the slots, after a choice or without one. */
+  onClose: (chosen: boolean) => void;
 }) {
   const { group, replacing, oreOf, ore } = picking;
   const domain = domainOf[group.field];
@@ -114,13 +115,30 @@ export function SlotPicker<Token>({
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLFormElement>(null);
-  /** The dialog's panel is what scrolls. Its top has the dialog's title and close button. */
-  const toTop = () => root.current?.closest(".ef-sheet")?.scrollTo({ top: 0 });
+  /**
+   * The dialog's panel is what scrolls. Its top has the dialog's title and close button, which a screen as short as a
+   * phone on its side has no room for.
+   */
+  function toTop() {
+    const panel = root.current?.closest(".ef-sheet");
+    if (!panel || !root.current) return;
+    const short = window.matchMedia("(max-height: 480px)").matches;
+    const above =
+      root.current.getBoundingClientRect().top -
+      panel.getBoundingClientRect().top;
+    panel.scrollTo({ top: short ? panel.scrollTop + above : 0 });
+  }
 
   // How many of this field's slots are in use, which is also the index of the one being filled.
   const used = buildEntries(build, group.field).length;
   const filling = !replacing && oreOf === undefined;
   const need = filling ? (group.unlocks?.[used] ?? 0) : 0;
+  // Another tab or device can take the slot this list was opened for.
+  const full =
+    filling &&
+    !group.single &&
+    !saving &&
+    (used >= group.slots || slotLocked(need, points));
 
   /**
    * Typing can start at once with a keyboard. On a touch screen that would raise the on-screen keyboard over the list,
@@ -156,9 +174,11 @@ export function SlotPicker<Token>({
         : null;
   const single = !!group.single;
 
+  const all = useMemo(
+    () => (data ? describe(data, domain) : []),
+    [data, domain],
+  );
   const sections = useMemo(() => {
-    if (!data || !domain) return [];
-    const all = describe(data, domain);
     // An item can only be in the build once. An ore can sit in many Grastas, so none is hidden.
     const taken = new Set(
       oreOf !== undefined || single
@@ -185,8 +205,7 @@ export function SlotPicker<Token>({
       ? byKind(left, kinds)
       : [{ value: "", label: "", entries: left }];
   }, [
-    data,
-    domain,
+    all,
     build,
     group.field,
     single,
@@ -198,15 +217,21 @@ export function SlotPicker<Token>({
     kinds,
   ]);
   const searching = text.trim() !== "";
-  const results = useMemo(
-    () =>
-      searchSections(
-        sections.filter((section) => kind === null || section.value === kind),
-        text,
-      ),
-    [sections, kind, text],
-  );
-  const best = searching ? results[0]?.entries[0] : undefined;
+  const { results, widened, missing } = useMemo(() => {
+    const chosen = sections.filter(
+      (section) => kind === null || section.value === kind,
+    );
+    const inKind = searchSections(chosen, text);
+    // A category that does not have what the search asks for gives way to the others that do.
+    const widened = !!missingFrom(
+      inKind,
+      sections.flatMap((section) => section.entries),
+      text,
+    );
+    const results = widened ? searchSections(sections, text) : inKind;
+    return { results, widened, missing: missingFrom(results, all, text) };
+  }, [sections, all, kind, text]);
+  const best = searching && !missing ? results[0]?.entries[0] : undefined;
   const settled = useSettled(`${used}|${kind}|${showAll}|${showSpecial}`);
 
   /** Runs one save at a time. Until it is answered the list stays as it is and takes no other choice. */
@@ -229,11 +254,9 @@ export function SlotPicker<Token>({
       !single &&
       next < group.slots &&
       !slotLocked(group.unlocks?.[next] ?? 0, points);
-    if (!more) return onClose();
+    if (!more) return onClose(true);
     setText((now) => (now === text ? "" : now));
-    setLanded(
-      `${label} is in slot ${next}. Choose for slot ${next + 1}, or go back.`,
-    );
+    setLanded(`${label} is in slot ${next}. Now choose for slot ${next + 1}.`);
     settleFocus();
   }
 
@@ -241,7 +264,7 @@ export function SlotPicker<Token>({
   const instead = single ? undefined : replacing;
 
   function pick(entry: Entry) {
-    if (!domain || !data) return;
+    if (!data) return;
     const catalogVersion = data.version;
     const { id } = entry;
     return save(
@@ -262,20 +285,16 @@ export function SlotPicker<Token>({
     if (!typedName) return;
     if (oreOf !== undefined)
       return save(() => onGrastaOre(oreOf, { typed: typedName }, begin()));
-    const lines = typedLines(build, group.field);
-    if (lines.split("\n").includes(typedName)) {
+    if (
+      buildEntries(build, group.field).some(
+        (entry) => entry.kind === "user-defined" && entry.name === typedName,
+      )
+    ) {
       setMessage(`${typedName} is already in this build.`);
       return;
     }
     return save(
-      () =>
-        instead
-          ? onBuildCatalog(group.field, { typed: typedName, instead }, begin())
-          : onBuild(
-              group.field,
-              single || !lines ? typedName : `${lines}\n${typedName}`,
-              begin(),
-            ),
+      () => onBuildCatalog(group.field, { typed: typedName, instead }, begin()),
       typedName,
     );
   }
@@ -283,34 +302,61 @@ export function SlotPicker<Token>({
   /** Enter takes the first match. It only keeps the typed words when the catalog has no answer for them. */
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!searching || (domain && catalog.isPending)) return;
+    if (!searching || full || missing || catalog.isPending) return;
     void (best ? pick(best) : typed());
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    // Enter and Escape belong to the input method while it is composing a word (229 is how Safari says so).
+    // Enter belongs to the input method while it is composing a word (229 is how Safari says so).
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && event.repeat) event.preventDefault();
-    if (event.key !== "Escape") return;
-    // One step at a time: Escape empties the search, then goes back to the slots, and the dialog stays.
+  }
+
+  /**
+   * One step at a time: Escape empties the search, then goes back to the slots, and the dialog stays. It is heard from
+   * the whole page, since a press on an empty part of the dialog leaves no control with the focus.
+   */
+  const onEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (text && event.target === input.current) setText("");
-    else onClose();
-  }
+    else onClose(false);
+  });
+  useEffect(() => {
+    const listen = (event: globalThis.KeyboardEvent) => onEscape(event);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, []);
 
   const showKind = (value: string | null) => {
     setKind(value);
     toTop();
   };
-  const current = replacing ?? ore;
-  const currentName =
-    current?.kind === "user-defined"
-      ? current.name
-      : current && data
-        ? describe(data, current.domain as PickDomain).find(
-            (entry) => entry.id === current.id,
+  const nameOf = (reference: EquipmentReference | OreReference | undefined) =>
+    reference?.kind === "user-defined"
+      ? reference.name
+      : reference && data
+        ? describe(data, reference.domain as PickDomain).find(
+            (entry) => entry.id === reference.id,
           )?.name
         : undefined;
+  const current = replacing ?? ore;
+  const currentName = nameOf(current);
+  /** Why the item the search asks for is not in the list, and what to do about it. */
+  function whyMissing(entry: Entry) {
+    const at = single
+      ? -1
+      : buildEntries(build, group.field).findIndex(
+          (held) => held.kind === "catalog" && held.id === entry.id,
+        );
+    if (at >= 0) return `${entry.name} is already in slot ${at + 1}.`;
+    if (restricted)
+      return `${entry.name} is another type, ${entry.type}. Show all types to choose it.`;
+    if (group.field === "grastas")
+      return `${entry.name} goes in the special slot. Show those here too to choose it.`;
+    return `${entry.name} does not go in this slot.`;
+  }
   const listed = results.reduce(
     (sum, section) => sum + section.entries.length,
     0,
@@ -381,15 +427,17 @@ export function SlotPicker<Token>({
       onKeyDown={onKeyDown}
       onMouseDownCapture={settled}
       onClickCapture={settled}
-      className="flex flex-col gap-3"
+      // What takes the focus with the keyboard stops short of the bar that stays at the top.
+      // The height keeps the dialog where it is while the catalog loads or a search leaves few items.
+      className="flex min-h-[70dvh] flex-col gap-3 sm:min-h-[60dvh] [&>:not(:first-child)_button]:scroll-mt-36 [&>button]:scroll-mt-36"
     >
       {/* The dialog scrolls as a whole. The way back, the slot and the search stay in sight over a long list, at the
-          very edge: the offsets take back the dialog's own top padding. */}
-      <div className="sticky -top-2 z-10 -mx-1 flex flex-col gap-1.5 bg-surface px-1 pb-1.5 pt-1 sm:-top-7">
+          very edge: the offsets take back the dialog's own top padding. A short screen has no room to spare for it. */}
+      <div className="sticky -top-2 z-10 -mx-1 flex flex-col gap-1.5 bg-surface px-1 pb-1.5 pt-1 sm:-top-7 [@media(max-height:480px)]:static">
         <div className="flex flex-wrap items-center gap-x-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onClose(false)}
             className="-ml-2 flex h-11 items-center gap-1 rounded-md px-2 font-sans text-[14px] text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
           >
             <ArrowLeft size={16} aria-hidden="true" />
@@ -401,18 +449,22 @@ export function SlotPicker<Token>({
             className="m-0 font-sans text-[17px] font-semibold text-text outline-none"
           >
             {current ? "Change" : "Choose"} {group.noun}
-            {filling && group.slots > 1 && (
+            {filling && group.slots > 1 && !full && (
               <span className="font-normal text-text-2">
                 {" "}
-                for slot {used + 1} of {group.slots}
+                for slot {Math.min(used + 1, group.slots)} of {group.slots}
+              </span>
+            )}
+            {oreOf && nameOf(oreOf.grasta) && (
+              <span className="font-normal text-text-2 [overflow-wrap:anywhere]">
+                {" "}
+                for {nameOf(oreOf.grasta)}
               </span>
             )}
           </h3>
         </div>
         <label htmlFor={inputId} className="sr-only">
-          {domain
-            ? `Search ${group.label.toLowerCase()}`
-            : `Name of the ${group.noun}`}
+          Search {group.label.toLowerCase()}
         </label>
         <input
           id={inputId}
@@ -426,14 +478,17 @@ export function SlotPicker<Token>({
             toTop();
           }}
           placeholder={
-            !domain
-              ? `Type the ${group.noun}'s name`
-              : domain === "ores" || domain === "badges"
-                ? "Search by name or effect"
-                : "Search by name or stat"
+            domain === "ores" || domain === "badges"
+              ? "Search by name or effect"
+              : "Search by name or stat"
           }
           className="h-12 w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[16px] focus-visible:outline-2 focus-visible:outline-focus"
         />
+        {message && (
+          <p role="alert" className={cn(help, "text-text")}>
+            {message}
+          </p>
+        )}
       </div>
       {/* The status is there before it has words, so that it is announced; empty, it takes no room. */}
       <div className={cn(!currentName && !landed && "-mb-3")}>
@@ -442,6 +497,10 @@ export function SlotPicker<Token>({
           {landed}
         </p>
       </div>
+      {/* What the mark on the first row says to the eye. */}
+      <p role="status" className="sr-only">
+        {best && `Enter chooses ${best.name}.`}
+      </p>
       {need > 0 && points === undefined && (
         <p className={help}>
           In the game this slot needs {need} {pointsName(lightShadow)}. The
@@ -524,28 +583,40 @@ export function SlotPicker<Token>({
           )}
         </p>
       )}
-      {domain && catalog.isPending && (
+      {full && (
+        <p role="alert" className={help}>
+          There is no empty {group.noun} slot left. Go back to change one.
+        </p>
+      )}
+      {!data && catalog.isFetching && (
         <p role="status" className={help}>
           Loading the catalog…
         </p>
       )}
-      {domain && catalog.isError && (
+      {!data && catalog.isError && !catalog.isFetching && (
         <p role="alert" className={help}>
-          The catalog could not be loaded. You can still type a name.
+          The catalog could not be loaded. You can still type a name.{" "}
+          <button
+            type="button"
+            onClick={() => void catalog.refetch()}
+            className={textButton}
+          >
+            Try again
+          </button>
         </p>
       )}
-      {!domain && (
-        <p className={help}>
-          There is no catalog for {group.label.toLowerCase()} yet. Type the name
-          and press Enter.
+      {widened && (
+        <p role="status" className={help}>
+          Not in {kinds?.find(({ value }) => value === kind)?.label}, so every
+          category is shown.
         </p>
       )}
-      {message && (
-        <p role="alert" className={help}>
-          {message}
+      {missing && (
+        <p role="status" className={help}>
+          {whyMissing(missing)}
         </p>
       )}
-      {searching && (
+      {searching && !full && (
         <button
           type="button"
           onClick={() => void typed()}
@@ -553,12 +624,11 @@ export function SlotPicker<Token>({
         >
           <Plus size={16} aria-hidden="true" />
           <span className="min-w-0 truncate">
-            {domain ? "Use" : "Add"} “{text.trim()}”
-            {domain ? " as a typed name" : ""}
+            Use “{text.trim()}” as a typed name
           </span>
         </button>
       )}
-      {domain && data && (
+      {data && !full && (
         <div
           role="group"
           aria-label={`${group.label} results`}
@@ -607,22 +677,8 @@ export function SlotPicker<Token>({
               </Results>
             );
           })}
-          {listed === 0 && (
-            <p className={help}>
-              Nothing in the catalog matches.
-              {kind !== null && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    onClick={() => showKind(null)}
-                    className={textButton}
-                  >
-                    Search every category
-                  </button>
-                </>
-              )}
-            </p>
+          {listed === 0 && !missing && (
+            <p className={help}>Nothing in the catalog matches.</p>
           )}
         </div>
       )}

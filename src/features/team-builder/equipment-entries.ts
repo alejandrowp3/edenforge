@@ -1,9 +1,9 @@
 import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
-import { searchTerms } from "./roster-search.ts";
+import { fold, searchTerms } from "./roster-search.ts";
 
 export type PickDomain = "grastas" | "weapons" | "armor" | "ores" | "badges";
-export const domainOf: Partial<Record<BuildField, PickDomain>> = {
+export const domainOf: Record<BuildField, PickDomain> = {
   grastas: "grastas",
   special: "grastas",
   ores: "ores",
@@ -189,31 +189,52 @@ export function byKind(entries: Entry[], kinds: readonly Kind[]): Section[] {
 }
 
 /**
- * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. Matches by name
- * alone lead their section, and a section with one leads the list, so the first entry is always the best answer.
+ * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. An item with
+ * exactly that name leads its section, then the ones with every word in the name. The section with the best match leads
+ * the list, so the first entry is what Enter should take.
  */
 export function searchSections(sections: Section[], query: string): Section[] {
   const terms = searchTerms(query);
   if (!terms.length) return sections;
-  const has = (text: string) => {
-    const folded = text.toLocaleLowerCase("en");
-    return terms.every((term) => folded.includes(term));
+  const whole = terms.join(" ");
+  const ranks = 3;
+  const rankOf = (entry: Entry, { label }: Section) => {
+    const name = fold(entry.name);
+    if (name === whole) return 0;
+    if (terms.every((term) => name.includes(term))) return 1;
+    const all = `${name} ${fold(`${entry.detail} ${label}`)}`;
+    return terms.every((term) => all.includes(term)) ? 2 : ranks;
   };
   const found = sections.flatMap((section) => {
-    const named = section.entries.filter((entry) => has(entry.name));
-    const rest = section.entries.filter(
-      (entry) =>
-        !named.includes(entry) &&
-        has(`${entry.name} ${entry.detail} ${section.label}`),
-    );
-    return named.length || rest.length
-      ? [{ ...section, entries: [...named, ...rest], named: named.length > 0 }]
-      : [];
+    const ranked: Entry[][] = Array.from({ length: ranks }, () => []);
+    for (const entry of section.entries)
+      ranked[rankOf(entry, section)]?.push(entry);
+    const best = ranked.findIndex((entries) => entries.length > 0);
+    return best < 0
+      ? []
+      : [{ best, section: { ...section, entries: ranked.flat() } }];
   });
-  return [
-    ...found.filter((s) => s.named),
-    ...found.filter((s) => !s.named),
-  ].map(({ value, label, entries }) => ({ value, label, entries }));
+  return found.sort((a, b) => a.best - b.best).map(({ section }) => section);
+}
+
+/**
+ * The item a search asks for while the list does not show it: the one with exactly that name or, when the list is
+ * empty, the first match. Enter must take nothing else in its place.
+ */
+export function missingFrom(
+  shown: Section[],
+  all: Entry[],
+  query: string,
+): Entry | undefined {
+  const whole = searchTerms(query).join(" ");
+  if (!whole) return undefined;
+  const first = shown[0]?.entries[0];
+  if (first && fold(first.name) === whole) return undefined;
+  const best = searchSections(
+    [{ value: "", label: "", entries: all }],
+    query,
+  )[0]?.entries[0];
+  return best && (!first || fold(best.name) === whole) ? best : undefined;
 }
 
 const others: Kind = { value: "other", label: "Others" };

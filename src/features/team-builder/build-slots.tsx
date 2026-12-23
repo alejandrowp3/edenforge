@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type KeyboardEvent,
 } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +31,6 @@ import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import { equipmentQuery } from "../catalog/equipment-query";
 import {
   buildEntries,
-  typedLines,
   type Build,
   type CatalogEdit,
   type OreEdit,
@@ -58,25 +58,23 @@ export type BuildBoardProps<Token> = {
   build: Build | undefined;
   writable: boolean;
   begin: () => Token;
-  onBuild: (
-    field: BuildField,
-    value: string,
-    token: Token,
-  ) => Promise<TeamResult>;
   onBuildCatalog: (
     field: BuildField,
     edit: CatalogEdit,
     token: Token,
   ) => Promise<TeamResult>;
-  /** Set, replace or clear (null) the ore of the Grasta at this position in the list. */
+  /** Set, replace or clear (null) the ore of one Grasta. */
   onGrastaOre: (
-    index: number,
+    of: OreSlot,
     edit: OreEdit,
     token: Token,
   ) => Promise<TeamResult>;
-  /** A choice was not saved, and the equipment is no longer open to say so. */
+  /** A change was not saved, and the equipment is no longer open to say so. */
   onUnsaved: (result: TeamResult) => void;
 };
+
+/** The Grasta an ore belongs to, and its position in the list. */
+export type OreSlot = { index: number; grasta: EquipmentReference };
 
 export type Group = {
   field: BuildField;
@@ -198,21 +196,11 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   }
 
   async function removeEntry(group: Group, entry: EquipmentReference) {
-    const result =
-      entry.kind === "catalog"
-        ? await props.onBuildCatalog(
-            group.field,
-            { remove: entry.id },
-            props.begin(),
-          )
-        : await props.onBuild(
-            group.field,
-            typedLines(build, group.field)
-              .split("\n")
-              .filter((line) => line !== entry.name)
-              .join("\n"),
-            props.begin(),
-          );
+    const result = await props.onBuildCatalog(
+      group.field,
+      { remove: entry },
+      props.begin(),
+    );
     report(result);
   }
 
@@ -222,18 +210,37 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     null,
   );
   const focusGroup = (field: BuildField) => setFocusTarget({ field });
+  const focused = useRef(focusTarget);
   useEffect(() => {
-    if (!focusTarget) return;
+    // While a Cloud save waits for its answer the slots are off and cannot take the focus.
+    if (!focusTarget || !writable || focused.current === focusTarget) return;
+    focused.current = focusTarget;
+    if (document.activeElement !== document.body) return;
     board.current
       ?.querySelector<HTMLElement>(`[data-slots="${focusTarget.field}"] button`)
       ?.focus();
-  }, [focusTarget]);
+  }, [focusTarget, writable]);
+
+  // Enter held down or pressed twice in the list would press the slot that has just taken the focus.
+  const chosenAt = useRef(-Infinity);
+  const onKeyDownCapture = (event: KeyboardEvent) => {
+    if (
+      event.key === "Enter" &&
+      (event.repeat || event.timeStamp - chosenAt.current < 400)
+    )
+      event.preventDefault();
+  };
 
   const open = (next: Picking) => {
     setMessage(null);
     setPicking(next);
   };
-  const settled = useSettled(picking ? "picker" : "board");
+  // A removal moves the next item under the pointer, so it is a step too.
+  const held = allGroups.reduce(
+    (sum, group) => sum + buildEntries(build, group.field).length,
+    0,
+  );
+  const settled = useSettled(picking ? "picker" : `board ${held}`);
   const pointsLabel = pointsName(props.lightShadow);
   const collection = (
     <Link
@@ -251,12 +258,15 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     lookup,
     onPick: (group: Group, replacing?: EquipmentReference) =>
       open({ group, replacing }),
-    onPickOre: (index: number) =>
-      open({
-        group: oreOfGrasta,
-        oreOf: index,
-        ore: build?.grastas?.[index]?.ore,
-      }),
+    onPickOre: (index: number) => {
+      const grasta = build?.grastas?.[index];
+      if (grasta)
+        open({
+          group: oreOfGrasta,
+          oreOf: { index, grasta },
+          ore: grasta.ore,
+        });
+    },
     onRemove: (group: Group, entry: EquipmentReference) =>
       void removeEntry(group, entry).then(() => focusGroup(group.field)),
   };
@@ -265,15 +275,15 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     return (
       <div ref={board}>
         <SlotPicker
-          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}:${picking.oreOf ?? "-"}`}
+          key={`${picking.group.field}:${picking.replacing ? "r" : "n"}:${picking.oreOf?.index ?? "-"}`}
           picking={picking}
           catalog={query}
           {...props}
           onLate={report}
-          onClose={() => {
-            const field = picking.group.field;
+          onClose={(chosen) => {
+            if (chosen) chosenAt.current = performance.now();
             setPicking(null);
-            focusGroup(field);
+            focusGroup(picking.oreOf ? "grastas" : picking.group.field);
           }}
         />
       </div>
@@ -284,8 +294,18 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
       ref={board}
       onMouseDownCapture={settled}
       onClickCapture={settled}
+      onKeyDownCapture={onKeyDownCapture}
       className="flex flex-col gap-4"
     >
+      {/* In sight wherever the board is scrolled to. The offsets take back the dialog's own top padding. */}
+      {message && (
+        <p
+          role="alert"
+          className="sticky -top-2 z-10 m-0 rounded-md border border-border-control bg-surface px-3 py-2 font-sans text-[14px] text-text sm:-top-7"
+        >
+          {message}
+        </p>
+      )}
       <ul
         aria-label="What this character can equip"
         className="m-0 flex list-none flex-wrap gap-2 p-0 font-sans text-[13px] text-text-2"
@@ -330,11 +350,6 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
       </div>
       {buildEntries(build, "ores").length > 0 && (
         <SlotGroup group={legacyOres} {...slotProps} />
-      )}
-      {message && (
-        <p role="alert" className="m-0 font-sans text-[13.5px] text-text-2">
-          {message}
-        </p>
       )}
     </div>
   );

@@ -19,7 +19,7 @@ import { useIsMedium, useMediaQuery } from "../../lib/hooks";
 import { cn } from "../../lib/cn";
 import type { Catalog, Form } from "../catalog/schema";
 import { formationIssues } from "./formation";
-import { withCatalogEdit, withGrastaOre, withTypedLines } from "./build";
+import { withCatalogEdit, withGrastaOre } from "./build";
 import { SeatConsole, SidekickConsole } from "./console";
 import { ChoiceDialog, CommitField, type Choice } from "./fields";
 import {
@@ -975,6 +975,8 @@ export function TeamEditor({
     if (event.defaultPrevented) return;
     if (event.target instanceof Element && event.target.closest("dialog"))
       return;
+    // A press on an empty part of an open dialog leaves the focus on the page behind it, which is out of reach.
+    if (document.querySelector("dialog:modal")) return;
     if (
       event.altKey &&
       (event.key === "ArrowLeft" || event.key === "ArrowRight")
@@ -1080,31 +1082,6 @@ export function TeamEditor({
             { snap: snap as Snapshot, quiet: true, follow: true },
           )
         }
-        onBuild={(field, value, snap) => {
-          const position = (selection as { position: Position }).position;
-          const expected = (snap as Snapshot).team.slots[position].assignment;
-          if (!expected)
-            return Promise.resolve<TeamResult>({
-              status: "stale",
-              message: undefined,
-            });
-          let build;
-          try {
-            build = withTypedLines(expected.build, field, value);
-          } catch (error) {
-            return Promise.resolve<TeamResult>({
-              status: "invalid",
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "This build could not be saved.",
-            });
-          }
-          return run(
-            { kind: "build", args: [position, expected, build] },
-            { snap: snap as Snapshot, quiet: true },
-          );
-        }}
         onBuildCatalog={(field, edit, snap) => {
           const position = (selection as { position: Position }).position;
           const expected = (snap as Snapshot).team.slots[position].assignment;
@@ -1130,7 +1107,7 @@ export function TeamEditor({
             { snap: snap as Snapshot, quiet: true },
           );
         }}
-        onGrastaOre={(index, edit, snap) => {
+        onGrastaOre={({ index, grasta }, edit, snap) => {
           const position = (selection as { position: Position }).position;
           const expected = (snap as Snapshot).team.slots[position].assignment;
           if (!expected)
@@ -1140,7 +1117,7 @@ export function TeamEditor({
             });
           let build;
           try {
-            build = withGrastaOre(expected.build, index, edit);
+            build = withGrastaOre(expected.build, index, edit, grasta);
           } catch (error) {
             return Promise.resolve<TeamResult>({
               status: "invalid",

@@ -10,7 +10,7 @@ async (opener) => {
   const desktop = { viewport: { width: 1440, height: 900 } }
   const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
 
-  async function run(name, options, { points, build, form = "mariel" }, flow) {
+  async function run(name, options, { points, build, form = "mariel" }, flow, expected = []) {
     const context = await browser.newContext(options)
     // Signed out, whether or not this server has accounts configured.
     await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: false, account: null } }))
@@ -24,7 +24,7 @@ async (opener) => {
     const page = await context.newPage()
     page.setDefaultTimeout(8000)
     const errors = []
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)) })
+    page.on("console", (m) => { if (m.type() === "error" && !expected.some((e) => e.test(m.text()))) errors.push(m.text().slice(0, 200)) })
     page.on("pageerror", (e) => errors.push("pageerror " + e.message))
     const ok = (c, m) => { if (!c) throw new Error("FAIL " + m) }
     const board = page.getByRole("dialog", { name: /^Equipment for / })
@@ -57,7 +57,7 @@ async (opener) => {
   }
 
   const flows = []
-  flows.push(() => run("fill grastas", desktop, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus }) => {
+  flows.push(() => run("fill grastas", desktop, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus, settle }) => {
     // No points are recorded: both late slots are open and say what the game asks for.
     await slot("Add badge, slot 2").getByText("In the game it needs 120 Light points").waitFor()
     await slot("Add Grasta, slot 4").getByText("In the game it needs 200 Light points").waitFor()
@@ -73,7 +73,7 @@ async (opener) => {
     const first = await rows("Grastas").first().locator("span span").first().textContent()
     await press(rows("Grastas").first())
     await title("Choose Grasta for slot 2 of 4")
-    await board.getByRole("status").filter({ hasText: first + " is in slot 1. Choose for slot 2, or go back." }).waitFor()
+    await board.getByRole("status").filter({ hasText: first + " is in slot 1. Now choose for slot 2." }).waitFor()
     ok(await focus() === "INPUT search", "focus after a pick " + await focus())
     // Enter takes the first match, by name before stats, even with words out of order.
     await page.keyboard.type("invincibility banquet")
@@ -81,10 +81,36 @@ async (opener) => {
     await page.keyboard.press("Enter")
     await title("Choose Grasta for slot 3 of 4")
     ok(await board.getByRole("searchbox").inputValue() === "", "the search stayed")
+    // An item the build already has is not taken twice, nor kept as a typed name.
+    await page.keyboard.type("banquet of invincibility")
+    await board.getByText("Banquet of Invincibility is already in slot 2.").waitFor()
+    await page.keyboard.press("Enter")
+    await settle()
+    ok((await saved()).grastas.length === 2, "Enter saved " + JSON.stringify((await saved()).grastas))
+    await page.keyboard.press("Escape")
+    // A category without the item gives way to the one that has it.
+    await press(board.getByRole("button", { name: "Attack", exact: true }))
+    await board.getByRole("searchbox").fill("ax's prayer")
+    await board.getByText("Not in Attack, so every category is shown.").waitFor()
+    await board.getByText("Press Enter").waitFor()
+    await page.keyboard.press("Escape")
+    await press(board.getByRole("button", { name: "All", exact: true }))
+    await board.getByRole("searchbox").focus()
+    // The exact name wins over the longer names that contain it.
+    await page.keyboard.type("power of fire")
+    await rows("Grastas").first().getByText("Power of Fire", { exact: true }).waitFor()
+    await page.keyboard.press("Escape")
     // A whole category, and it stays chosen for the next slot.
     await press(board.getByRole("button", { name: /^See all \d+ in Support$/ }))
     ok(await board.getByRole("button", { name: "Support", exact: true }).getAttribute("aria-pressed") === "true", "Support is not chosen")
     ok(await rows("Grastas").count() > 40, "Support has " + await rows("Grastas").count())
+    // What the keyboard goes back to is never under the bar that stays at the top.
+    await rows("Grastas").nth(30).focus()
+    for (let i = 0; i < 24; i++) {
+      await page.keyboard.press("Shift+Tab")
+      const under = await page.evaluate(() => document.querySelector(".ef-sheet .sticky").getBoundingClientRect().bottom - document.activeElement.getBoundingClientRect().top)
+      ok(under <= 0, "a focused row is " + under + "px under the bar")
+    }
     await press(rows("Grastas").nth(8))
     await title("Choose Grasta for slot 4 of 4")
     await board.getByText(/^In the game this slot needs 200 Light points\. The points of Mariel are not known here/).waitFor()
@@ -108,7 +134,7 @@ async (opener) => {
     await board.waitFor({ state: "detached" })
   }))
 
-  flows.push(() => run("weapon and armor", desktop, {}, async ({ page, ok, press, board, saved, title, slot, rows, shot }) => {
+  flows.push(() => run("weapon and armor", desktop, {}, async ({ page, ok, press, board, saved, title, slot, rows, shot, focus, settle }) => {
     await press(slot("Add weapon, slot 1"))
     await title("Choose weapon")
     await board.getByText("Showing staff only, the type Mariel equips, highest MATK first.").waitFor()
@@ -118,8 +144,18 @@ async (opener) => {
     await press(board.getByRole("button", { name: "Show all types" }))
     await board.getByText(/^Showing the first 200 of 1,\d+\. Search to narrow it down\.$/).waitFor()
     await press(board.getByRole("button", { name: "Show staff only" }))
-    await press(rows("Weapon").first())
-    await board.getByRole("button", { name: /^Weapon 1: / }).waitFor()
+    // A weapon of another type is not in the list, and Enter does not turn it into a typed name.
+    await board.getByRole("searchbox").fill("elpis ax")
+    await board.getByText("Elpis Ax is another type, ax. Show all types to choose it.").waitFor()
+    await page.keyboard.press("Enter")
+    // Enter twice chooses once: the second one does not open the slot again.
+    await board.getByRole("searchbox").fill("luna baculus")
+    await page.keyboard.press("Enter")
+    await page.waitForTimeout(130)
+    await page.keyboard.press("Enter")
+    await settle()
+    await board.getByRole("button", { name: "Weapon 1: Luna Baculus. Change", exact: true }).waitFor()
+    ok(await focus() === "BUTTON button", "focus after the weapon " + await focus())
     const before = (await saved()).weapon.id
     // Changing it says what is there now, and replaces it.
     await press(board.getByRole("button", { name: /^Weapon 1: / }))
@@ -160,7 +196,7 @@ async (opener) => {
     ok(new Set((await saved()).badges.map((b) => b.id)).size === 2, "badges " + JSON.stringify((await saved()).badges))
   }))
 
-  flows.push(() => run("replace and ore", desktop, { build: { grastas: three } }, async ({ page, ok, press, board, saved, title, rows }) => {
+  flows.push(() => run("replace and ore", desktop, { build: { grastas: three } }, async ({ page, ok, press, board, saved, title, slot, rows, focus, settle }) => {
     // Replacing one of several fills no other slot.
     await press(board.getByRole("button", { name: "Grastas 2: Two. Change" }))
     await title("Change Grasta")
@@ -170,15 +206,38 @@ async (opener) => {
     const left = (await saved()).grastas
     ok(left.length === 3 && left[0].name === "One" && left[1].kind === "catalog" && left[2].name === "Three", "left " + JSON.stringify(left))
     await press(board.getByRole("button", { name: "Ore for One: No ore. Change" }))
-    await title("Choose ore")
+    await title("Choose ore for One")
     await page.waitForFunction(() => document.activeElement.type === "search")
     ok((await rows("Ores").first().textContent()).startsWith("Dormant Ore"), "first ore " + await rows("Ores").first().textContent())
     await press(rows("Ores").nth(1))
+    await board.getByRole("button", { name: /^Ore for One: (?!No ore)/ }).waitFor()
+    ok(await focus() === "BUTTON button", "focus after the ore " + await focus())
     await press(board.getByRole("button", { name: /^Ore for One: (?!No ore)/ }))
-    await title("Change ore")
+    await title("Change ore for One")
     await press(board.getByRole("button", { name: "No ore", exact: true }))
     await board.getByRole("button", { name: "Ore for One: No ore. Change" }).waitFor()
     ok(!(await saved()).grastas.some((g) => g.ore), "ore left " + JSON.stringify((await saved()).grastas))
+    // A save that another tab holds back answers after the player has moved on: the next list stays open.
+    await press(board.getByRole("button", { name: "Grastas 1: One. Change" }))
+    await page.evaluate(() => { navigator.locks.request("edenforge-guest-teams", () => new Promise((free) => { window.free = free })) })
+    await press(rows("Grastas").nth(5))
+    await press(board.getByRole("button", { name: "Equipment", exact: true }))
+    await press(slot("Add weapon, slot 1"))
+    await title("Choose weapon")
+    ok((await saved()).grastas[0].name === "One", "saved without the lock")
+    await page.evaluate(() => window.free())
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("edenforge-guest-teams")).library.teams[0].team.slots[0].assignment.build.grastas[0].kind === "catalog")
+    await settle()
+    await title("Choose weapon")
+    // Escape goes back one step from anywhere in the dialog, also when nothing in it has the focus.
+    await page.evaluate(() => document.activeElement.blur())
+    await page.keyboard.press("Escape")
+    await slot("Add weapon, slot 1").waitFor()
+    // A double click on a cross takes one item off, not the one that moves into its place.
+    await settle()
+    await board.getByRole("button", { name: /^Remove .* from Grastas$/ }).first().dblclick()
+    await settle()
+    ok((await saved()).grastas.length === 2, "a double click left " + (await saved()).grastas.length)
   }))
 
   flows.push(() => run("phone", phone, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus, settle }) => {
@@ -216,7 +275,7 @@ async (opener) => {
     await press(rows("Grastas").last())
     await title("Choose Grasta for slot 3 of 4")
     await settle()
-    ok(await inSight(board.getByRole("status")) && await inSight(rows("Grastas").first().locator("span span").first()), "a choice left the list deep")
+    ok(await inSight(board.getByRole("status").first()) && await inSight(rows("Grastas").first().locator("span span").first()), "a choice left the list deep")
     ok((await saved()).grastas.length === 2, "the last row saved " + (await saved()).grastas.length)
     await press(board.getByRole("button", { name: "Equipment", exact: true }))
     await press(slot("Add weapon, slot 1"))
@@ -225,7 +284,29 @@ async (opener) => {
     await board.getByRole("button", { name: /^Weapon 1: / }).waitFor()
     ok((await saved()).weapon, "a double tap took the weapon off again")
     await shot("board")
+    // On its side the phone has room for the list, and nothing stays over it.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await press(slot("Add badge, slot 1"))
+    await settle()
+    const row = await rows("Badges").first().boundingBox()
+    ok(row.y + row.height <= 390, "no row in sight on a short screen, the first is at " + row.y)
+    await shot("side")
   }))
+
+  flows.push(() => run("no catalog", desktop, {}, async ({ page, ok, press, board, saved, slot, rows }) => {
+    // Without the catalog a name can still be typed, and the catalog can be asked for again.
+    let down = true
+    await page.route("**/data/equipment*", (route) => (down ? route.abort() : route.continue()))
+    await press(slot("Add Grasta, slot 1"))
+    await board.getByRole("button", { name: "Try again" }).waitFor({ timeout: 20000 })
+    await board.getByRole("searchbox").fill("By hand")
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(() => localStorage.getItem("edenforge-guest-teams").includes("By hand"))
+    down = false
+    await press(board.getByRole("button", { name: "Try again" }))
+    await rows("Grastas").first().waitFor()
+    ok((await saved()).grastas[0].name === "By hand", "saved " + JSON.stringify(await saved()))
+  }, [/ERR_FAILED/]))
 
   // Two at a time: each flow has its own context, so they share nothing but the server.
   const report = []

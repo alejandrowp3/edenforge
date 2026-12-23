@@ -179,22 +179,6 @@ const entriesOf = (
   return build?.[field] ?? [];
 };
 
-/** The names the player typed in one field, one per line. Catalog references are kept apart and not listed. */
-export function typedLines(
-  build: Build | undefined,
-  field: BuildField,
-): string {
-  return entriesOf(build, field)
-    .flatMap((entry) => (entry.kind === "user-defined" ? [entry.name] : []))
-    .join("\n");
-}
-
-/** How many entries of a field come from the catalog, which the typed-text editor leaves alone. */
-export function catalogCount(build: Build | undefined, field: BuildField) {
-  return entriesOf(build, field).filter((entry) => entry.kind === "catalog")
-    .length;
-}
-
 type Entry = EquipmentReference & { ore?: OreReference };
 export type OreReference = z.infer<typeof oreReferenceSchema>;
 
@@ -233,61 +217,7 @@ const setField = (build: Build, field: BuildField, list: Entry[]) => {
   else delete target[field];
 };
 
-/**
- * Replace the typed names of one field from text, one name per line. Catalog references stay as they were, and a
- * name that is typed again keeps its note and, for a Grasta, its ore. Throws an Error with a message for the player
- * when the text cannot be saved.
- */
-export function withTypedLines(
-  build: Build | undefined,
-  field: BuildField,
-  text: string,
-): Build {
-  const names = [
-    ...new Set(
-      text
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
-  ];
-  if (names.some((name) => name.length > 120))
-    throw new Error("Each name can be up to 120 characters.");
-  const kept = entriesOf(build, field) as Entry[];
-  const notes = new Map(
-    kept.flatMap((entry) =>
-      entry.kind === "user-defined" && entry.note
-        ? [[entry.name, entry.note] as const]
-        : [],
-    ),
-  );
-  const ores = new Map(
-    kept.flatMap((entry) =>
-      entry.kind === "user-defined" && entry.ore
-        ? [[entry.name, entry.ore] as const]
-        : [],
-    ),
-  );
-  const typed: Entry[] = names.map((name) => ({
-    kind: "user-defined",
-    name,
-    ...(notes.has(name) ? { note: notes.get(name) } : {}),
-    ...(ores.has(name) ? { ore: ores.get(name) } : {}),
-  }));
-  const catalog = kept.filter((entry) => entry.kind === "catalog");
-  const next = { ...build } as Build;
-  if (isSingle(field)) {
-    if (typed.length > 1)
-      throw new Error(
-        field === "weapon"
-          ? "A character carries one weapon."
-          : "A character carries one special Grasta.",
-      );
-    setField(next, field, [typed[0] ?? catalog[0]].filter(Boolean) as Entry[]);
-  } else setField(next, field, [...catalog, ...typed]);
-  return checked(next, field);
-}
-
+/** One change to the entries of a field, from the catalog or typed. */
 export type CatalogEdit =
   | {
       add: { domain: (typeof equipmentDomains)[number]; id: string };
@@ -295,8 +225,8 @@ export type CatalogEdit =
       /** The entry of a list the new one takes the place of. */
       instead?: EquipmentReference;
     }
-  | { typed: string; instead: EquipmentReference }
-  | { remove: string };
+  | { typed: string; instead?: EquipmentReference }
+  | { remove: EquipmentReference };
 
 const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
   a.kind === "catalog"
@@ -304,10 +234,10 @@ const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
     : b.kind === "user-defined" && a.name === b.name;
 
 /**
- * Add, replace or remove one entry in a field. A weapon or special Grasta is replaced, a list gets the entry once
- * (adding one that is already there changes nothing, so its ore stays). With `instead` the new entry takes the slot of
- * the old one in the same edit, and the old one's ore goes with it. Everything else stays as it was. Throws an Error
- * with a message for the player when the result cannot be saved.
+ * Add, replace or remove one entry in a field, wherever it comes from. A weapon or special Grasta is replaced, a list
+ * gets the entry once (adding one that is already there changes nothing, so its ore stays). With `instead` the new
+ * entry takes the slot of the old one in the same edit, and the old one's ore goes with it. Everything else stays as
+ * it was. Throws an Error with a message for the player when the result cannot be saved.
  */
 export function withCatalogEdit(
   build: Build | undefined,
@@ -331,22 +261,19 @@ export function withCatalogEdit(
     }
     const { instead } = edit;
     const there = kept.some((entry) => sameEntry(entry, reference));
-    if (isSingle(field)) list = [reference];
+    if (isSingle(field)) list = there ? kept : [reference];
     else if (instead) {
-      if (!kept.some((entry) => sameEntry(entry, instead)))
+      const at = kept.findIndex((entry) => sameEntry(entry, instead));
+      if (at < 0)
         throw new Error(
           "The item you are changing is no longer in this build. Go back and choose its slot again.",
         );
       if (sameEntry(instead, reference)) list = kept;
-      else
-        list = kept.flatMap((entry) =>
-          sameEntry(entry, instead) ? (there ? [] : [reference]) : [entry],
-        );
+      else list = kept.toSpliced(at, 1, ...(there ? [] : [reference]));
     } else list = there ? kept : [...kept, reference];
   } else {
-    list = kept.filter(
-      (entry) => !(entry.kind === "catalog" && entry.id === edit.remove),
-    );
+    const { remove } = edit;
+    list = kept.filter((entry) => !sameEntry(entry, remove));
   }
   setField(next, field, list);
   return checked(next, field);
@@ -356,17 +283,26 @@ export type OreEdit =
   { add: { id: string }; catalogVersion: string } | { typed: string } | null;
 
 /**
- * Set, replace or clear the ore of the Grasta at `index` in the build's list. `null` clears it, which is the "no ore"
- * state and different from picking Dormant Ore. Throws an Error with a message for the player when it cannot be saved.
+ * Set, replace or clear the ore of the Grasta at `index` in the build's list. With `grasta` the ore only goes to that
+ * one, wherever it is by now. `null` clears it, which is the "no ore" state and different from picking Dormant Ore.
+ * Throws an Error with a message for the player when it cannot be saved.
  */
 export function withGrastaOre(
   build: Build | undefined,
   index: number,
   edit: OreEdit,
+  grasta?: EquipmentReference,
 ): Build {
   const grastas = [...(build?.grastas ?? [])];
-  const current = grastas[index];
-  if (!current) throw new Error("There is no Grasta in that slot.");
+  let current = grastas[index];
+  if (grasta && !(current && sameEntry(current, grasta))) {
+    index = grastas.findIndex((entry) => sameEntry(entry, grasta));
+    current = grastas[index];
+  }
+  if (!current)
+    throw new Error(
+      "The Grasta of this ore is no longer in this build. Go back and choose its slot again.",
+    );
   const entry = { ...current } as Entry;
   delete entry.ore;
   const next = { ...build } as Build;
@@ -391,13 +327,6 @@ export function grastaOre(
   index: number,
 ): OreReference | undefined {
   return build?.grastas?.[index]?.ore;
-}
-
-/** The catalog references of one field, in order. */
-export function catalogEntries(build: Build | undefined, field: BuildField) {
-  return entriesOf(build, field).flatMap((entry) =>
-    entry.kind === "catalog" ? [entry] : [],
-  );
 }
 
 /** Every entry of one field in order, catalog references and typed names together. */

@@ -43,7 +43,9 @@ test("picking a catalog item records the catalog version; a weapon is replaced; 
   assert.equal(first.catalogVersion, catalog.version);
   const second = withCatalogEdit(first, "weapon", pick(other.id));
   assert.equal(second.weapon?.kind === "catalog" && second.weapon.id, other.id);
-  const none = withCatalogEdit(second, "weapon", { remove: other.id });
+  const none = withCatalogEdit(second, "weapon", {
+    remove: { kind: "catalog", domain: "weapons", id: other.id },
+  });
   assert.equal(none.weapon, undefined);
   assert.equal(none.catalogVersion, undefined);
   assert.ok(buildSchema.safeParse(none).success);

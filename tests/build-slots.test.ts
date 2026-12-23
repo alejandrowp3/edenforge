@@ -7,16 +7,20 @@ import {
   grastaOre,
   withCatalogEdit,
   withGrastaOre,
-  withTypedLines,
+  type Build,
 } from "../src/features/team-builder/build.ts";
 import {
+  badgeKinds,
   byKind,
   describe,
   equippableBy,
   grastaKinds,
+  missingFrom,
   searchSections,
   slotLocked,
   strongestFirst,
+  oresFirst,
+  regularGrastas,
   type Entry,
 } from "../src/features/team-builder/equipment-entries.ts";
 
@@ -37,7 +41,7 @@ test("the type filter keeps what the character equips and items with no stated t
 });
 
 test("buildEntries lists catalog references and typed names of one field together", () => {
-  let build = withTypedLines(undefined, "badges", "SPD Badge");
+  let build = withCatalogEdit(undefined, "badges", { typed: "SPD Badge" });
   build = withCatalogEdit(build, "armor", {
     add: { domain: "armor", id: "x" },
     catalogVersion: "v1",
@@ -52,15 +56,25 @@ test("buildEntries lists catalog references and typed names of one field togethe
   assert.equal(buildEntries(build, "grastas").length, 0);
 });
 
-test("clearing a typed name leaves the other entries of the field", () => {
-  const build = withTypedLines(undefined, "ores", "Ruby\nSapphire");
-  const left = withTypedLines(build, "ores", "Sapphire");
-  assert.deepEqual(
-    buildEntries(left, "ores").map((e) =>
-      e.kind === "user-defined" ? e.name : e.id,
-    ),
-    ["Sapphire"],
-  );
+test("typed names and catalog items keep their order when one comes or goes", () => {
+  const typed = (name: string) => ({ kind: "user-defined", name }) as const;
+  let build: Build = {
+    catalogVersion: "v1",
+    armor: [
+      { ...typed("First"), note: "keep me" },
+      { kind: "catalog", domain: "armor", id: "x" },
+      typed("Second"),
+    ],
+  };
+  build = withCatalogEdit(build, "armor", { typed: " Third " });
+  build = withCatalogEdit(build, "armor", { remove: typed("Second") });
+  assert.deepEqual(build.armor, [
+    { ...typed("First"), note: "keep me" },
+    { kind: "catalog", domain: "armor", id: "x" },
+    typed("Third"),
+  ]);
+  // A name that is already there changes nothing.
+  assert.deepEqual(withCatalogEdit(build, "armor", { typed: "First" }), build);
 });
 
 test("a slot is locked only when the recorded points fall short; unknown points leave it open", () => {
@@ -147,6 +161,55 @@ test("a search reads names, stats and categories, and puts a match by name first
   assert.deepEqual(ids("nothing"), []);
 });
 
+test("the whole name of an item puts that item first, whatever else contains it", () => {
+  const flat = (entries: Entry[]) => [{ value: "", label: "", entries }];
+  const lists = [
+    flat(strongestFirst(describe(catalog, "weapons"))),
+    flat(strongestFirst(describe(catalog, "armor"))),
+    flat(oresFirst(describe(catalog, "ores"))),
+    byKind(regularGrastas(describe(catalog, "grastas")), grastaKinds),
+    byKind(describe(catalog, "badges"), badgeKinds),
+  ];
+  for (const sections of lists)
+    for (const { name } of sections.flatMap((section) => section.entries))
+      assert.equal(searchSections(sections, name)[0]?.entries[0]?.name, name);
+});
+
+test("a search needs no accents, capitals or typographic apostrophes", () => {
+  const find = (domain: "weapons" | "grastas", query: string) =>
+    searchSections(
+      [{ value: "", label: "", entries: describe(catalog, domain) }],
+      query,
+    )[0]?.entries[0]?.name;
+  assert.equal(find("weapons", "otohime's trident"), "Otohime’s Trident");
+  assert.equal(find("grastas", "DICE PROOF"), "Dicé Proof");
+});
+
+test("a search that names an item the list hides says which one, so Enter takes nothing else", () => {
+  const all = ["PWR", "PWR/SPD", "Banquet"].map((name) => entry(name));
+  const shown = (query: string, hidden: string) =>
+    searchSections(
+      [
+        {
+          value: "",
+          label: "",
+          entries: all.filter((item) => item.name !== hidden),
+        },
+      ],
+      query,
+    );
+  const missing = (query: string, hidden: string) =>
+    missingFrom(shown(query, hidden), all, query)?.name;
+  // The exact name, although a longer one is in the list.
+  assert.equal(missing("pwr", "PWR"), "PWR");
+  // Any match when the list has none.
+  assert.equal(missing("banq", "Banquet"), "Banquet");
+  assert.equal(missing("pwr", "Banquet"), undefined);
+  assert.equal(missing("pw", "PWR"), undefined);
+  assert.equal(missing("nothing", "PWR"), undefined);
+  assert.equal(missing(" ", "PWR"), undefined);
+});
+
 test("Grastas that only differ in being awakened read apart", () => {
   const seen = new Set<string>();
   for (const { name, detail } of describe(catalog, "grastas")) {
@@ -160,7 +223,8 @@ test("a replacement takes the slot of the old entry in one edit, without its ore
     add: { domain: "grastas" as const, id },
     catalogVersion: "v1",
   });
-  let build = withTypedLines(undefined, "grastas", "First\nLast");
+  let build = withCatalogEdit(undefined, "grastas", { typed: "First" });
+  build = withCatalogEdit(build, "grastas", { typed: "Last" });
   build = withCatalogEdit(build, "grastas", {
     ...pick("middle"),
     instead: { kind: "user-defined", name: "First" },

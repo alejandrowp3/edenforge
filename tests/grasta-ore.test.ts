@@ -5,7 +5,6 @@ import {
   isEmptyBuild,
   withCatalogEdit,
   withGrastaOre,
-  withTypedLines,
   type Build,
 } from "../src/features/team-builder/build.ts";
 
@@ -58,7 +57,9 @@ test("removing a Grasta takes its ore with it and keeps the others in place", ()
     add: { id: "hp-ore" },
     catalogVersion: version,
   });
-  build = withCatalogEdit(build, "grastas", { remove: "grasta-a" });
+  build = withCatalogEdit(build, "grastas", {
+    remove: { kind: "catalog", domain: "grastas", id: "grasta-a" },
+  });
   assert.equal(build.grastas?.length, 1);
   assert.deepEqual(build.grastas?.[0], {
     kind: "catalog",
@@ -68,10 +69,10 @@ test("removing a Grasta takes its ore with it and keeps the others in place", ()
   });
 });
 
-test("a typed ore and a typed Grasta keep their ore when the text is saved again", () => {
-  let build = withTypedLines(undefined, "grastas", "My Grasta");
+test("a typed Grasta keeps its typed ore when another comes in", () => {
+  let build = withCatalogEdit(undefined, "grastas", { typed: "My Grasta" });
   build = withGrastaOre(build, 0, { typed: "My Ore" });
-  build = withTypedLines(build, "grastas", "My Grasta\nOther");
+  build = withCatalogEdit(build, "grastas", { typed: "Other" });
   assert.deepEqual(build.grastas?.[0]?.ore, {
     kind: "user-defined",
     name: "My Ore",
@@ -80,7 +81,24 @@ test("a typed ore and a typed Grasta keep their ore when the text is saved again
     () => withGrastaOre(build, 0, { typed: "  " }),
     /name of the ore/,
   );
-  assert.throws(() => withGrastaOre(build, 5, null), /no Grasta/);
+  assert.throws(() => withGrastaOre(build, 5, null), /no longer in this build/);
+});
+
+test("an ore follows the Grasta it was opened for, and goes to no other", () => {
+  const first = { kind: "catalog", domain: "grastas", id: "grasta-a" } as const;
+  const build = addGrasta(addGrasta(undefined, "grasta-b"), "grasta-a");
+  // It was at the first position when the list opened.
+  const moved = withGrastaOre(build, 0, { typed: "Ruby" }, first);
+  assert.equal(moved.grastas?.[0]?.ore, undefined);
+  assert.deepEqual(moved.grastas?.[1]?.ore, {
+    kind: "user-defined",
+    name: "Ruby",
+  });
+  const gone = withCatalogEdit(build, "grastas", { remove: first });
+  assert.throws(
+    () => withGrastaOre(gone, 0, { typed: "Ruby" }, first),
+    /no longer in this build/,
+  );
 });
 
 test("a ore reference must point at the ores domain", () => {
@@ -125,7 +143,9 @@ test("the special Grasta is one item, grastas-only, and needs the catalog versio
     false,
   );
   assert.equal(
-    withCatalogEdit(build, "special", { remove: "fated-star-proof" }).special,
+    withCatalogEdit(build, "special", {
+      remove: { kind: "catalog", domain: "grastas", id: "fated-star-proof" },
+    }).special,
     undefined,
   );
 });
@@ -141,5 +161,6 @@ test("builds saved before ores belonged to a Grasta still read and keep their ol
   assert.equal(parsed.grastas?.[0]?.ore, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(parsed)), old);
   // The old ore list can still be edited down.
-  assert.equal(withTypedLines(parsed, "ores", "").ores, undefined);
+  const remove = { kind: "user-defined", name: "Old typed ore" } as const;
+  assert.equal(withCatalogEdit(parsed, "ores", { remove }).ores, undefined);
 });

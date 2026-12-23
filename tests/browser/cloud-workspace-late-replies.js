@@ -160,7 +160,7 @@ async (opener) => {
     await page.keyboard.press("Enter")
     await title("Choose Grasta for slot 3 of 4")
     ok(grastas().length === 2 && grastas()[1].id === "banquet-of-invincibility", "retry left " + JSON.stringify(grastas()))
-    // Going back while a replacement is being saved neither closes the next list nor leaves both Grastas.
+    // Going back while a replacement is being saved leaves one Grasta, not both. The slots wait for the answer.
     await page.keyboard.press("Escape")
     server.delay = 1200
     const [old] = grastas()
@@ -170,7 +170,18 @@ async (opener) => {
     await page.waitForTimeout(550)
     await rows.nth(7).click()
     await board.getByRole("button", { name: "Equipment", exact: true }).click()
-    await board.getByRole("button", { name: "Add weapon, slot 1" }).click()
+    const weapon = board.getByRole("button", { name: "Add weapon, slot 1" })
+    ok(await weapon.isDisabled(), "a slot can be pressed during a save")
+    await page.waitForFunction(() => document.activeElement.closest("[data-slots='grastas']"))
+    // A refusal that arrives on the slots is in sight, however far down they are.
+    server.refuse = true
+    await page.waitForTimeout(550)
+    await board.getByRole("button", { name: /^Remove .* from Grastas$/ }).last().click()
+    await board.getByRole("alert").waitFor()
+    await board.locator("[data-slots='special']").scrollIntoViewIfNeeded()
+    const told = await board.getByRole("alert").evaluate((el) => { const box = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(box.x + 20, box.y + box.height / 2)) })
+    ok(told && grastas().length === 2, "the refusal is out of sight, or removed " + grastas().length)
+    await weapon.click()
     await title("Choose weapon")
     await page.waitForTimeout(1500)
     await title("Choose weapon")
@@ -181,7 +192,7 @@ async (opener) => {
     await board.getByRole("group", { name: "Weapon results" }).getByRole("listitem").nth(9).getByRole("button").click()
     await page.keyboard.press("Escape")
     await board.getByRole("button", { name: "Close dialog" }).click()
-    await page.getByText("The equipment you last chose was not saved.", { exact: false }).first().waitFor()
+    await page.getByText("Your last equipment change was not saved.", { exact: false }).first().waitFor()
     ok(!server.teams[0].team.slots[0].assignment.build.weapon, "a refused weapon was saved")
   })
 
