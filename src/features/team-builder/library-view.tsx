@@ -8,12 +8,15 @@ import { Badge } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Catalog } from "../catalog/schema";
 import type { Collection } from "../collection/model";
-import { maxGuestTeams, type GuestTeamEntry } from "./library";
+import {
+  maxGuestTeams,
+  noPurpose,
+  teamPurposes,
+  type GuestTeamEntry,
+} from "./library";
 import { PartyStrip } from "./party-strip";
 import { sidekickName } from "./sidekicks";
 import { libraryCard, libraryGrid } from "./party-lines";
-
-const none = "No purpose";
 
 export function TeamLibrary({
   teams,
@@ -42,13 +45,10 @@ export function TeamLibrary({
 }) {
   const [search, setSearch] = useState("");
   const [purposes, setPurposes] = useState<ReadonlySet<string>>(new Set());
-  const available = useMemo(() => {
-    const set = new Set(teams.map(({ team }) => team.purpose ?? none));
-    return [...set].sort((a, b) => a.localeCompare(b, "en"));
-  }, [teams]);
+  const available = useMemo(() => teamPurposes(teams), [teams]);
   const term = search.trim().toLocaleLowerCase("en");
   const shown = teams.filter(({ team }) => {
-    if (purposes.size && !purposes.has(team.purpose ?? none)) return false;
+    if (purposes.size && !purposes.has(team.purpose ?? noPurpose)) return false;
     return (
       !term ||
       `${team.name} ${team.purpose ?? ""} ${team.strategyNotes ?? ""}`

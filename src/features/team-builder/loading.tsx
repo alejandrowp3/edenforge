@@ -421,13 +421,26 @@ function LibrarySkeleton() {
           New team
         </Button>
       </div>
-      <SearchField
-        label="Search teams"
-        placeholder="Search teams, purposes and notes"
-        value=""
-        onChange={nothing}
-        className="ef-waiting"
-      />
+      <div className="flex flex-col gap-2.5">
+        <SearchField
+          label="Search teams"
+          placeholder="Search teams, purposes and notes"
+          value=""
+          onChange={nothing}
+          className="ef-waiting"
+        />
+        {/* Only teams with different purposes can be filtered by them. */}
+        <div
+          data-when="teams-purposes"
+          className="ef-waiting flex flex-wrap gap-1.5"
+        >
+          {["w-20", "w-16"].map((name) => (
+            <FilterChip key={name} check pressed={false} onClick={nothing}>
+              <Bone kind="line" className={name} />
+            </FilterChip>
+          ))}
+        </div>
+      </div>
       <Bone kind="line" className="w-20 text-[13px]" />
       <div className={libraryGrid}>
         <LibraryTeam />

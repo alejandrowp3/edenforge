@@ -97,6 +97,13 @@ export function selectedGuestTeam(
   return library?.teams.find(({ team }) => team.id === library.selectedId);
 }
 
+export const noPurpose = "No purpose";
+/** The purposes the list of teams can be filtered by. With only one there is nothing to choose, and no filters. */
+export function teamPurposes(teams: readonly GuestTeamEntry[]): string[] {
+  const purposes = new Set(teams.map(({ team }) => team.purpose ?? noPurpose));
+  return [...purposes].sort((a, b) => a.localeCompare(b, "en"));
+}
+
 /** A name no team in the library uses yet, so a player can start choosing characters and name the team later. */
 export function provisionalTeamName(teams: readonly GuestTeamEntry[]): string {
   const names = new Set(
