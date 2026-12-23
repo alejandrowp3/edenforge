@@ -12,11 +12,12 @@ export const layoutTokens = [
   "collection-started",
   "collection-cloud",
   // Team Builder: the empty table, one team or several (a tab for each); whether it opens on the list of them instead of
-  // on one; the Cloud controls; and the Published links button.
+  // on one, and that list's filters by purpose; the Cloud controls; and the Published links button.
   "teams-none",
   "teams-one",
   "teams-many",
   "teams-library",
+  "teams-purposes",
   "teams-cloud",
   "teams-sharing",
   // Requests: the invitation to sign in, or an account's own page.

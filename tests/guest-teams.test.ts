@@ -13,6 +13,7 @@ import {
   readGuestTeamLibrary,
   provisionalTeamName,
   selectedGuestTeam,
+  teamPurposes,
   teamVersion,
 } from "../src/features/team-builder/library.ts";
 import { createGuestTeamStore } from "../src/features/team-builder/store.ts";
@@ -131,6 +132,32 @@ test("a team can start under an unused provisional name and tells the caller whi
   await state().create("team 3");
   // Two teams exist and "Team 3" is taken, whatever its capitals.
   assert.equal(provisionalTeamName(state().library!.teams), "Team 4");
+});
+
+test("teams can be filtered by every purpose in use, and by having none", async () => {
+  const session = browser();
+  const state = session.tab();
+  state().hydrate();
+  for (const name of ["Plain", "Boss", "Another boss"])
+    await state().create(name);
+  const [plain, boss, another] = state().library!.teams;
+  const withPurpose = (
+    entry: typeof plain,
+    purpose: typeof entry.team.purpose,
+  ) => ({
+    ...entry,
+    team: { ...entry.team, purpose },
+  });
+  assert.deepEqual(teamPurposes([]), []);
+  assert.deepEqual(teamPurposes([plain, boss]), ["No purpose"]);
+  assert.deepEqual(
+    teamPurposes([
+      plain,
+      withPurpose(boss, "Superboss"),
+      withPurpose(another, "Superboss"),
+    ]),
+    ["No purpose", "Superboss"],
+  );
 });
 
 test("guest formations, legacy references, Sidekicks, duplicate IDs and deletion survive reload", async () => {

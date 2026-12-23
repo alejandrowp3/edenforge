@@ -48,6 +48,7 @@ import { TeamEditor, type Selection } from "./editor";
 import { ChoiceDialog, NameDialog } from "./fields";
 import {
   encodeGuestTeamLibrary,
+  teamPurposes,
   maxGuestTeams,
   provisionalTeamName,
   selectedGuestTeam,
@@ -341,6 +342,7 @@ function Workspace({
         : teams.length === 1
           ? "teams-one"
           : "teams-many";
+  const filtered = teamPurposes(teams).length > 1;
   useEffect(() => {
     if (opensWith)
       rememberLayout(
@@ -349,9 +351,10 @@ function Workspace({
         ...(cloud && opensWith !== "teams-none"
           ? (["teams-library"] as const)
           : []),
+        ...(cloud && filtered ? (["teams-purposes"] as const) : []),
         ...(sharing ? (["teams-sharing"] as const) : []),
       );
-  }, [opensWith, cloud, sharing]);
+  }, [opensWith, cloud, filtered, sharing]);
   // Cloud teams on their way: keep the place of the buttons that come with them.
   const expected = status === "loading" && layoutRemembered("teams-library");
   // Turning the phone can take the menu away; it must not come back by itself.

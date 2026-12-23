@@ -293,6 +293,9 @@
 :root:not([data-ef-layout~="teams-library"])
   .ef-skeleton
   [data-when="teams-library"],
+:root:not([data-ef-layout~="teams-purposes"])
+  .ef-skeleton
+  [data-when="teams-purposes"],
 :root:not([data-ef-layout~="teams-many"]) .ef-skeleton [data-when="teams-many"],
 :root:not([data-ef-layout~="teams-cloud"])
   .ef-skeleton
