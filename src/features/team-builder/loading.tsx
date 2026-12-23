@@ -289,11 +289,11 @@ function TeamTabs() {
   return (
     <div className="mb-4 flex gap-2 pb-1 max-sm:mb-[5px]">
       {["w-10", "w-14"].map((name) => (
-        <span key={name} className="relative">
-          <Bone kind="outline" className="h-11 w-22" />
+        <span key={name} className="grid place-items-center">
+          <Bone kind="outline" className="col-start-1 row-start-1 h-11 w-22" />
           <Bone
             kind="line"
-            className={cn("absolute inset-0 m-auto h-fit text-[14px]", name)}
+            className={cn("col-start-1 row-start-1 text-[14px]", name)}
           />
         </span>
       ))}
