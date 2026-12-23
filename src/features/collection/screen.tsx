@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   useCallback,
   useDeferredValue,
@@ -85,16 +84,19 @@ import {
 } from "./model";
 import { usePreferences } from "./preferences";
 import { CollectionLoading } from "./loading";
+import { rememberLayout } from "../../lib/layout-hint";
 import {
   CollectionHeading,
   collectionFrame,
   collectionRosterRow,
   collectionSection,
+  collectionToolbar,
   recordGrid,
+  CatalogNote,
+  FirstVisit,
   type CollectionVariant,
 } from "./layout";
 import { awakeningStats } from "./stats";
-import { catalogStatus, reviewedOn } from "../catalog/status";
 import { ElementMedals } from "./medals";
 import { CharacterDetail } from "./detail";
 import { GridFlip } from "./grid-motion";
@@ -959,6 +961,16 @@ export function CollectionScreen({
     ready && variant === "mine" && stats.owned === 0 && !recoveryRequired;
   if (firstVisit && !onboarding) setOnboarding(true);
 
+  // The next placeholder takes the shape this page has now.
+  const canRefresh = Boolean(onRefreshCloud);
+  useEffect(() => {
+    if (!ready || variant !== "mine") return;
+    rememberLayout(
+      firstVisit ? "collection-first" : "collection-started",
+      ...(canRefresh ? (["collection-cloud"] as const) : []),
+    );
+  }, [ready, variant, firstVisit, canRefresh]);
+
   if (!ready)
     return (
       <CollectionLoading
@@ -1134,16 +1146,7 @@ export function CollectionScreen({
             )}
           </button>
         </div>
-        <p className="font-sans text-small text-text-3">
-          Catalog partial, reviewed {reviewedOn(catalogStatus.reviewed)} against
-          game version {catalogStatus.gameVersion}.{" "}
-          <Link
-            href="/credits#accuracy"
-            className="underline underline-offset-2 hover:text-text"
-          >
-            What is checked
-          </Link>
-        </p>
+        <CatalogNote />
         {unknownOwned.length > 0 && (
           <InlineNotice tone="info">
             <details>
@@ -1169,12 +1172,11 @@ export function CollectionScreen({
         )}
 
         {emptyCodex && (
-          <section className="ef-onboarding flex flex-wrap items-center justify-between gap-1 text-sm text-text-2">
-            <p>
-              Use + to record ownership. Open a portrait to see progression.
-            </p>
-            <Button onClick={() => setSheet("io")}>Import a backup</Button>
-          </section>
+          <FirstVisit
+            action={
+              <Button onClick={() => setSheet("io")}>Import a backup</Button>
+            }
+          />
         )}
 
         {sheet === "progress" && (
@@ -1203,10 +1205,7 @@ export function CollectionScreen({
               ? "0 1px 0 var(--ef-border), 0 8px 16px -12px rgba(0,0,0,0.35)"
               : "0 1px 0 transparent",
           }}
-          className={cn(
-            "ef-toolbar",
-            "sticky top-0 z-[5] bg-[color-mix(in_oklab,var(--ef-canvas)_94%,transparent)] backdrop-blur-sm transition-shadow duration-base",
-          )}
+          className={cn(collectionToolbar, "transition-shadow duration-base")}
         >
           <SearchField
             label="Search companions"

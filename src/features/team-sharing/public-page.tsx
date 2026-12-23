@@ -98,11 +98,8 @@ function Pending({ children }: { children: string }) {
   return (
     <div className="flex min-h-dvh flex-col ef-edition ef-public text-text">
       <Header />
-      <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 md:px-6">
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          {children}
-        </p>
-        <SharedViewSkeleton />
+      <main className="flex flex-1 flex-col">
+        <SharedViewSkeleton message={children} tall />
       </main>
     </div>
   );

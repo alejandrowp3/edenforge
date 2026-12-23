@@ -16,6 +16,7 @@ import { InlineNotice } from "../../components/ui/feedback";
 import { choiceClass } from "../../components/ui/fields";
 import { burst, bursts, centreOf, curve, reducedMotion } from "../../lib/fx";
 import { cn } from "../../lib/cn";
+import { rememberLayout } from "../../lib/layout-hint";
 import { useAccountSession } from "../account/account";
 import { cloudTeamsKey } from "../team-builder/cloud-key";
 import { createGuestTeamStore } from "../team-builder/store";
@@ -274,6 +275,14 @@ export function CopyDialog({
         teamId: result.importedId,
         destination: "device",
       });
+    // A guest's Team Builder now opens on this team, so its placeholder must not be the empty table any more.
+    else
+      rememberLayout(
+        store.getState().library?.teams.length === 1
+          ? "teams-one"
+          : "teams-many",
+        "teams-sharing",
+      );
     setPhase({ kind: "done", destination: "device" });
   }
 

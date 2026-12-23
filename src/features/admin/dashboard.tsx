@@ -462,29 +462,65 @@ function LoadError() {
 }
 
 function Skeleton() {
-  // The shared loading material (components/ui/skeleton.tsx): stat cards as frames, the two panels as plates.
+  // The overview with its own headings and its figures still to come. Every table has fixed rows, so none is a count.
   return (
     <div
       aria-hidden="true"
       data-skeleton
       className="ef-skeleton flex flex-col gap-6"
     >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className={cn(
-              "grid h-28 content-center gap-1 rounded-md border border-border bg-surface px-4",
-              i === 0 && "col-span-2 sm:col-span-1",
-            )}
-          >
-            <Bone kind="line" className="w-16 text-[28px]" />
-            <Bone kind="line" className="w-[60%] text-[13px]" />
-          </span>
-        ))}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
+        <Lead
+          primary
+          title="Registered users"
+          value={<Bone kind="line" className="w-24" />}
+          note="Accounts with the sign-in provider. Not a measure of activity."
+        />
+        <Lead
+          title="Today, so far"
+          value={<Bone kind="line" className="w-12" />}
+          note="Partial day: new since 00:00 UTC"
+        />
+        <Lead
+          title="Yesterday"
+          value={<Bone kind="line" className="w-12" />}
+          note="Complete day: new registrations"
+        />
       </div>
-      <Bone kind="plate" className="h-56 rounded-md" />
-      <Bone kind="plate" className="h-40 rounded-md" />
+      <div className="flex flex-col gap-3">
+        <h2 className="font-serif text-h2">New registrations</h2>
+        <Bone kind="plate" className="h-[350px] rounded-md" />
+      </div>
+      <div className="border-t border-border-deco pt-4">
+        <h2 className="font-serif text-h2">Totals</h2>
+        <Bone kind="line" className="mb-3 w-[min(420px,90%)] text-small" />
+        <div className="grid items-start gap-6 md:grid-cols-2 min-[1500px]:grid-cols-4">
+          {(
+            [
+              ["Cloud", 3],
+              ["Published links", 3],
+              ["Strategy Requests", 3],
+              ["Proposals", 4],
+            ] as const
+          ).map(([title, rows]) => (
+            <div key={title} className="min-w-0 pb-11">
+              <h3 className="mb-1 font-semibold">{title}</h3>
+              {Array.from({ length: rows + 1 }, (_, row) => (
+                <span
+                  key={row}
+                  className="flex items-center justify-between gap-6 border-b border-border py-1.5 text-body"
+                >
+                  <Bone
+                    kind="line"
+                    className={cn("text-small", row ? "w-3/5" : "w-0")}
+                  />
+                  <Bone kind="line" className="w-9 text-small" />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

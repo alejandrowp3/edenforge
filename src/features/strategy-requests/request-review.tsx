@@ -15,6 +15,7 @@ import { SaveDialog, type SaveSubject } from "./save-dialog";
 import type { SaveTarget } from "./save-client";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
+import { SealedRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
@@ -155,9 +156,7 @@ export function ProposalList({
       </div>
 
       {list.status === "loading" && (
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          Loading proposals…
-        </p>
+        <SealedRegion slim message="Loading proposals…" />
       )}
       {list.status === "unavailable" && (
         <InlineNotice tone="error" title="These proposals can’t be shown">
@@ -832,9 +831,10 @@ export function ProposalReview({
             The connection failed. Nothing has changed.
           </InlineNotice>
         ) : (
-          <p role="status" className="font-sans text-text-2">
-            Loading this proposal…
-          </p>
+          <SealedRegion
+            message="Loading this proposal…"
+            className="min-h-[min(46vh,340px)]"
+          />
         )}
       </ReaderShell>
     );

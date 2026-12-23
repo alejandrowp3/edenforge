@@ -6,6 +6,7 @@ import { CircleDashed } from "lucide-react";
 import { StyleBadge } from "../../components/codex/controls";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
+import { SealedRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { SearchField } from "../../components/ui/fields";
 import { catalogQuery } from "../catalog/query";
@@ -231,9 +232,7 @@ export function SnapshotInspector({
           refresh this snapshot.
         </p>
       ) : !catalog && !byIdentifier ? (
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          Loading the character catalog…
-        </p>
+        <SealedRegion message="Loading the character catalog…" />
       ) : (
         <>
           {byIdentifier && (

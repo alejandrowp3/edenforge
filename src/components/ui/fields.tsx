@@ -12,7 +12,7 @@ import { Check, Search, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 // What is chosen looks like the primary button: same bevelled face and star.
-const chosen =
+export const chosen =
   "ef-selected ef-btn ef-primary relative isolate border-transparent text-cta-text";
 
 /** The look of anything the player chooses between: a fine gold outline, and the primary face once chosen. */
@@ -118,7 +118,8 @@ export function FilterChip({
 export type SegmentOption<T extends string> = {
   value: T;
   label: string;
-  count?: number;
+  /** A number, or its placeholder while it loads. */
+  count?: ReactNode;
   icon?: ReactNode;
   /** Hide the visible label (still the accessible name). */
   hideLabel?: boolean;

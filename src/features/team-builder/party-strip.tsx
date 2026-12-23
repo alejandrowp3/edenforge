@@ -9,6 +9,7 @@ import type { Catalog, Form } from "../catalog/schema";
 import { pointsFor, type Collection } from "../collection/model";
 import type { Team } from "./model";
 import { elementOf } from "./present";
+import { Divider, partyLines } from "./party-lines";
 
 type Seat = {
   form?: Form;
@@ -58,60 +59,20 @@ export function PartyStrip({
           <Total alignment="shadow" value={shadow} />
         </p>
       )}
-      <div className="flex flex-col gap-2 @[26rem]:flex-row">
+      <div className={partyLines.lines}>
         <Line
           label="Front line"
           seats={seats.slice(0, 4)}
-          columns="grid-cols-4"
-          share="@[26rem]:flex-[4_1_0.75rem]"
+          {...partyLines.front}
         />
         <Divider />
         <Line
           label="Reserves"
           seats={seats.slice(4)}
-          columns="grid-cols-4 @[26rem]:grid-cols-2"
-          share="@[26rem]:flex-[2_1_0.25rem]"
+          {...partyLines.reserves}
         />
       </div>
     </div>
-  );
-}
-
-/** The rule between front line and reserves: a spear point and two beads at each end. Upright beside the
- * reserves, lying down when they wrap below. */
-function Divider() {
-  // One end, drawn pointing left along a 0..200 axis; the other is its mirror.
-  const end = (
-    <>
-      <path d="M0 6 17 1.5 14 6l3 4.500Z" />
-      <path d="M17 6 22 2.500 27 6l-5 3.500ZM27 6l4-2.800L35 6l-4 2.800Z" />
-    </>
-  );
-  const rule = (
-    <>
-      {end}
-      <g transform="translate(200 0) scale(-1 1)">{end}</g>
-      <path d="M34 5.400H166v1.200H34Z" />
-    </>
-  );
-  return (
-    <>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 200 12"
-        className="h-3 w-full fill-current text-text-3 @[26rem]:hidden"
-      >
-        {rule}
-      </svg>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 12 200"
-        preserveAspectRatio="xMidYMid meet"
-        className="hidden w-3 shrink-0 self-stretch fill-current text-text-3 @[26rem]:block"
-      >
-        <g transform="matrix(0 1 1 0 0 0)">{rule}</g>
-      </svg>
-    </>
   );
 }
 

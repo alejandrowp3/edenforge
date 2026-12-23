@@ -20,6 +20,15 @@ import { Badge } from "../ui/feedback";
 import { FormCard, FormChip, elementOf, type FormActions } from "./forms";
 import { CrestMandala, crestBackground, PortraitArt } from "./portrait";
 
+/** The boxes of a card, shared with its loading placeholder. */
+export const recordCard = {
+  frame:
+    "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-card",
+  comfortable: "grid-cols-1 [align-content:start] p-3 md:p-4",
+  backdrop:
+    "pointer-events-none absolute right-0 top-0 h-[200px] w-[200px] max-w-[58%] overflow-hidden md:h-[340px] md:w-[340px] md:max-w-[72%] [@media(prefers-reduced-transparency:reduce)]:hidden",
+};
+
 export type RecordProps = {
   identity: Identity;
   /** Forms that match the current filters. Totals always use identity.forms. */
@@ -54,10 +63,7 @@ function CardBackdrop({
   load: "lazy" | "eager" | "lead";
 }) {
   return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute right-0 top-0 h-[200px] w-[200px] max-w-[58%] overflow-hidden md:h-[340px] md:w-[340px] md:max-w-[72%] [@media(prefers-reduced-transparency:reduce)]:hidden"
-    >
+    <span aria-hidden="true" className={recordCard.backdrop}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
@@ -77,10 +83,7 @@ function CardBackdrop({
 /** Stands where the art would be for a character whose illustration is not available yet. */
 function PlaceholderBackdrop({ element }: { element: string }) {
   return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute right-0 top-0 h-[200px] w-[200px] max-w-[58%] overflow-hidden md:h-[340px] md:w-[340px] md:max-w-[72%] [@media(prefers-reduced-transparency:reduce)]:hidden"
-    >
+    <span aria-hidden="true" className={recordCard.backdrop}>
       <span
         className="absolute inset-0 opacity-70"
         style={{ background: crestBackground(element, false) }}
@@ -146,9 +149,10 @@ export const CharacterRecord = memo(
         id={`identity-${identity.id}`}
         aria-label={`${identity.name}${alterNote}, ${ownedCount} of ${count(total, "form")} owned`}
         className={cn(
-          "relative grid min-w-0 items-start gap-3 overflow-hidden rounded-[14px] border border-border bg-surface shadow-ef-card [contain-intrinsic-size:auto_96px] [content-visibility:auto]",
+          recordCard.frame,
+          "[contain-intrinsic-size:auto_96px] [content-visibility:auto]",
           comfy
-            ? "grid-cols-1 [align-content:start] p-3 md:p-4"
+            ? recordCard.comfortable
             : "grid-cols-[var(--pw)_minmax(0,1fr)] p-2.5 [--pw:64px] md:p-3 md:[--pw:84px]",
         )}
       >

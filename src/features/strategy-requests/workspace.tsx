@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Mail, Plus } from "lucide-react";
 import { Dialog } from "../../components/dialog";
@@ -11,6 +11,7 @@ import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
 import { strategyMessage, useStrategyRequests } from "./client";
 import { statusLine } from "./format";
+import { rememberLayout } from "../../lib/layout-hint";
 import { RequestListSkeleton, RequestsLoading } from "./loading";
 import { NewRequestDialog } from "./new-request";
 import { Chip, StatePill } from "./pieces";
@@ -166,6 +167,11 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   const account = session.state === "signed-in" ? session.account.id : null;
   const cloud = session.state === "signed-in" && session.cloud;
   const api = useStrategyRequests(account, !!account);
+  // The next placeholder takes the shape this page has now.
+  useEffect(() => {
+    if (session.state !== "loading")
+      rememberLayout(account ? "requests-account" : "requests-guest");
+  }, [session.state, account]);
   const [settleError, setSettleError] = useState<string>();
   /**
    * Reads the current state before releasing an unresolved command. If the read
@@ -424,7 +430,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
         />
       ) : api.status === "loading" ? (
         <LoadingRegion message="Loading your requests…">
-          <RequestListSkeleton />
+          <RequestListSkeleton message="Loading your requests…" />
         </LoadingRegion>
       ) : api.status === "unavailable" ? (
         <InlineNotice tone="error" title="Requests could not be loaded">

@@ -26,7 +26,7 @@ import { Symbol } from "../../components/brand/brand";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
-import { SharedViewSkeleton } from "../../components/ui/skeleton";
+import { SealedRegion, SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
 import { AccountTrigger, useAccountSession } from "../account/account";
@@ -176,11 +176,8 @@ function useHeadingFocus() {
 function Pending({ children }: { children: string }) {
   return (
     <Page state="loading">
-      <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 py-6 md:px-6">
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          {children}
-        </p>
-        <SharedViewSkeleton />
+      <main className="flex flex-1 flex-col">
+        <SharedViewSkeleton message={children} />
       </main>
     </Page>
   );
@@ -518,9 +515,7 @@ function Collection({
           The character catalog could not be loaded.
         </InlineNotice>
       ) : !tiles ? (
-        <p role="status" className="font-sans text-[14px] text-text-2">
-          Loading characters…
-        </p>
+        <SealedRegion message="Loading characters…" />
       ) : (
         <>
           {count >= searchFrom && (

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Newsreader } from "next/font/google";
 import { Providers } from "../components/providers";
 import { viewAttributeScript } from "../features/collection/view-attribute";
+import { layoutHintScript } from "../lib/layout-hint";
 import "./globals.css";
 
 // The two free faces closest to the game's: Newsreader names things, Archivo (widened) describes and counts.
@@ -68,8 +69,13 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Before the first paint: the Collection placeholder takes the reader's saved view (view-attribute.ts). */}
-        <script dangerouslySetInnerHTML={{ __html: viewAttributeScript }} />
+        {/* Before the first paint: the placeholders take the reader's saved view (view-attribute.ts) and the layout this
+            device last showed (layout-hint.ts). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: viewAttributeScript + ";" + layoutHintScript,
+          }}
+        />
       </head>
       <body>
         <Providers>{children}</Providers>

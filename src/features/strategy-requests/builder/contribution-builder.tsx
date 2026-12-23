@@ -17,6 +17,7 @@ import {
   Send,
 } from "lucide-react";
 import { Button } from "../../../components/ui/button";
+import { SealedRegion } from "../../../components/ui/skeleton";
 import { InlineNotice } from "../../../components/ui/feedback";
 import { cn } from "../../../lib/cn";
 import type { Catalog, Form } from "../../catalog/schema";
@@ -1456,9 +1457,7 @@ export function ContributionBuilder({
                 The character catalog could not be loaded.
               </InlineNotice>
             ) : (
-              <p role="status" className="font-sans text-[14px] text-text-2">
-                Loading characters…
-              </p>
+              <SealedRegion message="Loading characters…" />
             )}
           </div>
 

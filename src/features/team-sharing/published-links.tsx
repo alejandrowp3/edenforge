@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { Button } from "../../components/ui/button";
-import { Bone, LoadingRegion } from "../../components/ui/skeleton";
+import { SealedRegion } from "../../components/ui/skeleton";
 import {
   InlineNotice,
   ToastRegion,
@@ -249,9 +249,7 @@ export function PublishedLinks({ onBack }: { onBack: () => void }) {
         </InlineNotice>
       ) : overview.isPending ? (
         // One sheet, not rows: the number of published links is not known yet.
-        <LoadingRegion message="Loading published links…">
-          <Bone kind="plate" className="h-[148px] rounded-xl" />
-        </LoadingRegion>
+        <SealedRegion slim message="Loading published links…" />
       ) : overview.isError ? (
         <InlineNotice
           tone="error"

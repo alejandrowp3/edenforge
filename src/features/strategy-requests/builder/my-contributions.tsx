@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Pencil } from "lucide-react";
 import { Dialog } from "../../../components/dialog";
 import { Button } from "../../../components/ui/button";
+import { SealedRegion } from "../../../components/ui/skeleton";
 import { InlineNotice } from "../../../components/ui/feedback";
 import { cn } from "../../../lib/cn";
 import { useAccountSession } from "../../account/account";
@@ -145,9 +146,10 @@ export function ContributionsList({
 
   if (query.isPending)
     return (
-      <p role="status" className="font-sans text-text-2">
-        Loading your contributions…
-      </p>
+      <SealedRegion
+        message="Loading your contributions…"
+        className="min-h-[min(46vh,340px)]"
+      />
     );
   if (definitive || (query.isError && rows.length === 0))
     return (
@@ -363,9 +365,10 @@ export function ContributionDetail({
     return (
       <div className="flex flex-col gap-3">
         {back}
-        <p role="status" className="font-sans text-text-2">
-          Loading your proposal…
-        </p>
+        <SealedRegion
+          message="Loading your proposal…"
+          className="min-h-[min(46vh,340px)]"
+        />
       </div>
     );
   // A definitive refusal retires what was read, with its controls; a transport
