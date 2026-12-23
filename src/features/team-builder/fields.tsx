@@ -33,7 +33,7 @@ export function CommitField<Token>({
   rows = 4,
   presets,
   disabled = false,
-  busy = false,
+  away = false,
   placeholder,
   begin,
   onCommit,
@@ -48,25 +48,25 @@ export function CommitField<Token>({
   /** Common answers, one press each. Pressing the current one clears it. */
   presets?: readonly string[];
   disabled?: boolean;
-  /** Another change to the team is being saved. A suggestion waits for it, because it would be refused as stale. */
-  busy?: boolean;
+  /** The player has gone on to something else, and the field is out of sight. */
+  away?: boolean;
   placeholder?: string;
   begin: () => Token;
   onCommit: (value: string, token: Token) => Promise<TeamResult>;
-  /** The field is gone and its text was not saved, so only the page can still say so. */
-  onUnsaved: (reason: string) => void;
+  /** The field is gone or out of sight and its text was not saved, so only the page can still say so. */
+  onUnsaved: (result: TeamResult) => void;
 }) {
   const id = useId();
   const current = value ?? "";
   const [draft, setDraft] = useState(current);
   const [base, setBase] = useState(current);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<TeamResult | null>(null);
+  const error = failed && explainResult(failed);
   const token = useRef<{ value: Token } | null>(null);
   const cancelled = useRef(false);
   const sending = useRef<string | null>(null);
   const gone = useRef(false);
-  const chosen = useRef<{ at: number; chip: HTMLElement } | null>(null);
-  const [waiting, setWaiting] = useState<string | null>(null);
+  const chosen = useRef(0);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   useEffect(() => {
@@ -79,6 +79,8 @@ export function CommitField<Token>({
     setBase(current);
     if (draft === base) setDraft(current);
   }
+  // Saved after all, for example by "Retry exact save".
+  if (failed && !dirty) setFailed(null);
 
   async function commit(value = draft) {
     const started = token.current ?? { value: begin() };
@@ -86,7 +88,6 @@ export function CommitField<Token>({
     if (cancelled.current) {
       cancelled.current = false;
       setDraft(current);
-      setError(null);
       return;
     }
     const next = value.trim();
@@ -94,27 +95,39 @@ export function CommitField<Token>({
     if (next === sending.current) return;
     if (next === current) {
       setDraft(current);
-      setError(null);
       return;
     }
     setSaving(true);
     setJustSaved(false);
     sending.current = next;
     const result = await onCommit(next, started.value);
+    // Another suggestion can have been chosen meanwhile; the field tells how that one ends.
+    if (next !== sending.current) return;
     sending.current = null;
     setSaving(false);
-    const reason = result.status === "saved" ? null : explainResult(result);
-    setError(reason);
-    if (!reason) setJustSaved(true);
-    else if (gone.current) onUnsaved(reason);
+    if (result.status === "saved") {
+      setFailed(null);
+      setJustSaved(true);
+    } else {
+      setFailed(result);
+      if (gone.current) onUnsaved(result);
+    }
   }
+  const told = useRef<TeamResult | null>(null);
+  const tell = useEffectEvent(() => {
+    if (!failed || told.current === failed) return;
+    told.current = failed;
+    onUnsaved(failed);
+  });
+  useEffect(() => {
+    if (away && failed) tell();
+  }, [away, failed]);
   // The panel changes place with the width of the window, and another tab can take the character away. Neither moves
   // focus first, so text still being typed is saved here, and text already refused is told.
   const leave = useEffectEvent(() => {
-    if (waiting !== null) return onUnsaved("Choose the suggestion again.");
     if (!dirty || sending.current !== null) return;
     if (token.current) void commit();
-    else if (error) onUnsaved(error);
+    else tell();
   });
   useEffect(() => {
     gone.current = false;
@@ -123,18 +136,6 @@ export function CommitField<Token>({
       leave();
     };
   }, []);
-
-  const choose = useEffectEvent((next: string) => {
-    setWaiting(null);
-    // Its button was off during the other save, which drops focus to the page.
-    if (document.activeElement === document.body) chosen.current?.chip.focus();
-    void commit(next);
-  });
-  useEffect(() => {
-    if (waiting === null || busy) return;
-    const timer = window.setTimeout(() => choose(waiting));
-    return () => window.clearTimeout(timer);
-  }, [waiting, busy]);
 
   const handlers = {
     id,
@@ -188,19 +189,19 @@ export function CommitField<Token>({
               key={preset}
               pressed={draft.trim() === preset}
               onClick={(event) => {
-                const chip = event.currentTarget;
                 // One that could not be saved is tried again; only the saved one is cleared.
                 const next =
                   draft.trim() === preset && current === preset ? "" : preset;
                 const at = performance.now();
-                const again = chosen.current && at - chosen.current.at <= 500;
-                chosen.current = { at, chip };
+                const again = at - chosen.current <= 500;
+                chosen.current = at;
                 // The second half of a double click does not take back the first.
                 if (!next && again) return;
                 // Text in any other field is saved as focus leaves it, before this.
-                if (document.activeElement?.id !== id) chip.focus();
+                if (document.activeElement?.id !== id)
+                  event.currentTarget.focus();
                 setDraft(next);
-                setWaiting(next);
+                void commit(next);
               }}
             >
               {preset}

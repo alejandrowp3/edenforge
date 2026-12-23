@@ -183,6 +183,77 @@ async (opener) => {
     ok(kept === "Healer", "focus is on " + kept)
   }, { width: 390, height: 844 })
 
+  // The player does not have to stay for it: the suggestion is saved wherever they go meanwhile.
+  const leaving = {
+    "another position": (page) => page.locator("#seat-1").click(),
+    "another team": (page) => page.getByRole("button", { name: "Beta", exact: true }).click(),
+    "a narrower window": (page) => page.setViewportSize({ width: 1100, height: 900 }),
+  }
+  for (const [where, leave] of Object.entries(leaving))
+    await run("suggestion, then " + where, ["aldo", "shion"], async ({ page, server, ok }) => {
+      server.teams.push(entry(2, "Beta", ["akane"]))
+      await page.reload()
+      await page.getByRole("button", { name: "Alpha", exact: true }).click()
+      const alpha = server.teams[0]
+      server.delay = 700
+      await page.locator("#seat-0").click()
+      await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+      await page.getByRole("button", { name: "Healer", exact: true }).click()
+      await page.waitForTimeout(150)
+      await leave(page)
+      await page.waitForTimeout(2200)
+      const slot = alpha.team.slots[0]
+      ok(slot.assignment.notes === "Opens the fight" && slot.intent === "Healer" && server.edits.length === 2, "left " + JSON.stringify(slot) + " after " + JSON.stringify(server.edits))
+    })
+
+  // Refused once its field is gone or hidden: the page says it, because nothing else can.
+  const unsaved = async (page) => {
+    const said = page.getByRole("status").filter({ hasText: /What you last typed was not saved\. The Cloud team change was rejected/ }).first()
+    await said.waitFor()
+    // Each refusal has to be told anew.
+    await page.getByRole("button", { name: "Dismiss message" }).first().click()
+    await said.waitFor({ state: "detached" })
+  }
+  await run("refused after leaving", ["aldo", "shion"], async ({ page, server, ok }) => {
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("typed")
+    server.refuse = true
+    await page.locator("#seat-1").click()
+    await unsaved(page)
+    await page.getByLabel(/^Note for Shion/).pressSequentially("typed")
+    server.refuse = true
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.getByRole("dialog", { name: "Shion" }).waitFor()
+    await unsaved(page)
+    await page.waitForTimeout(400)
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForTimeout(400)
+    const notes = page.getByLabel(/^Strategy notes/)
+    await notes.pressSequentially("Zone first")
+    server.refuse = true
+    await page.locator("#seat-0").click()
+    await unsaved(page)
+    await page.keyboard.press("Escape")
+    await notes.waitFor()
+    ok(await notes.inputValue() === "Zone first" && server.edits.length === 0, "the strategy note was lost")
+  })
+
+  await run("lost note, then a suggestion", ["aldo"], async ({ page, server, ok }) => {
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+    server.lose = true
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.getByRole("alert").filter({ hasText: /It was waiting for a save that is not confirmed/ }).waitFor()
+    await page.getByRole("dialog").getByRole("button", { name: "Retry exact save" }).click()
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.waitForTimeout(700)
+    const slot = server.teams[0].team.slots[0]
+    ok(slot.assignment.notes === "Opens the fight" && slot.intent === "Healer" && server.edits.length === 2, "left " + JSON.stringify(slot))
+    ok(await page.getByRole("dialog").getByRole("alert").count() === 0, "an old error stayed")
+  }, { width: 390, height: 844 })
+
   await run("lost creation", null, async ({ page, server, ok }) => {
     server.lose = true
     await page.getByRole("button", { name: "Choose a traveller for position III" }).focus()

@@ -142,9 +142,7 @@ export type SeatConsoleProps = {
   onRemove: () => void;
   onIntent: (value: string, token: Token) => Promise<TeamResult>;
   onNote: (value: string, token: Token) => Promise<TeamResult>;
-  onUnsaved: (reason: string) => void;
-  /** A change to this team is being saved. */
-  busy: boolean;
+  onUnsaved: (result: TeamResult) => void;
   onBuild: (
     field: BuildField,
     value: string,
@@ -405,7 +403,6 @@ export function SeatConsole(props: SeatConsoleProps) {
         maxLength={120}
         presets={roles}
         disabled={!writable}
-        busy={props.busy}
         placeholder="Or write your own"
         begin={props.begin}
         onCommit={props.onIntent}

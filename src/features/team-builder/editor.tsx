@@ -82,6 +82,7 @@ type Notice = {
   tone: "success" | "error";
   message: string;
   undo?: { version: TeamVersion; edit: GuestTeamEdit };
+  settled?: boolean;
 };
 type Pending = {
   title: string;
@@ -99,6 +100,11 @@ function returnFocus(seat: string) {
     if (document.activeElement && document.activeElement !== document.body)
       return;
     const touch = window.matchMedia("(pointer: coarse)").matches;
+    const sheet = document.querySelector<HTMLElement>(
+      'dialog[open]:not([aria-label="Roster"]) button[aria-label="Close dialog"]',
+    );
+    // The page behind an open sheet cannot take the focus.
+    if (sheet) return sheet.focus({ preventScroll: true });
     for (const id of [touch ? "" : "roster-search", "roster-title", seat]) {
       const target = document.getElementById(id);
       if (target) return target.focus({ preventScroll: true });
@@ -205,7 +211,7 @@ export function TeamEditor({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [saving, setSaving] = useState(false);
-  const [sending, setSending] = useState(0);
+  const inFlight = useRef<Promise<TeamResult> | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [customPurpose, setCustomPurpose] = useState(false);
@@ -233,10 +239,15 @@ export function TeamEditor({
     setPicker(null);
   // Editing is possible again, so an earlier "outcome unknown" is settled: say what came of it, or nothing.
   // An issue that was there before editing stopped is an older save's, already told.
-  const [held, setHeld] = useState({ writable, issue: saveIssue });
+  // A refusal told by its field is settled already; it leaves with the next save.
+  const [held, setHeld] = useState({ writable, issue: saveIssue, notice });
   if (held.writable !== writable) {
-    setHeld({ writable, issue: saveIssue });
-    if (writable && notice?.tone === "error")
+    setHeld({ writable, issue: saveIssue, notice });
+    if (
+      writable &&
+      notice?.tone === "error" &&
+      (!notice.settled || notice === held.notice)
+    )
       setNotice(
         saveIssue && saveIssue !== held.issue
           ? { tone: "error", message: saveIssue, undo: notice.undo }
@@ -263,9 +274,9 @@ export function TeamEditor({
     [picker?.mode, selection?.kind, selection?.position, !pending].join(" "),
   );
   // What is open now, for saves that finish after the player has moved on to something else.
-  const live = useRef({ picker, selection, writable });
+  const live = useRef({ picker, selection });
   useEffect(() => {
-    live.current = { picker, selection, writable };
+    live.current = { picker, selection };
   });
   // Text left in a field is saved as the field goes. In Cloud not once the whole editor has gone: by then it can be
   // another account.
@@ -276,14 +287,19 @@ export function TeamEditor({
       closed.current = true;
     };
   }, []);
-  function unsaved(reason: string) {
+  function unsaved(result: TeamResult) {
     // An unconfirmed or paused Cloud save has its own notice, with what to do about it.
-    if (cloud && !live.current.writable) return;
-    const message = `What you last typed was not saved. ${reason}`;
+    if (cloud && result.status === "unavailable") return;
+    const message = `What you last typed was not saved. ${explainResult(result)}`;
     setNotice((now) =>
       now?.undo
-        ? { ...now, tone: "error", message: `${now.message} ${message}` }
-        : { tone: "error", message },
+        ? {
+            ...now,
+            tone: "error",
+            message: `${now.message} ${message}`,
+            settled: true,
+          }
+        : { tone: "error", message, settled: true },
     );
   }
 
@@ -353,16 +369,20 @@ export function TeamEditor({
   }
 
   /** Sends one edit. A Cloud save shows as pending until it is confirmed. */
-  async function commit(target: TeamVersion, edit: GuestTeamEdit) {
-    if (cloud) setSaving(true);
-    setSending((count) => count + 1);
+  async function commit(
+    target: TeamVersion,
+    edit: GuestTeamEdit,
     // A control that is disabled while the save is pending loses focus; give it back afterwards.
-    const origin = document.activeElement;
+    origin = document.activeElement,
+  ) {
+    if (cloud) setSaving(true);
+    const saving = editTeam(target, edit);
+    inFlight.current = saving;
     try {
-      return await editTeam(target, edit);
+      return await saving;
     } finally {
+      if (inFlight.current === saving) inFlight.current = null;
       setSaving(false);
-      setSending((count) => count - 1);
       if (cloud && origin instanceof HTMLElement && origin !== document.body)
         restoreFocus(origin);
     }
@@ -374,6 +394,8 @@ export function TeamEditor({
       snap?: Snapshot;
       message?: string;
       quiet?: boolean;
+      /** Pressing it made another field save its text. It goes after that save, which would make it stale. */
+      follow?: boolean;
       undoable?: boolean;
     } = {},
   ): Promise<TeamResult> {
@@ -390,7 +412,20 @@ export function TeamEditor({
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
-    const result = await commit(snap.version, edit);
+    const origin = document.activeElement;
+    const before = options.follow ? await inFlight.current : null;
+    // Nothing can be saved after a save that is not confirmed, and "Retry exact save" only repeats that one.
+    if (cloud && before?.status === "unavailable")
+      return {
+        status: "invalid",
+        message:
+          "It was waiting for a save that is not confirmed. Choose it again once that is settled.",
+      };
+    const result = await commit(
+      (before?.status === "saved" && before.committed?.version) || snap.version,
+      edit,
+      origin,
+    );
     if (result.status !== "saved") {
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
@@ -436,9 +471,14 @@ export function TeamEditor({
           (edit.kind === "move" && edit.args[2] === "move"))
       )
         setReturning({ position: edit.args[0], picker, selection });
-      const [target] = edit.args;
-      if (typeof target === "number") returnFocus(seatKey(target));
     }
+    const [target] = edit.args;
+    // Its button goes away unless the same Undo still fits.
+    if (
+      typeof target === "number" &&
+      (result.status === "saved" || result.status === "stale")
+    )
+      returnFocus(seatKey(target));
     const without =
       edit.kind === "assign" && lostDespiteUndo(edit.args[1], forms, cloud);
     setNotice(
@@ -1037,7 +1077,7 @@ export function TeamEditor({
                 value || undefined,
               ],
             },
-            { snap: snap as Snapshot, quiet: true },
+            { snap: snap as Snapshot, quiet: true, follow: true },
           )
         }
         onBuild={(field, value, snap) => {
@@ -1116,7 +1156,6 @@ export function TeamEditor({
           );
         }}
         onUnsaved={unsaved}
-        busy={sending > 0}
         onNote={(value, snap) => {
           const position = (selection as { position: Position }).position;
           const expected = (snap as Snapshot).team.slots[position].assignment;
@@ -1617,6 +1656,7 @@ export function TeamEditor({
                       value={team.purpose}
                       maxLength={120}
                       disabled={!writable}
+                      away={Boolean(selection || picker)}
                       onUnsaved={unsaved}
                       begin={begin}
                       onCommit={(value, snap) =>
@@ -1639,6 +1679,7 @@ export function TeamEditor({
                   multiline
                   disabled={!writable}
                   placeholder="What is this team for, and what would you like feedback on?"
+                  away={Boolean(selection || picker)}
                   onUnsaved={unsaved}
                   begin={begin}
                   onCommit={(value, snap) =>

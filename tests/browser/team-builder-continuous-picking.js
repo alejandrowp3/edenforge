@@ -430,6 +430,18 @@ async (opener) => {
     await page.getByRole("button", { name: "Undo" }).click()
     await page.getByRole("status").filter({ hasText: "Undone." }).waitFor()
     ok((await seats())[1] === "aldo", "Undo after Remove")
+    // Undo pressed in the drawer of someone else keeps the focus in there.
+    await page.locator("#seat-1").click()
+    await about.getByRole("button", { name: "Earlier, to Front 1" }).click()
+    await about.waitFor({ state: "detached" })
+    await page.waitForTimeout(250)
+    await page.locator("#seat-0").click()
+    await about.getByRole("button", { name: "Undo" }).click()
+    await page.getByText("Undone.", { exact: true }).first().waitFor()
+    await page.waitForTimeout(250)
+    ok((await seats())[1] === "aldo" && await focus() === "Close dialog", "after Undo in the drawer, focus is on " + await focus())
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
     // A Sidekick leaves the drawer open, so its message is in there.
     await page.locator("#sidekick-main").click()
     const sidekick = page.getByRole("dialog", { name: "Main Sidekick" })
