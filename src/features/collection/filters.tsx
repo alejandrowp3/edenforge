@@ -165,7 +165,7 @@ export function activeChips(filters: Filters, readOnly: boolean): Chip[] {
 }
 
 const group = "flex flex-col gap-2";
-const groupLabel = "font-sans text-[13.5px] font-semibold text-text-2";
+const groupLabel = "font-serif text-[13.5px] font-semibold text-text-2";
 
 function Segment<T extends string>({
   title,
@@ -381,7 +381,7 @@ export function ActiveFilters({
             type="button"
             onClick={() => onChange(chip.clear)}
             aria-label={`Remove filter ${chip.label}`}
-            className="flex h-8 items-center gap-1.5 rounded-sm border border-selected-border bg-selected pl-[11px] pr-2 font-sans text-[13.5px] font-semibold text-text"
+            className="flex h-8 items-center gap-1.5 rounded-sm border border-selected-border bg-selected pl-[11px] pr-2 font-serif text-[13.5px] font-semibold text-text"
           >
             {chip.label}
             <X size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -392,7 +392,7 @@ export function ActiveFilters({
         <button
           type="button"
           onClick={onClear}
-          className="h-8 px-2 font-sans text-[13.5px] font-semibold text-gold-ink underline underline-offset-[3px]"
+          className="h-8 px-2 font-serif text-[13.5px] font-semibold text-gold-ink underline underline-offset-[3px]"
         >
           Clear all
         </button>

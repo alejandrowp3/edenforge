@@ -202,7 +202,7 @@ export function SnapshotInspector({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="font-sans text-[15px] font-semibold text-text">
+        <strong className="font-serif text-[15px] font-semibold text-text">
           Visitors see {plural(total, "form", "forms")}
         </strong>
         {version !== undefined && <Chip>Snapshot v{version}</Chip>}

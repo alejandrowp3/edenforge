@@ -115,7 +115,7 @@ export function SnapshotRoster({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="roster-heading"
-          className="font-sans text-[15px] font-semibold text-text"
+          className="font-serif text-[15px] font-semibold text-text"
         >
           Choose characters
         </h2>
@@ -136,7 +136,7 @@ export function SnapshotRoster({
       {/* The whole 44px label is the touch target; the input inside it is 2px shorter for the border. */}
       <label
         data-target-ok
-        className="flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
+        className="ef-field flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
       >
         <Search size={18} aria-hidden="true" className="shrink-0" />
         <input
@@ -193,7 +193,7 @@ export function SnapshotRoster({
             <li
               key={label}
               className={cn(
-                "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium",
+                "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 font-sans text-[12.5px] font-medium",
                 shown
                   ? "border-transparent bg-success-tint text-success"
                   : "border-border text-text-2",
@@ -258,7 +258,7 @@ export function SnapshotRoster({
                     aria-hidden="true"
                     className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-1.5 font-sans text-[12.5px] sm:px-2 sm:pb-2 [overflow-wrap:anywhere]"
                   >
-                    <b className="font-serif text-[14.5px] font-normal leading-[1.15]">
+                    <b className="font-serif text-[14.5px] leading-[1.15]">
                       {row.view.name}
                     </b>
                     <span className="text-text-3">{row.view.detail}</span>

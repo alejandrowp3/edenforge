@@ -1016,7 +1016,7 @@ export function ContributionBuilder({
           </Button>
           <a
             href={contributionsHref}
-            className="inline-flex h-11 items-center rounded-md px-3 font-sans text-[15px] font-medium text-gold-ink hover:bg-secondary"
+            className="inline-flex h-11 items-center rounded-md px-3 font-serif text-[15px] font-medium text-gold-ink hover:bg-secondary"
           >
             My contributions
           </a>
@@ -1080,7 +1080,7 @@ export function ContributionBuilder({
 
         {challenge && (
           <details className="group max-w-[68ch] rounded-md border border-border bg-surface">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2 font-sans text-[14px] font-semibold text-text [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2 font-serif text-[14px] font-semibold text-text [&::-webkit-details-marker]:hidden">
               <span>
                 What they asked for
                 {challenge.constraints.length > 0 && (
@@ -1220,7 +1220,7 @@ export function ContributionBuilder({
               ) : notice.action === "open-existing" ? (
                 <a
                   href={`/requests?p=${encodeURIComponent(proposalId)}`}
-                  className="inline-flex h-11 items-center rounded-md px-3 font-sans text-[15px] font-medium text-gold-ink hover:bg-secondary"
+                  className="inline-flex h-11 items-center rounded-md px-3 font-serif text-[15px] font-medium text-gold-ink hover:bg-secondary"
                 >
                   Open it in My contributions
                 </a>
@@ -1411,7 +1411,7 @@ export function ContributionBuilder({
           </div>
 
           <details className="group rounded-md border border-border bg-surface [grid-area:side]">
-            <summary className="flex h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-sans text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+            <summary className="flex h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-serif text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
               <span>
                 Sidekicks{" "}
                 <span className="font-normal text-text-3">
@@ -1600,7 +1600,7 @@ function SidekickSelect({
   const selected = value === null ? "none" : (known ?? "kept");
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="font-sans text-[14px] font-semibold">
+      <label htmlFor={id} className="font-serif text-[14px] font-semibold">
         {sidekickLabels[position]}
         <span className="ml-1.5 font-normal text-text-3">(optional)</span>
       </label>

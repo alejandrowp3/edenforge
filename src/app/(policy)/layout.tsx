@@ -15,7 +15,7 @@ export default function PolicyLayout({
     <div className="ef-canvas flex min-h-dvh flex-col text-text">
       <a
         href="#content"
-        className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-sans font-semibold text-text shadow-ef-2 focus:translate-y-0"
+        className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-serif font-semibold text-text shadow-ef-2 focus:translate-y-0"
       >
         Skip to content
       </a>

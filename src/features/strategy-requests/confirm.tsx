@@ -33,7 +33,7 @@ export function Confirm({
   children: React.ReactNode;
 }) {
   return (
-    <Dialog title={title} serif={false} closeDisabled={busy} onClose={onClose}>
+    <Dialog title={title} closeDisabled={busy} onClose={onClose}>
       <div className="flex flex-col gap-3 font-sans text-[14.5px] text-text-2">
         {conflict && (
           <InlineNotice tone="warning" title="This request has changed">

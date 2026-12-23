@@ -263,7 +263,7 @@ export function RequestDetail({
           </span>
           <h1
             tabIndex={-1}
-            className="font-serif text-[26px] font-semibold leading-[1.2] text-text [overflow-wrap:anywhere]"
+            className="font-serif text-[26px] leading-[1.2] text-text [overflow-wrap:anywhere]"
           >
             {detail.title}
           </h1>
@@ -358,7 +358,7 @@ export function RequestDetail({
 
           <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-serif text-[20px] font-semibold text-text">
+              <h2 className="font-serif text-[20px] text-text">
                 The challenge
               </h2>
               {!closed && (
@@ -528,7 +528,6 @@ export function RequestDetail({
         <Dialog
           title={`What visitors see · v${detail.snapshotVersion}`}
           placement="sheet"
-          serif={false}
           onClose={close}
         >
           <SheetBody>
@@ -789,7 +788,6 @@ function EditSheet({
     <Dialog
       title="Edit the request"
       placement="sheet"
-      serif={false}
       closeDisabled={busy}
       onClose={onClose}
     >
@@ -908,12 +906,7 @@ function ReopenSheet({
     })),
   ];
   return (
-    <Dialog
-      title="Reopen this request?"
-      serif={false}
-      closeDisabled={busy}
-      onClose={onClose}
-    >
+    <Dialog title="Reopen this request?" closeDisabled={busy} onClose={onClose}>
       <div className="flex flex-col gap-4 font-sans text-[14.5px] text-text-2">
         {conflict && (
           <InlineNotice tone="warning" title="This request has changed">
@@ -1011,7 +1004,6 @@ function ExtendSheet({
       title={
         detail.status === "expired" ? "Extend to reopen" : "Change the end date"
       }
-      serif={false}
       closeDisabled={busy}
       onClose={onClose}
     >
@@ -1184,7 +1176,6 @@ function RefreshSheet({
     <Dialog
       title={`Refresh the shared collection`}
       placement="sheet"
-      serif={false}
       closeDisabled={busy}
       onClose={onClose}
     >

@@ -141,7 +141,7 @@ function Lead({
       <h2 className="text-h3 font-semibold">{title}</h2>
       <p
         className={cn(
-          "my-1 font-serif font-numeric",
+          "my-1 font-sans font-numeric font-medium",
           primary ? "text-display" : "text-stat",
         )}
       >
@@ -195,9 +195,7 @@ function Registered({ overview }: { overview: Overview }) {
           />
         ) : (
           <section>
-            <h2 className="font-serif text-h2 font-normal">
-              New registrations
-            </h2>
+            <h2 className="font-serif text-h2">New registrations</h2>
             <p className="text-small text-text-2">
               {shown.total
                 ? "No registrations in the last 30 days."
@@ -305,7 +303,7 @@ function Figures({ overview }: { overview: Overview }) {
         aria-labelledby="totals-heading"
         className="border-t border-border-deco pt-4"
       >
-        <h2 id="totals-heading" className="font-serif text-h2 font-normal">
+        <h2 id="totals-heading" className="font-serif text-h2">
           Totals
         </h2>
         <p className="mb-3 text-small text-text-2">
@@ -405,17 +403,14 @@ function Figures({ overview }: { overview: Overview }) {
         </div>
       </section>
       <section aria-labelledby="infrastructure-heading">
-        <h2
-          id="infrastructure-heading"
-          className="mb-2 font-serif text-h2 font-normal"
-        >
+        <h2 id="infrastructure-heading" className="mb-2 font-serif text-h2">
           Infrastructure
         </h2>
         <div className="flex flex-wrap gap-3">
           <div className="flex-1 basis-52 rounded-md border border-border bg-surface p-3">
             <p className={eyebrow}>Measured here</p>
             <h3 className="mt-1 font-semibold">Database size (logical)</h3>
-            <p className="my-1 font-serif text-stat font-numeric">
+            <p className="my-1 font-sans text-stat font-numeric font-medium">
               {size(overview.database.logicalBytes)}
             </p>
             <p className="text-meta text-text-2">

@@ -103,7 +103,7 @@ export function ProposalTeam({
         >
           <h3
             id="contribution-guidance"
-            className="font-sans text-[15px] font-semibold text-text"
+            className="font-serif text-[15px] font-semibold text-text"
           >
             Combat guidance
           </h3>
@@ -118,7 +118,7 @@ export function ProposalTeam({
         >
           <h3
             id="contribution-videos"
-            className="font-sans text-[15px] font-semibold text-text"
+            className="font-serif text-[15px] font-semibold text-text"
           >
             Videos
           </h3>

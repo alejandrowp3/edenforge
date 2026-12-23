@@ -22,6 +22,8 @@ export default async function CodexLayout({
       as: "fetch",
       crossOrigin: "anonymous",
     });
+  // The outline of every field and choice: without it they show no edge until the file arrives.
+  preload("/ui/field-frame.svg", { as: "image" });
   const shell = (
     <AppShell
       reference={reference}

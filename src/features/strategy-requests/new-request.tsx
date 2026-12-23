@@ -319,7 +319,6 @@ export function NewRequestDialog({
       title={heading}
       eyebrow={stage === "done" ? "Published" : undefined}
       placement="sheet"
-      serif={false}
       closeDisabled={busy}
       onClose={onClose}
     >
@@ -559,7 +558,7 @@ export function NewRequestDialog({
             {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Card>
               <FieldLabel>Challenge</FieldLabel>
-              <p className="font-sans text-[15px] font-semibold text-text [overflow-wrap:anywhere]">
+              <p className="font-serif text-[15px] font-semibold text-text [overflow-wrap:anywhere]">
                 {title.trim()}
               </p>
               <p className="whitespace-pre-wrap font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">

@@ -15,12 +15,13 @@ The approved Visual Experience 2.0 evolves v1 in place: elemental **stages** (`.
 
 ## Typography
 
-Marcellus (display) and Source Sans 3 (interface), both SIL OFL 1.1, are self-hosted through `next/font/google` in `src/app/layout.tsx`. They are not the Another Eden game typefaces. No other families are shipped.
+Newsreader (serif) and Archivo (wide sans), both SIL OFL 1.1, are self-hosted through `next/font/google` in `src/app/layout.tsx`. They follow the roles the game gives its own two faces, but they are not the Another Eden game typefaces, which EdenForge has no permission to use. No other families are shipped. The outlined wordmark in `src/components/brand/` keeps its original drawing.
 
-- **Marcellus** (`font-serif`): brand and tagline, page headings, character names, section letters, large statistics, decorative headings. It has one regular weight, so never add `font-semibold`/`font-bold` to serif text and never use italic (`font-synthesis: none` is set). Build hierarchy with size, colour, line height and spacing.
-- **Source Sans 3** (`font-sans`, weights 400, 500, 600): navigation, filters, search, buttons, controls, metadata, dialog body copy, toasts, notices, secondary statistics. Regular and medium for most text; semibold only for meaningful emphasis.
-- **Alter aliases** use Source Sans 3 Medium in `gold-ink` (Marcellus has no italic). Tokens: `alias` in `edenforge.tokens.json`.
-- Functional sizes: body 15px, buttons and navigation 15px, labels 13.5–14px, metadata 13px, badges 11px minimum. Use the scale classes (`text-h1`, `text-name-md`, …) or the documented arbitrary px values, and always compose classes with `cn` (`src/lib/cn.ts`).
+- **Newsreader** (`font-serif`) is what names something or can be pressed: headings, character names, buttons, chips, tabs, navigation, field labels. The base layer gives it to `h1`–`h6`, `button`, `label`, `legend` and `summary`, at weight 500. Use 600 for what is chosen or for a small label. No italic is shipped (`font-synthesis: none` is set).
+- **Archivo** (`font-sans`, weights 400 to 600) is what is read or counted: descriptions, notices, metadata, badges, typed text and every figure. It is set slightly wide (`font-stretch` 104%, 112% from `lg`). A description inside a button or a label needs an explicit `font-sans`. Where a narrow column cuts it, use `font-stretch-normal` before a smaller size.
+- `font-size-adjust` in the base layer evens the apparent size of the two faces, so the same px value reads alike in both. The CSS `font` shorthand resets it: write `font-family`, `font-size` and the rest as longhands.
+- **Alter aliases** use Archivo Medium in `gold-ink`. Tokens: `alias` in `edenforge.tokens.json`.
+- Functional sizes: body 15px, buttons and navigation 14–16px, labels 13.5–14px, metadata 13px, badges 11px minimum. Use the scale classes (`text-h1`, `text-name-md`, …) or the documented arbitrary px values, and always compose classes with `cn` (`src/lib/cn.ts`).
 
 ## Responsive
 
@@ -34,7 +35,8 @@ The collection uses the **Adaptive Wide-Screen Codex** composition: the filter p
 
 ## Components
 
-- `src/components/ui/`: `Button` (one `primary` per view, framed variants share one shape after the game's buttons: the frame and star in `public/ui`, applied by `styles/buttons.css`; use `buttonClass` for links), `IconButton`, `SearchField`, `FilterChip`, `SegmentedControl` (`track` or `view`), `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
+- `src/components/ui/`: `Button` (one `primary` per view, framed variants share one shape after the game's buttons: the frame and star in `public/ui`, applied by `styles/buttons.css`; use `buttonClass` for links), `IconButton`, `SearchField`, `FilterChip` (`choiceClass` gives its look to any other option), `SegmentedControl` (`track` or `view`), `InlineNotice`, `ToastRegion`, `ProgressBar`, `Badge`.
+- Controls have two looks. An **action** is a framed `Button`. A **choice**, a field or a small tool has the fine gold outline (`ef-field`), and what is chosen takes the primary face (`choiceClass(true)`). A dashed outline is an empty place or a state not recorded. Plain rounded borders are for cards that hold content, not for controls.
 - `src/components/dialog.tsx`: native `<dialog>`; `auto` is a centred dialog from 640px and a bottom sheet below; `right` is the filter drawer.
 - `src/components/codex/`: `PortraitArt` (crest fallback), `StyleBadge`, ownership and awakening controls, `RarityStars`, `FormChip`, `FormCard`, `PortraitTile`, `CharacterRecord`, `CompletionSummary`, `ViewSwitcher`, `LetterHeading`, `AlphabetRail`, `LetterSheet`. They are presentational; data and actions come from `src/features/collection/`.
 - `src/components/icon-paths.ts`: the approved icon paths (elements, weapons, navigation, star).

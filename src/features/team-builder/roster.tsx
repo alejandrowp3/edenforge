@@ -376,7 +376,7 @@ export function RosterContent({
           {...button}
           onClick={() => choose(form)}
           className={cn(
-            "flex size-full min-w-0 flex-col overflow-hidden border text-left font-sans transition-colors duration-fast hover:bg-secondary",
+            "flex size-full min-w-0 flex-col overflow-hidden border text-left font-serif transition-colors duration-fast hover:bg-secondary",
             exact !== undefined
               ? "border-owned"
               : form === first
@@ -413,7 +413,7 @@ export function RosterContent({
               />
             )}
           </span>
-          <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 text-[12.5px] leading-tight text-text-2">
+          <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 font-sans text-[12.5px] leading-tight text-text-2">
             <span className="font-serif text-[15px] leading-[1.15] text-text [overflow-wrap:anywhere]">
               {form.name}
             </span>
@@ -456,12 +456,12 @@ export function RosterContent({
         {...button}
         onClick={() => choose(form)}
         className={cn(
-          "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border bg-surface px-2 py-1.5 text-left font-sans transition-colors duration-fast hover:bg-secondary",
+          "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border bg-surface px-2 py-1.5 text-left font-serif transition-colors duration-fast hover:bg-secondary",
           exact !== undefined
             ? "border-owned bg-owned-tint"
             : form === first
               ? "border-selected-border"
-              : "border-border-control",
+              : "ef-field border-border-control",
           saving && "cursor-progress opacity-60",
         )}
       >
@@ -475,13 +475,13 @@ export function RosterContent({
         {form === first && (
           <span
             aria-hidden="true"
-            className="w-full text-[12px] font-medium text-text-2 [@media(pointer:coarse)]:hidden"
+            className="w-full font-sans text-[12px] font-medium text-text-2 [@media(pointer:coarse)]:hidden"
           >
             Press Enter
           </span>
         )}
         {note && (
-          <span className="w-full text-[12px] font-medium text-owned-ink">
+          <span className="w-full font-sans text-[12px] font-medium text-owned-ink">
             {note}
           </span>
         )}
@@ -537,7 +537,7 @@ export function RosterContent({
               ref={title}
               id="roster-title"
               tabIndex={-1}
-              className="font-serif text-[24px] leading-[1.15] outline-none"
+              className="font-serif text-[24px] max-[380px]:text-[21px] leading-[1.15] outline-none"
             >
               Choose for position {positionNumerals[position]}
             </h2>
@@ -560,7 +560,7 @@ export function RosterContent({
               <button
                 type="button"
                 onClick={onIntent}
-                className="-mx-1 -mb-1.5 min-h-8 rounded-sm px-1 text-left font-sans text-[13px] text-text-2 underline decoration-border-control underline-offset-4 hover:text-text [overflow-wrap:anywhere]"
+                className="-mx-1 -mb-1.5 min-h-8 rounded-sm px-1 text-left font-serif text-[13px] text-text-2 underline decoration-border-control underline-offset-4 hover:text-text [overflow-wrap:anywhere]"
               >
                 {intent
                   ? `Role: ${intent}. Change`
@@ -596,7 +596,7 @@ export function RosterContent({
             onSeat={onSeat}
           />
         )}
-        <label className="flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+        <label className="ef-field flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <Search size={18} aria-hidden="true" className="shrink-0" />
           <input
             ref={input}
@@ -650,7 +650,8 @@ export function RosterContent({
             </button>
           )}
         </label>
-        <div className="flex items-center gap-2">
+        {/* With large text the filters take a line of their own rather than cover the counts. */}
+        <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
             label="Ownership scope"
             value={scope}
@@ -662,15 +663,25 @@ export function RosterContent({
               { value: "owned", label: "Owned", count: ownedCount },
               { value: "all", label: "All forms", count: catalog.forms.length },
             ]}
-            className="min-w-0 flex-1"
+            className="grow-[99]"
           />
           <Button
             aria-expanded={filtersOpen}
             aria-controls="roster-filters"
             onClick={() => setFiltersOpen((open) => !open)}
-            icon={<SlidersHorizontal size={16} aria-hidden="true" />}
+            className="grow max-[429px]:px-3"
+            icon={
+              <SlidersHorizontal
+                size={16}
+                aria-hidden="true"
+                className="min-[351px]:max-[388px]:hidden"
+              />
+            }
           >
-            Filters{filterCount ? ` · ${filterCount}` : ""}
+            <span className="max-[350px]:sr-only">Filters</span>
+            {filterCount > 0 && (
+              <span className="font-sans tabular-nums">{filterCount}</span>
+            )}
           </Button>
         </div>
         {filtersOpen && (
@@ -884,7 +895,7 @@ function FilterGroup({
     <div role="group" aria-label={label}>
       <p
         aria-hidden="true"
-        className="mb-1 font-sans text-[13px] font-semibold text-text-2"
+        className="mb-1 font-serif text-[13px] font-semibold text-text-2"
       >
         {label}
       </p>

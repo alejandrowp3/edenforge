@@ -53,7 +53,7 @@ AI tools are not used as a source of game facts.
 
 ### EdenForge's own design
 
-- Typefaces: Marcellus and Source Sans 3, both under the SIL Open Font License 1.1.
+- Typefaces: Newsreader and Archivo, both under the SIL Open Font License 1.1.
 - Icons: [only after the check in `artwork-and-ux-audit.md`: "based on Lucide, ISC licence" or "drawn for EdenForge"].
 - Logo and hourglass symbol: [author, once recorded].
 - EdenForge was built with the help of AI coding assistants.

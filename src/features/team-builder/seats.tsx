@@ -24,7 +24,7 @@ export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 font-sans text-[12.5px] font-medium",
+        "inline-flex items-center gap-1.5 font-sans text-[12.5px] font-medium max-md:font-stretch-[94%]",
         ownership === "owned" ? "text-owned-ink" : "text-missing-ink",
       )}
     >
@@ -190,7 +190,7 @@ export function FrontSeat(props: SeatProps) {
             />
           )}
           {slot.intent && (
-            <span className="mx-auto mt-auto block max-w-full rounded-full border border-border-deco bg-surface-2 px-2.5 py-0.5 text-center font-sans text-[13px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere]">
+            <span className="mt-auto block max-w-[calc(100%+8px)] self-center rounded-[13px] border border-border-deco bg-surface-2 px-1 py-0.5 text-center font-sans text-[12px] font-medium leading-tight text-gold-ink [overflow-wrap:anywhere] md:max-w-full md:px-2.5 md:text-[13px]">
               {slot.intent}
             </span>
           )}
@@ -249,7 +249,7 @@ export function ReserveSeat(props: SeatProps) {
             Reserve {positionNumerals[position]}
             {slot.intent ? ` · ${slot.intent}` : ""}
           </span>
-          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere]">
+          <span className="font-serif text-[19px] leading-[1.15] [overflow-wrap:anywhere] max-[340px]:text-[16px]">
             {visibleName(props) ?? "Add a traveller"}
           </span>
           {form && visibleAlias(form) && (

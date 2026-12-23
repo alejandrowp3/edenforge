@@ -1,5 +1,6 @@
 import { useIsLarge } from "../../lib/hooks";
 import { ChevronRight, Plus, Check } from "lucide-react";
+import { Button } from "../../components/ui/button";
 import { PortraitArt } from "../../components/codex/portrait";
 import {
   CollectionStar,
@@ -49,13 +50,16 @@ export function EditorialIndex({
   const siblings = forms.filter((f) => f.identityId === active.identityId);
   const attunement = (f: Form) =>
     f.lightShadow && (
-      <span className="inline-flex items-center gap-1" title={f.lightShadow}>
+      <span
+        className="inline-flex items-center gap-1 font-sans"
+        title={f.lightShadow}
+      >
         <AlignmentIcon alignment={f.lightShadow} size={15} />
         {points(f.identityId) ?? "—"}
       </span>
     );
   const element = (f: Form) => (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1 font-sans">
       <ElementIcon element={elementKey(elementOf(f))} size={15} />
       {elementLabels[elementKey(elementOf(f))]}
     </span>
@@ -123,15 +127,15 @@ export function EditorialIndex({
                     className="size-14 rounded-full"
                   />
                   <span className="min-w-0">
-                    <span className="font-serif text-lg">
+                    <span className="font-serif text-[16px] md:text-lg">
                       {f.name}
                       {f.style.startsWith("AC") && (
-                        <span className="ml-1 font-sans text-[11px] uppercase tracking-widest text-gold-ink">
+                        <span className="ml-1 inline-block font-sans text-[11px] uppercase tracking-wide text-gold-ink font-stretch-normal md:tracking-widest">
                           Alter
                         </span>
                       )}
                     </span>
-                    <small className="block text-[13px]">
+                    <small className="block font-sans text-[13px]">
                       {f.alias ?? styleLabels[f.style]}
                     </small>
                   </span>
@@ -253,15 +257,13 @@ export function EditorialIndex({
           </div>
           <div className="flex gap-2">
             {seal(active, true)}
-            <button
-              type="button"
-              className="rounded-sm bg-owned px-4 text-on-owned"
+            <Button
               onClick={(event) =>
                 actions.onDetails(active, event.currentTarget)
               }
             >
               Details ›
-            </button>
+            </Button>
           </div>
         </aside>
       )}

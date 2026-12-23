@@ -414,7 +414,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
   })();
   return (
     <section aria-label={`Build for ${name}`} className="flex flex-col gap-2">
-      <h4 className="m-0 font-sans text-[13.5px] font-semibold text-text">
+      <h4 className="m-0 font-serif text-[13.5px] font-semibold text-text">
         Equipment
       </h4>
       {bare ? (
@@ -445,7 +445,6 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
       {open && (
         <Dialog
           title={`Equipment for ${name}`}
-          serif={false}
           wide
           onClose={() => setOpen(false)}
         >
@@ -477,7 +476,7 @@ function SummaryItem({
       <dt className="shrink-0 text-text-2">{label}</dt>
       <dd
         className={cn(
-          "m-0 truncate",
+          "m-0 truncate font-stretch-normal",
           muted || !value ? "text-text-2" : "text-text",
           muted && "tabular-nums",
         )}
@@ -516,11 +515,11 @@ function SlotGroup({
   const empty = Math.max(group.slots - entries.length, 0);
   return (
     <div data-slots={group.field} className="flex min-w-0 flex-col gap-2">
-      <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-sans text-[13px] font-medium text-text-2">
+      <h4 className="m-0 flex items-center gap-2 border-b border-border pb-1.5 font-serif text-[13px] font-medium text-text-2">
         <group.Icon size={14} aria-hidden />
         {group.label}
         {group.slots > 0 && (
-          <span className="ms-auto font-normal tabular-nums">
+          <span className="ms-auto font-sans tabular-nums">
             {Math.min(entries.length, group.slots)}/{group.slots}
           </span>
         )}
@@ -550,7 +549,7 @@ function SlotGroup({
                 // A Grasta and its ore read as one card: the ore row is the foot of the Grasta, and it grows so
                 // two cards side by side end at the same line.
                 group.field === "grastas" &&
-                  "flex flex-col overflow-hidden rounded-md border border-border-control bg-surface",
+                  "ef-field flex flex-col overflow-hidden rounded-sm border border-border-control bg-surface",
               )}
             >
               <button
@@ -562,7 +561,7 @@ function SlotGroup({
                   "flex min-h-[76px] w-full items-center gap-3 bg-surface py-2 pl-3 pr-12 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60",
                   group.field === "grastas"
                     ? "rounded-none"
-                    : "rounded-md border border-border-control",
+                    : "ef-field rounded-sm border border-border-control",
                 )}
               >
                 <span
@@ -587,7 +586,7 @@ function SlotGroup({
                     {entry.kind === "user-defined" ? (
                       <Chip>Typed name</Chip>
                     ) : group.field === "badges" ? (
-                      <span className="line-clamp-2 block text-[13px] leading-snug text-text-2">
+                      <span className="line-clamp-2 block font-sans text-[13px] leading-snug text-text-2">
                         {info?.detail ?? "Catalog"}
                       </span>
                     ) : (
@@ -730,7 +729,7 @@ function OreRow({
       disabled={!writable}
       onClick={() => onPick(index)}
       aria-label={`Ore for ${title}: ${label}. Change`}
-      className="flex min-h-11 w-full flex-1 items-center gap-2.5 rounded-none border-t border-border bg-surface-2 px-3 py-2 text-left font-sans text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
+      className="flex min-h-11 w-full flex-1 items-center gap-2.5 rounded-none border-t border-border bg-surface-2 px-3 py-2 text-left font-serif text-[14px] hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
     >
       {ore ? (
         <OreMark
@@ -747,7 +746,7 @@ function OreRow({
           {label}
         </span>
         {info?.detail && (
-          <span className="line-clamp-2 block text-[12.5px] leading-snug text-text-2">
+          <span className="line-clamp-2 block font-sans text-[12.5px] leading-snug text-text-2">
             {info.detail}
           </span>
         )}

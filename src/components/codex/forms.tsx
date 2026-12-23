@@ -79,7 +79,7 @@ export function FormChip({
         role="img"
         aria-label={`${label}: ${stateText(owned, recordOf(form, awakened))}`}
         className={cn(
-          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-sans text-[13.5px] font-semibold tracking-[0.02em]",
+          "inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-sm border pl-[7px] pr-[9px] font-serif text-[13.5px] font-semibold tracking-[0.02em]",
           owned
             ? "border-owned bg-owned-tint text-owned-ink"
             : "border-border text-missing-ink",
@@ -193,7 +193,7 @@ export function FormCard({
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <div className="flex min-w-0 items-center gap-2">
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
-              <span className="min-w-0 flex-1 truncate font-sans text-[14px] font-medium text-text">
+              <span className="min-w-0 flex-1 truncate font-sans text-[13.5px] font-medium text-text font-stretch-normal">
                 {styleLabels[form.style]}
               </span>
               {!traitsInHeader && (
@@ -230,7 +230,7 @@ export function FormCard({
                 onClick={(event) =>
                   actions.onDetails(form, event.currentTarget)
                 }
-                className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-sans text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
+                className="-my-2 -mr-1.5 flex h-11 shrink-0 items-center gap-1 rounded-sm px-1.5 font-serif text-[12.5px] font-semibold text-gold-ink hover:bg-secondary"
               >
                 <Info size={13} aria-hidden="true" /> Details
               </button>
@@ -239,7 +239,7 @@ export function FormCard({
         </div>
         <div className="flex min-w-0 flex-col gap-2 @[460px]:w-[300px] @[460px]:shrink-0">
           {actions.readOnly ? (
-            <div className="flex min-h-7 items-center gap-2 font-sans text-[13.5px] font-semibold">
+            <div className="flex min-h-7 items-center gap-2 font-serif text-[13.5px] font-semibold">
               <span
                 className={cn(
                   "flex items-center gap-1.5",
@@ -407,7 +407,7 @@ export function PortraitTile({
             {form.name}
           </span>
           <span
-            className="flex items-center gap-1 text-[13px] leading-tight text-text-2"
+            className="flex items-center gap-1 font-sans text-[13px] leading-tight text-text-2 font-stretch-normal"
             data-points={points === undefined ? undefined : ""}
           >
             <ElementIcon element={key} size={14} />

@@ -205,7 +205,7 @@ export function PhaseEditor({
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor={`${panel}-title`}
-                    className="font-sans text-[13.5px] font-semibold text-text"
+                    className="font-serif text-[13.5px] font-semibold text-text"
                   >
                     {name} title{" "}
                     <span className="font-normal text-text-3">(optional)</span>

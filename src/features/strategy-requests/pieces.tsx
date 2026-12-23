@@ -80,7 +80,7 @@ export function DisclosureSwitch({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-start gap-3 rounded-md border border-border-control bg-surface p-3 text-left transition-colors duration-fast hover:bg-secondary disabled:opacity-45"
+      className="ef-field flex w-full items-start gap-3 rounded-md border border-border-control bg-surface p-3 text-left transition-colors duration-fast hover:bg-secondary disabled:opacity-45"
     >
       <span
         aria-hidden="true"
@@ -97,7 +97,7 @@ export function DisclosureSwitch({
         />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="font-sans text-[15px] font-semibold text-text">
+        <span className="font-serif text-[15px] font-semibold text-text">
           {label}
         </span>
         <span className="font-sans text-[13px] text-text-2">{description}</span>

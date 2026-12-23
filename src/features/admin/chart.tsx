@@ -30,10 +30,7 @@ export function RegistrationChart({
     <section aria-labelledby="registrations-heading">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2
-            id="registrations-heading"
-            className="font-serif text-h2 font-normal"
-          >
+          <h2 id="registrations-heading" className="font-serif text-h2">
             New registrations
           </h2>
           <p className="text-small text-text-2">

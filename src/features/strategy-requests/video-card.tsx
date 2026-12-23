@@ -100,7 +100,10 @@ export function VideoCard({
             <Play aria-hidden="true" size={16} />
             Play video{at}
           </button>
-          <p id={discloseId} className="text-[13px] leading-snug text-text-2">
+          <p
+            id={discloseId}
+            className="font-sans text-[13px] leading-snug text-text-2"
+          >
             Playing connects your browser to YouTube and Google and tells them
             this site’s address (not the page path). Nothing is loaded until you
             press Play.

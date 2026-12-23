@@ -29,7 +29,7 @@ export function CollectionHeading({
       </span>
       <h1
         id="collection-title"
-        className="font-serif text-[30px] font-normal leading-[1.06] tracking-[-0.01em] md:text-[32px] lg:text-[40px]"
+        className="font-serif text-[30px] leading-[1.06] tracking-[-0.01em] md:text-[32px] lg:text-[40px]"
       >
         {variant === "mine"
           ? "My Collection"

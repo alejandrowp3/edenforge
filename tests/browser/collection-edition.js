@@ -9,6 +9,17 @@ async (parent) => {
     .newContext({ viewport: { width: 1440, height: 900 } });
   try {
     const page = await context.newPage();
+    // The Collection opens in the Codex; these steps start from a saved Grid view.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("edenforge-view"))
+        localStorage.setItem(
+          "edenforge-view",
+          JSON.stringify({
+            state: { view: "grid", density: "compact" },
+            version: 1,
+          }),
+        );
+    });
     await page.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== origin) return r.abort();
@@ -95,14 +106,15 @@ async (parent) => {
     await page.locator("html.dark").waitFor();
     const first = page.locator(".ef-print").first();
     await first.hover();
-    ok(
-      await first.evaluate(
-        (e) =>
-          getComputedStyle(e).translate === "none" &&
-          getComputedStyle(e, "::after").content === "none",
-      ),
-      "motion",
-    );
+    // Waits for the style to settle: right after the hover it can still be one frame behind.
+    await page.waitForFunction(() => {
+      const e = document.querySelector(".ef-print:hover");
+      return (
+        e &&
+        getComputedStyle(e).translate === "none" &&
+        getComputedStyle(e, "::after").content === "none"
+      );
+    });
     return "Guest, Undo, Stellar, reload, filter, alias, Codex, keyboard focus, System and reduced motion passed";
   } finally {
     await context.close();

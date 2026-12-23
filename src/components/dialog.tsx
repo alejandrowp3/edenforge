@@ -32,7 +32,6 @@ export function Dialog({
   placement = "auto",
   narrow = false,
   wide = false,
-  serif = true,
   closeDisabled = false,
   hero,
 }: {
@@ -44,7 +43,6 @@ export function Dialog({
   placement?: DialogPlacement;
   narrow?: boolean;
   wide?: boolean;
-  serif?: boolean;
   closeDisabled?: boolean;
   /** Full-bleed presentation beside (wide) or above (narrow) the content, such as a character's artwork. */
   hero?: ReactNode;
@@ -213,8 +211,7 @@ export function Dialog({
                   tabIndex={sheet ? -1 : undefined}
                   className={cn(
                     sheet && "outline-none",
-                    "font-semibold text-text [text-wrap:balance]",
-                    serif ? "font-serif" : "font-sans",
+                    "text-text [text-wrap:balance]",
                     eyebrow ? "text-[24px] leading-[1.2]" : "text-[22px]",
                   )}
                 >

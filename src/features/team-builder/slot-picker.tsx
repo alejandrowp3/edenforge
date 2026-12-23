@@ -379,8 +379,10 @@ export function SlotPicker<Token>({
         aria-disabled={saving || undefined}
         onClick={() => void pick(entry)}
         className={cn(
-          "flex size-full min-h-12 items-center gap-3 rounded-md border bg-surface px-3 text-left font-sans hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
-          entry === best ? "border-selected-border" : "border-border",
+          "flex size-full min-h-12 items-center gap-3 rounded-sm border bg-surface px-3 text-left font-serif hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+          entry === best
+            ? "border-selected-border"
+            : "ef-field border-border-control",
           saving && "cursor-progress opacity-60",
         )}
       >
@@ -405,7 +407,7 @@ export function SlotPicker<Token>({
             {entry.released === false ? " (unreleased)" : ""}
           </span>
           {entry.detail && (
-            <span className="line-clamp-2 block text-[13px] leading-snug text-text-2">
+            <span className="line-clamp-2 block font-sans text-[13px] leading-snug text-text-2">
               {shortDetail(entry, !!kinds || restricted)}
             </span>
           )}
@@ -413,7 +415,7 @@ export function SlotPicker<Token>({
         {entry === best && (
           <span
             aria-hidden="true"
-            className="shrink-0 text-[12px] font-medium text-text-2 [@media(pointer:coarse)]:hidden"
+            className="shrink-0 font-sans text-[12px] font-medium text-text-2 [@media(pointer:coarse)]:hidden"
           >
             Press Enter
           </span>
@@ -440,7 +442,7 @@ export function SlotPicker<Token>({
           <button
             type="button"
             onClick={() => onClose(false)}
-            className="-ml-2 flex h-11 items-center gap-1 rounded-md px-2 font-sans text-[14px] text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+            className="-ml-2 flex h-11 items-center gap-1 rounded-md px-2 font-serif text-[14px] text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             Equipment
@@ -448,7 +450,7 @@ export function SlotPicker<Token>({
           <h3
             ref={heading}
             tabIndex={-1}
-            className="m-0 font-sans text-[17px] font-semibold text-text outline-none"
+            className="m-0 font-serif text-[17px] font-semibold text-text outline-none"
           >
             {current ? "Change" : "Choose"} {group.noun}
             {filling && group.slots > 1 && !full && (
@@ -513,7 +515,7 @@ export function SlotPicker<Token>({
         <button
           type="button"
           onClick={() => void save(() => onGrastaOre(oreOf, null, begin()))}
-          className="flex min-h-12 w-full items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-left font-sans text-[15px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+          className="ef-field flex min-h-12 w-full items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-left font-serif text-[15px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
         >
           <X size={16} aria-hidden="true" />
           No ore
@@ -623,7 +625,7 @@ export function SlotPicker<Token>({
         <button
           type="button"
           onClick={() => void typed()}
-          className="flex min-h-11 w-full items-center gap-2 rounded-md border border-dashed border-border-control px-3 text-left font-sans text-[14px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex min-h-11 w-full items-center gap-2 rounded-md border border-dashed border-border-control px-3 text-left font-serif text-[14px] text-text hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus"
         >
           <Plus size={16} aria-hidden="true" />
           <span className="min-w-0 truncate">
@@ -663,7 +665,7 @@ export function SlotPicker<Token>({
                       }}
                       className={cn(
                         textButton,
-                        "min-h-11 self-start px-1 font-sans text-[14px]",
+                        "min-h-11 self-start px-1 font-serif text-[14px]",
                       )}
                     >
                       See all {total} in {section.label}
@@ -721,7 +723,7 @@ function Results({
       {label && (
         <h4
           id={id}
-          className="m-0 flex items-baseline gap-2 font-serif text-[17px] font-normal text-gold-ink"
+          className="m-0 flex items-baseline gap-2 font-serif text-[17px] text-gold-ink"
         >
           {label}
           <span className="font-sans text-[13px] tabular-nums text-text-2">

@@ -1244,7 +1244,7 @@ export function CollectionScreen({
             {activeCount > 0 && (
               <span
                 aria-hidden="true"
-                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] text-[11.5px] font-semibold text-on-owned"
+                className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-owned px-[5px] font-sans text-[11.5px] font-semibold text-on-owned"
               >
                 {activeCount}
               </span>
@@ -1320,7 +1320,7 @@ export function CollectionScreen({
                       change,
                     );
                 }}
-                className="h-8 rounded-sm px-2.5 font-sans text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
+                className="h-8 rounded-sm px-2.5 font-serif text-[13.5px] font-semibold text-owned-ink hover:bg-owned-tint disabled:opacity-45"
               >
                 Mark {missingShown.length} shown as owned
               </button>
@@ -1340,9 +1340,7 @@ export function CollectionScreen({
                   aria-hidden="true"
                   className="text-border-deco"
                 />
-                <h2 className="font-serif text-[20px] font-normal">
-                  No companions match
-                </h2>
+                <h2 className="font-serif text-[20px]">No companions match</h2>
                 <p className="max-w-[36ch] font-sans text-[14px] text-text-2">
                   Try a different name or remove a filter. Alter names like
                   “Moonlight Flower” are searchable too.
@@ -1493,7 +1491,6 @@ export function CollectionScreen({
       )}
       {sheet === "filters" && (
         <Dialog
-          serif={false}
           title="Filter & sort"
           placement={medium ? "right" : "bottom"}
           onClose={() => setSheet(null)}

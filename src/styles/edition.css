@@ -31,7 +31,11 @@
   gap: 8px;
   padding-inline: clamp(9px, 1.25vw, 22px);
   color: var(--ef-text-2);
-  font: 500 16px var(--ef-font-sans);
+  font-family: var(--ef-font-serif);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: normal;
+  font-size-adjust: 0.456;
 }
 .ef-destination:is(:hover, [aria-current]) {
   color: var(--ef-owned-ink);
@@ -102,7 +106,7 @@
 }
 .ef-title h1 {
   font-size: clamp(32px, 3.3vw, 50px);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.02em;
 }
 .ef-title h1 + * {
   min-width: 0;
@@ -147,8 +151,18 @@
   border: none;
   padding-left: 0;
 }
+.ef-counts,
+.ef-counts small {
+  font-family: var(--ef-font-sans);
+  font-size-adjust: 0.486;
+  font-weight: 400;
+}
 .ef-counts b {
-  font: 400 24px var(--ef-font-serif);
+  font-family: var(--ef-font-sans);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: normal;
+  font-size-adjust: 0.486;
   color: var(--ef-text);
 }
 .ef-counts svg {
@@ -317,6 +331,8 @@
   display: none;
 }
 .ef-ribbon {
+  font-family: var(--ef-font-sans);
+  font-size-adjust: 0.486;
   position: absolute;
   left: 10px;
   top: 0;
@@ -347,7 +363,11 @@
   gap: 3px;
   margin-left: auto;
   padding-left: 6px;
-  font: 600 12px/1 var(--ef-font-sans);
+  font-family: var(--ef-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-size-adjust: 0.486;
   font-variant-numeric: tabular-nums;
   color: var(--ef-gold-ink);
 }
@@ -515,8 +535,18 @@
   .ef-counts small {
     display: inline;
   }
+  .ef-counts,
+  .ef-counts small {
+    font-family: var(--ef-font-sans);
+    font-size-adjust: 0.486;
+    font-weight: 400;
+  }
   .ef-counts b {
-    font: 600 14px var(--ef-font-sans);
+    font-family: var(--ef-font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: normal;
+    font-size-adjust: 0.486;
   }
   .ef-meter {
     position: static;
@@ -549,8 +579,8 @@
   .ef-tools {
     gap: 5px;
   }
-  .ef-tools button {
-    padding-inline: 9px;
+  .ef-tools .ef-primary {
+    padding-inline: 13px;
   }
   .ef-toolbar {
     padding: 9px 0 4px;
@@ -651,9 +681,15 @@
 .ef-illustration .ef-stage > span:last-of-type {
   display: none;
 }
+/* The narrowest phones: the points would push into the name and the ownership mark. They stay in the details. */
+@media (width < 21.5rem) {
+  .ef-selection > span:nth-child(4) {
+    display: none;
+  }
+}
 @media (width < 23rem) {
-  .ef-tools button {
-    padding-inline: 6px;
+  .ef-caption > span:first-child {
+    font-size: 14.5px;
   }
   .ef-title {
     gap: 5px;

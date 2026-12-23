@@ -49,7 +49,7 @@ export function StrategySection({
         aria-controls={`${id}-panel`}
         onClick={toggle}
         data-section-toggle
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-border-control bg-surface px-4 py-2 text-left font-sans text-[15px] font-medium text-text transition-colors duration-fast hover:bg-secondary motion-reduce:transition-none"
+        className="ef-field flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-border-control bg-surface px-4 py-2 text-left font-serif text-[15px] font-medium text-text transition-colors duration-fast hover:bg-secondary motion-reduce:transition-none"
       >
         <span className="flex min-w-0 items-center gap-2.5">
           {icon}
@@ -61,7 +61,7 @@ export function StrategySection({
               <span className="font-normal text-text-3"> (optional)</span>
             )}
             {summary && (
-              <span className="block text-[13px] font-normal text-text-2">
+              <span className="block font-sans text-[13px] text-text-2">
                 {summary}
               </span>
             )}

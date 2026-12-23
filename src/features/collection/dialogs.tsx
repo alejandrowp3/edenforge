@@ -101,7 +101,7 @@ export function CatalogFacts({ form }: { form: Form }) {
 }
 
 const sectionButton =
-  "flex min-h-16 w-full items-center gap-3.5 rounded-md border border-border-control bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary";
+  "ef-field flex min-h-16 w-full items-center gap-3.5 rounded-md border border-border-control bg-surface px-3.5 py-3 text-left transition-colors duration-fast hover:bg-secondary";
 
 /** Consolidated Import / Export entry point. */
 export function ImportExportDialog({
@@ -120,7 +120,7 @@ export function ImportExportDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog title="Import & export" serif={false} onClose={onClose}>
+    <Dialog title="Import & export" onClose={onClose}>
       <p className="font-sans text-[15px] leading-normal text-text-2">
         {confirmedOnly
           ? "Backups include changes already saved to cloud."
@@ -134,7 +134,7 @@ export function ImportExportDialog({
           className="shrink-0 text-gold-ink"
         />
         <span className="flex flex-col gap-0.5">
-          <span className="font-sans text-[15px] font-semibold">
+          <span className="font-serif text-[15px] font-semibold">
             Export backup
           </span>
           <span className="font-sans text-[13.5px] text-text-3">
@@ -150,7 +150,7 @@ export function ImportExportDialog({
           className="shrink-0 text-gold-ink"
         />
         <span className="flex flex-col gap-0.5">
-          <span className="font-sans text-[15px] font-semibold">
+          <span className="font-serif text-[15px] font-semibold">
             Import backup
           </span>
           <span className="font-sans text-[13.5px] text-text-3">
@@ -220,7 +220,7 @@ export function ReplaceDialog({
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border">
             <div className={cell}>
               <span className="font-sans text-[13px] text-text-3">Current</span>
-              <span className="font-serif text-[26px] font-normal tabular-nums">
+              <span className="font-sans text-[26px] tabular-nums font-medium">
                 {recovery ? "—" : countOwned(current)}
               </span>
               <span className="font-sans text-[13px] text-text-2">
@@ -233,7 +233,7 @@ export function ReplaceDialog({
               <span className="truncate font-sans text-[13px] text-text-3">
                 {fileName}
               </span>
-              <span className="font-serif text-[26px] font-normal tabular-nums">
+              <span className="font-sans text-[26px] tabular-nums font-medium">
                 {countOwned(incoming)}
               </span>
               <span className="font-sans text-[13px] text-text-2">
@@ -406,7 +406,7 @@ export function ShareDialog({
           setGenerated(null);
           setFeedback(null);
         }}
-        className="flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 text-left font-sans text-[15px] font-semibold disabled:opacity-60"
+        className="ef-field flex min-h-[52px] items-center justify-between gap-3 rounded-md border border-border-control bg-surface px-3.5 text-left font-serif text-[15px] font-semibold disabled:opacity-60"
       >
         Include Stellar Awakenings
         <span
@@ -426,7 +426,7 @@ export function ShareDialog({
           />
         </span>
       </button>
-      <label className="flex flex-col gap-1.5 font-sans text-[14px] font-medium text-text">
+      <label className="flex flex-col gap-1.5 font-serif text-[14px] font-medium text-text">
         Your name (optional)
         <input
           type="text"
@@ -437,7 +437,7 @@ export function ShareDialog({
           autoComplete="off"
           className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] font-normal text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         />
-        <span className="text-[12.5px] font-normal text-text-3">
+        <span className="font-sans text-[12.5px] text-text-3">
           The link also shows the date you shared it.
         </span>
       </label>
@@ -478,7 +478,7 @@ export function ShareDialog({
             cancelGeneration();
             onPreview();
           }}
-          className="h-10 px-1 font-sans text-[14px] font-semibold text-gold-ink underline underline-offset-[3px]"
+          className="h-10 px-1 font-serif text-[14px] font-semibold text-gold-ink underline underline-offset-[3px]"
         >
           Preview what others will see
         </button>
@@ -572,8 +572,8 @@ export function Credits({ catalog }: { catalog?: Catalog }) {
           </ul>
         ) : null}
         <p>
-          Typefaces: Marcellus by Astigmatic and Source Sans 3 by Adobe, both
-          licensed under the SIL Open Font License 1.1.
+          Typefaces: Newsreader by Production Type and Archivo by Omnibus-Type,
+          both licensed under the SIL Open Font License 1.1.
         </p>
       </div>
     </details>

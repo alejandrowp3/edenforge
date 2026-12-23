@@ -172,7 +172,7 @@ export function CommitField<Token>({
     <div className="flex min-w-0 flex-col gap-1.5">
       <label
         htmlFor={id}
-        className="font-sans text-[13.5px] font-semibold text-text"
+        className="font-serif text-[13.5px] font-semibold text-text"
       >
         {label}
       </label>
@@ -293,7 +293,7 @@ export function NameDialog({
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor={id}
-            className="font-sans text-[13.5px] font-semibold text-text"
+            className="font-serif text-[13.5px] font-semibold text-text"
           >
             Team name
           </label>

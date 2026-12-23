@@ -25,6 +25,17 @@ async (parent) => {
       });
     try {
       const page = await context.newPage();
+      // The Collection opens in the Codex; these steps start from a saved Grid view.
+      await page.addInitScript(() => {
+        if (!localStorage.getItem("edenforge-view"))
+          localStorage.setItem(
+            "edenforge-view",
+            JSON.stringify({
+              state: { view: "grid", density: "compact" },
+              version: 1,
+            }),
+          );
+      });
       page.setDefaultTimeout(10000);
       await page.route("**/*", async (r) => {
         const url = new URL(r.request().url());
@@ -143,7 +154,10 @@ async (parent) => {
         results.push(mode + " Grid and Codex passed");
         return;
       }
-      const detail = button("Details for Akane · Normal Style");
+      // The name goes on with the recorded points.
+      const detail = page.getByRole("button", {
+        name: /^Details for Akane · Normal Style/,
+      });
       async function roundtrip(trigger, step = false) {
         await trigger.focus();
         await page.keyboard.press("Enter");

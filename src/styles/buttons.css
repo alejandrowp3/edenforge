@@ -32,10 +32,7 @@
   border-image: url("/ui/button-frame.svg") 12 stretch;
 }
 .ef-primary::before {
-  --face: linear-gradient(
-    var(--ef-cta-top),
-    var(--ef-cta-bottom)
-  );
+  --face: linear-gradient(var(--ef-cta-top), var(--ef-cta-bottom));
 }
 .ef-destructive::before {
   --face: linear-gradient(var(--ef-error), var(--ef-error));
@@ -78,7 +75,8 @@ label.ef-field:focus-within {
   outline: 2px solid transparent;
   border-image: url("/ui/field-focus.svg") 5 / 5px stretch;
 }
-.dark :is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
+.dark
+  :is(input, select, textarea).border:not([aria-invalid="true"]):focus-visible,
 .dark label.ef-field:focus-within {
   border-image: url("/ui/field-focus-dark.svg") 5 / 5px stretch;
 }
@@ -97,10 +95,7 @@ label.ef-field:focus-within {
   border-width: 9px;
 }
 .ef-selected:not(.ef-btn) {
-  background-image: linear-gradient(
-    var(--ef-cta-top),
-    var(--ef-cta-bottom)
-  );
+  background-image: linear-gradient(var(--ef-cta-top), var(--ef-cta-bottom));
   color: var(--ef-cta-text);
 }
 .ef-status .ef-selected {
@@ -121,7 +116,7 @@ label.ef-field:focus-within {
 }
 /* On the dark ground a selector keeps one gold outline, the chosen option's: the container's goes plain and the
    bevel is dimmed so it does not glare on so short a piece. */
-.dark [role="radiogroup"].ef-field:not(.ef-status) {
+.dark :is([role="radiogroup"], [role="group"]).ef-field:not(.ef-status) {
   border-image-source: none;
 }
 .dark .ef-selected.ef-btn::after {

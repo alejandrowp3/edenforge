@@ -1445,7 +1445,7 @@ export function TeamEditor({
             <div className="relative mb-2.5 flex items-center gap-3">
               <h3
                 id="formation-title"
-                className="font-sans text-[13px] font-medium text-text-2"
+                className="font-serif text-[13px] font-medium text-text-2"
               >
                 Frontline · order of action
               </h3>
@@ -1467,7 +1467,7 @@ export function TeamEditor({
 
           <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
                 <span className="-ml-1 font-sans text-[13px] text-text-2">
                   optional
@@ -1480,7 +1480,7 @@ export function TeamEditor({
               </ol>
             </div>
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Sidekicks
                 <span className="-ml-1 font-sans text-[13px] text-text-2">
                   optional
@@ -1584,7 +1584,7 @@ export function TeamEditor({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="team-purpose"
-                      className="font-sans text-[13.5px] font-semibold"
+                      className="font-serif text-[13.5px] font-semibold"
                     >
                       Purpose
                     </label>

@@ -184,7 +184,7 @@ export function PortraitArt({
       {!staged && <CrestMandala className="opacity-45 dark:opacity-55" />}
       <span
         className={cn(
-          "absolute inset-0 grid place-items-center font-serif font-normal opacity-[.62]",
+          "absolute inset-0 grid place-items-center font-serif opacity-[.62]",
           staged && "hidden",
           inkClass[key],
         )}
