@@ -82,6 +82,40 @@ async (opener) => {
       ok(await button("Cloud teams").count() === 1, "the switch is there twice")
     })
 
+  // While Cloud teams load, "Library" and "New team" can be there already, disabled: focus must not end on them.
+  for (const [size, viewport] of Object.entries({ desktop, phone }))
+    await run("with the buttons of a list still on its way, " + size, { viewport }, async ({ page, server, ok, button, focus, press }) => {
+      const list = page.getByRole("heading", { name: "Expeditions" })
+      const waiting = async (when) => {
+        ok(await button("Library").isDisabled() && await button("New team").isDisabled(), "the buttons are not waiting " + when)
+        ok(await list.count() === 0, "the list was already there " + when)
+      }
+      await list.waitFor()
+      server.status = 500
+      await page.reload()
+      await failed(page)
+      server.status = 200
+      server.delay = 1200
+      await press("Refresh Cloud teams")
+      await focus("Refresh Cloud teams", "while it refreshes")
+      await waiting("while it refreshes")
+      await list.waitFor()
+      await focus("Refresh Cloud teams", "once refreshed")
+      server.status = 500
+      server.delay = 0
+      await page.reload()
+      await failed(page)
+      await press("Teams on this device")
+      await focus("Teams on this device", "on this device")
+      server.status = 200
+      server.delay = 1200
+      await press("Cloud teams")
+      await focus("Cloud teams", "while Cloud loads for the first time")
+      await waiting("while Cloud loads for the first time")
+      await list.waitFor()
+      await focus("Cloud teams", "with the list there")
+    })
+
   // A phone keeps the switch in the menu of the open team, so there focus goes on from the team's name.
   await run("teams open on both sides of a phone", { viewport: phone, stored: device }, async ({ page, focus, press }) => {
     await page.getByRole("heading", { name: "Expeditions" }).waitFor()
