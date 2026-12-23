@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { choiceClass } from "../../components/ui/fields";
 
 const control =
   "w-full rounded-md border border-border-control bg-surface px-3 py-2.5 font-sans text-[15px] text-text " +
@@ -83,7 +84,7 @@ export function Field({
   const labelElement = (
     <label
       htmlFor={id}
-      className="font-sans text-[14px] font-semibold text-text"
+      className="font-serif text-[14px] font-semibold text-text"
     >
       {label}
       {optional && (
@@ -166,7 +167,7 @@ export function ChoiceGroup<T extends string | number>({
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
-      <span id={id} className="font-sans text-[14px] font-semibold text-text">
+      <span id={id} className="font-serif text-[14px] font-semibold text-text">
         {label}
       </span>
       <div
@@ -190,13 +191,12 @@ export function ChoiceGroup<T extends string | number>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "flex rounded-md border font-sans text-[14px] transition-colors duration-fast disabled:opacity-45",
+              "flex rounded-md border font-serif text-[14px] transition-colors duration-fast disabled:opacity-45",
               stacked
                 ? "min-h-11 flex-col items-center justify-center px-1.5 py-1 text-center leading-[1.25]"
                 : "h-11 items-center gap-1.5 px-3.5",
-              value === option.value
-                ? "border-border-deco bg-selected font-semibold text-text"
-                : "border-border-control bg-surface text-text-2 hover:bg-secondary",
+              choiceClass(value === option.value),
+              value === option.value && "font-semibold",
             )}
           >
             {option.label}
@@ -204,12 +204,24 @@ export function ChoiceGroup<T extends string | number>({
               (stacked ? (
                 <>
                   {" "}
-                  <span className="text-[12.5px] font-normal text-text-3">
+                  <span
+                    className={cn(
+                      "font-sans text-[12.5px]",
+                      value !== option.value && "text-text-3",
+                    )}
+                  >
                     {option.hint}
                   </span>
                 </>
               ) : (
-                <span className="font-normal text-text-3">· {option.hint}</span>
+                <span
+                  className={cn(
+                    "font-sans",
+                    value !== option.value && "text-text-3",
+                  )}
+                >
+                  · {option.hint}
+                </span>
               ))}
           </button>
         ))}

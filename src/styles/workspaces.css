@@ -8,8 +8,9 @@
 .ef-mail h1,
 #team-title,
 .ef-letter h1 {
-  font: 400 clamp(30px, 3vw, 46px)/1.1 var(--ef-font-serif);
-  letter-spacing: -0.04em;
+  font-size: clamp(30px, 3vw, 46px);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
 }
 .ef-team-head h1 {
   font-size: 25px;
@@ -154,7 +155,11 @@
   box-shadow: 0 3px 9px var(--ef-folio-shadow);
 }
 .ef-envelope [data-card-title] {
-  font: 400 clamp(18px, 2vw, 24px)/1.25 var(--ef-font-serif);
+  font-family: var(--ef-font-serif);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 500;
+  line-height: 1.25;
+  font-size-adjust: 0.456;
 }
 .ef-postmark {
   position: absolute;
@@ -184,11 +189,16 @@
   width: 100%;
   border-bottom: 1px solid var(--ef-border);
   padding: 20px;
-  font: 400 19px var(--ef-font-serif);
+  font-size: 19px;
+  line-height: normal;
   overflow-wrap: anywhere;
 }
 .ef-request-index button span {
-  font: 600 12px var(--ef-font-sans);
+  font-family: var(--ef-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: normal;
+  font-size-adjust: 0.486;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ef-gold-ink);
@@ -201,11 +211,6 @@
   outline: 1px solid var(--ef-border);
   outline-offset: -9px;
   padding-bottom: 28px;
-}
-.ef-letter :is(h2, h3),
-.ef-mail :is(h2, h3) {
-  font-family: var(--ef-font-serif);
-  font-weight: 400;
 }
 .ef-letter textarea,
 .ef-mail textarea {

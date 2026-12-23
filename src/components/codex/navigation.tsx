@@ -96,7 +96,7 @@ export function CompletionSummary({
               Forms owned
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="font-serif text-[28px] leading-none tabular-nums">
+              <span className="font-sans text-[28px] leading-none tabular-nums font-medium">
                 {owned}
               </span>
               <span className="font-sans text-[13px] text-text-3">
@@ -123,7 +123,7 @@ export function CompletionSummary({
                   Stellar Awakening
                 </span>
                 <div className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="font-serif text-[28px] leading-none tabular-nums">
+                  <span className="font-sans text-[28px] leading-none tabular-nums font-medium">
                     {awakening.awakenedVerified}
                   </span>
                   <span className="font-sans text-[13px] text-text-3">
@@ -146,7 +146,7 @@ export function CompletionSummary({
                 </span>
               </>
             ) : (
-              <span className="text-[13px] text-text-3">
+              <span className="font-sans text-[13px] text-text-3">
                 {awakeningUnknown
                   ? "Awakening totals unavailable for this link"
                   : "Stellar Awakening not shared"}
@@ -177,7 +177,7 @@ export function CompletionSummary({
             Forms owned
           </span>
           <div className="flex items-baseline gap-1.5">
-            <span className="font-serif text-[30px] leading-none tabular-nums">
+            <span className="font-sans text-[30px] leading-none tabular-nums font-medium">
               {owned}
             </span>
             <span className="font-sans text-[13.5px] text-text-3">
@@ -198,7 +198,7 @@ export function CompletionSummary({
             Companions complete
           </span>
           <div className="flex items-baseline gap-1.5">
-            <span className="font-serif text-[28px] leading-none tabular-nums">
+            <span className="font-sans text-[28px] leading-none tabular-nums font-medium">
               {companionsDone}
             </span>
             <span className="font-sans text-[13.5px] text-text-3">
@@ -216,7 +216,7 @@ export function CompletionSummary({
               Stellar Awakening
             </span>
             <div className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="font-serif text-[28px] leading-none tabular-nums">
+              <span className="font-sans text-[28px] leading-none tabular-nums font-medium">
                 {awakening.awakenedVerified}
               </span>
               <span className="font-sans text-[13.5px] text-text-3">
@@ -259,7 +259,7 @@ export function CompletionSummary({
               title={stage.full}
               className="flex min-w-0 flex-col gap-1.5"
             >
-              <span className="font-sans text-[12px] font-semibold tracking-[0.06em] text-text-3">
+              <span className="font-serif text-[12px] font-semibold tracking-[0.06em] text-text-3">
                 {stage.label}
               </span>
               <span className="whitespace-nowrap font-sans text-[13.5px] font-semibold tabular-nums">
@@ -317,7 +317,7 @@ export function LetterHeading({
           touch ? "cursor-pointer" : "cursor-default",
         )}
       >
-        <span className="min-w-[22px] font-serif text-[24px] font-normal leading-none text-gold-ink sm:text-[28px]">
+        <span className="min-w-[22px] font-serif text-[24px] leading-none text-gold-ink sm:text-[28px]">
           {letter}
         </span>
         <span
@@ -453,7 +453,7 @@ export function AlphabetRail({
       {scrub && available.has(scrub) && (
         <div
           aria-hidden="true"
-          className="fixed right-14 top-[40%] z-30 grid size-16 place-items-center rounded-lg border border-border-deco bg-raised font-serif text-[34px] font-normal text-gold-ink shadow-ef-3"
+          className="fixed right-14 top-[40%] z-30 grid size-16 place-items-center rounded-lg border border-border-deco bg-raised font-serif text-[34px] text-gold-ink shadow-ef-3"
         >
           {scrub}
         </div>
@@ -487,7 +487,7 @@ export function LetterSheet({
               window.setTimeout(() => onJump(letter), 0);
             }}
             className={cn(
-              "h-12 rounded-md border bg-surface font-serif text-[19px] font-normal",
+              "h-12 rounded-md border bg-surface font-serif text-[19px]",
               letter === current ? "border-selected-border" : "border-border",
               available.has(letter) ? "text-text" : "text-text-3 opacity-45",
             )}

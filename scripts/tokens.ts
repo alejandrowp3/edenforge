@@ -45,11 +45,11 @@ export function buildTokensCss(t: Tokens) {
   let base = "";
   base += row(
     "font-serif",
-    `var(--font-ef-serif), ${t.font.serif.replace(/^'Marcellus', /, "")}`,
+    `var(--font-ef-serif), ${t.font.serif.replace(/^'Newsreader', /, "")}`,
   );
   base += row(
     "font-sans",
-    `var(--font-ef-sans), ${t.font.sans.replace(/^'Source Sans 3', /, "")}`,
+    `var(--font-ef-sans), ${t.font.sans.replace(/^'Archivo', /, "")}`,
   );
   for (const [name, px] of Object.entries(t.radius))
     base += row(`r-${name}`, `${px}px`);

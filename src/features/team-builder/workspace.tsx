@@ -63,6 +63,7 @@ import {
   useTeamStoreApi,
   type TeamResult,
 } from "./runtime";
+import { choiceClass } from "../../components/ui/fields";
 
 type Asking =
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
@@ -514,13 +515,14 @@ function Workspace({
                       }
                       onClick={() => void open(candidate)}
                       className={cn(
-                        "h-11 max-w-[220px] truncate rounded-full border px-4 font-sans text-[14px] transition-colors duration-fast",
-                        current && view === "team"
-                          ? "border-selected-border bg-selected font-semibold"
-                          : "border-border-control bg-surface text-text-2 hover:bg-secondary",
+                        "h-11 max-w-[220px] rounded-sm border px-4 font-serif text-[14px] transition-colors duration-fast",
+                        choiceClass(current && view === "team"),
+                        current && view === "team" && "font-semibold",
                       )}
                     >
-                      {candidate.team.name}
+                      <span className="block truncate">
+                        {candidate.team.name}
+                      </span>
                     </button>
                   </li>
                 );
@@ -650,7 +652,7 @@ function Workspace({
                           60,
                         );
                       })}
-                      className="min-h-11 w-full px-3 py-2 text-left font-sans text-[15px] text-text-2 [overflow-wrap:anywhere] aria-[current]:font-semibold"
+                      className="min-h-11 w-full px-3 py-2 text-left font-serif text-[15px] text-text-2 [overflow-wrap:anywhere] aria-[current]:font-semibold"
                     >
                       {candidate.team.name}
                     </button>
@@ -690,7 +692,7 @@ function Workspace({
           >
             <h3
               id="menu-team"
-              className="font-sans text-[13.5px] font-semibold [overflow-wrap:anywhere]"
+              className="font-serif text-[13.5px] font-semibold [overflow-wrap:anywhere]"
             >
               {entry.team.name}
             </h3>

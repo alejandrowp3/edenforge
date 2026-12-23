@@ -140,7 +140,7 @@ export function OwnershipChipButton({
         onToggle();
       }}
       className={cn(
-        "flex items-center gap-[7px] border-0 bg-transparent pl-[9px] pr-[11px] font-sans text-[13.5px] font-semibold tracking-[0.02em] whitespace-nowrap transition-transform duration-instant active:scale-[0.96]",
+        "flex items-center gap-[7px] border-0 bg-transparent pl-[9px] pr-[11px] font-serif text-[13.5px] font-semibold tracking-[0.02em] whitespace-nowrap transition-transform duration-instant active:scale-[0.96]",
         owned ? "text-owned-ink" : "text-missing-ink",
       )}
     >
@@ -225,7 +225,7 @@ export function OwnershipButton({
         onToggle();
       }}
       className={cn(
-        "flex h-11 min-w-0 flex-1 items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        "flex h-11 min-w-0 flex-1 items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border px-1.5 font-serif text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         owned
           ? // A recorded fact, not a call to action: a tint and a filled seal, so 200+ owned rows rest the eye.
             "border-owned/70 bg-surface bg-[linear-gradient(var(--ef-owned-tint),var(--ef-owned-tint))] text-owned-ink"
@@ -264,14 +264,14 @@ export function AwakenButton({
         onToggle();
       }}
       className={cn(
-        "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 font-sans text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
+        "relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 font-serif text-[14px] font-semibold transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] lg:h-[38px]",
         awakened && !unverified
           ? "border-sa bg-surface bg-[linear-gradient(var(--ef-sa-tint),var(--ef-sa-tint))] text-sa-ink"
           : cn(
               "bg-surface",
               unknown || unverified
                 ? "border-dashed border-border-control text-unknown-ink"
-                : "border-border-control text-sa-ink",
+                : "ef-field border-border-control text-sa-ink",
             ),
       )}
     >
@@ -301,7 +301,7 @@ export function RarityStars({
 }) {
   if (!observed?.length && recorded === undefined) return null;
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-[12.5px] font-medium text-text-2">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-sans text-[12.5px] font-medium text-text-2 font-stretch-normal">
       {observed?.length ? (
         <span title="Ranks seen in the catalog">
           <span className="text-text-3">Catalog </span>

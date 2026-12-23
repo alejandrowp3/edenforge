@@ -1,19 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Marcellus, Source_Sans_3 } from "next/font/google";
+import { Archivo, Newsreader } from "next/font/google";
 import { Providers } from "../components/providers";
 import { viewAttributeScript } from "../features/collection/view-attribute";
 import "./globals.css";
 
-// Marcellus has a single regular weight: hierarchy comes from size, colour and spacing, never synthetic bold.
-const serif = Marcellus({
+// The two free faces closest to the game's: Newsreader names things, Archivo (widened) describes and counts.
+const serif = Newsreader({
   subsets: ["latin"],
-  weight: "400",
   display: "swap",
   variable: "--font-ef-serif",
 });
-const sans = Source_Sans_3({
+const sans = Archivo({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  axes: ["wdth"],
   display: "swap",
   variable: "--font-ef-sans",
 });

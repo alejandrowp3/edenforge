@@ -91,7 +91,7 @@ export function ContributionPill({ status }: { status: Status }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[12.5px] font-semibold",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-serif text-[12.5px] font-semibold",
         tones[meta.tone],
       )}
     >
@@ -168,7 +168,7 @@ export function ContributionsList({
   if (rows.length === 0)
     return (
       <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface px-5 py-9 text-center">
-        <h2 className="font-serif text-[21px] font-semibold text-text">
+        <h2 className="font-serif text-[21px] text-text">
           Nothing contributed yet
         </h2>
         <p className="max-w-[46ch] font-sans text-[14.5px] text-text-2">
@@ -207,7 +207,7 @@ export function ContributionsList({
           const body = (
             <>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [overflow-wrap:anywhere]">
+                <span className="font-serif text-[15.5px] font-semibold leading-[1.35] text-text [overflow-wrap:anywhere]">
                   {title}
                 </span>
                 <span className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
@@ -498,7 +498,7 @@ export function ContributionDetail({
           <h1
             tabIndex={-1}
             ref={(el) => el?.focus({ preventScroll: true })}
-            className="font-serif text-[26px] font-semibold leading-[1.2] [overflow-wrap:anywhere] focus:outline-none"
+            className="font-serif text-[26px] leading-[1.2] [overflow-wrap:anywhere] focus:outline-none"
           >
             {envelope?.team.name ??
               (read.state === "withdrawn" ? "Withdrawn proposal" : "Proposal")}
@@ -668,7 +668,6 @@ export function ContributionDetail({
       {confirming && (
         <Dialog
           title="Withdraw this proposal?"
-          serif={false}
           narrow
           onClose={() => setConfirming(null)}
         >

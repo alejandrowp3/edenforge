@@ -16,7 +16,7 @@ export function AnotherForceMarker({
     <span
       data-another-force-marker
       className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full border border-border-deco bg-sa-tint pl-[7px] pr-[9px] font-sans text-[12px] font-semibold leading-none text-sa-ink",
+        "inline-flex h-6 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-full border border-border-deco bg-sa-tint pl-[7px] pr-[9px] font-serif text-[12px] font-semibold leading-none text-sa-ink",
         className,
       )}
     >

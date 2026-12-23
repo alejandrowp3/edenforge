@@ -59,7 +59,7 @@ async (opener) => {
   await s2.getByLabel(/^Note for Alma/).blur()
   await page.waitForTimeout(300)
   ok((await slots())[4].assignment.notes === "Phase two swap", "note saved")
-  await s2.getByRole("button", { name: "Move to…" }).click()
+  await s2.getByRole("button", { name: "Move to another position" }).click()
   await page.screenshot({ path: ".playwright-cli/s4-mobile-sheet-move.png" })
   await s2.getByRole("button", { name: /^Front 4/ }).click()
   await page.getByRole("status").filter({ hasText: /Swapped Alma with Dewey/ }).waitFor()

@@ -1445,7 +1445,7 @@ export function TeamEditor({
             <div className="relative mb-2.5 flex items-center gap-3">
               <h3
                 id="formation-title"
-                className="font-sans text-[13px] font-medium text-text-2"
+                className="font-serif text-[13px] font-medium text-text-2"
               >
                 Frontline · order of action
               </h3>
@@ -1584,7 +1584,7 @@ export function TeamEditor({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="team-purpose"
-                      className="font-sans text-[13.5px] font-semibold"
+                      className="font-serif text-[13.5px] font-semibold"
                     >
                       Purpose
                     </label>

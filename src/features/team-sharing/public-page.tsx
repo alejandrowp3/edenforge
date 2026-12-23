@@ -47,7 +47,7 @@ function Header({ action }: { action?: boolean }) {
       {action && (
         <Link
           href="/"
-          className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-sans text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
+          className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-serif text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
         >
           Open EdenForge
         </Link>
@@ -272,7 +272,7 @@ function Loaded({
       <main className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-5 px-3.5 pb-6 pt-[18px] md:gap-8 md:px-6 md:pb-7 md:pt-8">
         <motion.div {...rise} className="flex flex-col gap-1.5 md:hidden">
           {view.purpose && (
-            <span className="inline-flex h-[26px] items-center self-start rounded-full border border-border-deco px-2.5 font-sans text-[12.5px] font-semibold text-gold-ink [overflow-wrap:anywhere]">
+            <span className="inline-flex h-[26px] items-center self-start rounded-full border border-border-deco px-2.5 font-serif text-[12.5px] font-semibold text-gold-ink [overflow-wrap:anywhere]">
               {view.purpose}
             </span>
           )}

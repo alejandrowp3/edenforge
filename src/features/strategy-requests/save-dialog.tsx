@@ -219,7 +219,7 @@ export function SaveDialog({
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-md border border-border bg-raised p-3.5">
-                <p className="m-0 font-sans text-[14px] font-semibold text-text">
+                <p className="m-0 font-serif text-[14px] font-semibold text-text">
                   Copied
                 </p>
                 <p className="m-0 mt-1 font-sans text-[13px] leading-[1.45] text-text-2">
@@ -228,7 +228,7 @@ export function SaveDialog({
                 </p>
               </div>
               <div className="rounded-md border border-border bg-raised p-3.5">
-                <p className="m-0 font-sans text-[14px] font-semibold text-text">
+                <p className="m-0 font-serif text-[14px] font-semibold text-text">
                   Stays with the proposal
                 </p>
                 <p className="m-0 mt-1 font-sans text-[13px] leading-[1.45] text-text-2">
@@ -252,7 +252,7 @@ export function SaveDialog({
               <p className="m-0 text-[14px] font-semibold text-text">
                 Cloud teams
               </p>
-              <p className="m-0 text-[13px] text-text-2">
+              <p className="m-0 font-sans text-[13px] text-text-2">
                 Your own library · opens on your devices
               </p>
             </div>

@@ -118,7 +118,7 @@ function Disclosure({
       aria-controls={controls}
       onClick={onToggle}
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-md font-sans text-[14px] font-medium text-gold-ink hover:underline hover:underline-offset-2",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-md font-serif text-[14px] font-medium text-gold-ink hover:underline hover:underline-offset-2",
         className,
       )}
     >
@@ -451,7 +451,7 @@ export function PreviewCard({
                   <div key={slot.position} className="min-w-0">
                     <strong
                       className={cn(
-                        "font-sans text-[13.5px] font-semibold",
+                        "font-serif text-[13.5px] font-semibold",
                         wrap,
                       )}
                     >
@@ -523,7 +523,7 @@ function SectionHeading({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 id={id} className="font-serif text-[19px] font-normal text-gold-ink">
+      <h2 id={id} className="font-serif text-[19px] text-gold-ink">
         {title}
       </h2>
       <span aria-hidden="true" className="h-px flex-1 bg-border" />

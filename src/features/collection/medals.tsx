@@ -90,7 +90,7 @@ export function ElementMedals({
                 />
               </span>
             </span>
-            <span className="font-sans text-[12px] font-semibold text-text-2">
+            <span className="font-serif text-[12px] font-semibold text-text-2">
               {elementLabels[row.key]}
             </span>
             <span className="-mt-1 font-sans text-[11.5px] tabular-nums text-text-3">

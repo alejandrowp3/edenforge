@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { crestBackground } from "../../../components/codex/portrait";
 import type { ActorOption } from "./operations.ts";
+import { choiceClass } from "../../../components/ui/fields";
 
 /** Visible name: the character, or the slot when the formation gives no name. */
 export function actorName(option: ActorOption) {
@@ -104,11 +105,12 @@ export function ActorChip({
       data-actor-slot={option.slot}
       className={cn(
         pill,
-        "min-h-11 border-[1.5px] py-1.5 pl-1.5 pr-3 text-left transition-[background-color,border-color] duration-fast motion-reduce:transition-none disabled:opacity-45 lg:min-h-[38px]",
-        pressed
-          ? "border-selected-border bg-selected font-semibold text-text"
-          : "border-border-control bg-surface font-medium text-text-2 hover:bg-secondary",
-        option.empty && "border-dashed",
+        "min-h-11 rounded-sm py-1.5 pl-1.5 pr-3 text-left font-serif text-[14px] transition-[background-color,border-color] duration-fast motion-reduce:transition-none disabled:opacity-45 lg:min-h-[38px]",
+        // A seat with nobody in it keeps the dashed outline of an empty slot.
+        option.empty && !pressed
+          ? "border-dashed border-border-control bg-surface text-text-2 hover:bg-secondary"
+          : choiceClass(pressed === true),
+        pressed && "font-semibold",
         className,
       )}
     >
@@ -123,7 +125,7 @@ export function ActorChip({
         strokeWidth={3}
         className={cn(
           "shrink-0 transition-[width,opacity] duration-fast motion-reduce:transition-none",
-          pressed ? "w-3.5 opacity-100" : "w-0 opacity-0",
+          pressed ? "w-3.5 opacity-100" : "-ml-1.5 w-0 opacity-0",
         )}
       />
     </button>

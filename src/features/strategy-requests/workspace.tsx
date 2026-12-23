@@ -68,7 +68,7 @@ function RequestRow({
         <Mail aria-hidden="true" size={18} className="ef-postmark" />
         <span
           data-card-title
-          className="font-sans text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere] [text-wrap:pretty]"
+          className="font-serif text-[15.5px] font-semibold leading-[1.35] text-text [grid-area:title] [overflow-wrap:anywhere] [text-wrap:pretty]"
         >
           {request.title}
         </span>
@@ -208,7 +208,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
   if (!account)
     return (
       <Page>
-        <h1 className="font-serif text-[26px] font-semibold">Requests</h1>
+        <h1 className="font-serif text-[26px]">Requests</h1>
         <InlineNotice
           tone="info"
           title={
@@ -324,7 +324,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
           <span className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
             Letters from the road
           </span>
-          <h1 className="font-serif text-[26px] font-semibold leading-[1.2] text-text">
+          <h1 className="font-serif text-[26px] leading-[1.2] text-text">
             Requests
           </h1>
           <p className="max-w-[62ch] font-sans text-[14px] text-text-2">
@@ -367,8 +367,8 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
             onClick={() => setTab(key)}
             className={
               tab === key
-                ? "flex h-11 items-center gap-2 rounded-sm bg-surface px-3.5 font-sans text-[14px] font-semibold text-text shadow-ef-1"
-                : "flex h-11 items-center gap-2 rounded-sm px-3.5 font-sans text-[14px] font-medium text-text-2"
+                ? "flex h-11 items-center gap-2 rounded-sm bg-surface px-3.5 font-serif text-[14px] font-semibold text-text shadow-ef-1"
+                : "flex h-11 items-center gap-2 rounded-sm px-3.5 font-serif text-[14px] font-medium text-text-2"
             }
           >
             {label}
@@ -437,9 +437,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
         </InlineNotice>
       ) : requests.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-lg border border-border bg-surface px-5 py-9 text-center">
-          <h2 className="font-serif text-[21px] font-semibold text-text">
-            No requests yet
-          </h2>
+          <h2 className="font-serif text-[21px] text-text">No requests yet</h2>
           <p className="max-w-[50ch] font-sans text-[14.5px] text-text-2">
             Stuck on a boss? Share the characters you own and other players can
             send you teams built from them. Nobody sees a proposal but you and
@@ -475,7 +473,6 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
       {askSource && (
         <Dialog
           title="Publish from this device?"
-          serif={false}
           onClose={() => setAskSource(false)}
         >
           <div className="flex flex-col gap-3 font-sans text-[14.5px] text-text-2">

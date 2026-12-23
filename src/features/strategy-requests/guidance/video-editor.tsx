@@ -26,7 +26,7 @@ import {
 
 const control =
   "h-11 w-full min-w-0 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text placeholder:text-text-3 disabled:opacity-60 aria-[invalid=true]:border-error focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-const label = "font-sans text-[13.5px] font-semibold text-text";
+const label = "font-serif text-[13.5px] font-semibold text-text";
 const hint = "font-sans text-[13px] text-text-2";
 const errorText =
   "flex items-start gap-1.5 font-sans text-[13px] font-medium text-error";
@@ -217,7 +217,7 @@ export function VideoAttachmentsEditor({
               >
                 <div className="flex min-w-0 items-start gap-2">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
-                    <span className="font-sans text-[15px] font-semibold text-text">
+                    <span className="font-serif text-[15px] font-semibold text-text">
                       Video {n}
                     </span>
                     <span className="font-sans text-[13px] text-text-3 [overflow-wrap:anywhere]">

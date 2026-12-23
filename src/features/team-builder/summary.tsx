@@ -46,7 +46,7 @@ function alignment(
     return (
       <>
         Unknown
-        <span className="block text-[12.5px] text-text-2">
+        <span className="block font-sans text-[12.5px] text-text-2">
           No recorded {label} points for these characters
         </span>
       </>
@@ -55,7 +55,7 @@ function alignment(
   return (
     <>
       <span className="font-numeric">{value.subtotal}</span>
-      <span className="block text-[12.5px] text-text-2">
+      <span className="block font-sans text-[12.5px] text-text-2">
         Known subtotal from {value.knownIdentities}{" "}
         {noun(value.knownIdentities, "character")}
         {missing > 0 ? `; ${missing} without a recorded value` : ""}
@@ -133,7 +133,7 @@ export function TeamSummary({
             </span>
           )}
           {summary.missingElementCount > 0 && (
-            <span className="mt-1 block text-[12.5px] text-text-2">
+            <span className="mt-1 block font-sans text-[12.5px] text-text-2">
               {summary.missingElementCount} without a recorded element
             </span>
           )}
@@ -152,7 +152,7 @@ export function TeamSummary({
             </span>
           )}
           {summary.missingWeaponCount > 0 && (
-            <span className="mt-1 block text-[12.5px] text-text-2">
+            <span className="mt-1 block font-sans text-[12.5px] text-text-2">
               {summary.missingWeaponCount} without a recorded weapon
             </span>
           )}

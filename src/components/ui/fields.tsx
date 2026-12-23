@@ -15,6 +15,12 @@ import { cn } from "../../lib/cn";
 const chosen =
   "ef-selected ef-btn ef-primary relative isolate border-transparent text-cta-text";
 
+/** The look of anything the player chooses between: a fine gold outline, and the primary face once chosen. */
+export const choiceClass = (selected: boolean) =>
+  selected
+    ? chosen
+    : "ef-field border-border-control bg-surface text-text-2 hover:bg-secondary";
+
 export function SearchField({
   value,
   onChange,
@@ -85,12 +91,10 @@ export function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "flex items-center gap-1.5 rounded-sm border font-sans text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
+        "flex items-center gap-1.5 rounded-sm border font-serif text-[13.5px] font-semibold transition-[background-color,border-color] duration-fast",
         "h-11 lg:h-[38px]",
         check ? "px-[13px]" : "pl-[9px] pr-[11px]",
-        pressed
-          ? chosen
-          : "ef-field border-border-control bg-surface text-text-2",
+        choiceClass(pressed),
       )}
     >
       {check ? (
@@ -100,7 +104,7 @@ export function FilterChip({
           strokeWidth={3}
           className={cn(
             "shrink-0 transition-[width,opacity] duration-fast",
-            pressed ? "w-3.5 opacity-100" : "w-0 opacity-0",
+            pressed ? "w-3.5 opacity-100" : "-mr-1.5 w-0 opacity-0",
           )}
         />
       ) : (
@@ -201,7 +205,14 @@ export function SegmentedControl<T extends string>({
       )}
       style={
         variant === "track"
-          ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }
+          ? {
+              // A counted option never breaks, so the row is shared out by content: "All forms 332" needs more than "Owned 0".
+              gridTemplateColumns: options.some(
+                (option) => option.count !== undefined,
+              )
+                ? `repeat(${options.length}, auto)`
+                : `repeat(${options.length}, minmax(0, 1fr))`,
+            }
           : undefined
       }
     >
@@ -235,7 +246,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             style={variant === "view" ? { height: 36 } : { minHeight: height }}
             className={cn(
-              "relative z-[1] flex items-center justify-center gap-[7px] rounded-sm font-sans text-[14px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
+              "relative z-[1] flex items-center justify-center gap-[7px] rounded-sm font-serif text-[14px] leading-[1.15] transition-[background-color,color,box-shadow] duration-fast ease-standard",
               variant === "view"
                 ? cn(
                     "min-w-10 whitespace-nowrap border px-2.5 font-semibold",
@@ -246,7 +257,10 @@ export function SegmentedControl<T extends string>({
                       : "border-transparent text-text-2",
                   )
                 : cn(
-                    "px-1 py-1 text-center",
+                    "py-1 text-center",
+                    option.count === undefined
+                      ? "px-1"
+                      : "whitespace-nowrap px-2",
                     selected
                       ? cn(thumb ? "text-cta-text" : chosen, "font-semibold")
                       : "font-medium text-text-2",
@@ -256,7 +270,7 @@ export function SegmentedControl<T extends string>({
             {option.icon}
             {!option.hideLabel && <span>{option.label}</span>}
             {option.count !== undefined && (
-              <span className="font-medium tabular-nums opacity-70">
+              <span className="font-sans font-medium tabular-nums opacity-70">
                 {option.count}
               </span>
             )}

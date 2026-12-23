@@ -46,6 +46,7 @@ import {
   sidekickStatus,
 } from "./sidekicks";
 import type { TeamResult } from "./runtime";
+import { choiceClass } from "../../components/ui/fields";
 
 /** Who the panel is about. In a dialog (`bare`) the dialog's own heading says it, and only the details are left. */
 function ConsoleHeader({
@@ -101,7 +102,7 @@ function Action({
     <button
       type="button"
       className={cn(
-        "flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-sm border border-border-control bg-surface px-0.5 font-sans text-[12.5px] whitespace-nowrap max-[360px]:text-[11px] font-semibold text-text transition-colors duration-fast hover:bg-secondary disabled:opacity-45 aria-expanded:border-selected-border aria-expanded:bg-selected",
+        "ef-field flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-sm border border-border-control bg-surface px-0.5 font-serif text-[12.5px] whitespace-nowrap max-[380px]:text-[11.5px] font-semibold text-text transition-colors duration-fast hover:bg-secondary disabled:opacity-45 aria-expanded:border-selected-border aria-expanded:bg-selected",
         className,
       )}
       {...rest}
@@ -236,7 +237,7 @@ export function SeatConsole(props: SeatConsoleProps) {
         <div
           role="group"
           aria-label={`${label} actions`}
-          className="grid grid-cols-5 gap-1.5"
+          className="grid grid-cols-5 gap-1.5 max-[340px]:gap-1"
         >
           <Action
             disabled={!writable}
@@ -248,11 +249,12 @@ export function SeatConsole(props: SeatConsoleProps) {
           <Action
             aria-expanded={moving}
             aria-controls={`moves-${position}`}
+            aria-label="Move to another position"
             disabled={!writable}
             onClick={() => setMoving((open) => !open)}
             icon={<ArrowRightLeft size={17} aria-hidden="true" />}
           >
-            Move to…
+            Move
           </Action>
           <Action
             disabled={!writable || position === 0}
@@ -307,21 +309,21 @@ export function SeatConsole(props: SeatConsoleProps) {
             Move {form?.name ?? "this character"} to another position. An
             occupied position swaps places.
           </p>
-          <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {moveChoices(team, position).map(({ to, method }) => {
               const other = props.nameAt(to);
               return (
-                <li key={to}>
+                <li key={to} className="min-w-0 flex-1 basis-[136px]">
                   <button
                     type="button"
                     onClick={() => {
                       setMoving(false);
                       props.onMove(to, method);
                     }}
-                    className="flex min-h-11 size-full flex-col items-start justify-center rounded-sm border border-border-control bg-surface px-3 py-1.5 text-left font-sans text-[14px] hover:bg-secondary"
+                    className="ef-field flex min-h-11 size-full flex-col items-center justify-center rounded-sm border border-border-control bg-surface px-2.5 py-1.5 text-center font-serif text-[14px] hover:bg-secondary"
                   >
                     <span className="font-semibold">{positionLabels[to]}</span>
-                    <span className="text-[12.5px] text-text-2">
+                    <span className="font-sans text-[12.5px] text-text-2">
                       {method === "swap" ? `Swap with ${other}` : "Empty"}
                     </span>
                   </button>
@@ -336,16 +338,16 @@ export function SeatConsole(props: SeatConsoleProps) {
         <section aria-labelledby={`lanes-${position}`}>
           <h4
             id={`lanes-${position}`}
-            className="mb-1.5 font-sans text-[13.5px] font-semibold"
+            className="mb-1.5 font-serif text-[13.5px] font-semibold"
           >
             Style
           </h4>
-          <ul className="m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr))]">
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {siblings.map((sibling) => {
               const current = sibling.id === form.id;
               const ownership = props.ownershipOf(sibling);
               return (
-                <li key={sibling.id} className="min-w-0">
+                <li key={sibling.id} className="min-w-0 flex-1 basis-[98px]">
                   <button
                     type="button"
                     aria-pressed={current}
@@ -353,10 +355,11 @@ export function SeatConsole(props: SeatConsoleProps) {
                     onClick={() => props.onStyle(sibling)}
                     aria-label={`${current ? "Current form" : "Switch to"} ${styleLabels[sibling.style]}. ${ownershipText[ownership].label}.`}
                     className={cn(
-                      "flex min-h-11 size-full flex-col items-start justify-center gap-0.5 rounded-sm border px-2.5 py-1.5 text-left font-sans text-[13.5px] font-semibold disabled:opacity-100",
+                      "flex min-h-11 size-full flex-col items-center justify-center gap-0.5 rounded-sm border px-1 py-1.5 text-center font-serif text-[13.5px] font-semibold disabled:opacity-100 max-[380px]:text-[12.5px]",
+                      choiceClass(current),
                       current
-                        ? "border-selected-border bg-selected"
-                        : "border-border-control bg-surface hover:bg-secondary disabled:opacity-50",
+                        ? "[&_span]:border-current [&_span]:text-cta-text"
+                        : "text-text disabled:opacity-50",
                     )}
                   >
                     {styleLabels[sibling.style]}
@@ -499,11 +502,11 @@ export function SidekickConsole({
       >
         <h4
           id={`${id}-candidates`}
-          className="font-sans text-[13.5px] font-semibold"
+          className="font-serif text-[13.5px] font-semibold"
         >
           Sidekicks · {listed.length}
         </h4>
-        <label className="flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+        <label className="ef-field flex h-11 items-center gap-2 rounded-md border border-border-control bg-surface px-3 text-text-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <Search size={17} aria-hidden="true" />
           <input
             type="search"
@@ -521,6 +524,10 @@ export function SidekickConsole({
               formId: candidate.id,
             };
             const current = sameSidekick(reference, next);
+            const status = sidekickStatus(next);
+            const detail = [candidate.style, status !== "Sidekick" && status]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <li key={candidate.id}>
                 <button
@@ -529,19 +536,17 @@ export function SidekickConsole({
                   disabled={!writable}
                   onClick={() => onSet(next)}
                   className={cn(
-                    "flex min-h-11 size-full flex-col items-start justify-center rounded-sm border px-3 py-1.5 text-left font-sans disabled:opacity-60",
-                    current
-                      ? "border-selected-border bg-selected"
-                      : "border-border-control bg-surface hover:bg-secondary",
+                    "flex min-h-11 size-full flex-col items-center justify-center rounded-sm border px-2.5 py-1.5 text-center font-serif disabled:opacity-60",
+                    choiceClass(current),
+                    current ? "[&_span]:text-cta-text" : "text-text",
                   )}
                 >
                   <span className="text-[14.5px] font-semibold">
                     {candidate.name}
-                    {candidate.style ? ` · ${candidate.style}` : ""}
-                  </span>
-                  {sidekickStatus(next) !== "Sidekick" && (
-                    <span className="text-[12.5px] text-text-2">
-                      {sidekickStatus(next)}
+                  </span>{" "}
+                  {detail && (
+                    <span className="font-sans text-[12.5px] text-text-2">
+                      {detail}
                     </span>
                   )}
                 </button>
@@ -575,7 +580,7 @@ export function SidekickConsole({
       >
         <h4
           id={`${id}-custom`}
-          className="font-sans text-[13.5px] font-semibold"
+          className="font-serif text-[13.5px] font-semibold"
         >
           Custom name
         </h4>

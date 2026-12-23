@@ -28,7 +28,7 @@ export function RequestsLoading({ message }: { message: string }) {
           <span className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-gold-ink">
             Letters from the road
           </span>
-          <span className="font-serif text-[26px] font-semibold leading-[1.2] text-text">
+          <span className="font-serif text-[26px] leading-[1.2] text-text">
             Requests
           </span>
           <span className="grid max-w-[62ch] font-sans text-[14px]">

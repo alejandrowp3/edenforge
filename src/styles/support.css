@@ -1,9 +1,7 @@
 /* Public pages receive only projected data. Decoration is independent of progress. */
 .ef-public main h1,
 .ef-sheet h2 {
-  font-family: var(--ef-font-serif);
-  font-weight: 400;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.01em;
   line-height: 1.18;
 }
 .ef-public main > header,
@@ -53,9 +51,6 @@
 .ef-admin header {
   background: var(--ef-surface);
 }
-.ef-admin :is(table, button, input, select) {
-  font-family: var(--ef-font-sans);
-}
 .ef-admin table {
   font-size: 14px;
   line-height: 1.35;
@@ -80,7 +75,7 @@
   border-radius: var(--ef-r-sm);
 }
 .ef-admin h2 {
-  font: 600 18px var(--ef-font-sans);
+  font-size: 18px;
 }
 :is(.ef-public, .ef-mail, .ef-teams, .ef-sheet) [role="alert"] {
   border-inline-start: 3px solid var(--ef-error);

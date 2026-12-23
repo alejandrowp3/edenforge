@@ -364,7 +364,7 @@ export function AppShell({
     <>
       <JumpLink
         target="roster"
-        className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-sans font-semibold text-text shadow-ef-2 focus:translate-y-0"
+        className="fixed left-2 top-2 z-[80] -translate-y-[150%] rounded-md bg-raised px-4 py-3 font-serif font-semibold text-text shadow-ef-2 focus:translate-y-0"
       >
         {skipLabel[current]}
       </JumpLink>
@@ -506,7 +506,7 @@ export function AppShell({
               navButton(
                 item,
                 cn(
-                  "relative flex h-14 flex-col items-center justify-center gap-1 px-0.5 font-sans",
+                  "relative flex h-14 flex-col items-center justify-center gap-1 px-0.5 font-serif",
                   visible.length > 4 ? "text-[11px]" : "text-[12px]",
                   current === item.key
                     ? "font-semibold text-owned-ink"

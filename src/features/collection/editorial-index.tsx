@@ -131,7 +131,7 @@ export function EditorialIndex({
                         </span>
                       )}
                     </span>
-                    <small className="block text-[13px]">
+                    <small className="block font-sans text-[13px]">
                       {f.alias ?? styleLabels[f.style]}
                     </small>
                   </span>

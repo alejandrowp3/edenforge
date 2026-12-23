@@ -57,7 +57,7 @@ export function RefreshFrame({
           <p className="text-eyebrow font-semibold tracking-[0.14em] text-gold-ink uppercase">
             Since yesterday
           </p>
-          <h1 className="mt-1 font-serif text-h1 font-normal">Overview</h1>
+          <h1 className="mt-1 font-serif text-h1">Overview</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {asOf && <p className="text-small text-text-2">As of {asOf}</p>}

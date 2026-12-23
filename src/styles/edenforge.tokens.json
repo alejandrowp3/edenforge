@@ -452,27 +452,27 @@
     "full": 9999
   },
   "font": {
-    "serif": "'Marcellus', 'Palatino Linotype', Palatino, Georgia, serif",
-    "sans": "'Source Sans 3', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
+    "serif": "'Newsreader', 'Palatino Linotype', Palatino, Georgia, serif",
+    "sans": "'Archivo', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"
   },
   "type": {
     "display": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [34, 1.05, "-0.01em"],
       "desktop": [44, 1.02, "-0.015em"],
       "use": "Shared-collection owner name, marketing/empty hero only"
     },
     "h1": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [26, 1.1, "-0.005em"],
       "desktop": [34, 1.08, "-0.01em"],
       "use": "Page title (My Collection)"
     },
     "h2": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [20, 1.2, "0"],
       "desktop": [24, 1.2, "0"],
       "use": "Section heading, dialog title"
@@ -486,21 +486,21 @@
     },
     "name-lg": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [20, 1.15, "0"],
       "desktop": [22, 1.15, "0"],
       "use": "Character name, comfortable record"
     },
     "name-md": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [17, 1.2, "0"],
       "desktop": [17, 1.2, "0"],
       "use": "Character name, compact record"
     },
     "name-sm": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [13.5, 1.15, "0"],
       "desktop": [14.5, 1.15, "0"],
       "use": "Character name, portrait grid plate"
@@ -510,18 +510,18 @@
       "weight": 500,
       "mobile": [13.5, 1.25, "0.01em"],
       "desktop": [14, 1.25, "0.01em"],
-      "use": "Alter name. Marcellus has no italic, so aliases use Source Sans 3 Medium in gold ink."
+      "use": "Alter name, in Archivo Medium and gold ink."
     },
     "letter": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [24, 1, "0"],
       "desktop": [28, 1, "0"],
       "use": "Alphabetical section letter (gold-ink)"
     },
     "stat": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [28, 1, "-0.01em"],
       "desktop": [36, 1, "-0.01em"],
       "numeric": "tabular-nums lining-nums",
@@ -536,7 +536,7 @@
     },
     "body-serif": {
       "family": "serif",
-      "weight": 400,
+      "weight": 500,
       "mobile": [16, 1.5, "0"],
       "desktop": [17, 1.5, "0"],
       "use": "Important dialog body, empty-state copy"

@@ -318,7 +318,7 @@ export function PointsEditor({
             aria-label="Points from 0 to 255"
             aria-describedby={hint}
             aria-invalid={!valid && draft !== ""}
-            className="w-0 min-w-0 flex-1 rounded-md border border-border-control bg-surface py-2 text-center font-serif text-3xl aria-invalid:border-error"
+            className="w-0 min-w-0 flex-1 rounded-md border border-border-control bg-surface py-2 text-center font-sans text-3xl aria-invalid:border-error font-medium"
             inputMode="numeric"
             autoComplete="off"
             placeholder="—"

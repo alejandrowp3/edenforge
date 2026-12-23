@@ -180,7 +180,7 @@ export const CharacterRecord = memo(
           <div className="flex min-h-7 min-w-0 items-center gap-2">
             <h3
               className={cn(
-                "min-w-0 truncate font-serif font-normal leading-[1.15] text-text",
+                "min-w-0 truncate font-serif leading-[1.15] text-text",
                 comfy ? "text-[20px] md:text-[22px]" : "text-[18px]",
               )}
               title={identity.name}

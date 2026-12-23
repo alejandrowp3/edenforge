@@ -108,6 +108,9 @@
 
 /* Desktop type steps (>=1024px). Plain @theme keeps utilities on var(--text-*). */
 @media (width >= 64rem) {
+  html {
+    font-stretch: 112%;
+  }
   :root {
     --text-display: 2.75rem;
     --text-h1: 2.125rem;
@@ -128,6 +131,10 @@
     color: var(--ef-text);
     font-family: var(--ef-font-sans);
     -webkit-font-smoothing: antialiased;
+    /* The two faces draw their small letters at different heights; this evens them out. The CSS `font` shorthand
+       resets it, so set the longhands instead. */
+    font-size-adjust: 0.486;
+    font-stretch: 104%;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     scroll-padding-top: 8rem;
@@ -137,6 +144,31 @@
     min-height: 100dvh;
     font-size: var(--text-body);
     line-height: 1.5;
+  }
+  /* As in the game: what names something or can be pressed is set in the serif, what describes or counts in the
+     wide sans. Each face brings its own weight. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  button,
+  label,
+  legend,
+  summary,
+  .font-serif {
+    font-family: var(--ef-font-serif);
+    font-size-adjust: 0.456;
+    font-weight: 500;
+  }
+  .font-sans,
+  input,
+  select,
+  textarea {
+    font-family: var(--ef-font-sans);
+    font-size-adjust: 0.486;
+    font-weight: 400;
   }
   button,
   select {

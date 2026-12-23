@@ -24,7 +24,7 @@ export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 font-sans text-[12.5px] font-medium",
+        "inline-flex items-center gap-1.5 font-sans text-[12.5px] font-medium max-md:font-stretch-[94%]",
         ownership === "owned" ? "text-owned-ink" : "text-missing-ink",
       )}
     >

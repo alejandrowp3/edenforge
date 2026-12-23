@@ -122,7 +122,7 @@ function Header({ action }: { action?: boolean }) {
       {action && (
         <HardLink
           href="/"
-          className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-sans text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
+          className="inline-flex h-11 items-center whitespace-nowrap rounded-md px-2 font-serif text-[13px] font-medium text-gold-ink hover:underline hover:underline-offset-2"
         >
           Open EdenForge
         </HardLink>
@@ -427,7 +427,7 @@ function Legend({ items }: { items: ReturnType<typeof disclosureLegend> }) {
         <li
           key={item.key}
           className={cn(
-            "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[12.5px] font-medium",
+            "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 font-sans text-[12.5px] font-medium",
             item.shown
               ? "border-transparent bg-success-tint text-success"
               : "border-border text-text-2",
@@ -459,7 +459,7 @@ function Tile({ tile }: { tile: CollectionTile }) {
         glyphSize={18}
       />
       <div aria-hidden="true" className="flex min-w-0 flex-col gap-0.5 px-0.5">
-        <b className="font-sans text-[14px] font-semibold leading-tight [overflow-wrap:anywhere]">
+        <b className="font-serif text-[14px] font-semibold leading-tight [overflow-wrap:anywhere]">
           {tile.name}
         </b>
         <span className="font-sans text-[12.5px] leading-tight text-text-3 [overflow-wrap:anywhere]">
@@ -526,7 +526,7 @@ function Collection({
           {count >= searchFrom && (
             <label
               data-target-ok
-              className="flex h-11 max-w-[420px] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
+              className="ef-field flex h-11 max-w-[420px] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
             >
               <Search size={18} aria-hidden="true" className="shrink-0" />
               <input

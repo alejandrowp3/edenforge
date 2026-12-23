@@ -175,8 +175,8 @@ export default function CreditsPage() {
 
       <PolicySection id="design" title="Design">
         <p>
-          The typefaces are Marcellus and Source Sans 3, both under the SIL Open
-          Font License 1.1. Some interface icons are from Lucide (ISC licence).
+          The typefaces are Newsreader and Archivo, both under the SIL Open Font
+          License 1.1. Some interface icons are from Lucide (ISC licence).
         </p>
       </PolicySection>
     </PolicyPage>

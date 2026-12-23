@@ -428,7 +428,7 @@ export function StateBlock({
       className="mt-6 grid justify-items-center gap-3 rounded-lg border border-border bg-surface px-6 py-14 text-center text-text-3"
     >
       {icon}
-      <h1 className="font-serif text-[26px] font-normal text-text lg:text-[34px]">
+      <h1 className="font-serif text-[26px] text-text lg:text-[34px]">
         {title}
       </h1>
       <p className="max-w-sm font-sans text-[15px] leading-normal text-text-2">

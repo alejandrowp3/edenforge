@@ -42,6 +42,7 @@ import { useRequestsCatalog } from "./snapshot-view";
 import { authorize, type Authority } from "./review-context";
 import { strategyPrivateKey } from "./keys";
 import { useQueryClient } from "@tanstack/react-query";
+import { choiceClass } from "../../components/ui/fields";
 
 // P9a: the requester reads the proposals sent to one request, marks what they
 // read, and moderates — hide or restore a proposal, block or unblock a
@@ -120,10 +121,7 @@ export function ProposalList({
       data-proposal-list
     >
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <h2
-          id="proposals-heading"
-          className="font-serif text-[20px] font-semibold text-text"
-        >
+        <h2 id="proposals-heading" className="font-serif text-[20px] text-text">
           Proposals · {total}
           {unread > 0 && (
             <span className="ml-2 font-sans text-[13.5px] font-normal text-text-2">
@@ -134,7 +132,7 @@ export function ProposalList({
         <div
           role="group"
           aria-label="Show proposals"
-          className="inline-flex rounded-md border border-border-control bg-secondary p-0.5"
+          className="ef-field inline-flex rounded-md border border-border bg-secondary p-[3px]"
         >
           {(["all", "new", "hidden"] as const).map((value) => (
             <button
@@ -144,9 +142,10 @@ export function ProposalList({
               data-filter={value}
               onClick={() => setFilter(value)}
               className={cn(
-                "min-h-11 min-w-16 rounded-[5px] px-3 font-sans text-[14px] text-text-2 transition-colors duration-fast",
-                filter === value &&
-                  "bg-surface font-semibold text-text shadow-sm",
+                "min-h-11 min-w-16 rounded-sm px-3 font-serif text-[14px] transition-colors duration-fast",
+                filter === value
+                  ? cn(choiceClass(true), "font-semibold")
+                  : "text-text-2",
               )}
             >
               {filterLabels[value]}
@@ -277,7 +276,7 @@ function ProposalRow({
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="font-serif text-[17px] font-semibold leading-snug text-text [overflow-wrap:anywhere]">
+          <span className="font-serif text-[17px] leading-snug text-text [overflow-wrap:anywhere]">
             {envelope?.team.name ?? "A proposal this version can’t display"}
           </span>
           <span className="font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
@@ -852,7 +851,7 @@ export function ProposalReview({
         </span>
         <h1
           tabIndex={-1}
-          className="font-serif text-[26px] font-semibold leading-tight text-text [overflow-wrap:anywhere]"
+          className="font-serif text-[26px] leading-tight text-text [overflow-wrap:anywhere]"
         >
           {envelope?.team.name ?? "A proposal this version can’t display"}
         </h1>

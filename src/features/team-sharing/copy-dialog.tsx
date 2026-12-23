@@ -121,7 +121,7 @@ function Option({
         />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className="font-sans text-[15px] font-semibold text-text">
+        <span className="font-serif text-[15px] font-semibold text-text">
           {label}
         </span>
         <span className="font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">

@@ -24,7 +24,7 @@ import {
 } from "@tanstack/react-query";
 import { AlertTriangle, Check, Info, Link2, Lock, Share } from "lucide-react";
 import { Dialog } from "../../components/dialog";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClass } from "../../components/ui/button";
 import { Bone, LoadingRegion } from "../../components/ui/skeleton";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
@@ -56,6 +56,7 @@ import {
 import { maxPublicTeamBytes } from "./projection";
 import { PreviewCard } from "./team-view";
 import { buildTeamView } from "./view";
+import { choiceClass } from "../../components/ui/fields";
 
 const noSubscribe = () => () => {};
 /** Native sharing exists only in some browsers and secure contexts; feature-detect after mount. */
@@ -122,10 +123,9 @@ function ExpiryChips({
           >
             <span
               className={cn(
-                "flex h-9 items-center rounded-full border px-3.5 font-sans text-[14px] text-text transition-colors duration-fast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
-                selected
-                  ? "border-selected-border bg-selected font-semibold"
-                  : "border-border-control bg-surface font-medium group-hover:bg-secondary",
+                "flex h-9 items-center rounded-sm border px-3.5 font-serif text-[14px] transition-colors duration-fast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
+                choiceClass(selected),
+                selected && "font-semibold",
               )}
             >
               {choice.label}
@@ -162,7 +162,7 @@ function Steps({ signedIn }: { signedIn: boolean }) {
           <span
             aria-hidden="true"
             className={cn(
-              "grid size-[22px] place-items-center rounded-full border font-sans text-[12px] font-semibold",
+              "grid size-[22px] place-items-center rounded-full border font-serif text-[12px] font-semibold",
               step.done
                 ? "border-success bg-success-tint text-success"
                 : step.current
@@ -660,7 +660,7 @@ export function ShareSheet({
         )}
         {done && (
           <div className="flex flex-col gap-2.5">
-            <div className="flex min-h-12 items-center gap-2 rounded-full border border-border-control bg-raised py-1 pl-3.5 pr-1 [animation:ef-rise_520ms_var(--ef-spring-settle)_220ms_both] motion-reduce:animate-none">
+            <div className="ef-field flex min-h-12 items-center gap-2 rounded-md border border-border-control bg-raised py-1 pl-3.5 pr-1 [animation:ef-rise_520ms_var(--ef-spring-settle)_220ms_both] motion-reduce:animate-none">
               <Check
                 size={16}
                 strokeWidth={2.2}
@@ -685,7 +685,10 @@ export function ShareSheet({
                 ref={copyButton}
                 type="button"
                 onClick={() => void copy()}
-                className="h-10 shrink-0 whitespace-nowrap rounded-full bg-linear-to-b from-primary-top to-primary-bottom px-4 font-sans text-[14.5px] font-semibold text-on-primary hover:brightness-110"
+                className={buttonClass(
+                  "primary",
+                  "h-10 shrink-0 px-4 text-[14.5px]",
+                )}
               >
                 {copied ? "Copied" : "Copy link"}
               </button>
@@ -693,7 +696,7 @@ export function ShareSheet({
             <div className="flex flex-wrap items-center gap-2">
               <p
                 role="status"
-                className="min-w-40 flex-1 font-sans text-[13.5px] text-text-2"
+                className="min-w-40 flex-1 font-sans text-[13.5px] text-text-2 max-md:basis-full"
               >
                 {message ||
                   `${expiry === "never" ? "No expiry" : `Expires ${closesOn(expiry)}`}. Manage it from Published links.`}
@@ -701,6 +704,7 @@ export function ShareSheet({
               {canShare && (
                 <Button
                   icon={<Share size={16} aria-hidden="true" />}
+                  className="max-md:flex-1"
                   onClick={() => void nativeShare()}
                 >
                   Share…

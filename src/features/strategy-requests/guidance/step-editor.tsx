@@ -23,6 +23,7 @@ import {
   type ActorOption,
   type Step,
 } from "./operations.ts";
+import { choiceClass } from "../../../components/ui/fields";
 
 const control =
   "w-full rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text placeholder:text-text-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -123,7 +124,7 @@ export function StepEditor({
             <div className="flex w-[104px] flex-col gap-1">
               <label
                 htmlFor={`${id}-turn`}
-                className="font-sans text-[13px] font-semibold text-text"
+                className="font-serif text-[13px] font-semibold text-text"
               >
                 Turn <span className="font-normal text-text-3">(optional)</span>
                 <span className="sr-only"> for step {number}</span>
@@ -177,7 +178,7 @@ export function StepEditor({
             )}
             <span
               id={`${id}-actors`}
-              className="font-sans text-[13px] font-semibold text-text"
+              className="font-serif text-[13px] font-semibold text-text"
             >
               Who acts{" "}
               <span className="font-normal text-text-3">(any number)</span>
@@ -279,10 +280,9 @@ function ToggleChip({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] px-3.5 font-sans text-[14px] transition-[background-color,border-color] duration-fast motion-reduce:transition-none disabled:opacity-45 lg:min-h-[38px]",
-        pressed
-          ? "border-selected-border bg-selected font-semibold text-text"
-          : "border-border-control bg-surface font-medium text-text-2 hover:bg-secondary",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-sm border px-3.5 font-serif text-[14px] transition-[background-color,border-color] duration-fast motion-reduce:transition-none disabled:opacity-45 lg:min-h-[38px]",
+        choiceClass(pressed),
+        pressed && "font-semibold",
       )}
     >
       {icon}
@@ -294,7 +294,7 @@ function ToggleChip({
         strokeWidth={3}
         className={cn(
           "shrink-0 transition-[width,opacity] duration-fast motion-reduce:transition-none",
-          pressed ? "w-3.5 opacity-100" : "w-0 opacity-0",
+          pressed ? "w-3.5 opacity-100" : "-ml-1.5 w-0 opacity-0",
         )}
       />
     </button>
