@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type MouseEvent,
@@ -154,11 +155,14 @@ function Workspace({
   saveRecovery,
   saveIssue,
   sharing = false,
+  switched = false,
 }: {
   catalog: Catalog;
   backend: Backend;
   /** Team sharing is switched on for this deployment. */
   sharing?: boolean;
+  /** The player came here with a button of the view this one replaced. */
+  switched?: boolean;
   writable: boolean;
   cloud?: boolean;
   readOnlyMessage?: string;
@@ -365,6 +369,20 @@ function Workspace({
       60,
     );
   });
+  // The button that brought the player here is gone. Until the teams are there, focus goes on from the same switch, or
+  // from the title where there is none. A phone puts both away once a team is open, so there it is the team's name.
+  const following = useRef(switched);
+  useEffect(() => {
+    if (!following.current) return;
+    if (status !== "loading") following.current = false;
+    if (document.activeElement !== document.body) return;
+    const next = compact
+      ? document.getElementById("team-title")
+      : (document.querySelector<HTMLElement>(
+          '[aria-label="Team storage"] [aria-pressed="true"]',
+        ) ?? document.getElementById("teams-title"));
+    next?.focus({ preventScroll: true });
+  }, [status, compact]);
   // A sheet opens where its button was. The second tap of a double tap must not choose something in it, least of all
   // "Delete team".
   const settled = useSettled(
@@ -404,7 +422,13 @@ function Workspace({
             <p className="font-sans text-[14px] font-medium text-gold-ink">
               {cloud ? "Team Builder · Cloud" : "Team Builder · on this device"}
             </p>
-            <h1 className="font-serif text-h1 md:text-display">Teams</h1>
+            <h1
+              id="teams-title"
+              tabIndex={-1}
+              className="font-serif text-h1 outline-none md:text-display"
+            >
+              Teams
+            </h1>
             <div className="flex flex-wrap items-baseline gap-x-5 text-[14px] text-text-2">
               <details className="open:basis-full">
                 <summary className="cursor-pointer">Storage and sync</summary>
@@ -849,11 +873,13 @@ function GuestWorkspace({
   tabs,
   strip,
   sharing,
+  switched,
 }: {
   catalog: Catalog;
   tabs?: ReactNode;
   strip?: () => ReactNode;
   sharing: boolean;
+  switched?: boolean;
 }) {
   const state = useTeamStore((value) => value);
   const canLock = useCanWrite();
@@ -866,8 +892,29 @@ function GuestWorkspace({
       tabs={tabs}
       strip={strip}
       sharing={sharing}
+      switched={switched}
     />
   );
+}
+
+/**
+ * Refreshing can replace the view twice: while the teams load and with the outcome. If the pressed button goes with it,
+ * focus goes on from the one in the Cloud status, or from the team that is open again.
+ */
+async function refreshCloud(cloud: ReturnType<typeof useCloudWorkspace>) {
+  const follow = () =>
+    window.setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      const next =
+        document.querySelector<HTMLElement>("[data-cloud-status] button") ??
+        document.getElementById("team-title") ??
+        document.querySelector<HTMLElement>("[data-cloud-status]");
+      next?.focus({ preventScroll: true });
+    }, 60);
+  const done = cloud.refresh();
+  follow();
+  await done;
+  follow();
 }
 
 /** Every retry control calls the one exact-command retry in the Cloud workspace; none re-sends anything itself. */
@@ -894,7 +941,7 @@ function RecoveryActions({
   return (
     <>
       {refresh && online && work?.phase !== "saving" && (
-        <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+        <Button variant="tertiary" onClick={() => void refreshCloud(cloud)}>
           Refresh Cloud teams
         </Button>
       )}
@@ -1036,6 +1083,11 @@ function SignedInWorkspace({
       (sharing && readShareReturn(window.sessionStorage) !== null) ||
       readOpenTeam(window.sessionStorage, account)?.destination === "device",
   );
+  const [switched, setSwitched] = useState(false);
+  const show = (onDevice: boolean) => {
+    setDevice(onDevice);
+    setSwitched(true);
+  };
   useEffect(() => clearOpenTeam(window.sessionStorage), []);
   const [copyOpen, setCopyOpen] = useState(false);
   const cloud = useCloudWorkspace(account, !device);
@@ -1045,10 +1097,10 @@ function SignedInWorkspace({
       role="group"
       aria-label="Team storage"
     >
-      <FilterChip pressed={!device} onClick={() => setDevice(false)}>
+      <FilterChip pressed={!device} onClick={() => show(false)}>
         Cloud teams
       </FilterChip>
-      <FilterChip pressed={device} onClick={() => setDevice(true)}>
+      <FilterChip pressed={device} onClick={() => show(true)}>
         Teams on this device
       </FilterChip>
       {!device && (
@@ -1070,6 +1122,7 @@ function SignedInWorkspace({
         <GuestWorkspace
           catalog={catalog}
           sharing={sharing}
+          switched={switched}
           tabs={tabs}
           strip={() =>
             cloud.work?.phase === "unknown" && (
@@ -1097,11 +1150,12 @@ function SignedInWorkspace({
             : undefined
         }
         sharing={sharing}
+        switched={switched}
         tabs={tabs}
         sync={
           cloud.online &&
           cloud.work?.phase !== "saving" && (
-            <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+            <Button variant="tertiary" onClick={() => void refreshCloud(cloud)}>
               Refresh Cloud teams
             </Button>
           )
@@ -1159,6 +1213,7 @@ function EnabledWorkspace({
         <GuestWorkspace
           catalog={catalog}
           sharing={sharing}
+          switched={device}
           strip={() =>
             session.state === "expired" && (
               <InlineNotice tone="warning">
