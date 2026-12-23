@@ -579,8 +579,8 @@
   .ef-tools {
     gap: 5px;
   }
-  .ef-tools button {
-    padding-inline: 9px;
+  .ef-tools .ef-primary {
+    padding-inline: 13px;
   }
   .ef-toolbar {
     padding: 9px 0 4px;
@@ -681,9 +681,15 @@
 .ef-illustration .ef-stage > span:last-of-type {
   display: none;
 }
+/* The narrowest phones: the points would push into the name and the ownership mark. They stay in the details. */
+@media (width < 21.5rem) {
+  .ef-selection > span:nth-child(4) {
+    display: none;
+  }
+}
 @media (width < 23rem) {
-  .ef-tools button {
-    padding-inline: 6px;
+  .ef-caption > span:first-child {
+    font-size: 14.5px;
   }
   .ef-title {
     gap: 5px;

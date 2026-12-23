@@ -114,7 +114,7 @@ function Later() {
 
 function Unavailable() {
   return (
-    <span className="inline-block rounded-sm border border-dashed border-warning bg-surface px-2 py-0.5 font-serif text-small font-semibold text-warning">
+    <span className="inline-block rounded-sm border border-dashed border-warning bg-surface px-2 py-0.5 font-sans text-small font-semibold text-warning">
       Unavailable
     </span>
   );

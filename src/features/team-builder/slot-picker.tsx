@@ -379,8 +379,10 @@ export function SlotPicker<Token>({
         aria-disabled={saving || undefined}
         onClick={() => void pick(entry)}
         className={cn(
-          "flex size-full min-h-12 items-center gap-3 rounded-md border bg-surface px-3 text-left font-serif hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
-          entry === best ? "border-selected-border" : "border-border",
+          "flex size-full min-h-12 items-center gap-3 rounded-sm border bg-surface px-3 text-left font-serif hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+          entry === best
+            ? "border-selected-border"
+            : "ef-field border-border-control",
           saving && "cursor-progress opacity-60",
         )}
       >

@@ -167,13 +167,13 @@ export function CopyDeviceTeams({
               />
               <span className="min-w-0 break-words">
                 <strong>{team.name}</strong>
-                <span className="block text-sm text-text-2">
+                <span className="block font-sans text-sm text-text-2">
                   {team.slots.filter((slot) => slot.assignment).length}{" "}
                   travellers · {team.purpose ?? "No purpose"}
                 </span>
                 {selected.has(team.id) && (
                   <>
-                    <span className="block text-sm text-text-2">
+                    <span className="block font-sans text-sm text-text-2">
                       {team.slots
                         .flatMap(({ assignment }) => {
                           if (!assignment) return [];
@@ -189,13 +189,13 @@ export function CopyDeviceTeams({
                         .join(" · ") || "No assigned travellers"}
                     </span>
                     {(team.sidekicks.main || team.sidekicks.sub) && (
-                      <span className="block text-sm text-text-2">
+                      <span className="block font-sans text-sm text-text-2">
                         Main {sidekickName(team.sidekicks.main) ?? "Not set"} ·
                         Sub {sidekickName(team.sidekicks.sub) ?? "Not set"}
                       </span>
                     )}
                     {team.strategyNotes && (
-                      <span className="block whitespace-pre-wrap text-sm text-text-2">
+                      <span className="block whitespace-pre-wrap font-sans text-sm text-text-2">
                         {team.strategyNotes}
                       </span>
                     )}

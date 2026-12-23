@@ -650,7 +650,8 @@ export function RosterContent({
             </button>
           )}
         </label>
-        <div className="flex items-center gap-2">
+        {/* With large text the filters take a line of their own rather than cover the counts. */}
+        <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
             label="Ownership scope"
             value={scope}
@@ -662,17 +663,25 @@ export function RosterContent({
               { value: "owned", label: "Owned", count: ownedCount },
               { value: "all", label: "All forms", count: catalog.forms.length },
             ]}
-            className="min-w-0 flex-1"
+            className="grow-[99]"
           />
           <Button
             aria-expanded={filtersOpen}
             aria-controls="roster-filters"
             onClick={() => setFiltersOpen((open) => !open)}
-            className="max-[380px]:px-3"
-            icon={<SlidersHorizontal size={16} aria-hidden="true" />}
+            className="grow max-[429px]:px-3"
+            icon={
+              <SlidersHorizontal
+                size={16}
+                aria-hidden="true"
+                className="min-[351px]:max-[388px]:hidden"
+              />
+            }
           >
-            <span className="max-[340px]:sr-only">Filters</span>
-            {filterCount ? ` · ${filterCount}` : ""}
+            <span className="max-[350px]:sr-only">Filters</span>
+            {filterCount > 0 && (
+              <span className="font-sans tabular-nums">{filterCount}</span>
+            )}
           </Button>
         </div>
         {filtersOpen && (

@@ -162,7 +162,7 @@ function Steps({ signedIn }: { signedIn: boolean }) {
           <span
             aria-hidden="true"
             className={cn(
-              "grid size-[22px] place-items-center rounded-full border font-serif text-[12px] font-semibold",
+              "grid size-[22px] place-items-center rounded-full border font-sans text-[12px] font-semibold",
               step.done
                 ? "border-success bg-success-tint text-success"
                 : step.current

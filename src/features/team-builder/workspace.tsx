@@ -63,7 +63,7 @@ import {
   useTeamStoreApi,
   type TeamResult,
 } from "./runtime";
-import { choiceClass } from "../../components/ui/fields";
+import { choiceClass, FilterChip } from "../../components/ui/fields";
 
 type Asking =
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
@@ -987,9 +987,6 @@ const reveal = (node: HTMLElement | null) => {
     requestAnimationFrame(() => node.scrollIntoView({ block: "nearest" }));
 };
 
-const pressed = (on: boolean) =>
-  on ? "border-selected-border bg-selected font-semibold" : undefined;
-
 function SignedInWorkspace({
   catalog,
   account,
@@ -1017,20 +1014,12 @@ function SignedInWorkspace({
       role="group"
       aria-label="Team storage"
     >
-      <Button
-        aria-pressed={!device}
-        className={pressed(!device)}
-        onClick={() => setDevice(false)}
-      >
+      <FilterChip pressed={!device} onClick={() => setDevice(false)}>
         Cloud teams
-      </Button>
-      <Button
-        aria-pressed={device}
-        className={pressed(device)}
-        onClick={() => setDevice(true)}
-      >
+      </FilterChip>
+      <FilterChip pressed={device} onClick={() => setDevice(true)}>
         Teams on this device
-      </Button>
+      </FilterChip>
       {!device && (
         <Button
           variant="tertiary"

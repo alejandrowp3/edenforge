@@ -170,6 +170,10 @@
     font-size-adjust: 0.486;
     font-weight: 400;
   }
+  b,
+  strong {
+    font-weight: 600;
+  }
   button,
   select {
     cursor: pointer;

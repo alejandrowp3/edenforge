@@ -22,7 +22,7 @@ import {
 export type InitialOpen = "all" | "first" | "none";
 
 const pill =
-  "inline-flex h-6 items-center whitespace-nowrap rounded-full border border-border bg-secondary px-[9px] font-serif text-[12.5px] font-semibold text-text-2";
+  "inline-flex h-6 items-center whitespace-nowrap rounded-full border border-border bg-secondary px-[9px] font-sans text-[12.5px] font-semibold text-text-2";
 
 /**
  * Read-only strategy (approved design "Combat guidance" reader): a summary row with Expand all / Collapse all, phases

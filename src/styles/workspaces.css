@@ -321,16 +321,6 @@
   }
 }
 
-.ef-teams nav[aria-label="Teams"] button {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  border-bottom: 2px solid var(--ef-border);
-}
-.ef-teams nav[aria-label="Teams"] button[aria-current] {
-  border-color: var(--ef-owned);
-  color: var(--ef-owned-ink);
-}
 .ef-teams .ef-team-head h1 {
   position: absolute;
   clip-path: inset(50%);

@@ -206,7 +206,7 @@ export function SegmentedControl<T extends string>({
       style={
         variant === "track"
           ? {
-              // A counted option never breaks, so the row is shared out by content: "All forms 332" needs more than "Owned 0".
+              // Counted options share the row by content: "All forms 332" needs more than "Owned 0".
               gridTemplateColumns: options.some(
                 (option) => option.count !== undefined,
               )
@@ -260,7 +260,7 @@ export function SegmentedControl<T extends string>({
                     "py-1 text-center",
                     option.count === undefined
                       ? "px-1"
-                      : "whitespace-nowrap px-2",
+                      : "flex-wrap whitespace-nowrap px-2",
                     selected
                       ? cn(thumb ? "text-cta-text" : chosen, "font-semibold")
                       : "font-medium text-text-2",

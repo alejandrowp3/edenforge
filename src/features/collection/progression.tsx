@@ -3,6 +3,7 @@ import { Check, LockKeyhole, Minus, Pencil, Plus, Star } from "lucide-react";
 import { InlineNotice } from "../../components/ui/feedback";
 import { Dialog } from "../../components/dialog";
 import { Button, IconButton } from "../../components/ui/button";
+import { choiceClass } from "../../components/ui/fields";
 import { AlignmentIcon, StarGlyph, titleCase } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
@@ -412,10 +413,14 @@ export function RecordEditor({
     disabled = false,
   ) {
     return (
-      <Button
+      <button
         key={label}
-        variant="secondary"
-        className="justify-between aria-pressed:border-border-deco aria-pressed:bg-selected"
+        type="button"
+        className={cn(
+          "flex min-h-11 items-center justify-center gap-2 rounded-sm border px-4 text-[15px]",
+          choiceClass(selected),
+          !selected && "text-text disabled:opacity-45",
+        )}
         aria-pressed={selected}
         disabled={disabled || selected}
         onClick={() => {
@@ -424,8 +429,8 @@ export function RecordEditor({
         }}
       >
         {label}
-        {selected && <Check size={18} />}
-      </Button>
+        {selected && <Check aria-hidden="true" size={18} />}
+      </button>
     );
   }
   return (

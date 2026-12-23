@@ -150,7 +150,7 @@ async (opener) => {
     await page.getByRole("button", { name: "Filters" }).click()
     await page.getByRole("group", { name: "Weapon" }).getByRole("button", { name: "Katana" }).click()
     await page.getByRole("group", { name: "Light or Shadow" }).getByRole("button", { name: "Shadow" }).click()
-    await page.getByRole("button", { name: "Filters · 2" }).waitFor()
+    await page.getByRole("button", { name: "Filters 2" }).waitFor()
     await shot("07-filters")
   })
 

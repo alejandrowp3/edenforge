@@ -6,7 +6,7 @@ import { cn } from "../../lib/cn";
 import { Dialog } from "../dialog";
 import { paths } from "../icon-paths";
 import { PathIcon, StarGlyph } from "../icons";
-import { SegmentedControl } from "../ui/fields";
+import { SegmentedControl, choiceClass } from "../ui/fields";
 import { ProgressBar } from "../ui/feedback";
 import type { awakeningStats } from "../../features/collection/stats";
 
@@ -487,9 +487,10 @@ export function LetterSheet({
               window.setTimeout(() => onJump(letter), 0);
             }}
             className={cn(
-              "h-12 rounded-md border bg-surface font-serif text-[19px]",
-              letter === current ? "border-selected-border" : "border-border",
-              available.has(letter) ? "text-text" : "text-text-3 opacity-45",
+              "h-12 rounded-sm border font-serif text-[19px]",
+              choiceClass(letter === current),
+              letter !== current && "text-text",
+              !available.has(letter) && "opacity-45",
             )}
           >
             {letter}

@@ -237,7 +237,7 @@ export function SeatConsole(props: SeatConsoleProps) {
         <div
           role="group"
           aria-label={`${label} actions`}
-          className="grid grid-cols-5 gap-1.5 max-[340px]:gap-1"
+          className="grid grid-cols-5 gap-1.5 max-[340px]:-mx-2 max-[340px]:gap-1"
         >
           <Action
             disabled={!writable}

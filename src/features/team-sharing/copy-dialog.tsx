@@ -13,6 +13,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { choiceClass } from "../../components/ui/fields";
 import { burst, bursts, centreOf, curve, reducedMotion } from "../../lib/fx";
 import { cn } from "../../lib/cn";
 import { useAccountSession } from "../account/account";
@@ -104,19 +105,21 @@ function Option({
       onClick={onSelect}
       className={cn(
         "flex min-h-[60px] items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-55",
-        selected
-          ? "border-[1.5px] border-selected-border bg-selected"
-          : "border-border bg-raised enabled:hover:bg-secondary",
+        choiceClass(selected),
+        selected && "[&_span]:text-cta-text",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px] border-border-control"
+        className={cn(
+          "grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]",
+          selected ? "border-current" : "border-border-control",
+        )}
       >
         <span
           className={cn(
             "size-[9px] rounded-full",
-            selected ? "bg-text" : "bg-transparent",
+            selected ? "bg-current" : "bg-transparent",
           )}
         />
       </span>

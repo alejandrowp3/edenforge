@@ -145,10 +145,6 @@ export function SeatBuild({
   const grastas = buildEntries(build, "grastas");
   const special = buildEntries(build, "special")[0];
   const itemCount = [weapon, armor].filter(Boolean).length + (special ? 1 : 0);
-  const pointsText =
-    lightShadow && points !== undefined
-      ? `${lightShadow === "light" ? "Light" : "Shadow"} ${points}`
-      : null;
   if (variant === "public") {
     if (!weapon && !armor && !grastas.length && !special) return null;
     return (
@@ -196,10 +192,16 @@ export function SeatBuild({
       title="Edit equipment"
       className="mt-1.5 flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg pt-1 font-sans transition-colors hover:bg-surface-2/60"
     >
-      {pointsText && (
-        <span className="mx-auto inline-flex items-center gap-1.5 rounded-full border border-border-control bg-surface-2 px-2.5 py-0.5 font-sans text-[12px] font-semibold text-text">
-          {lightShadow && <AlignmentIcon alignment={lightShadow} size={12} />}
-          {pointsText}
+      {lightShadow && points !== undefined && (
+        <span className="mx-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border-control bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-semibold text-text md:gap-1.5 md:px-2.5">
+          <AlignmentIcon alignment={lightShadow} size={12} />
+          {/* Four seats share a phone's width: the icon says which of the two it is. */}
+          <span>
+            <span className="max-md:sr-only">
+              {lightShadow === "light" ? "Light" : "Shadow"}{" "}
+            </span>
+            {points}
+          </span>
         </span>
       )}
       <span className="hidden w-full min-w-0 flex-col gap-2 border-t border-border pt-2 md:flex">

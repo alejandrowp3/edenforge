@@ -1467,7 +1467,7 @@ export function TeamEditor({
 
           <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
                 <span className="-ml-1 font-sans text-[13px] text-text-2">
                   optional
@@ -1480,7 +1480,7 @@ export function TeamEditor({
               </ol>
             </div>
             <div>
-              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
+              <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Sidekicks
                 <span className="-ml-1 font-sans text-[13px] text-text-2">
                   optional
