@@ -1,8 +1,9 @@
 import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
+import { fold, searchTerms } from "./roster-search.ts";
 
 export type PickDomain = "grastas" | "weapons" | "armor" | "ores" | "badges";
-export const domainOf: Partial<Record<BuildField, PickDomain>> = {
+export const domainOf: Record<BuildField, PickDomain> = {
   grastas: "grastas",
   special: "grastas",
   ores: "ores",
@@ -21,33 +22,44 @@ export type Entry = {
   category?: string;
   /** The character forms a Grasta is tied to (a Valor Chant Grasta names its owner). */
   forms?: string[];
+  /** The stat a weapon or armor is chosen for, then the other one. Absent when the catalog has no numbers for it. */
+  power?: readonly [number, number];
   released?: boolean;
 };
+
+const powerOf = (main: number | undefined, other: number | undefined) =>
+  main === undefined ? undefined : ([main, other ?? 0] as const);
 
 export function describe(
   catalog: EquipmentCatalog,
   domain: PickDomain,
 ): Entry[] {
   if (domain === "weapons")
-    return catalog.weapons.map((w) => ({
-      id: w.id,
-      type: w.weaponType,
-      name: w.name,
-      released: w.released,
-      detail: [
-        w.weaponType,
+    return catalog.weapons.map((w) => {
+      // A staff is held for its magic attack, every other weapon for its attack.
+      const magic = w.weaponType === "staff";
+      const stats = [
         w.atk === undefined ? undefined : `ATK ${w.atk}`,
         w.matk === undefined ? undefined : `MATK ${w.matk}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    }));
+      ];
+      return {
+        id: w.id,
+        type: w.weaponType,
+        name: w.name,
+        released: w.released,
+        power: magic ? powerOf(w.matk, w.atk) : powerOf(w.atk, w.matk),
+        detail: [w.weaponType, ...(magic ? stats.reverse() : stats)]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    });
   if (domain === "armor")
     return catalog.armor.map((a) => ({
       id: a.id,
       type: a.armorType,
       name: a.name,
       released: a.released,
+      power: powerOf(a.def, a.mdef),
       detail: [
         a.armorType,
         a.def === undefined ? undefined : `DEF ${a.def}`,
@@ -83,6 +95,7 @@ export function describe(
       g.stats
         ?.map((s) => `${s.stat} ${s.value}${s.unit === "percent" ? "%" : ""}`)
         .join(", "),
+      g.awakened ? "Awakened" : undefined,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -99,9 +112,22 @@ export function equippableBy(
     : entries;
 }
 
-/** A slot that needs Light or Shadow points stays locked until the recorded points reach the threshold. */
+/** Highest main stat first, then the other stat, then the catalog order. Items without numbers go last. */
+export function strongestFirst(entries: Entry[]): Entry[] {
+  const none = [-1, -1] as const;
+  return [...entries].sort((a, b) => {
+    const [main, other] = a.power ?? none;
+    const [bMain, bOther] = b.power ?? none;
+    return bMain - main || bOther - other;
+  });
+}
+
+/**
+ * A slot that needs Light or Shadow points is locked only when the recorded points fall short. Points that are not
+ * recorded are unknown, not zero, so the slot stays open.
+ */
 export function slotLocked(need: number, points: number | undefined): boolean {
-  return need > 0 && (points === undefined || points < need);
+  return points !== undefined && points < need;
 }
 
 const specialCategories = ["vc", "special"];
@@ -137,12 +163,88 @@ export function oresFirst(entries: Entry[]): Entry[] {
   ];
 }
 
-export const badgeFilters = [
+export type Kind = { value: string; label: string };
+export type Section = Kind & { entries: Entry[] };
+
+/** The Grasta categories a list is split into. The last two only show when the player asks for them. */
+export const grastaKinds: readonly Kind[] = [
+  { value: "attack", label: "Attack" },
+  { value: "life", label: "Life" },
+  { value: "support", label: "Support" },
+  { value: "vc", label: "Valor Chant" },
+  { value: "special", label: "Special" },
+];
+
+/** Entries under their category, in the order of `kinds`. One without a known category goes under Others. */
+export function byKind(entries: Entry[], kinds: readonly Kind[]): Section[] {
+  const known = new Set(kinds.map((kind) => kind.value));
+  const kindOf = (entry: Entry) =>
+    entry.category && known.has(entry.category) ? entry.category : "other";
+  return (known.has("other") ? kinds : [...kinds, others])
+    .map((kind) => ({
+      ...kind,
+      entries: entries.filter((entry) => kindOf(entry) === kind.value),
+    }))
+    .filter((section) => section.entries.length > 0);
+}
+
+/**
+ * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. An item with
+ * exactly that name leads its section, then the ones with every word in the name. The section with the best match leads
+ * the list, so the first entry is what Enter should take.
+ */
+export function searchSections(sections: Section[], query: string): Section[] {
+  const terms = searchTerms(query);
+  if (!terms.length) return sections;
+  const whole = terms.join(" ");
+  const ranks = 3;
+  const rankOf = (entry: Entry, { label }: Section) => {
+    const name = fold(entry.name);
+    if (name === whole) return 0;
+    if (terms.every((term) => name.includes(term))) return 1;
+    const all = `${name} ${fold(`${entry.detail} ${label}`)}`;
+    return terms.every((term) => all.includes(term)) ? 2 : ranks;
+  };
+  const found = sections.flatMap((section) => {
+    const ranked: Entry[][] = Array.from({ length: ranks }, () => []);
+    for (const entry of section.entries)
+      ranked[rankOf(entry, section)]?.push(entry);
+    const best = ranked.findIndex((entries) => entries.length > 0);
+    return best < 0
+      ? []
+      : [{ best, section: { ...section, entries: ranked.flat() } }];
+  });
+  return found.sort((a, b) => a.best - b.best).map(({ section }) => section);
+}
+
+/**
+ * The item a search asks for while the list does not show it: the one with exactly that name or, when the list is
+ * empty, the first match. Enter must take nothing else in its place.
+ */
+export function missingFrom(
+  shown: Section[],
+  all: Entry[],
+  query: string,
+): Entry | undefined {
+  const whole = searchTerms(query).join(" ");
+  if (!whole) return undefined;
+  const first = shown[0]?.entries[0];
+  if (first && fold(first.name) === whole) return undefined;
+  const best = searchSections(
+    [{ value: "", label: "", entries: all }],
+    query,
+  )[0]?.entries[0];
+  return best && (!first || fold(best.name) === whole) ? best : undefined;
+}
+
+const others: Kind = { value: "other", label: "Others" };
+
+export const badgeKinds: readonly Kind[] = [
   { value: "stat", label: "Stats" },
   { value: "skill", label: "Skill" },
   { value: "ore", label: "Like an ore" },
   { value: "exp-git", label: "EXP / Git" },
   { value: "resist", label: "Status resist" },
   { value: "element-resist", label: "Element resist" },
-  { value: "other", label: "Others" },
-] as const;
+  others,
+];

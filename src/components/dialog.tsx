@@ -55,6 +55,7 @@ export function Dialog({
   const medium = useIsMedium();
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  const pressedOutside = useRef(false);
   const sheet = placement === "sheet";
   const focusTitle = useRef(sheet);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -107,8 +108,13 @@ export function Dialog({
         event.preventDefault();
         requestClose();
       }}
+      onMouseDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) requestClose();
+        // Selecting text and letting go outside is not a press outside.
+        if (event.target === event.currentTarget && pressedOutside.current)
+          requestClose();
       }}
       className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible bg-transparent p-0 text-text backdrop:bg-overlay"
     >

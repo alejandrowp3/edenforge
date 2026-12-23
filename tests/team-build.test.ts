@@ -3,10 +3,9 @@ import { test } from "node:test";
 import {
   buildSchema,
   type Build,
-  catalogCount,
+  type BuildField,
   isEmptyBuild,
-  typedLines,
-  withTypedLines,
+  withCatalogEdit,
 } from "../src/features/team-builder/build.ts";
 import { teamSchema } from "../src/features/team-builder/model.ts";
 import {
@@ -243,52 +242,17 @@ test("a team the schema accepts can always be shared, even with characters JSON 
   }
 });
 
-test("typed lines round-trip, drop blanks and repeats, and keep a note on a name typed again", () => {
-  const first = withTypedLines(
-    undefined,
-    "grastas",
-    "Alpha\n\n  Beta  \nAlpha\r\n",
-  );
-  assert.equal(typedLines(first, "grastas"), "Alpha\nBeta");
-  const withNote = { grastas: [{ ...typed, name: "Alpha", note: "keep me" }] };
-  const again = withTypedLines(withNote, "grastas", "Alpha\nGamma");
-  assert.deepEqual(again.grastas, [
-    { kind: "user-defined", name: "Alpha", note: "keep me" },
-    { kind: "user-defined", name: "Gamma" },
-  ]);
-});
-
-test("catalog references are left alone by the typed editor", () => {
-  const build: Build = {
-    catalogVersion: "v1",
-    armor: [catalogItem("armor", "test-armor"), { ...typed, name: "Old" }],
-  };
-  assert.equal(catalogCount(build, "armor"), 1);
-  const next = withTypedLines(build, "armor", "New");
-  assert.deepEqual(next.armor, [
-    catalogItem("armor", "test-armor"),
-    { kind: "user-defined", name: "New" },
-  ]);
-  assert.equal(withTypedLines(build, "armor", "").armor?.length, 1);
-});
-
 test("a weapon takes one name, and names have a length limit", () => {
-  assert.throws(
-    () => withTypedLines(undefined, "weapon", "One\nTwo"),
-    /one weapon/,
+  const add = (field: BuildField, name: string, build?: Build) =>
+    withCatalogEdit(build, field, { typed: name });
+  const blade = add("weapon", "Blade", add("weapon", "Old blade"));
+  assert.deepEqual(blade.weapon, { kind: "user-defined", name: "Blade" });
+  assert.deepEqual(
+    withCatalogEdit(blade, "weapon", { remove: blade.weapon! }),
+    {},
   );
-  assert.throws(
-    () => withTypedLines(undefined, "badges", "x".repeat(121)),
-    /120 characters/,
-  );
-  assert.equal(
-    withTypedLines(undefined, "weapon", "Blade").weapon?.kind,
-    "user-defined",
-  );
-  assert.equal(
-    withTypedLines({ weapon: typed }, "weapon", "").weapon,
-    undefined,
-  );
+  assert.throws(() => add("badges", "x".repeat(121)), /120 characters/);
+  assert.throws(() => add("badges", "  "), /Type a name/);
 });
 
 test("saving a build sets it on the assignment and clearing it removes the key", () => {
@@ -298,9 +262,11 @@ test("saving a build sets it on the assignment and clearing it removes the key",
     current,
     0,
     assignment,
-    withTypedLines(undefined, "badges", "A"),
+    withCatalogEdit(undefined, "badges", { typed: "A" }),
   );
-  assert.equal(typedLines(built.slots[0].assignment?.build, "badges"), "A");
+  assert.deepEqual(built.slots[0].assignment?.build?.badges, [
+    { kind: "user-defined", name: "A" },
+  ]);
   const cleared = editAssignmentBuild(built, 0, built.slots[0].assignment!, {});
   assert.equal("build" in cleared.slots[0].assignment!, false);
   // A copy of the slot made before the build was saved is refused.
@@ -308,11 +274,17 @@ test("saving a build sets it on the assignment and clearing it removes the key",
 });
 
 test("a list over its limit gives a sentence for the player, not a schema dump", () => {
-  const nine = Array.from({ length: 9 }, (_, index) => "Name " + index).join(
-    "\n",
-  );
+  const fill = (field: BuildField, names: string[]) =>
+    names.reduce<Build | undefined>(
+      (build, name) => withCatalogEdit(build, field, { typed: name }),
+      undefined,
+    );
   assert.throws(
-    () => withTypedLines(undefined, "badges", nine),
+    () =>
+      fill(
+        "badges",
+        Array.from({ length: 9 }, (_, i) => "Name " + i),
+      ),
     (error: Error) =>
       /Too many entries for badges/.test(error.message) &&
       !error.message.includes("["),
@@ -320,21 +292,16 @@ test("a list over its limit gives a sentence for the player, not a schema dump",
   const heavy = Array.from(
     { length: 40 },
     (_, index) => String(index).padStart(3, "0") + "x".repeat(117),
-  ).join("\n");
-  assert.throws(
-    () => withTypedLines(undefined, "grastas", heavy),
-    /too large to share/,
   );
+  assert.throws(() => fill("grastas", heavy), /too large to share/);
 });
 
-test("typing a weapon name replaces a catalog weapon, clearing the field keeps it", () => {
+test("typing a weapon name replaces a catalog weapon", () => {
   const build: Build = {
     catalogVersion: "v1",
     weapon: catalogItem("weapons", "test-blade"),
   };
-  assert.equal(withTypedLines(build, "weapon", "").weapon?.kind, "catalog");
-  assert.equal(
-    withTypedLines(build, "weapon", "Mine").weapon?.kind,
-    "user-defined",
-  );
+  assert.deepEqual(withCatalogEdit(build, "weapon", { typed: "Mine" }), {
+    weapon: { kind: "user-defined", name: "Mine" },
+  });
 });

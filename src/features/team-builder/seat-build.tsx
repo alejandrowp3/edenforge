@@ -124,10 +124,7 @@ export function SeatBuild({
   armorType,
   variant = "seat",
   plain = false,
-  collectionKnown = true,
 }: {
-  /** False while the player's collection is not loaded (Cloud teams before ownership loads): points are unknown, so no slot looks locked. */
-  collectionKnown?: boolean;
   /** "public" is the read-only list on a shared team: only what is equipped, no empty slots, no editing. */
   variant?: "seat" | "public";
   /** Public list without its top rule, when a heading already sits above it. */
@@ -243,7 +240,7 @@ export function SeatBuild({
                 />
               );
             }
-            return index === 3 && collectionKnown && slotLocked(200, points) ? (
+            return index === 3 && slotLocked(200, points) ? (
               <Chip
                 key={index}
                 icon={<Lock size={12} aria-hidden="true" />}

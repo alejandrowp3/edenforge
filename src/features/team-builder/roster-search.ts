@@ -4,7 +4,13 @@ import { styleLabels, type Form } from "../catalog/schema.ts";
 /** One identity in the roster with the exact forms a player can choose. */
 export type Group = { id: string; forms: Form[]; head: Form };
 
-const fold = (text: string) => text.toLocaleLowerCase("en");
+/** Text as a search compares it: no capitals, accents or typographic apostrophes, which few keyboards type. */
+export const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[‘’]/g, "'")
+    .toLocaleLowerCase("en");
 
 export const searchTerms = (query: string) =>
   fold(query).split(/\s+/).filter(Boolean);

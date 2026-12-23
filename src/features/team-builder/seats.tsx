@@ -51,8 +51,6 @@ type SeatProps = {
   ownership: TeamOwnership;
   selected: boolean;
   points?: number;
-  /** The collection the points come from is loaded. */
-  collectionKnown?: boolean;
   onSelect: (position: Position) => void;
   /** A tap on the equipment area of a filled seat. */
   onOpenEquipment?: (position: Position) => void;
@@ -186,7 +184,6 @@ export function FrontSeat(props: SeatProps) {
             <SeatBuild
               build={slot.assignment.build}
               points={props.points}
-              collectionKnown={props.collectionKnown}
               lightShadow={form?.lightShadow}
               weaponType={form?.weapon}
               armorType={form?.armor}
