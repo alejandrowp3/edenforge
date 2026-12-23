@@ -372,7 +372,7 @@ export function ActiveFilters({
   if (!chips.length) return null;
   return (
     <ul
-      className="-mt-1.5 m-0 flex list-none flex-wrap items-center gap-1.5 p-0"
+      className="m-0 mt-2 flex list-none flex-wrap items-center gap-1.5 p-0"
       aria-label="Active filters"
     >
       {chips.map((chip) => (
