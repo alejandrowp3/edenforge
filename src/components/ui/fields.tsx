@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { Check, Search, X } from "lucide-react";
@@ -72,7 +73,7 @@ export function FilterChip({
   check = false,
 }: {
   pressed: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   icon?: ReactNode;
   /** Style chips show a check instead of an icon. */

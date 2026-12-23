@@ -77,7 +77,9 @@ async (opener) => {
   await page.setViewportSize({ width: 820, height: 1180 })
   await page.goto(origin + "/teams")
   await page.getByRole("button", { name: /^Front 2: Akane/ }).click()
-  await page.getByRole("region", { name: /Front 2 editor/ }).waitFor()
+  // The character's own drawer, in the same place as the picker's.
+  const about = page.getByRole("dialog", { name: /^Akane/ })
+  await about.waitFor()
   await page.getByRole("button", { name: "Replace" }).click()
   const drawer = page.getByRole("dialog", { name: "Roster" })
   await drawer.waitFor()
@@ -85,7 +87,13 @@ async (opener) => {
   await page.screenshot({ path: ".playwright-cli/s4-tablet-drawer.png" })
   await page.keyboard.press("Escape")
   await drawer.waitFor({ state: "detached" })
-  await page.waitForTimeout(150)
+  // One step at a time: back to the character, then to the position.
+  await about.waitFor()
+  await page.waitForTimeout(400)
+  ok(await page.evaluate(() => !!document.activeElement.closest("dialog[open]")), "focus is not in the character's drawer")
+  await page.keyboard.press("Escape")
+  await about.waitFor({ state: "detached" })
+  await page.waitForTimeout(250)
   ok(await page.evaluate(() => document.activeElement && document.activeElement.id) === "seat-1", "focus back on Front 2 seat after Escape: " + await page.evaluate(() => document.activeElement && document.activeElement.id))
   return report.join("\n")
   } finally { await disposable.close() }

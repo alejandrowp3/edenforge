@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -56,6 +57,7 @@ import {
   RosterContent,
   RosterDock,
   RosterModal,
+  dockClass,
 } from "./roster";
 import { explainResult, type TeamResult } from "./runtime";
 import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
@@ -80,6 +82,7 @@ type Notice = {
   tone: "success" | "error";
   message: string;
   undo?: { version: TeamVersion; edit: GuestTeamEdit };
+  settled?: boolean;
 };
 type Pending = {
   title: string;
@@ -89,6 +92,7 @@ type Pending = {
 };
 
 const seatKey = (position: Position) => `seat-${position}`;
+const undoId = "team-undo";
 
 /** Undo leaves with its message. If focus went with it, continue in the open picker, or at the given seat. */
 function returnFocus(seat: string) {
@@ -96,6 +100,11 @@ function returnFocus(seat: string) {
     if (document.activeElement && document.activeElement !== document.body)
       return;
     const touch = window.matchMedia("(pointer: coarse)").matches;
+    const sheet = document.querySelector<HTMLElement>(
+      'dialog[open]:not([aria-label="Roster"]) button[aria-label="Close dialog"]',
+    );
+    // The page behind an open sheet cannot take the focus.
+    if (sheet) return sheet.focus({ preventScroll: true });
     for (const id of [touch ? "" : "roster-search", "roster-title", seat]) {
       const target = document.getElementById(id);
       if (target) return target.focus({ preventScroll: true });
@@ -108,10 +117,10 @@ function focusLater(id: string) {
     document.getElementById(id)?.focus({ preventScroll: true });
   window.requestAnimationFrame(() => {
     focus();
-    // A closing native dialog can hand focus back to the page after this frame.
+    // A closing native dialog can hand focus back after this frame: to the page, or to the position that opened it.
     window.setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body)
-        focus();
+      const now = document.activeElement;
+      if (!now || now === document.body || /^seat-\d$/.test(now.id)) focus();
     }, 120);
   });
 }
@@ -138,6 +147,9 @@ export function TeamEditor({
   saveIssue,
   start,
   onStarted,
+  menu,
+  place,
+  below,
   onRename,
   onDuplicate,
   onShare,
@@ -159,6 +171,12 @@ export function TeamEditor({
   /** A team that was just created opens here at once: a position's picker or a Sidekick. */
   start?: Selection;
   onStarted?: () => void;
+  /** On a phone, the one button that holds this team's actions and the other teams. They would push the seats down. */
+  menu?: ReactNode;
+  /** Where this team is kept and whether a save is on its way, for the phone header. */
+  place?: string;
+  /** Something to offer after the formation rather than above it. */
+  below?: ReactNode;
   onRename: (entry: GuestTeamEntry) => void;
   onDuplicate: (entry: GuestTeamEntry) => void;
   /** Present only where Team sharing is enabled. */
@@ -193,6 +211,7 @@ export function TeamEditor({
   const [selection, setSelection] = useState<Selection | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef<Promise<TeamResult> | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [customPurpose, setCustomPurpose] = useState(false);
@@ -220,13 +239,18 @@ export function TeamEditor({
     setPicker(null);
   // Editing is possible again, so an earlier "outcome unknown" is settled: say what came of it, or nothing.
   // An issue that was there before editing stopped is an older save's, already told.
-  const [held, setHeld] = useState({ writable, issue: saveIssue });
+  // A refusal told by its field is settled already; it leaves with the next save.
+  const [held, setHeld] = useState({ writable, issue: saveIssue, notice });
   if (held.writable !== writable) {
-    setHeld({ writable, issue: saveIssue });
-    if (writable && notice?.tone === "error")
+    setHeld({ writable, issue: saveIssue, notice });
+    if (
+      writable &&
+      notice?.tone === "error" &&
+      (!notice.settled || notice === held.notice)
+    )
       setNotice(
         saveIssue && saveIssue !== held.issue
-          ? { tone: "error", message: saveIssue }
+          ? { tone: "error", message: saveIssue, undo: notice.undo }
           : null,
       );
   }
@@ -254,6 +278,30 @@ export function TeamEditor({
   useEffect(() => {
     live.current = { picker, selection };
   });
+  // Text left in a field is saved as the field goes. In Cloud not once the whole editor has gone: by then it can be
+  // another account.
+  const closed = useRef(false);
+  useLayoutEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  function unsaved(result: TeamResult) {
+    // An unconfirmed or paused Cloud save has its own notice, with what to do about it.
+    if (cloud && result.status === "unavailable") return;
+    const message = `What you last typed was not saved. ${explainResult(result)}`;
+    setNotice((now) =>
+      now?.undo
+        ? {
+            ...now,
+            tone: "error",
+            message: `${now.message} ${message}`,
+            settled: true,
+          }
+        : { tone: "error", message, settled: true },
+    );
+  }
 
   const version = teamVersion(library, entry);
   const snapshot = (): Snapshot => ({ version, team });
@@ -269,33 +317,47 @@ export function TeamEditor({
     if (seatFocusOnly.current) {
       // After a move the destination seat keeps focus; the console only follows the character.
       seatFocusOnly.current = false;
-    } else if (selection && medium && !picker)
-      consoleRef.current?.focus({ preventScroll: true });
-    if (selection && medium)
-      consoleRef.current?.scrollIntoView({ block: "nearest" });
+    } else if (selection && !picker) showConsole();
     // The console takes focus when it opens or moves to another seat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection?.kind, selection?.position, medium]);
+  }, [selection?.kind, selection?.position, wide]);
+  /** Focus goes to the panel beside the formation. The page moves only if the panel starts off the screen. */
+  function showConsole() {
+    const panel = consoleRef.current;
+    if (!panel) return;
+    panel.focus({ preventScroll: true });
+    const { top } = panel.getBoundingClientRect();
+    // The page scrolls under the masthead, not under the top of the window.
+    const start =
+      panel.closest("[data-scroller]")?.getBoundingClientRect().top ?? 0;
+    if (top < start || top > window.innerHeight / 2)
+      panel.scrollIntoView({ block: "nearest" });
+  }
 
   // The outcome renders a few frames after the save settles and may disable the control that had focus.
   // Watch for a couple of seconds and give focus back only if it was lost; stop as soon as it goes somewhere on purpose.
   function restoreFocus(origin: HTMLElement, attempt = 0) {
     requestAnimationFrame(() => {
-      if (!origin.isConnected) return;
+      // Undo leaves while the save is pending and comes back if nothing was saved: wait for it by id.
+      const target = origin.isConnected
+        ? origin
+        : document.getElementById(origin.id);
+      if (!target && origin.id !== undoId) return;
       const now = document.activeElement;
       const lost = !now || now === document.body || now.matches(":disabled");
       if (!lost && now !== origin) return;
-      if (lost) {
-        // The editor can re-render from the refreshed library, so look the target up again by id.
-        const target = origin;
-        if (target && !target.matches(":disabled"))
-          target.focus({ preventScroll: true });
+      if (lost && target) {
+        if (!target.matches(":disabled")) target.focus({ preventScroll: true });
         // Editing stays off until an unconfirmed save is resolved: land on its recovery controls.
         else
           (
             document.querySelector<HTMLElement>(
               'dialog[aria-label="Roster"][open] #roster-search',
-            ) ?? document.querySelector<HTMLElement>("[data-save-recovery]")
+            ) ??
+            document.querySelector<HTMLElement>(
+              "dialog[open] [data-save-recovery]",
+            ) ??
+            document.querySelector<HTMLElement>("[data-save-recovery]")
           )?.focus({
             preventScroll: true,
           });
@@ -307,13 +369,19 @@ export function TeamEditor({
   }
 
   /** Sends one edit. A Cloud save shows as pending until it is confirmed. */
-  async function commit(target: TeamVersion, edit: GuestTeamEdit) {
-    if (cloud) setSaving(true);
+  async function commit(
+    target: TeamVersion,
+    edit: GuestTeamEdit,
     // A control that is disabled while the save is pending loses focus; give it back afterwards.
-    const origin = document.activeElement;
+    origin = document.activeElement,
+  ) {
+    if (cloud) setSaving(true);
+    const saving = editTeam(target, edit);
+    inFlight.current = saving;
     try {
-      return await editTeam(target, edit);
+      return await saving;
     } finally {
+      if (inFlight.current === saving) inFlight.current = null;
       setSaving(false);
       if (cloud && origin instanceof HTMLElement && origin !== document.body)
         restoreFocus(origin);
@@ -326,9 +394,13 @@ export function TeamEditor({
       snap?: Snapshot;
       message?: string;
       quiet?: boolean;
+      /** Pressing it made another field save its text. It goes after that save, which would make it stale. */
+      follow?: boolean;
       undoable?: boolean;
     } = {},
   ): Promise<TeamResult> {
+    if (cloud && closed.current)
+      return { status: "unavailable", message: undefined };
     const snap = options.snap ?? snapshot();
     if (!writable) {
       const result: TeamResult = {
@@ -340,7 +412,20 @@ export function TeamEditor({
       setNotice({ tone: "error", message: explainResult(result) });
       return result;
     }
-    const result = await commit(snap.version, edit);
+    const origin = document.activeElement;
+    const before = options.follow ? await inFlight.current : null;
+    // Nothing can be saved after a save that is not confirmed, and "Retry exact save" only repeats that one.
+    if (cloud && before?.status === "unavailable")
+      return {
+        status: "invalid",
+        message:
+          "It was waiting for a save that is not confirmed. Choose it again once that is settled.",
+      };
+    const result = await commit(
+      (before?.status === "saved" && before.committed?.version) || snap.version,
+      edit,
+      origin,
+    );
     if (result.status !== "saved") {
       if (!options.quiet)
         setNotice({ tone: "error", message: explainResult(result) });
@@ -386,9 +471,14 @@ export function TeamEditor({
           (edit.kind === "move" && edit.args[2] === "move"))
       )
         setReturning({ position: edit.args[0], picker, selection });
-      const [target] = edit.args;
-      if (typeof target === "number") returnFocus(seatKey(target));
     }
+    const [target] = edit.args;
+    // Its button goes away unless the same Undo still fits.
+    if (
+      typeof target === "number" &&
+      (result.status === "saved" || result.status === "stale")
+    )
+      returnFocus(seatKey(target));
     const without =
       edit.kind === "assign" && lostDespiteUndo(edit.args[1], forms, cloud);
     setNotice(
@@ -403,6 +493,8 @@ export function TeamEditor({
               result.status === "stale"
                 ? "Undo is no longer available because this team changed since."
                 : explainResult(result),
+            // Nothing was saved, so the same Undo still fits this team: the player can press it again.
+            undo: result.status === "stale" ? undefined : pendingUndo,
           },
     );
   }
@@ -479,13 +571,10 @@ export function TeamEditor({
     if (picker?.mode !== "replace") setSelection(null);
     if (position !== null) focusLater(seatKey(position));
   }
-  /** From the picker of an empty position to its console, where its intent is written. */
+  /** From the picker of an empty position to its console, where its role is written. */
   function openIntent() {
     setPicker(null);
-    window.requestAnimationFrame(() => {
-      consoleRef.current?.focus({ preventScroll: true });
-      consoleRef.current?.scrollIntoView({ block: "nearest" });
-    });
+    window.requestAnimationFrame(showConsole);
   }
 
   /** Ends a pick made for `from`. The character can have landed elsewhere: another style of someone already playing. */
@@ -501,7 +590,8 @@ export function TeamEditor({
     )
       return;
     setPicker(null);
-    if (!medium) setSelection(null);
+    // The panel beside the formation goes on with the new character; a sheet would cover the seat it landed in.
+    if (!wide) setSelection(null);
     focusLater(seatKey(position));
   }
 
@@ -515,7 +605,7 @@ export function TeamEditor({
       <p>
         {nameOf(position)} is in {positionLabels[position]}. {action} also
         removes its {lostOnReplace(occupant)}.
-        {final && ` Undo cannot bring back the ${final}.`} The position’s intent
+        {final && ` Undo cannot bring back the ${final}.`} The position’s role
         stays.
       </p>
     );
@@ -743,9 +833,9 @@ export function TeamEditor({
       { snap, message, undoable: true },
     );
     if (result.status === "saved") {
-      // The console follows the character on larger screens; the mobile sheet closes so the result is visible.
-      seatFocusOnly.current = medium;
-      setSelection(medium ? { kind: "seat", position: to } : null);
+      // The panel beside the formation follows the character; a drawer or a sheet closes, so the result is visible.
+      seatFocusOnly.current = wide;
+      setSelection(wide ? { kind: "seat", position: to } : null);
       focusLater(seatKey(to));
     }
   }
@@ -762,7 +852,7 @@ export function TeamEditor({
         { snap, message, undoable: true },
       );
       if (result.status === "saved") {
-        if (!medium) setSelection(null);
+        if (!wide) setSelection(null);
         focusLater(seatKey(position));
       }
     };
@@ -935,7 +1025,8 @@ export function TeamEditor({
         openEquipment={equipmentFor === selection.position}
         onEquipmentOpened={clearEquipmentRequest}
         key={`${selection.position}-${team.slots[selection.position].assignment?.id ?? "empty"}`}
-        bare={!medium}
+        bare={!wide}
+        catalog={catalog}
         position={selection.position}
         team={team}
         form={
@@ -986,7 +1077,7 @@ export function TeamEditor({
                 value || undefined,
               ],
             },
-            { snap: snap as Snapshot, quiet: true },
+            { snap: snap as Snapshot, quiet: true, follow: true },
           )
         }
         onBuild={(field, value, snap) => {
@@ -1064,6 +1155,7 @@ export function TeamEditor({
             { snap: snap as Snapshot, quiet: true },
           );
         }}
+        onUnsaved={unsaved}
         onNote={(value, snap) => {
           const position = (selection as { position: Position }).position;
           const expected = (snap as Snapshot).team.slots[position].assignment;
@@ -1080,7 +1172,7 @@ export function TeamEditor({
       />
     ) : selection?.kind === "sidekick" ? (
       <SidekickConsole
-        bare={!medium}
+        bare={!wide}
         position={selection.position}
         reference={team.sidekicks[selection.position]}
         writable={writable}
@@ -1177,8 +1269,9 @@ export function TeamEditor({
           </span>
         )}
       </span>
-      {notice.tone === "success" && undoValid && (
+      {undoValid && (
         <Button
+          id={undoId}
           variant="tertiary"
           className="px-3"
           onClick={() => void undo()}
@@ -1197,7 +1290,13 @@ export function TeamEditor({
       </button>
     </div>
   );
-  const covered = Boolean(roster) && !wide;
+  const sheet = Boolean(selection && !wide && consoleBody && !picker);
+  const covered = (Boolean(roster) && !wide) || sheet;
+  const filled = summary.filledFrontline + summary.filledReserves > 0;
+  // Nothing to sum up or explain before there is a team, unless something was already written about it.
+  const about = filled || Boolean(team.purpose || team.strategyNotes);
+  const docked = wide && Boolean(roster || consoleBody);
+  const beside = docked || (wide && about);
 
   const warnings = issues;
   // Which form sits where: seats are measured and glide only when this changes.
@@ -1239,87 +1338,93 @@ export function TeamEditor({
       onClickCapture={settled}
       className="flex min-w-0 flex-col gap-4"
     >
-      <SeatMotion
-        teamId={team.id}
-        seating={seating}
-        narrowed={picker !== null}
-      />
-      <div
-        data-save-recovery=""
-        role="group"
-        aria-label="Save recovery"
-        tabIndex={-1}
-        className="sticky top-2 z-20 rounded-md bg-canvas outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus empty:hidden"
-      >
+      <SeatMotion teamId={team.id} seating={seating} narrowed={beside} />
+      <SaveRecovery className="sticky top-2 z-20 bg-canvas">
         {recovery}
-      </div>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-sans text-[13px] font-medium text-gold-ink">
-            {team.purpose ? `${team.purpose} · ` : ""}
-            {status}
-          </p>
-          <h2
-            id="team-title"
-            tabIndex={-1}
-            className="font-serif outline-none text-h1 [overflow-wrap:anywhere] md:text-display"
-          >
-            {team.name}
-          </h2>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!writable}
-            onClick={() => onRename(entry)}
-            icon={<Pencil size={16} aria-hidden="true" />}
-            aria-label={`Rename ${team.name}`}
-          >
-            Rename
-          </Button>
-          <Button
-            disabled={!writable}
-            onClick={() => onDuplicate(entry)}
-            icon={<Copy size={16} aria-hidden="true" />}
-            aria-label={`Duplicate ${team.name}`}
-          >
-            Duplicate
-          </Button>
-          {onShare && (
-            <Button
-              disabled={!writable}
-              onClick={() => onShare(entry)}
-              icon={<Share size={16} aria-hidden="true" />}
-              aria-label={`Share team: ${team.name}`}
-            >
-              Share team
-            </Button>
-          )}
-          <span
-            aria-hidden="true"
-            className="mx-1 hidden w-px self-stretch bg-border sm:block"
-          />
-          <Button
-            variant="tertiary"
-            className="hover:bg-error-tint hover:text-error"
-            disabled={!writable}
-            onClick={() => onDelete(entry)}
-            icon={<Trash2 size={16} aria-hidden="true" />}
-            aria-label={`Delete ${team.name}`}
-          >
-            Delete
-          </Button>
-        </div>
-      </header>
-
+      </SaveRecovery>
       <div
         className={cn(
           "grid min-w-0 gap-4",
-          wide &&
-            roster &&
-            "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
+          beside && "grid-cols-[minmax(0,1fr)_minmax(360px,440px)] items-start",
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
+          {menu ? (
+            <header className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2
+                  id="team-title"
+                  tabIndex={-1}
+                  className="outline-none [overflow-wrap:anywhere]"
+                >
+                  {team.name}
+                </h2>
+                <p className="mt-1 font-sans text-[13px] text-text-2">
+                  {status} · {place}
+                </p>
+              </div>
+              {menu}
+            </header>
+          ) : (
+            <header className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-sans text-[13px] font-medium text-gold-ink">
+                  {team.purpose ? `${team.purpose} · ` : ""}
+                  {status}
+                </p>
+                <h2
+                  id="team-title"
+                  tabIndex={-1}
+                  className="font-serif outline-none text-h1 [overflow-wrap:anywhere] md:text-display"
+                >
+                  {team.name}
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={!writable}
+                  onClick={() => onRename(entry)}
+                  icon={<Pencil size={16} aria-hidden="true" />}
+                  aria-label={`Rename ${team.name}`}
+                >
+                  Rename
+                </Button>
+                <Button
+                  disabled={!writable}
+                  onClick={() => onDuplicate(entry)}
+                  icon={<Copy size={16} aria-hidden="true" />}
+                  aria-label={`Duplicate ${team.name}`}
+                >
+                  Duplicate
+                </Button>
+                {onShare && (
+                  <Button
+                    disabled={!writable}
+                    onClick={() => onShare(entry)}
+                    icon={<Share size={16} aria-hidden="true" />}
+                    aria-label={`Share team: ${team.name}`}
+                  >
+                    Share team
+                  </Button>
+                )}
+                <span
+                  aria-hidden="true"
+                  className="mx-1 hidden w-px self-stretch bg-border sm:block"
+                />
+                <Button
+                  variant="tertiary"
+                  className="hover:bg-error-tint hover:text-error"
+                  disabled={!writable}
+                  onClick={() => onDelete(entry)}
+                  icon={<Trash2 size={16} aria-hidden="true" />}
+                  aria-label={`Delete ${team.name}`}
+                >
+                  Delete
+                </Button>
+              </div>
+            </header>
+          )}
+
           <section
             aria-labelledby="formation-title"
             data-el={balance[0]?.[0]}
@@ -1383,21 +1488,13 @@ export function TeamEditor({
             <ElementBalance balance={balance} />
           </section>
 
-          {selection && medium && consoleBody && picker?.mode !== "fill" && (
-            <section
-              ref={consoleRef}
-              tabIndex={-1}
-              aria-label={`${consoleEyebrow} editor`}
-              className="rounded-lg border border-border bg-raised p-4 outline-none [animation:ef-rise_480ms_cubic-bezier(.2,.8,.2,1)_both] motion-reduce:animate-none md:p-5"
-            >
-              {consoleBody}
-            </section>
-          )}
-
           <div className="ef-bench grid gap-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <div>
               <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Reserve
+                <span className="-ml-1 font-sans text-[13px] text-text-2">
+                  optional
+                </span>
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
                 {reservePositions.map((position) => (
@@ -1408,6 +1505,9 @@ export function TeamEditor({
             <div>
               <h3 className="mb-2.5 flex items-center gap-3 font-serif text-[19px] font-normal text-gold-ink after:h-px after:flex-1 after:bg-linear-to-r after:from-border-deco after:to-transparent after:opacity-60 after:content-['']">
                 Sidekicks
+                <span className="-ml-1 font-sans text-[13px] text-text-2">
+                  optional
+                </span>
               </h3>
               <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0">
                 {(["main", "sub"] as const).map((position) => (
@@ -1434,6 +1534,7 @@ export function TeamEditor({
             </div>
           </div>
 
+          {below}
           {warnings.length > 0 && (
             <InlineNotice tone="warning" title="Worth a look">
               <ul className="m-0 list-disc pl-4">
@@ -1457,16 +1558,176 @@ export function TeamEditor({
         {roster && wide && (
           <RosterDock listing={picker?.mode !== "done"}>{roster}</RosterDock>
         )}
+        {wide && !roster && consoleBody && (
+          <section
+            ref={consoleRef}
+            tabIndex={-1}
+            aria-label={`${consoleEyebrow} editor`}
+            // The screen without the 72px masthead and a 12px margin on each side, as in the picker.
+            className={cn(
+              dockClass,
+              "max-h-[calc(100dvh-96px)] overflow-y-auto border-t-2 border-t-border-deco p-5 outline-none",
+            )}
+          >
+            {consoleBody}
+          </section>
+        )}
+        {/* Beside the formation while nothing else is, under it on smaller screens. It stays mounted behind the picker
+            and the console: a note that could not be saved keeps its text and says why. */}
+        {about && (
+          <div
+            hidden={docked}
+            className={cn(
+              "flex min-w-0 flex-col gap-5",
+              wide &&
+                "rounded-lg border border-t-2 border-border border-t-border-deco bg-surface p-5",
+            )}
+          >
+            {filled && (
+              <TeamSummary team={team} catalog={catalog} source={source} />
+            )}
+            <section
+              aria-labelledby="purpose-title"
+              data-paper={wide ? undefined : ""}
+              className="flex flex-col gap-3"
+            >
+              <h3 id="purpose-title" className="font-serif text-[20px]">
+                Purpose and strategy{" "}
+                <span className="font-sans text-[13px] text-text-2">
+                  optional
+                </span>
+              </h3>
+              <div
+                className={cn(
+                  "grid gap-4",
+                  !wide && "md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]",
+                )}
+              >
+                <div className="flex min-w-0 flex-col gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="team-purpose"
+                      className="font-sans text-[13.5px] font-semibold"
+                    >
+                      Purpose
+                    </label>
+                    <select
+                      id="team-purpose"
+                      // Stays focusable while its own save waits for confirmation; a second change is refused with a clear message.
+                      disabled={!writable && !saving}
+                      value={
+                        purposeIsCustom || customPurpose
+                          ? "__custom"
+                          : (team.purpose ?? "")
+                      }
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "__custom") {
+                          setCustomPurpose(true);
+                          return;
+                        }
+                        setCustomPurpose(false);
+                        void run(
+                          {
+                            kind: "details",
+                            args: [{ purpose: value || undefined }],
+                          },
+                          {
+                            message: value
+                              ? `Purpose set to ${value}.`
+                              : "Purpose cleared.",
+                          },
+                        );
+                      }}
+                      className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    >
+                      <option value="">No purpose</option>
+                      {presetPurposes.map((purpose) => (
+                        <option key={purpose} value={purpose}>
+                          {purpose}
+                        </option>
+                      ))}
+                      <option value="__custom">Custom…</option>
+                    </select>
+                  </div>
+                  {(purposeIsCustom || customPurpose) && (
+                    <CommitField
+                      label="Custom purpose"
+                      value={team.purpose}
+                      maxLength={120}
+                      disabled={!writable}
+                      away={Boolean(selection || picker)}
+                      onUnsaved={unsaved}
+                      begin={begin}
+                      onCommit={(value, snap) =>
+                        run(
+                          {
+                            kind: "details",
+                            args: [{ purpose: value || undefined }],
+                          },
+                          { snap, quiet: true },
+                        )
+                      }
+                    />
+                  )}
+                </div>
+                <CommitField
+                  label="Strategy notes"
+                  hint="Free text for the plan, the question you want answered, or reminders. Saves when you leave the field."
+                  value={team.strategyNotes}
+                  maxLength={4000}
+                  multiline
+                  disabled={!writable}
+                  placeholder="What is this team for, and what would you like feedback on?"
+                  away={Boolean(selection || picker)}
+                  onUnsaved={unsaved}
+                  begin={begin}
+                  onCommit={(value, snap) =>
+                    run(
+                      {
+                        kind: "details",
+                        args: [{ strategyNotes: value || undefined }],
+                      },
+                      { snap, quiet: true },
+                    )
+                  }
+                />
+              </div>
+            </section>
+          </div>
+        )}
       </div>
 
-      {selection && !medium && consoleBody && !picker && (
+      {sheet && (
         <Dialog
           title={consoleTitle}
           eyebrow={consoleEyebrow}
-          placement="bottom"
+          placement={medium ? "sheet" : "bottom"}
           onClose={() => closeConsole()}
         >
-          {consoleBody}
+          <div
+            className={
+              medium
+                ? "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[18px] pb-6 pt-1"
+                : "contents"
+            }
+          >
+            <SaveRecovery>{recovery}</SaveRecovery>
+            {consoleBody}
+          </div>
+          {/* The page's own message is covered while this is open. Always present, so the first one is announced too. */}
+          <div
+            role="status"
+            className={
+              !outcome
+                ? "sr-only"
+                : medium
+                  ? "flex-none border-t border-border bg-surface px-3 py-2"
+                  : "sticky bottom-0 z-10"
+            }
+          >
+            {outcome}
+          </div>
         </Dialog>
       )}
       {roster && !wide && (
@@ -1488,106 +1749,31 @@ export function TeamEditor({
           {pending.body}
         </ChoiceDialog>
       )}
-
-      <TeamSummary team={team} catalog={catalog} source={source} />
-
-      <section
-        aria-labelledby="purpose-title"
-        data-paper=""
-        className="flex flex-col gap-3"
-      >
-        <h3 id="purpose-title" className="font-serif text-[20px]">
-          Purpose and strategy
-        </h3>
-        <div className="grid gap-4 md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="team-purpose"
-                className="font-sans text-[13.5px] font-semibold"
-              >
-                Purpose
-              </label>
-              <select
-                id="team-purpose"
-                // Stays focusable while its own save waits for confirmation; a second change is refused with a clear message.
-                disabled={!writable && !saving}
-                value={
-                  purposeIsCustom || customPurpose
-                    ? "__custom"
-                    : (team.purpose ?? "")
-                }
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === "__custom") {
-                    setCustomPurpose(true);
-                    return;
-                  }
-                  setCustomPurpose(false);
-                  void run(
-                    {
-                      kind: "details",
-                      args: [{ purpose: value || undefined }],
-                    },
-                    {
-                      message: value
-                        ? `Purpose set to ${value}.`
-                        : "Purpose cleared.",
-                    },
-                  );
-                }}
-                className="h-11 rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <option value="">No purpose</option>
-                {presetPurposes.map((purpose) => (
-                  <option key={purpose} value={purpose}>
-                    {purpose}
-                  </option>
-                ))}
-                <option value="__custom">Custom…</option>
-              </select>
-            </div>
-            {(purposeIsCustom || customPurpose) && (
-              <CommitField
-                label="Custom purpose"
-                value={team.purpose}
-                maxLength={120}
-                disabled={!writable}
-                begin={begin}
-                onCommit={(value, snap) =>
-                  run(
-                    {
-                      kind: "details",
-                      args: [{ purpose: value || undefined }],
-                    },
-                    { snap, quiet: true },
-                  )
-                }
-              />
-            )}
-          </div>
-          <CommitField
-            label="Strategy notes"
-            hint="Free text for the plan, the question you want answered, or reminders. Saves when you leave the field."
-            value={team.strategyNotes}
-            maxLength={4000}
-            multiline
-            disabled={!writable}
-            placeholder="What is this team for, and what would you like feedback on?"
-            begin={begin}
-            onCommit={(value, snap) =>
-              run(
-                {
-                  kind: "details",
-                  args: [{ strategyNotes: value || undefined }],
-                },
-                { snap, quiet: true },
-              )
-            }
-          />
-        </div>
-      </section>
     </section>
+  );
+}
+
+/** What to do about an unconfirmed save. Focus lands here when the control that was pressed is off until it is settled. */
+function SaveRecovery({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-save-recovery=""
+      role="group"
+      aria-label="Save recovery"
+      tabIndex={-1}
+      className={cn(
+        "rounded-md outline-none empty:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 }
 

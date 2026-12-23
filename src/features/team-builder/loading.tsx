@@ -9,10 +9,16 @@ const arch = { borderRadius: "50% 50% 2px 2px / 40% 40% 2px 2px" };
  */
 export function TeamFormationSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex border-b border-border">
-        <Bone kind="line" className="mx-4 my-2.5 w-28 text-[14px]" />
-      </div>
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+      <FormationSkeleton />
+      <Bone kind="outline" className="h-[520px] max-xl:hidden" />
+    </div>
+  );
+}
+
+function FormationSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <span className="grid min-w-0 flex-1 gap-1">
           <Bone kind="line" className="w-16 text-[12px]" />
@@ -23,7 +29,7 @@ export function TeamFormationSkeleton() {
         </span>
         <span className="flex gap-2">
           <Bone kind="outline" className="h-11 w-[104px]" />
-          <Bone kind="outline" className="h-11 w-[112px]" />
+          <Bone kind="outline" className="h-11 w-[112px] max-md:hidden" />
         </span>
       </div>
       <div>
@@ -71,7 +77,7 @@ export function TeamsLoading({ message }: { message: string }) {
       message={message}
       className="ef-volume ef-teams min-h-dvh pb-16 pt-5"
     >
-      <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3 max-md:hidden">
         <span className="grid gap-1">
           <Bone kind="line" className="w-52 text-[12px]" />
           <Bone kind="line" className="w-32 text-[14px]" />
@@ -80,9 +86,6 @@ export function TeamsLoading({ message }: { message: string }) {
           <Bone kind="outline" className="h-11 w-[104px]" />
           <Bone kind="outline" className="h-11 w-[120px]" />
         </span>
-      </div>
-      <div className="mb-4">
-        <Bone kind="line" className="w-[min(340px,90%)] text-[14px]" />
       </div>
       <TeamFormationSkeleton />
     </LoadingRegion>

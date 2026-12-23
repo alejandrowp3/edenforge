@@ -13,7 +13,7 @@ async (opener) => {
   const entry = (n, name, forms) => ({ revision: 1, team: { version: 1, id: uuid(2, n), name, slots: slots(forms), sidekicks: { main: null, sub: null } } })
   async function run(name, forms, flow, viewport = { width: 1440, height: 900 }) {
     const context = await browser.newContext({ viewport })
-    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, edits: [], seen: new Map(), next: 100 }
+    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, refuse: false, edits: [], seen: new Map(), next: 100 }
     await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
     const apply = (operation) => {
       if (operation.kind === "create") {
@@ -26,12 +26,19 @@ async (opener) => {
       const edit = operation.edit, all = found.team.slots
       if (edit.kind === "assign") all[edit.position].assignment = { id: uuid(3, ++server.next), formId: edit.formId, notes: edit.notes }
       else if (edit.kind === "remove") all[edit.position].assignment = null
+      else if (edit.kind === "notes") all[edit.position].assignment.notes = edit.notes
+      else if (edit.kind === "intent") all[edit.position].intent = edit.intent
       else throw new Error("Unexpected edit " + edit.kind)
       return { teamId: found.team.id, revision: ++found.revision }
     }
     await context.route("**/api/teams", async (route) => {
       if (route.request().method() === "GET") return route.fulfill({ json: { generation: uuid(1, 1), teams: server.teams } })
       const command = route.request().postDataJSON()
+      if (server.refuse) {
+        server.refuse = false
+        await new Promise((done) => setTimeout(done, 300))
+        return route.fulfill({ status: 422, json: { error: "invalid" } })
+      }
       if (!server.seen.has(command.commandId)) server.seen.set(command.commandId, apply(command.operation))
       const lost = server.lose
       server.lose = false
@@ -113,6 +120,8 @@ async (opener) => {
     // Undo from the finished step: its recovery is in the same sheet.
     server.lose = true
     await sheet.getByRole("button", { name: "Undo" }).click()
+    await sheet.getByRole("button", { name: "Retry exact save" }).waitFor()
+    ok(await page.locator("[data-cloud-status] button").count() === 0 && await page.locator("[data-save-recovery] button").count() > 0, "the phone does not tell it once, by the team")
     await sheet.getByRole("button", { name: "Retry exact save" }).click()
     await saved()
     await page.waitForTimeout(300)
@@ -121,7 +130,7 @@ async (opener) => {
   }, { width: 390, height: 844 })
 
   for (const [name, viewport] of [["equipment", { width: 1440, height: 900 }], ["equipment on a phone", { width: 390, height: 844 }]])
-    await run(name, ["aldo"], async ({ page, server, ok }) => {
+    await run(name, ["aldo"], async ({ page, server, ok, focus }) => {
       const seat = () => server.teams[0].team.slots[0].assignment
       Object.assign(seat(), { notes: "Opens the fight", build: { weapon: { kind: "user-defined", name: "Test Blade" } } })
       await page.reload()
@@ -149,10 +158,101 @@ async (opener) => {
       await remove.click()
       await page.getByText("Removed Aldo from Front 1.").waitFor()
       ok(await ask.count() === 0, "asked with nothing to lose")
-      await page.getByRole("button", { name: "Undo" }).click()
+      // Refused, and so not saved: the same Undo is still there, with the focus, and works.
+      server.refuse = true
+      // Remove gives focus back a moment after its message; nobody presses Undo within it.
+      await page.waitForTimeout(400)
+      await page.getByRole("button", { name: "Undo" }).press("Enter")
+      await page.waitForTimeout(900)
+      ok(seat() === null && await focus() === "team-undo", "after a refused Undo, focus is on " + await focus())
+      await page.getByRole("button", { name: "Undo" }).press("Enter")
       await page.getByText("Undone.", { exact: true }).waitFor()
       ok(seat().notes === "Opens the fight", "the note was lost")
     }, viewport)
+
+  // Every control is off while Cloud saves the note; the suggestion pressed meanwhile is saved after it.
+  await run("note, then a suggestion", ["aldo"], async ({ page, server, ok }) => {
+    const slot = () => server.teams[0].team.slots[0]
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.waitForTimeout(1500)
+    ok(slot().assignment.notes === "Opens the fight" && slot().intent === "Healer", "note and suggestion left " + JSON.stringify(slot()))
+    ok(server.edits.length === 2 && await page.locator("dialog[open], section").getByRole("alert").count() === 0, "sent " + JSON.stringify(server.edits))
+    const kept = await page.evaluate(() => document.activeElement?.textContent)
+    ok(kept === "Healer", "focus is on " + kept)
+  }, { width: 390, height: 844 })
+
+  // The player does not have to stay for it: the suggestion is saved wherever they go meanwhile.
+  const leaving = {
+    "another position": (page) => page.locator("#seat-1").click(),
+    "another team": (page) => page.getByRole("button", { name: "Beta", exact: true }).click(),
+    "a narrower window": (page) => page.setViewportSize({ width: 1100, height: 900 }),
+  }
+  for (const [where, leave] of Object.entries(leaving))
+    await run("suggestion, then " + where, ["aldo", "shion"], async ({ page, server, ok }) => {
+      server.teams.push(entry(2, "Beta", ["akane"]))
+      await page.reload()
+      await page.getByRole("button", { name: "Alpha", exact: true }).click()
+      const alpha = server.teams[0]
+      server.delay = 700
+      await page.locator("#seat-0").click()
+      await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+      await page.getByRole("button", { name: "Healer", exact: true }).click()
+      await page.waitForTimeout(150)
+      await leave(page)
+      await page.waitForTimeout(2200)
+      const slot = alpha.team.slots[0]
+      ok(slot.assignment.notes === "Opens the fight" && slot.intent === "Healer" && server.edits.length === 2, "left " + JSON.stringify(slot) + " after " + JSON.stringify(server.edits))
+    })
+
+  // Refused once its field is gone or hidden: the page says it, because nothing else can.
+  const unsaved = async (page) => {
+    const said = page.getByRole("status").filter({ hasText: /What you last typed was not saved\. The Cloud team change was rejected/ }).first()
+    await said.waitFor()
+    // Each refusal has to be told anew.
+    await page.getByRole("button", { name: "Dismiss message" }).first().click()
+    await said.waitFor({ state: "detached" })
+  }
+  await run("refused after leaving", ["aldo", "shion"], async ({ page, server, ok }) => {
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("typed")
+    server.refuse = true
+    await page.locator("#seat-1").click()
+    await unsaved(page)
+    await page.getByLabel(/^Note for Shion/).pressSequentially("typed")
+    server.refuse = true
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.getByRole("dialog", { name: "Shion" }).waitFor()
+    await unsaved(page)
+    await page.waitForTimeout(400)
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForTimeout(400)
+    const notes = page.getByLabel(/^Strategy notes/)
+    await notes.pressSequentially("Zone first")
+    server.refuse = true
+    await page.locator("#seat-0").click()
+    await unsaved(page)
+    await page.keyboard.press("Escape")
+    await notes.waitFor()
+    ok(await notes.inputValue() === "Zone first" && server.edits.length === 0, "the strategy note was lost")
+  })
+
+  await run("lost note, then a suggestion", ["aldo"], async ({ page, server, ok }) => {
+    await page.locator("#seat-0").click()
+    await page.getByLabel(/^Note for Aldo/).pressSequentially("Opens the fight")
+    server.lose = true
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.getByRole("alert").filter({ hasText: /It was waiting for a save that is not confirmed/ }).waitFor()
+    await page.getByRole("dialog").getByRole("button", { name: "Retry exact save" }).click()
+    await page.getByRole("button", { name: "Healer", exact: true }).click()
+    await page.waitForTimeout(700)
+    const slot = server.teams[0].team.slots[0]
+    ok(slot.assignment.notes === "Opens the fight" && slot.intent === "Healer" && server.edits.length === 2, "left " + JSON.stringify(slot))
+    ok(await page.getByRole("dialog").getByRole("alert").count() === 0, "an old error stayed")
+  }, { width: 390, height: 844 })
 
   await run("lost creation", null, async ({ page, server, ok }) => {
     server.lose = true

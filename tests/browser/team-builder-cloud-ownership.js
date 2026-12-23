@@ -91,6 +91,14 @@ async (opener) => {
   const link = (name) => page.getByRole("link", { name, exact: true }).filter({ visible: true }).first();
   const seat = (ownership) => page.getByRole("button", { name: new RegExp("^Front 1: Aldo.*[.] " + ownership + "[.]$", "i") }).waitFor();
   const confirmed = () => page.getByText("Ownership source: Last confirmed Cloud collection.").waitFor();
+  // A phone keeps where ownership comes from in the menu, away from the formation.
+  const inMenu = async (text) => {
+    await button("My teams").click();
+    const menu = page.getByRole("dialog", { name: "My teams" });
+    await menu.getByText(text).waitFor();
+    await menu.getByRole("button", { name: "Close dialog" }).click();
+    await menu.waitFor({ state: "detached" });
+  };
   const teams = () => page.getByRole("heading", { level: 2, name: "Synthetic ownership" }).waitFor();
   const gate = () => ({ entered: deferred(), release: deferred() });
   try {
@@ -146,7 +154,7 @@ async (opener) => {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "dark" });
-    await confirmed();
+    await inMenu("Ownership source: Last confirmed Cloud collection.");
     check(await page.evaluate(() => document.documentElement.classList.contains("dark")), "Dark theme unavailable");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Mobile overflow");
     await page.screenshot({ path: ".playwright-cli/cloud-ownership-confirmed-mobile-dark.png" });
@@ -184,12 +192,12 @@ async (opener) => {
     current = "synthetic-b";
     await signal();
     await button("Load ownership").click();
-    await confirmed();
     await seat("Owned");
+    await inMenu("Ownership source: Last confirmed Cloud collection.");
     await page.getByRole("button", { name: "Account · Signed in" }).filter({ visible: true }).click();
     await button("Sign out").click();
-    await page.getByText("Ownership source: Guest collection on this device.").waitFor();
     await seat("Owned");
+    await inMenu("Ownership source: Guest collection on this device.");
 
     const stored = await page.evaluate(() => [
       localStorage.getItem("edenforge-collection"),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useClickMemory } from "./double-click";
+import { useClickMemory, useSettled } from "./double-click";
 import { EmptyTable } from "./empty-table";
 import {
   useCallback,
@@ -13,12 +13,23 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { Library, Link2, Plus } from "lucide-react";
+import {
+  ChevronDown,
+  Copy,
+  Library,
+  Link2,
+  Pencil,
+  Plus,
+  Share,
+  Trash2,
+} from "lucide-react";
+import { Dialog } from "../../components/dialog";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
 import { LoadingRegion } from "../../components/ui/skeleton";
 import { TeamFormationSkeleton } from "./loading";
 import { cn } from "../../lib/cn";
+import { useIsMedium } from "../../lib/hooks";
 import { useAccountSession } from "../account/account";
 import {
   clearShareReturn,
@@ -53,7 +64,7 @@ import {
   type TeamResult,
 } from "./runtime";
 
-type Dialog =
+type Asking =
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
   | { kind: "delete"; entry: GuestTeamEntry; libraryId: string };
 
@@ -70,44 +81,35 @@ function WorkspaceSkeleton({ cloud }: { cloud: boolean }) {
   );
 }
 
-function OwnershipStatus({
+/** Where ownership comes from when there is nothing to do about it. */
+function ownershipSource({
   source,
+  session,
+}: ReturnType<typeof useCollectionSource>) {
+  if (session.state === "guest")
+    return source.status === "available"
+      ? "Ownership source: Guest collection on this device."
+      : "Guest collection unavailable. Ownership is unknown.";
+  if (session.state === "signed-in" && !session.cloud)
+    return "Cloud collection unavailable. Ownership is unknown.";
+  if (session.state === "signed-in" && source.status === "available")
+    return "Ownership source: Last confirmed Cloud collection.";
+  if (session.state === "loading") return "Checking your account…";
+  if (session.state !== "signed-in" && session.state !== "expired")
+    return "Account unavailable. Ownership is unknown.";
+  return null;
+}
+
+/** What the player can do about ownership that is not loaded yet, or could not be. */
+function OwnershipNotice({
   session,
   cloud,
 }: ReturnType<typeof useCollectionSource>) {
-  if (session.state === "guest")
-    return (
-      <p className="text-[14px] text-text-2">
-        {source.status === "available"
-          ? "Ownership source: Guest collection on this device."
-          : "Guest collection unavailable. Ownership is unknown."}
-      </p>
-    );
   if (session.state === "expired")
     return (
       <InlineNotice tone="warning" title="Your session expired">
         Sign in again to use your Cloud ownership.
       </InlineNotice>
-    );
-  if (session.state !== "signed-in")
-    return (
-      <p role="status" className="text-sm text-text-2">
-        {session.state === "loading"
-          ? "Checking your account…"
-          : "Account unavailable. Ownership is unknown."}
-      </p>
-    );
-  if (!session.cloud)
-    return (
-      <p className="text-sm text-text-2">
-        Cloud collection unavailable. Ownership is unknown.
-      </p>
-    );
-  if (source.status === "available")
-    return (
-      <p role="status" className="text-sm text-text-2">
-        Ownership source: Last confirmed Cloud collection.
-      </p>
     );
   const waiting = cloud.fetchStatus !== "idle";
   return (
@@ -152,7 +154,10 @@ function Workspace({
   writable,
   cloud = false,
   storage,
-  controls,
+  tabs,
+  strip,
+  sync,
+  place = "On this device",
   readOnlyMessage,
   saveRecovery,
   saveIssue,
@@ -168,7 +173,14 @@ function Workspace({
   saveRecovery?: ReactNode;
   saveIssue?: string;
   storage?: Pick<GuestState, "issue" | "recovery"> & { canLock: boolean };
-  controls?: ReactNode;
+  /** Switches between Cloud teams and the ones on this device. */
+  tabs?: ReactNode;
+  /** Messages about where the teams are kept. A phone has no room for the ones that ask for nothing. */
+  strip?: (compact: boolean) => ReactNode;
+  /** What the calm strip offers, for the phone menu. */
+  sync?: ReactNode;
+  /** Where the teams are kept, in the phone header. */
+  place?: string;
 }) {
   const { status, library } = backend;
   const { canLock, issue, recovery } = storage ?? {
@@ -184,10 +196,12 @@ function Workspace({
     returning: { changed: boolean } | null;
   } | null>(null);
   const { session } = useAccountSession();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<Asking | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const medium = useIsMedium();
   /** A team that was just created and what its editor should open first. */
   const [start, setStart] = useState<{
     teamId: string;
@@ -318,6 +332,34 @@ function Workspace({
     setShare(null);
   }
 
+  // On a phone the team comes first: everything about the library and the team's own actions waits behind one button.
+  const compact =
+    !medium && view === "team" && Boolean(entry && library && teams.length);
+  // Turning the phone can take the menu away; it must not come back by itself.
+  if (menuOpen && !compact) setMenuOpen(false);
+  /** Leaves the menu for one of its actions. */
+  const leaveMenu = (action: () => unknown) => () => {
+    setMenuOpen(false);
+    void action();
+  };
+  /** The menu's button goes away with the team, so the library goes on from its title, as the links page does. */
+  const toLibrary = leaveMenu(() => {
+    setView("library");
+    window.setTimeout(
+      () => document.getElementById("library-title")?.focus(),
+      60,
+    );
+  });
+  // A sheet opens where its button was. The second tap of a double tap must not choose something in it, least of all
+  // "Delete team".
+  const settled = useSettled(
+    [menuOpen, dialog?.kind, Boolean(share), view].join("|"),
+  );
+  const ownershipLine = ownershipSource(ownership);
+  const storageText = cloud
+    ? "Teams are saved to this account and can open on other devices."
+    : "Teams are saved in this browser only. Signing in does not move or sync them, and planning a team never changes your collection.";
+
   const empty = status === "ready" && teams.length === 0;
   const storageProblem =
     !cloud && (status === "protected" || status === "unavailable");
@@ -330,60 +372,77 @@ function Workspace({
     );
 
   return (
-    <div className={pageWidth}>
-      <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-sans text-[14px] font-medium text-gold-ink">
-            {cloud ? "Team Builder · Cloud" : "Team Builder · on this device"}
-          </p>
-          <h1 className="font-serif text-h1 md:text-display">Teams</h1>
-          <details className="text-[14px] text-text-2">
-            <summary className="cursor-pointer">Storage and sync</summary>
-            <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
-              {cloud
-                ? "Teams are saved to this account and can open on other devices."
-                : "Teams are saved in this browser only. Signing in does not move or sync them, and planning a team never changes your collection."}
+    <div
+      className={pageWidth}
+      onMouseDownCapture={settled}
+      onClickCapture={settled}
+    >
+      {compact ? (
+        <h1 className="sr-only">Teams</h1>
+      ) : (
+        <div className="ef-team-head mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-sans text-[14px] font-medium text-gold-ink">
+              {cloud ? "Team Builder · Cloud" : "Team Builder · on this device"}
             </p>
-          </details>
-        </div>
-        {(teams.length > 0 || sharing) && (
-          <div className="flex flex-wrap gap-2">
-            {teams.length > 0 && (
-              <Button
-                aria-pressed={view === "library"}
-                onClick={() => setView(view === "library" ? "team" : "library")}
-                icon={<Library size={16} aria-hidden="true" />}
-              >
-                {view === "library" ? "Back to team" : "Library"}
-              </Button>
-            )}
-            {sharing && (
-              <Button
-                variant="tertiary"
-                onClick={() => setView("links")}
-                icon={<Link2 size={16} aria-hidden="true" />}
-              >
-                Published links
-              </Button>
-            )}
-            {teams.length > 0 && view === "team" && (
-              <Button
-                variant="primary"
-                disabled={!writable || teams.length >= maxGuestTeams}
-                loading={creating}
-                onClick={createTeam}
-                icon={<Plus size={16} aria-hidden="true" />}
-              >
-                New team
-              </Button>
-            )}
+            <h1 className="font-serif text-h1 md:text-display">Teams</h1>
+            <div className="flex flex-wrap items-baseline gap-x-5 text-[14px] text-text-2">
+              <details className="open:basis-full">
+                <summary className="cursor-pointer">Storage and sync</summary>
+                <p className="mt-1 max-w-[62ch] font-sans text-[14px] text-text-2 [@media(max-height:480px)]:hidden">
+                  {storageText}
+                </p>
+              </details>
+              <p role="status" className="empty:hidden">
+                {ownershipLine}
+              </p>
+            </div>
           </div>
-        )}
-      </div>
+          {(teams.length > 0 || sharing) && (
+            <div className="flex flex-wrap gap-2">
+              {teams.length > 0 && (
+                <Button
+                  aria-pressed={view === "library"}
+                  onClick={() =>
+                    setView(view === "library" ? "team" : "library")
+                  }
+                  icon={<Library size={16} aria-hidden="true" />}
+                >
+                  {view === "library" ? "Back to team" : "Library"}
+                </Button>
+              )}
+              {sharing && (
+                <Button
+                  variant="tertiary"
+                  onClick={() => setView("links")}
+                  icon={<Link2 size={16} aria-hidden="true" />}
+                >
+                  Published links
+                </Button>
+              )}
+              {teams.length > 0 && view === "team" && (
+                <Button
+                  variant="primary"
+                  disabled={!writable || teams.length >= maxGuestTeams}
+                  loading={creating}
+                  onClick={createTeam}
+                  icon={<Plus size={16} aria-hidden="true" />}
+                >
+                  New team
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-      <div className="mb-4 flex flex-col gap-3">
-        {controls}
-        <OwnershipStatus {...ownership} />
+      <div className="mb-4 flex flex-col gap-3 empty:hidden">
+        {!compact && tabs}
+        {strip?.(compact)}
+        {!ownershipLine &&
+          (!compact || ownership.session.state === "expired") && (
+            <OwnershipNotice {...ownership} />
+          )}
         {storageProblem && (
           <StorageProblem status={status} issue={issue} recovery={recovery} />
         )}
@@ -434,7 +493,14 @@ function Workspace({
         <>
           <nav
             aria-label="Teams"
-            className={cn("mb-4", view === "library" && "hidden")}
+            className={cn(
+              "mb-4",
+              // The only team, once it is open, is already named right below. Cloud opens none by itself.
+              (view === "library" ||
+                compact ||
+                (entry && teams.length === 1)) &&
+                "hidden",
+            )}
           >
             <ul className="m-0 flex list-none gap-2 overflow-x-auto p-0 pb-1">
               {teams.map((candidate) => {
@@ -501,6 +567,26 @@ function Workspace({
                 start?.teamId === entry.team.id ? start.selection : undefined
               }
               onStarted={started}
+              place={place}
+              menu={
+                compact && (
+                  <Button
+                    aria-haspopup="dialog"
+                    className="shrink-0 px-3"
+                    onClick={() => setMenuOpen(true)}
+                  >
+                    My teams
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </Button>
+                )
+              }
+              below={
+                compact &&
+                !ownershipLine &&
+                ownership.session.state !== "expired" && (
+                  <OwnershipNotice {...ownership} />
+                )
+              }
               onRename={(target) =>
                 setDialog({
                   kind: "rename",
@@ -539,6 +625,136 @@ function Workspace({
             closeShare();
           }}
         />
+      )}
+      {compact && menuOpen && entry && library && (
+        <Dialog
+          title="My teams"
+          placement="bottom"
+          onClose={() => setMenuOpen(false)}
+        >
+          <nav aria-label="Teams" className="flex flex-col gap-2">
+            <ul className="m-0 flex max-h-[34dvh] list-none flex-col gap-1.5 overflow-y-auto p-0">
+              {teams.map((candidate) => {
+                const current = candidate.team.id === entry.team.id;
+                return (
+                  <li key={candidate.team.id}>
+                    <button
+                      type="button"
+                      ref={current ? reveal : undefined}
+                      aria-current={current ? "true" : undefined}
+                      onClick={leaveMenu(async () => {
+                        await open(candidate);
+                        // The other team has a header of its own: go on from its name.
+                        window.setTimeout(
+                          () => document.getElementById("team-title")?.focus(),
+                          60,
+                        );
+                      })}
+                      className="min-h-11 w-full px-3 py-2 text-left font-sans text-[15px] text-text-2 [overflow-wrap:anywhere] aria-[current]:font-semibold"
+                    >
+                      {candidate.team.name}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              disabled={!writable || teams.length >= maxGuestTeams}
+              onClick={leaveMenu(createTeam)}
+              icon={<Plus size={16} aria-hidden="true" />}
+            >
+              New team
+            </Button>
+            <Button
+              onClick={toLibrary}
+              icon={<Library size={16} aria-hidden="true" />}
+            >
+              Library
+            </Button>
+            {sharing && (
+              <Button
+                variant="tertiary"
+                onClick={leaveMenu(() => setView("links"))}
+                icon={<Link2 size={16} aria-hidden="true" />}
+              >
+                Published links
+              </Button>
+            )}
+          </div>
+          <section
+            aria-labelledby="menu-team"
+            className="flex flex-col gap-2 border-t border-border pt-4"
+          >
+            <h3
+              id="menu-team"
+              className="font-sans text-[13.5px] font-semibold [overflow-wrap:anywhere]"
+            >
+              {entry.team.name}
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={!writable}
+                onClick={leaveMenu(() =>
+                  setDialog({ kind: "rename", entry, libraryId: library.id }),
+                )}
+                icon={<Pencil size={16} aria-hidden="true" />}
+                aria-label={`Rename ${entry.team.name}`}
+              >
+                Rename
+              </Button>
+              <Button
+                disabled={!writable}
+                onClick={leaveMenu(() => duplicate(entry))}
+                icon={<Copy size={16} aria-hidden="true" />}
+                aria-label={`Duplicate ${entry.team.name}`}
+              >
+                Duplicate
+              </Button>
+              {sharing && (
+                <Button
+                  disabled={!writable}
+                  onClick={leaveMenu(() =>
+                    setShare({ entry, returning: null }),
+                  )}
+                  icon={<Share size={16} aria-hidden="true" />}
+                  aria-label={`Share team: ${entry.team.name}`}
+                >
+                  Share team
+                </Button>
+              )}
+              <Button
+                variant="tertiary"
+                className="hover:bg-error-tint hover:text-error"
+                disabled={!writable}
+                onClick={leaveMenu(() =>
+                  setDialog({ kind: "delete", entry, libraryId: library.id }),
+                )}
+                icon={<Trash2 size={16} aria-hidden="true" />}
+                aria-label={`Delete ${entry.team.name}`}
+              >
+                Delete
+              </Button>
+            </div>
+          </section>
+          <section
+            aria-labelledby="menu-storage"
+            className="flex flex-col items-start gap-2 border-t border-border pt-4 font-sans text-[14px] text-text-2"
+          >
+            <h3
+              id="menu-storage"
+              className="text-[13.5px] font-semibold text-text"
+            >
+              Storage and sync
+            </h3>
+            {tabs}
+            {sync}
+            <p>{storageText}</p>
+            {ownershipLine && <p>{ownershipLine}</p>}
+          </section>
+        </Dialog>
       )}
       {dialog?.kind === "rename" && (
         <NameDialog
@@ -597,11 +813,13 @@ function Workspace({
 
 function GuestWorkspace({
   catalog,
-  controls,
+  tabs,
+  strip,
   sharing,
 }: {
   catalog: Catalog;
-  controls?: ReactNode;
+  tabs?: ReactNode;
+  strip?: () => ReactNode;
   sharing: boolean;
 }) {
   const state = useTeamStore((value) => value);
@@ -612,7 +830,8 @@ function GuestWorkspace({
       backend={state}
       storage={{ issue: state.issue, recovery: state.recovery, canLock }}
       writable={state.status === "ready" && canLock}
-      controls={controls}
+      tabs={tabs}
+      strip={strip}
       sharing={sharing}
     />
   );
@@ -630,9 +849,14 @@ function RecoveryActions({
 }) {
   const { work, online } = cloud;
   // Activated buttons unmount; keep keyboard focus nearby instead of dropping it to the page.
-  const keepFocus = (run: () => unknown) => () => {
-    focusAfter()?.focus({ preventScroll: true });
-    void run();
+  const keepFocus = (run: () => unknown) => async () => {
+    const focus = () => focusAfter()?.focus({ preventScroll: true });
+    focus();
+    await run();
+    // A retried creation opens its team, which replaces the title that was just focused.
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) focus();
+    }, 60);
   };
   return (
     <>
@@ -673,7 +897,11 @@ function CloudRecovery({
           focusAfter={() =>
             document.querySelector<HTMLElement>(
               'dialog[aria-label="Roster"][open] #roster-search',
-            ) ?? document.getElementById("team-title")
+            ) ??
+            document.querySelector<HTMLElement>(
+              'dialog[open] button[aria-label="Close dialog"]',
+            ) ??
+            document.getElementById("team-title")
           }
         />
       }
@@ -685,8 +913,11 @@ function CloudRecovery({
 
 function CloudStatus({
   cloud,
+  compact,
 }: {
   cloud: ReturnType<typeof useCloudWorkspace>;
+  /** On a phone only what needs the player is shown; the team's header has the rest, and this still announces it. */
+  compact: boolean;
 }) {
   const { work, online } = cloud;
   const anchorId = useId();
@@ -710,6 +941,9 @@ function CloudStatus({
           cloud.status === "unavailable"
         ? "warning"
         : undefined;
+  // An unconfirmed save has the same notice and the same buttons right below, beside the formation.
+  const quiet =
+    compact && (!tone || work?.phase === "saving" || work?.phase === "unknown");
   const actions = (
     <RecoveryActions
       cloud={cloud}
@@ -721,9 +955,13 @@ function CloudStatus({
       id={anchorId}
       data-cloud-status=""
       tabIndex={-1}
-      className="min-h-[51px] outline-none"
+      className={cn("outline-none", !compact && "min-h-[51px]")}
     >
-      {tone && notice ? (
+      {quiet ? (
+        <p role="status" className="sr-only">
+          {notice}
+        </p>
+      ) : tone && notice ? (
         <InlineNotice tone={tone} actions={actions}>
           {notice}
         </InlineNotice>
@@ -740,6 +978,12 @@ function CloudStatus({
     </div>
   );
 }
+
+/** In a long list the open team can start out of view. The sheet around it is shown in the next frame. */
+const reveal = (node: HTMLElement | null) => {
+  if (node)
+    requestAnimationFrame(() => node.scrollIntoView({ block: "nearest" }));
+};
 
 const pressed = (on: boolean) =>
   on ? "border-selected-border bg-selected font-semibold" : undefined;
@@ -804,13 +1048,11 @@ function SignedInWorkspace({
         <GuestWorkspace
           catalog={catalog}
           sharing={sharing}
-          controls={
-            <>
-              {tabs}
-              {cloud.work?.phase === "unknown" && (
-                <p role="status">{cloud.work.message}</p>
-              )}
-            </>
+          tabs={tabs}
+          strip={() =>
+            cloud.work?.phase === "unknown" && (
+              <p role="status">{cloud.work.message}</p>
+            )
           }
         />
       </GuestTeamsProvider>
@@ -833,12 +1075,28 @@ function SignedInWorkspace({
             : undefined
         }
         sharing={sharing}
-        controls={
-          <>
-            {tabs}
-            <CloudStatus cloud={cloud} />
-          </>
+        tabs={tabs}
+        sync={
+          cloud.online &&
+          cloud.work?.phase !== "saving" && (
+            <Button variant="tertiary" onClick={() => void cloud.refresh()}>
+              Refresh Cloud teams
+            </Button>
+          )
         }
+        place={
+          cloud.work?.phase === "saving"
+            ? "Saving to Cloud…"
+            : cloud.work?.phase === "unknown" ||
+                cloud.work?.phase === "unverified"
+              ? "Save not confirmed"
+              : !cloud.online
+                ? "Offline"
+                : cloud.work?.phase === "saved"
+                  ? "Saved in Cloud"
+                  : "In Cloud"
+        }
+        strip={(compact) => <CloudStatus cloud={cloud} compact={compact} />}
       />
       {copyOpen && (
         <CopyDeviceTeams
@@ -879,12 +1137,12 @@ function EnabledWorkspace({
         <GuestWorkspace
           catalog={catalog}
           sharing={sharing}
-          controls={
-            session.state === "expired" ? (
+          strip={() =>
+            session.state === "expired" && (
               <InlineNotice tone="warning">
                 Your session expired. Sign in again to reopen Cloud teams.
               </InlineNotice>
-            ) : undefined
+            )
           }
         />
       </GuestTeamsProvider>

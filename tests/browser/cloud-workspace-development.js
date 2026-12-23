@@ -279,13 +279,17 @@ async (opener) => {
       if (await close.isVisible()) await close.click();
     }
     await button("Refresh Cloud teams").click();
-    await page
+    // The list of teams goes away once the only one is open.
+    const raced = page.getByRole("heading", {
+      name: /Cloud race [AB]/,
+      level: 2,
+    });
+    const listed = page
       .locator("nav[aria-label=Teams]")
-      .getByRole("button", { name: /Cloud race [AB]/ })
-      .click();
-    const raceName = await page
-      .getByRole("heading", { name: /Cloud race [AB]/, level: 2 })
-      .innerText();
+      .getByRole("button", { name: /Cloud race [AB]/ });
+    await listed.or(raced).first().waitFor();
+    if (await listed.count()) await listed.click();
+    const raceName = await raced.innerText();
     step = "uncertain save and exact retry";
     let lostId;
     const lose = async (route) => {

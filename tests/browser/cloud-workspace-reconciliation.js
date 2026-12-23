@@ -27,10 +27,13 @@ async (opener) => {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const status = (message) =>
     page.getByRole("status").filter({ hasText: message }).first().waitFor();
+  // A team in the list, or the only one, which is open and named by its heading.
   const row = (name) =>
     page
       .locator("nav[aria-label=Teams]")
-      .getByRole("button", { name, exact: true });
+      .getByRole("button", { name, exact: true })
+      .or(page.getByRole("heading", { level: 2, name, exact: true }))
+      .first();
   const absent = async (name) => {
     if (await row(name).count()) throw Error("Unexpected team: " + name);
   };
