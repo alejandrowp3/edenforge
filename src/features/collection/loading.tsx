@@ -322,7 +322,7 @@ export function CollectionLoading({
 
       <ul data-view="grid" className="ef-gallery">
         {Array.from({ length: 24 }, (_, i) => (
-          <li key={i} data-tall={i > 15 ? "" : undefined}>
+          <li key={i}>
             <span className="ef-proof">
               <Bone kind="plate" />
               <span className="ef-ribbon">&nbsp;</span>

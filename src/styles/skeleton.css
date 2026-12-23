@@ -60,7 +60,6 @@
     );
     text-align: center;
   }
-  /* Hairline rings around the seal, like the ones behind a shared team, fading into the paper. */
   .ef-sealed[data-slim] {
     grid-auto-flow: column;
     place-content: center start;
@@ -69,6 +68,7 @@
     min-height: 64px;
     padding: 10px 18px;
   }
+  /* Hairline rings around the seal, like the ones behind a shared team, fading into the paper. */
   .ef-sealed > .ef-rings {
     position: relative;
   }
@@ -231,12 +231,22 @@
     font-size: 16px;
   }
 }
-/* Only the rows a first screen shows: two rows of the widest grid, three on a phone. */
+/* Only the rows a first screen shows: two rows of the widest grid, one more on a tall screen, three on a phone. */
 .ef-skeleton .ef-gallery > li:nth-child(n + 13) {
   display: none;
 }
 @media (width >= 100rem) {
   .ef-skeleton .ef-gallery > li:nth-child(-n + 16) {
+    display: flex;
+  }
+}
+@media (height >= 60rem) {
+  .ef-skeleton .ef-gallery > li:nth-child(-n + 18) {
+    display: flex;
+  }
+}
+@media (width >= 100rem) and (height >= 60rem) {
+  .ef-skeleton .ef-gallery > li:nth-child(-n + 24) {
     display: flex;
   }
 }

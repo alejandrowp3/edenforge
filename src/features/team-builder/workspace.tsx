@@ -328,7 +328,7 @@ function Workspace({
   const compact =
     !medium && view === "team" && Boolean(entry && library && teams.length);
   // The next placeholder takes the shape this page will open with, which is not always the one it has now: Cloud opens
-  // on its list, with no team chosen, and an account always starts on Cloud.
+  // on its list, with no team chosen (but for one just copied), and an account always starts on Cloud.
   const opensWith =
     status !== "ready" || (tabs && !cloud)
       ? null

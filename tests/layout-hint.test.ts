@@ -29,7 +29,7 @@ test("a new device gets the first-visit layouts, also when storage is blocked", 
   assert.deepEqual(first(null), fresh);
 });
 
-test("a device that already keeps a collection or teams never gets the first-visit layouts", () => {
+test("a device that already keeps a collection or teams starts from them when nothing is remembered", () => {
   assert.deepEqual(
     first({ "edenforge-collection": "{}", "edenforge-guest-teams": "{}" }),
     ["collection-started", "requests-guest", "teams-one"],
