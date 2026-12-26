@@ -4,17 +4,9 @@ import { test } from "node:test";
 import { portraitSource } from "../src/features/catalog/portrait.ts";
 import { catalogSchema } from "../src/features/catalog/schema.ts";
 
-const fallbacks = [
-  "asellus",
-  "darunis",
-  "erina",
-  "gustave",
-  "mazrika-as",
-  "polka",
-  "rasz",
-];
+const fallbacks = ["darunis", "erina"];
 
-test("published artwork maps 325 forms, records the owner decision and keeps the seven crest fallbacks", async () => {
+test("published artwork maps 330 forms, records the owner decision and keeps the two crest fallbacks", async () => {
   const catalog = catalogSchema.parse(
     JSON.parse(await readFile("public/data/characters.v1.json", "utf8")),
   );
@@ -25,7 +17,7 @@ test("published artwork maps 325 forms, records the owner decision and keeps the
       .sort(),
     fallbacks,
   );
-  assert.equal(catalog.forms.filter((form) => form.portrait).length, 325);
+  assert.equal(catalog.forms.filter((form) => form.portrait).length, 330);
   for (const { id, portrait } of catalog.forms) {
     if (!portrait) continue;
     assert.equal(portrait.assetKey, id);

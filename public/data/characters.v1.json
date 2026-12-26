@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "sha256-591f369ef42375f0",
+  "version": "sha256-fc756c3e57ba43db",
   "scope": "demo",
   "provenance": [
     "https://en.another-eden.jp/",
@@ -6934,7 +6934,14 @@
       "weapon": "ax",
       "armor": "necklace",
       "personalities": [],
-      "rarities": [5]
+      "rarities": [5],
+      "portrait": {
+        "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/mazrika-as/rank5",
+        "credit": "Another Tier; original rights holder unverified",
+        "revision": "ea279eb9f6e56c41",
+        "permission": "Owner-authorized publication 2026-12-26; third-party rights not verified",
+        "assetKey": "mazrika-as"
+      }
     },
     {
       "id": "suzune",
@@ -6966,7 +6973,14 @@
       "elements": ["shade"],
       "weapon": "sword",
       "armor": "bangle",
-      "personalities": []
+      "personalities": [],
+      "portrait": {
+        "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/asellus/rank5",
+        "credit": "Another Tier; original rights holder unverified",
+        "revision": "d57aa127c1a3870b",
+        "permission": "Owner-authorized publication 2026-12-26; third-party rights not verified",
+        "assetKey": "asellus"
+      }
     },
     {
       "id": "gustave",
@@ -6977,7 +6991,14 @@
       "elements": ["none"],
       "weapon": "sword",
       "armor": "bangle",
-      "personalities": []
+      "personalities": [],
+      "portrait": {
+        "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/gustave/rank5",
+        "credit": "Another Tier; original rights holder unverified",
+        "revision": "d8d583fdcb619be3",
+        "permission": "Owner-authorized publication 2026-12-26; third-party rights not verified",
+        "assetKey": "gustave"
+      }
     },
     {
       "id": "polka",
@@ -6988,7 +7009,14 @@
       "elements": ["fire"],
       "weapon": "sword",
       "armor": "bangle",
-      "personalities": []
+      "personalities": [],
+      "portrait": {
+        "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/polka/rank5",
+        "credit": "Another Tier; original rights holder unverified",
+        "revision": "0a60da3acef98932",
+        "permission": "Owner-authorized publication 2026-12-26; third-party rights not verified",
+        "assetKey": "polka"
+      }
     },
     {
       "id": "rasz",
@@ -7001,7 +7029,14 @@
       "armor": "ring",
       "lightShadow": "shadow",
       "personalities": [],
-      "stellar": true
+      "stellar": true,
+      "portrait": {
+        "source": "https://res.cloudinary.com/ryanditjia/image/upload/c_limit,h_960,w_960/f_png/v1/another-eden/characters/rasz/rank5",
+        "credit": "Another Tier; original rights holder unverified",
+        "revision": "7c8f3656df1709fd",
+        "permission": "Owner-authorized publication 2026-12-26; third-party rights not verified",
+        "assetKey": "rasz"
+      }
     }
   ]
 }
