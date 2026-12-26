@@ -15,8 +15,9 @@ import {
   versionCatalog,
 } from "./catalog-lib.ts";
 
+// Decision for newly published portraits. Earlier ones keep the decision recorded with them.
 export const publicationPermission =
-  "Owner-authorized publication 2026-12-08; third-party rights not verified";
+  "Owner-authorized publication 2026-12-26; third-party rights not verified";
 
 const [localFile, manifestFile] = process.argv.slice(2);
 assert.ok(
@@ -67,7 +68,7 @@ for (const form of publicCatalog.forms) {
     source: source.source,
     credit: source.credit,
     revision: row.revision,
-    permission: publicationPermission,
+    permission: form.portrait?.permission ?? publicationPermission,
     assetKey: form.id,
   });
   mapped++;
