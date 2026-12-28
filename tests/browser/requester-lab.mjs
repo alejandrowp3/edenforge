@@ -293,6 +293,60 @@ for (const [width, theme] of [
   await context.close();
 }
 
+// ------------------------------- a button that cannot go on says why, in sight
+// Both buttons are far below the first fields. Pressed there with something missing, or refused by the server, the
+// form must show the reason where the requester is looking.
+for (const [width, theme] of [
+  [390, "light"],
+  [1280, "dark"],
+]) {
+  const { context, page } = await session({ width, theme, scenario: "workspace" });
+  await page.getByRole("button", { name: "New request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "New request" }).waitFor();
+  const inSight = (locator) =>
+    locator.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.top >= 0 && box.bottom <= innerHeight && element.contains(hit);
+    });
+  const preview = dialog.getByRole("button", { name: /Preview what helpers will see/ });
+  for (const button of [
+    preview,
+    dialog.getByRole("button", { name: "Review before publishing" }),
+  ]) {
+    await preview.scrollIntoViewIfNeeded();
+    await button.click();
+    await page.waitForTimeout(200);
+    check(
+      await inSight(dialog.getByText(/^Name the challenge/)),
+      `missing fields ${width}: the reason is in sight`,
+    );
+    check(
+      await dialog
+        .getByLabel("Challenge")
+        .evaluate((element) => element === document.activeElement),
+      `missing fields ${width}: the field to fill in has the focus`,
+    );
+  }
+  await shot(page, `new-request-missing-${width}`);
+  await dialog.getByLabel("Challenge").fill("The Crimson Sentinel");
+  await dialog.getByLabel("What is going wrong?").fill("I lose when the adds come back.");
+  await page.evaluate(() => {
+    window.fetch = async () => new Response("{}", { status: 503 });
+  });
+  await preview.scrollIntoViewIfNeeded();
+  await preview.click();
+  const alert = dialog.getByRole("alert").first();
+  await alert.waitFor({ timeout: 5000 }).catch(() => {});
+  check(
+    (await alert.count()) === 1 && (await inSight(alert)),
+    `a failed preview ${width}: the reason is in sight`,
+  );
+  await shot(page, `new-request-failed-${width}`);
+  await context.close();
+}
+
 // ------------------------------------------------------ detail and lifecycle
 for (const [width, theme] of [
   [390, "light"],

@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { equipmentSchema } from "../src/features/catalog/equipment.ts";
+import {
+  equipmentSchema,
+  type Badge,
+} from "../src/features/catalog/equipment.ts";
+import { withOwnerBadges } from "./owner-badges.ts";
 
 // Usage: node scripts/equipment-release.ts [--date YYYY-MM-DD]
 // Merges the reviewed candidate files in research/equipment/ (written by equipment-import.ts) into the one file the
@@ -49,7 +53,7 @@ try {
     ores: ores.ores,
     weapons: weapons.weapons,
     armor: armor.armor,
-    badges: badges.badges,
+    badges: withOwnerBadges(badges.badges as Badge[]),
   };
   const digest = createHash("sha256")
     .update(JSON.stringify(body))

@@ -50,7 +50,12 @@ import {
   sidekickLabels,
   type PickOutcome,
 } from "./picks";
-import { formTitle, ownershipFor, purposes as presetPurposes } from "./present";
+import {
+  awakeningFor,
+  formTitle,
+  ownershipFor,
+  purposes as presetPurposes,
+} from "./present";
 import {
   RosterBack,
   RosterComplete,
@@ -1050,6 +1055,7 @@ export function TeamEditor({
             ?.ownership ?? "unknown"
         }
         ownershipOf={(form) => ownershipFor(source, form)}
+        awakeningOf={(form) => awakeningFor(source, form)}
         points={(() => {
           const current = forms.get(
             team.slots[selection.position].assignment?.formId ?? "",
@@ -1293,6 +1299,10 @@ export function TeamEditor({
     ownership:
       summary.assignments.find((a) => a.position === position)?.ownership ??
       ("unknown" as const),
+    awakening: awakeningFor(
+      source,
+      forms.get(team.slots[position].assignment?.formId ?? ""),
+    ),
     selected: selection?.kind === "seat" && selection.position === position,
     points: (() => {
       const current = forms.get(team.slots[position].assignment?.formId ?? "");
@@ -1682,6 +1692,8 @@ export function TeamEditor({
           title={consoleTitle}
           eyebrow={consoleEyebrow}
           placement={medium ? "sheet" : "bottom"}
+          // The Sidekicks have a search.
+          steady={selection?.kind === "sidekick"}
           onClose={() => closeConsole()}
         >
           <div

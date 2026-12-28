@@ -222,22 +222,33 @@ export type CatalogEdit =
   | {
       add: { domain: (typeof equipmentDomains)[number]; id: string };
       catalogVersion: string;
-      /** The entry of a list the new one takes the place of. */
+      /** The entry of a list the new one takes the place of, and its position. */
       instead?: EquipmentReference;
+      at?: number;
     }
-  | { typed: string; instead?: EquipmentReference }
-  | { remove: EquipmentReference };
+  | { typed: string; instead?: EquipmentReference; at?: number }
+  | { remove: EquipmentReference; at?: number };
 
-const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
+/** A character can carry the same Grasta several times, each with its own ore. Anything else is in a list once. */
+export const canRepeat = (field: BuildField) => field === "grastas";
+
+export const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
   a.kind === "catalog"
     ? b.kind === "catalog" && a.id === b.id
     : b.kind === "user-defined" && a.name === b.name;
 
+/** Where an entry is: at the position it was seen in or, when the list has changed since, the first one like it. */
+const positionOf = (list: Entry[], entry: EquipmentReference, at?: number) =>
+  at !== undefined && list[at] && sameEntry(list[at], entry)
+    ? at
+    : list.findIndex((other) => sameEntry(other, entry));
+
 /**
- * Add, replace or remove one entry in a field, wherever it comes from. A weapon or special Grasta is replaced, a list
- * gets the entry once (adding one that is already there changes nothing, so its ore stays). With `instead` the new
- * entry takes the slot of the old one in the same edit, and the old one's ore goes with it. Everything else stays as
- * it was. Throws an Error with a message for the player when the result cannot be saved.
+ * Add, replace or remove one entry in a field, wherever it comes from. A weapon or special Grasta is replaced. The
+ * Grasta list takes the same one again; any other list gets an entry once, and adding it again changes nothing. With
+ * `instead` the new entry takes the slot of the old one in the same edit, and the old one's ore goes with it. `at` says
+ * which one is meant when several are alike. Everything else stays as it was. Throws an Error with a message for the
+ * player when the result cannot be saved.
  */
 export function withCatalogEdit(
   build: Build | undefined,
@@ -260,10 +271,14 @@ export function withCatalogEdit(
       reference = { kind: "user-defined", name };
     }
     const { instead } = edit;
-    const there = kept.some((entry) => sameEntry(entry, reference));
-    if (isSingle(field)) list = there ? kept : [reference];
+    const there =
+      !canRepeat(field) && kept.some((entry) => sameEntry(entry, reference));
+    if (isSingle(field))
+      list = kept.some((entry) => sameEntry(entry, reference))
+        ? kept
+        : [reference];
     else if (instead) {
-      const at = kept.findIndex((entry) => sameEntry(entry, instead));
+      const at = positionOf(kept, instead, edit.at);
       if (at < 0)
         throw new Error(
           "The item you are changing is no longer in this build. Go back and choose its slot again.",
@@ -272,8 +287,8 @@ export function withCatalogEdit(
       else list = kept.toSpliced(at, 1, ...(there ? [] : [reference]));
     } else list = there ? kept : [...kept, reference];
   } else {
-    const { remove } = edit;
-    list = kept.filter((entry) => !sameEntry(entry, remove));
+    const at = positionOf(kept, edit.remove, edit.at);
+    list = at < 0 ? kept : kept.toSpliced(at, 1);
   }
   setField(next, field, list);
   return checked(next, field);
@@ -294,11 +309,8 @@ export function withGrastaOre(
   grasta?: EquipmentReference,
 ): Build {
   const grastas = [...(build?.grastas ?? [])];
-  let current = grastas[index];
-  if (grasta && !(current && sameEntry(current, grasta))) {
-    index = grastas.findIndex((entry) => sameEntry(entry, grasta));
-    current = grastas[index];
-  }
+  if (grasta) index = positionOf(grastas, grasta, index);
+  const current = grastas[index];
   if (!current)
     throw new Error(
       "The Grasta of this ore is no longer in this build. Go back and choose its slot again.",

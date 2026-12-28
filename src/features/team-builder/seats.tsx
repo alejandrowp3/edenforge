@@ -10,7 +10,11 @@ import { positionLabels, positionNumerals, sidekickLabels } from "./picks";
 import { elementOf, formTitle, ownershipText } from "./present";
 import { renditionSource } from "../catalog/portrait";
 import { visibleAlias } from "../catalog/display";
-import { ElementIcon } from "../../components/icons";
+import { ElementIcon, StarGlyph } from "../../components/icons";
+import {
+  awakeningRecordText,
+  type AwakeningRecord,
+} from "../collection/awakening";
 import type {
   Position,
   SidekickPosition,
@@ -43,12 +47,41 @@ export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
   );
 }
 
+/** The star of a character recorded as Stellar Awakened. It says nothing when there is no such record. */
+export function AwakeningMark({
+  awakening,
+  className,
+}: {
+  awakening: AwakeningRecord;
+  className?: string;
+}) {
+  if (awakening === "none") return null;
+  const listed = awakening === "verified";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 font-sans text-[12.5px] font-medium max-md:font-stretch-[94%]",
+        listed ? "text-sa-ink" : "text-unknown-ink",
+        className,
+      )}
+    >
+      <StarGlyph
+        size={13}
+        filled={listed}
+        className={listed ? "text-sa" : "text-unknown-ink"}
+      />
+      {awakeningRecordText[awakening].short}
+    </span>
+  );
+}
+
 type SeatProps = {
   position: Position;
   team: Team;
   form: Form | undefined;
   catalog: Catalog;
   ownership: TeamOwnership;
+  awakening: AwakeningRecord;
   selected: boolean;
   points?: number;
   onSelect: (position: Position) => void;
@@ -70,11 +103,11 @@ function visibleName(props: SeatProps) {
 }
 
 function seatDescription(props: SeatProps) {
-  const { position, team, form, ownership } = props;
+  const { position, team, form, ownership, awakening } = props;
   const { assignment, intent } = team.slots[position];
   const label = positionLabels[position];
   const base = assignment
-    ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.`
+    ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.${awakening === "none" ? "" : ` ${awakeningRecordText[awakening].label}.`}`
     : `${label}: empty. Add a traveller.`;
   return `${base}${intent ? ` Role: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
 }
@@ -155,6 +188,23 @@ export function FrontSeat(props: SeatProps) {
               <ElementIcon element={elementOf(form)} size={16} />
             </span>
           )}
+          {/* Four seats share a phone's width: the star alone, where the element is on a wider screen. */}
+          {form && props.awakening !== "none" && (
+            <span
+              aria-hidden="true"
+              className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-plate md:hidden"
+            >
+              <StarGlyph
+                size={14}
+                filled={props.awakening === "verified"}
+                className={
+                  props.awakening === "verified"
+                    ? "text-sa"
+                    : "text-unknown-ink"
+                }
+              />
+            </span>
+          )}
           {form && form.style !== "NS" && (
             <span className="absolute bottom-2 left-2 hidden md:block">
               <StyleBadge style={form.style} label={styleLabels[form.style]} />
@@ -180,6 +230,12 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.assignment && (
+            <AwakeningMark
+              awakening={props.awakening}
+              className="max-md:hidden"
+            />
+          )}
           {slot.assignment && (
             <SeatBuild
               build={slot.assignment.build}
@@ -257,7 +313,12 @@ export function ReserveSeat(props: SeatProps) {
               {visibleAlias(form)}
             </span>
           )}
-          {slot.assignment && <OwnershipMark ownership={ownership} />}
+          {slot.assignment && (
+            <span className="flex flex-wrap items-center gap-x-2.5">
+              <OwnershipMark ownership={ownership} />
+              <AwakeningMark awakening={props.awakening} />
+            </span>
+          )}
         </span>
       </button>
     </li>

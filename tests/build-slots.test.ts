@@ -77,11 +77,11 @@ test("typed names and catalog items keep their order when one comes or goes", ()
   assert.deepEqual(withCatalogEdit(build, "armor", { typed: "First" }), build);
 });
 
-test("a slot is locked only when the recorded points fall short; unknown points leave it open", () => {
+test("a slot opens only with the recorded points it needs; unknown points leave it locked", () => {
   assert.equal(slotLocked(0, undefined), false);
   assert.equal(slotLocked(0, 0), false);
-  assert.equal(slotLocked(120, undefined), false);
-  assert.equal(slotLocked(200, undefined), false);
+  assert.equal(slotLocked(120, undefined), true);
+  assert.equal(slotLocked(200, undefined), true);
   assert.equal(slotLocked(120, 0), true);
   assert.equal(slotLocked(120, 119), true);
   assert.equal(slotLocked(120, 120), false);
@@ -173,6 +173,22 @@ test("the whole name of an item puts that item first, whatever else contains it"
   for (const sections of lists)
     for (const { name } of sections.flatMap((section) => section.entries))
       assert.equal(searchSections(sections, name)[0]?.entries[0]?.name, name);
+});
+
+test("a search for one stat puts the item that gives just that first, then the ones that say it in one piece", () => {
+  const found = (query: string) =>
+    searchSections(byKind(describe(catalog, "badges"), badgeKinds), query);
+  for (const query of ["pwr + 30", "PWR +30", "pwr+30"]) {
+    const [stats] = found(query);
+    assert.equal(stats?.entries[0]?.id, "pwr-pwr-plus-30", query);
+  }
+  assert.equal(found("spd +35")[0]?.entries[0]?.detail, "SPD +35");
+  const details = found("pwr + 30").flatMap((section) =>
+    section.entries.map((e) => e.detail),
+  );
+  // "PWR +25 … HP +300" has the words, scattered: after every "PWR +30" of its section.
+  const scattered = details.findIndex((detail) => detail.startsWith("PWR +25"));
+  assert.ok(scattered > details.indexOf("PWR +30, SPD +30"));
 });
 
 test("a search needs no accents, capitals or typographic apostrophes", () => {

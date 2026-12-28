@@ -51,6 +51,7 @@ import {
 } from "./model";
 import { firstEmptySeat, positionLabels, positionNumerals } from "./picks";
 import {
+  awakeningFor,
   elementOf,
   formLabel,
   isAlter,
@@ -64,7 +65,8 @@ import {
   searchTerms,
   type Group,
 } from "./roster-search";
-import { OwnershipMark } from "./seats";
+import { awakeningRecordText } from "../collection/awakening";
+import { AwakeningMark, OwnershipMark } from "./seats";
 
 const pageSize = 36;
 const alignments = ["light", "shadow"] as const;
@@ -344,6 +346,7 @@ export function RosterContent({
   /** What a form's button says and does, as a tile or as a row of the list. */
   function choice(form: Form) {
     const ownership = ownershipFor(source, form);
+    const awakening = awakeningFor(source, form);
     const exact = party.byForm.get(form.id);
     const other =
       exact === undefined ? party.byIdentity.get(form.identityId) : undefined;
@@ -355,6 +358,7 @@ export function RosterContent({
           : null;
     return {
       ownership,
+      awakening,
       exact,
       other,
       note,
@@ -362,14 +366,14 @@ export function RosterContent({
         type: "button" as const,
         "data-form-id": form.id,
         "aria-disabled": saving || undefined,
-        "aria-label": `Place ${formLabel(form)} in ${positionLabels[position]}. ${ownershipText[ownership].label}.${note ? ` ${note}.` : ""}`,
+        "aria-label": `Place ${formLabel(form)} in ${positionLabels[position]}. ${ownershipText[ownership].label}.${awakening === "none" ? "" : ` ${awakeningRecordText[awakening].label}.`}${note ? ` ${note}.` : ""}`,
       },
     };
   }
 
   /** One form, one press: portrait, element, style, name and weapon, three to a row. */
   function tile(form: Form) {
-    const { ownership, exact, other, button } = choice(form);
+    const { ownership, awakening, exact, other, button } = choice(form);
     return (
       <li key={form.id} className="min-w-0 [content-visibility:auto]">
         <button
@@ -427,6 +431,7 @@ export function RosterContent({
             {scope === "all" && source.status === "available" && (
               <OwnershipMark ownership={ownership} />
             )}
+            <AwakeningMark awakening={awakening} />
             {(exact ?? other) !== undefined && (
               <span className="font-medium text-owned-ink">
                 {exact !== undefined
@@ -449,7 +454,7 @@ export function RosterContent({
   }
 
   function lane(form: Form) {
-    const { ownership, exact, note, button } = choice(form);
+    const { ownership, awakening, exact, note, button } = choice(form);
     return (
       <button
         key={form.id}
@@ -472,6 +477,7 @@ export function RosterContent({
           ))}
         </span>
         <OwnershipMark ownership={ownership} />
+        <AwakeningMark awakening={awakening} />
         {form === first && (
           <span
             aria-hidden="true"

@@ -819,7 +819,6 @@ function EditSheet({
             Retry the same attempt, or reload the current state.
           </InlineNotice>
         )}
-        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         <Field
           label="Challenge"
           value={title}
@@ -846,7 +845,7 @@ function EditSheet({
           snapshot separately when your collection changes.
         </p>
       </SheetBody>
-      <SheetFooter>
+      <SheetFooter failure={failure}>
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -1228,7 +1227,6 @@ function RefreshSheet({
             state.
           </InlineNotice>
         )}
-        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         {reviewed ? (
           <>
             <InlineNotice tone="info" live={false}>
@@ -1283,7 +1281,7 @@ function RefreshSheet({
           </>
         )}
       </SheetBody>
-      <SheetFooter>
+      <SheetFooter failure={failure}>
         {reviewed ? (
           <>
             <Button onClick={() => setReviewed(null)} disabled={busy}>

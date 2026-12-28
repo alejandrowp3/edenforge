@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -31,6 +30,7 @@ import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import { equipmentQuery } from "../catalog/equipment-query";
 import {
   buildEntries,
+  sameEntry,
   type Build,
   type CatalogEdit,
   type OreEdit,
@@ -195,10 +195,14 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     setMessage(explainResult(result));
   }
 
-  async function removeEntry(group: Group, entry: EquipmentReference) {
+  async function removeEntry(
+    group: Group,
+    entry: EquipmentReference,
+    at: number,
+  ) {
     const result = await props.onBuildCatalog(
       group.field,
-      { remove: entry },
+      { remove: entry, at },
       props.begin(),
     );
     report(result);
@@ -256,8 +260,8 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
     build,
     writable,
     lookup,
-    onPick: (group: Group, replacing?: EquipmentReference) =>
-      open({ group, replacing }),
+    onPick: (group: Group, replacing?: EquipmentReference, at?: number) =>
+      open({ group, replacing, at }),
     onPickOre: (index: number) => {
       const grasta = build?.grastas?.[index];
       if (grasta)
@@ -267,8 +271,8 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
           ore: grasta.ore,
         });
     },
-    onRemove: (group: Group, entry: EquipmentReference) =>
-      void removeEntry(group, entry).then(() => focusGroup(group.field)),
+    onRemove: (group: Group, entry: EquipmentReference, at: number) =>
+      void removeEntry(group, entry, at).then(() => focusGroup(group.field)),
   };
 
   if (picking)
@@ -330,8 +334,8 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
         carry an ore; the special Grasta cannot.{" "}
         {props.points === undefined ? (
           <>
-            Every slot is open because the {pointsLabel} are not known here.
-            They come from {collection}.
+            The second badge and the fourth Grasta stay locked until the{" "}
+            {pointsLabel} are known. Record them in {collection}.
           </>
         ) : (
           slotLocked(200, props.points) && (
@@ -446,6 +450,7 @@ export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
         <Dialog
           title={`Equipment for ${name}`}
           wide
+          steady
           onClose={() => setOpen(false)}
         >
           <EquipmentPanel {...props} />
@@ -506,11 +511,10 @@ function SlotGroup({
   build: Build | undefined;
   writable: boolean;
   lookup: Map<string, Entry>;
-  onPick: (group: Group, replacing?: EquipmentReference) => void;
+  onPick: (group: Group, replacing?: EquipmentReference, at?: number) => void;
   onPickOre: (index: number) => void;
-  onRemove: (group: Group, entry: EquipmentReference) => void;
+  onRemove: (group: Group, entry: EquipmentReference, at: number) => void;
 }) {
-  const noteId = useId();
   const entries = buildEntries(build, group.field);
   const empty = Math.max(group.slots - entries.length, 0);
   return (
@@ -541,9 +545,18 @@ function SlotGroup({
             entry.kind === "user-defined"
               ? entry.name
               : (info?.name ?? entry.id);
+          // Saved before the points were checked, or copied from a team. It can be removed, not changed.
+          const need = group.unlocks?.[index] ?? 0;
+          const locked = slotLocked(need, points);
+          // Several alike are told apart by their slot.
+          const which = entries.some(
+            (other, at) => at !== index && sameEntry(other, entry),
+          )
+            ? `, slot ${index + 1}`
+            : "";
           return (
             <li
-              key={entry.kind === "catalog" ? entry.id : `t:${entry.name}`}
+              key={`${index}:${entry.kind === "catalog" ? entry.id : entry.name}`}
               className={cn(
                 "relative",
                 // A Grasta and its ore read as one card: the ore row is the foot of the Grasta, and it grows so
@@ -554,9 +567,9 @@ function SlotGroup({
             >
               <button
                 type="button"
-                disabled={!writable}
-                onClick={() => onPick(group, entry)}
-                aria-label={`${group.label} ${index + 1}: ${title}. Change`}
+                disabled={!writable || locked}
+                onClick={() => onPick(group, entry, index)}
+                aria-label={`${group.label} ${index + 1}: ${title}. ${locked ? `Locked, needs ${need} ${pointsLabel}` : "Change"}`}
                 className={cn(
                   "flex min-h-[76px] w-full items-center gap-3 bg-surface py-2 pl-3 pr-12 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-60",
                   group.field === "grastas"
@@ -596,13 +609,19 @@ function SlotGroup({
                       ).map((part) => <Chip key={part}>{part}</Chip>)
                     )}
                   </span>
+                  {locked && (
+                    <span className="mt-1 flex items-center gap-1.5 font-sans text-[13px] text-text">
+                      <Lock size={13} aria-hidden="true" className="shrink-0" />
+                      Needs {need} {pointsLabel}
+                    </span>
+                  )}
                 </span>
               </button>
               <button
                 type="button"
                 disabled={!writable}
-                aria-label={`Remove ${title} from ${group.label}`}
-                onClick={() => onRemove(group, entry)}
+                aria-label={`Remove ${title} from ${group.label}${which}`}
+                onClick={() => onRemove(group, entry, index)}
                 className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-md text-text-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
               >
                 <X size={16} aria-hidden="true" />
@@ -610,10 +629,10 @@ function SlotGroup({
               {group.field === "grastas" && (
                 <OreRow
                   index={index}
-                  title={title}
+                  title={`${title}${which}`}
                   ore={build?.grastas?.[index]?.ore}
                   lookup={lookup}
-                  writable={writable}
+                  writable={writable && !locked}
                   onPick={onPickOre}
                 />
               )}
@@ -622,18 +641,7 @@ function SlotGroup({
         })}
         {Array.from({ length: empty }, (_, index) => {
           const need = group.unlocks?.[entries.length + index] ?? 0;
-          const locked = slotLocked(need, points);
-          // Unknown points leave the slot open and say what the game asks for.
-          const note = need > 0 && points === undefined && (
-            <span
-              id={`${noteId}-${index}`}
-              className="font-sans text-[12.5px] text-text-2"
-            >
-              In the game it needs {need} {pointsLabel}
-            </span>
-          );
-          const described = note ? `${noteId}-${index}` : undefined;
-          return locked ? (
+          return slotLocked(need, points) ? (
             <li
               key={`locked-${index}`}
               className={
@@ -646,7 +654,9 @@ function SlotGroup({
                   Reach {need} {pointsLabel}
                 </span>
                 <span className="font-sans text-[12.5px]">
-                  {points} recorded · {need - points!} more needed
+                  {points === undefined
+                    ? "Points not known yet"
+                    : `${points} recorded · ${need - points} more needed`}
                 </span>
               </div>
             </li>
@@ -660,11 +670,9 @@ function SlotGroup({
                 disabled={!writable}
                 onClick={() => onPick(group)}
                 aria-label={`Add ${group.noun}, slot ${entries.length + index + 1}`}
-                aria-describedby={described}
                 className="flex min-h-[76px] w-full flex-col items-center justify-center gap-1 px-3 hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
               >
                 <Plus size={22} aria-hidden="true" />
-                {note}
               </button>
               <span
                 aria-hidden="true"
@@ -680,14 +688,12 @@ function SlotGroup({
                 disabled={!writable}
                 onClick={() => onPick(group)}
                 aria-label={`Add ${group.noun}, slot ${entries.length + index + 1}`}
-                aria-describedby={described}
                 className={cn(
                   "flex min-h-[76px] w-full flex-col items-center justify-center gap-1 rounded-md px-3 border border-dashed border-border-control text-text-2",
                   "hover:border-gold-ink hover:bg-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
                 )}
               >
                 <Plus size={22} aria-hidden="true" />
-                {note}
               </button>
             </li>
           );

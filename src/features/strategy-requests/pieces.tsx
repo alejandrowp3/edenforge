@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Copy, MessageSquareText, Share2 } from "lucide-react";
 import { Button } from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import { statusLabel, type RequestStatus } from "./format";
 
@@ -352,9 +353,21 @@ export function SheetBody({
     </div>
   );
 }
-export function SheetFooter({ children }: { children: React.ReactNode }) {
+export function SheetFooter({
+  failure,
+  children,
+}: {
+  /** Why the last press did not go through. It stays in sight here, wherever the sheet is scrolled to. */
+  failure?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-none flex-wrap justify-end gap-2 border-t border-border bg-raised px-[18px] py-3 pb-[calc(0.75rem+var(--ef-safe-bottom))]">
+      {failure && (
+        <div className="w-full">
+          <InlineNotice tone="error">{failure}</InlineNotice>
+        </div>
+      )}
       {children}
     </div>
   );

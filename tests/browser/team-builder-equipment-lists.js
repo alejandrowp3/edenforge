@@ -57,11 +57,11 @@ async (opener) => {
   }
 
   const flows = []
-  flows.push(() => run("fill grastas", desktop, {}, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus, settle }) => {
-    // No points are recorded: both late slots are open and say what the game asks for.
-    await slot("Add badge, slot 2").getByText("In the game it needs 120 Light points").waitFor()
-    await slot("Add Grasta, slot 4").getByText("In the game it needs 200 Light points").waitFor()
-    ok(await board.getByText(/^Reach /).count() === 0, "a slot is locked without recorded points")
+  flows.push(() => run("fill grastas", desktop, { points: 200 }, async ({ page, ok, press, board, shot, saved, title, slot, rows, focus, settle }) => {
+    // 200 points open both late slots.
+    await slot("Add badge, slot 2").waitFor()
+    await slot("Add Grasta, slot 4").waitFor()
+    ok(await board.getByText(/^Reach /).count() === 0, "a slot is locked with 200 points")
     await press(slot("Add Grasta, slot 1"))
     await title("Choose Grasta for slot 1 of 4")
     await rows("Grastas").first().waitFor()
@@ -81,12 +81,9 @@ async (opener) => {
     await page.keyboard.press("Enter")
     await title("Choose Grasta for slot 3 of 4")
     ok(await board.getByRole("searchbox").inputValue() === "", "the search stayed")
-    // An item the build already has is not taken twice, nor kept as a typed name.
+    // A Grasta the build already has is offered again.
     await page.keyboard.type("banquet of invincibility")
-    await board.getByText("Banquet of Invincibility is already in slot 2.").waitFor()
-    await page.keyboard.press("Enter")
-    await settle()
-    ok((await saved()).grastas.length === 2, "Enter saved " + JSON.stringify((await saved()).grastas))
+    await rows("Grastas").first().getByText("Banquet of Invincibility", { exact: true }).waitFor()
     await page.keyboard.press("Escape")
     // A category without the item gives way to the one that has it.
     await press(board.getByRole("button", { name: "Attack", exact: true }))
@@ -113,7 +110,6 @@ async (opener) => {
     }
     await press(rows("Grastas").nth(8))
     await title("Choose Grasta for slot 4 of 4")
-    await board.getByText(/^In the game this slot needs 200 Light points\. The points of Mariel are not known here/).waitFor()
     await page.keyboard.type("zzz")
     await board.getByText("Nothing in the catalog matches.").waitFor()
     // Escape goes back one step at a time and never closes the dialog from the list.
@@ -192,13 +188,66 @@ async (opener) => {
     // Badges are listed by what they do, and both slots fill in a row.
     await press(slot("Add badge, slot 1"))
     await title("Choose badge for slot 1 of 2")
+    // The badge that gives just what was searched goes first.
+    await board.getByRole("searchbox").fill("pwr + 30")
+    await rows("Badges").first().getByText("PWR +30", { exact: true }).waitFor()
     await press(rows("Badges").first())
     await title("Choose badge for slot 2 of 2")
+    // A badge the build already has is not taken twice, nor kept as a typed name.
+    await board.getByRole("searchbox").fill("pwr")
+    await board.getByText("PWR is already in slot 1.").or(rows("Badges").first()).first().waitFor()
+    ok(await rows("Badges").getByText("PWR +30", { exact: true }).count() === 0, "the badge is offered twice")
+    await board.getByRole("searchbox").fill("")
     await settle()
-    ok(await board.getByText(/^In the game this slot needs/).count() === 0, "warned about recorded points")
     await press(rows("Badges").first())
     await board.getByRole("button", { name: /^Badges 2: / }).waitFor()
     ok(new Set((await saved()).badges.map((b) => b.id)).size === 2, "badges " + JSON.stringify((await saved()).badges))
+  }))
+
+  flows.push(() => run("same grasta and unknown points", desktop, { build: { badges: [{ kind: "user-defined", name: "First" }, { kind: "user-defined", name: "Old second" }] } }, async ({ page, ok, press, board, saved, title, slot, rows, shot, settle }) => {
+    // Points that are not recorded open neither late slot. What was saved there can only be removed.
+    await board.getByText("Reach 200 Light points").waitFor()
+    await board.getByText("Points not known yet").waitFor()
+    ok(await slot("Add Grasta, slot 4").count() === 0, "the fourth Grasta is open")
+    ok(await board.getByRole("button", { name: "Badges 2: Old second. Locked, needs 120 Light points" }).isDisabled(), "the second badge can be changed")
+    await shot("board")
+    await press(board.getByRole("button", { name: "Remove Old second from Badges" }))
+    await board.getByText("Reach 120 Light points").waitFor()
+    ok((await saved()).badges.length === 1, "badges left " + JSON.stringify((await saved()).badges))
+    // The window keeps its size whatever the search leaves.
+    await press(slot("Add Grasta, slot 1"))
+    await rows("Grastas").first().waitFor()
+    const size = async (text) => {
+      await board.getByRole("searchbox").fill(text)
+      await settle()
+      return page.evaluate(() => {
+        const sheet = document.querySelector(".ef-sheet").getBoundingClientRect()
+        const search = document.querySelector(".ef-sheet input[type=search]").getBoundingClientRect()
+        return [sheet.top, sheet.height, search.top, search.width].map(Math.round).join()
+      })
+    }
+    const sizes = [await size(""), await size("power of pain"), await size("zzz")]
+    ok(new Set(sizes).size === 1, "the window moved " + sizes.join(" / "))
+    // The same Grasta three times, and the list ends at the locked slot.
+    await board.getByRole("searchbox").fill("power of pain")
+    await press(rows("Grastas").first())
+    await title("Choose Grasta for slot 2 of 4")
+    await shot("again")
+    await press(board.getByRole("button", { name: "Add the same one to slot 2" }))
+    await title("Choose Grasta for slot 3 of 4")
+    await press(board.getByRole("button", { name: "Add the same one to slot 3" }))
+    await board.getByText("Reach 200 Light points").waitFor()
+    const ids = (await saved()).grastas.map((g) => g.id)
+    ok(ids.length === 3 && new Set(ids).size === 1, "saved " + ids)
+    // An ore and a removal go to the one that was pressed.
+    await press(board.getByRole("button", { name: "Ore for Power of Pain, slot 2: No ore. Change" }))
+    await press(rows("Ores").first())
+    await board.getByRole("button", { name: "Ore for Power of Pain, slot 2: Dormant Ore. Change" }).waitFor()
+    ok((await saved()).grastas.map((g) => !!g.ore).join() === "false,true,false", "ores " + JSON.stringify((await saved()).grastas))
+    await shot("three")
+    await press(board.getByRole("button", { name: "Remove Power of Pain from Grastas, slot 2" }))
+    await settle()
+    ok((await saved()).grastas.map((g) => !!g.ore).join() === "false,false", "after removing " + JSON.stringify((await saved()).grastas))
   }))
 
   flows.push(() => run("replace and ore", desktop, { build: { grastas: three } }, async ({ page, ok, press, board, saved, title, slot, rows, focus, settle }) => {

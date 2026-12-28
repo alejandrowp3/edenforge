@@ -190,9 +190,20 @@ export function NewRequestDialog({
     setStage("form");
   };
 
+  /** The fields are above the buttons, often out of sight: go to the first one that needs something. */
+  const intro = useRef<HTMLParagraphElement>(null);
+  const showFirstError = () =>
+    window.requestAnimationFrame(() => {
+      const field = intro.current?.parentElement?.querySelector<HTMLElement>(
+        '[aria-invalid="true"]',
+      );
+      field?.scrollIntoView({ block: "center" });
+      field?.focus({ preventScroll: true });
+    });
+
   const runPreview = async (next: Stage) => {
     setTried(true);
-    if (!valid) return;
+    if (!valid) return showFirstError();
     const problem = teams.problem(team);
     setFailure(problem);
     if (problem) return;
@@ -364,14 +375,16 @@ export function NewRequestDialog({
       closeDisabled={busy}
       onClose={onClose}
     >
-      <p className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2">
+      <p
+        ref={intro}
+        className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2"
+      >
         {subtitle}
       </p>
 
       {stage === "form" && (
         <>
           <SheetBody className="gap-4">
-            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Field
               label="Challenge"
               value={title}
@@ -568,7 +581,7 @@ export function NewRequestDialog({
               and their authors.
             </InlineNotice>
           </SheetBody>
-          <SheetFooter>
+          <SheetFooter failure={failure}>
             <Button onClick={onClose} disabled={busy}>
               Cancel
             </Button>
@@ -613,7 +626,6 @@ export function NewRequestDialog({
                 second request — or reload the current state to start again.
               </InlineNotice>
             )}
-            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Card>
               <FieldLabel>Challenge</FieldLabel>
               <p className="font-serif text-[15px] font-semibold text-text [overflow-wrap:anywhere]">
@@ -643,7 +655,7 @@ export function NewRequestDialog({
               version={reviewed.snapshotVersion}
             />
           </SheetBody>
-          <SheetFooter>
+          <SheetFooter failure={failure}>
             <Button onClick={backToForm} disabled={busy}>
               Back to the request
             </Button>

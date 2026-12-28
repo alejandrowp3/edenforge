@@ -8,6 +8,7 @@ import {
   isStatLine,
   parameters,
 } from "../scripts/equipment-import-badges.ts";
+import { ownerBadges, withOwnerBadges } from "../scripts/owner-badges.ts";
 import { badgeEffects } from "../scripts/badge-effects.ts";
 import { equipmentSchema } from "../src/features/catalog/equipment.ts";
 
@@ -105,4 +106,11 @@ test("the published catalog: every badge has a category, only unknown values lac
   );
   for (const badge of catalog.badges)
     assert.ok((badge.effect ?? "").length <= 140, badge.id);
+  // What the owner reported is published as it is written, and a second pass adds nothing.
+  for (const { badge } of ownerBadges)
+    assert.deepEqual(
+      catalog.badges.find((entry) => entry.id === badge.id),
+      badge,
+    );
+  assert.deepEqual(withOwnerBadges(catalog.badges), catalog.badges);
 });

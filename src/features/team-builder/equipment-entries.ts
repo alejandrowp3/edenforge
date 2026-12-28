@@ -123,11 +123,11 @@ export function strongestFirst(entries: Entry[]): Entry[] {
 }
 
 /**
- * A slot that needs Light or Shadow points is locked only when the recorded points fall short. Points that are not
- * recorded are unknown, not zero, so the slot stays open.
+ * A slot that needs Light or Shadow points opens only when the recorded points reach them, as in the game. Points that
+ * are not recorded do not show that the character reaches them, so the slot stays locked.
  */
 export function slotLocked(need: number, points: number | undefined): boolean {
-  return points !== undefined && points < need;
+  return need > 0 && (points === undefined || points < need);
 }
 
 const specialCategories = ["vc", "special"];
@@ -188,22 +188,30 @@ export function byKind(entries: Entry[], kinds: readonly Kind[]): Section[] {
     .filter((section) => section.entries.length > 0);
 }
 
+/** Without spaces, so "pwr + 30" finds "PWR +30". */
+const compact = (text: string) => fold(text).replace(/\s+/g, "");
+
 /**
  * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. An item with
- * exactly that name leads its section, then the ones with every word in the name. The section with the best match leads
- * the list, so the first entry is what Enter should take.
+ * exactly that name leads its section, then the ones that do exactly that and no more, the ones with every word in the
+ * name, and the ones that say it in one piece ("PWR +30") rather than in scattered words ("PWR +20", "+30%"). The
+ * section with the best match leads the list, so the first entry is what Enter should take.
  */
 export function searchSections(sections: Section[], query: string): Section[] {
   const terms = searchTerms(query);
   if (!terms.length) return sections;
   const whole = terms.join(" ");
-  const ranks = 3;
+  const phrase = compact(query);
+  const ranks = 5;
   const rankOf = (entry: Entry, { label }: Section) => {
     const name = fold(entry.name);
     if (name === whole) return 0;
-    if (terms.every((term) => name.includes(term))) return 1;
+    const detail = compact(entry.detail);
+    if (detail === phrase) return 1;
+    if (terms.every((term) => name.includes(term))) return 2;
+    if (detail.includes(phrase)) return 3;
     const all = `${name} ${fold(`${entry.detail} ${label}`)}`;
-    return terms.every((term) => all.includes(term)) ? 2 : ranks;
+    return terms.every((term) => all.includes(term)) ? 4 : ranks;
   };
   const found = sections.flatMap((section) => {
     const ranked: Entry[][] = Array.from({ length: ranks }, () => []);
