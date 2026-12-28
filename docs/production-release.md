@@ -82,7 +82,7 @@ If resolver 429s or 503s climb, tighten or temporarily block the route in the fi
 
 ## 5. Rollback
 
-Redeploy the previous guest-only production build (v0.2.0). The additive migrations and cloud data stay in place. If data must go back, restore the newest backup and ledger into a fresh branch.
+Redeploy the previous guest-only production build (v0.2.0). The additive migrations and cloud data stay in place. If data must go back, restore the newest backup and ledger into a fresh branch. Take and restore backups with recovery tools at least as new as the data: see the strict snapshot fields in `strategy-requests-api.md`.
 
 ## Production release record: v0.3.5 (2026-12-04)
 

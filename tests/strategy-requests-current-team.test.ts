@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { QueryClient } from "@tanstack/react-query";
 import {
   addressToOpen,
   inAppBrowser,
@@ -29,6 +30,11 @@ import {
   projectStrategySnapshot,
   withRequestedTeam,
 } from "../src/features/strategy-requests/snapshot.ts";
+import {
+  clearStrategyAccount,
+  strategyNewRequestKey,
+} from "../src/features/strategy-requests/keys.ts";
+import { buildItems, buildSchema } from "../src/features/team-builder/build.ts";
 import type { PublicTeam } from "../src/features/team-sharing/projection.ts";
 import {
   requestReview,
@@ -178,6 +184,16 @@ test("a helper starts from the requester's team and their characters are never o
     affectedSelections(draft, indexSnapshot(asked("any"), 1)),
     [],
   );
+  // Sidekicks the helper chose first are kept.
+  const mine = {
+    main: { kind: "user-defined" as const, name: "Mine" },
+    sub: null,
+  };
+  assert.deepEqual(
+    draftReducer({ ...emptyDraft(1), sidekicks: mine }, { type: "start", team })
+      .sidekicks,
+    mine,
+  );
   // The requester's words are not sent back as if the helper had written them.
   const built = buildEnvelope({ ...draft, alias: "Helper" });
   assert.ok(built.ok);
@@ -192,6 +208,57 @@ test("the shared characters can be narrowed by element, alone or with a search",
   const same = filterTiles(tiles, "", tile.element);
   assert.ok(same.length && same.every((t) => t.element === tile.element));
   assert.deepEqual(filterTiles(tiles, tile.name, "no-such-element"), []);
+});
+
+test("everything a build publishes is listed for the owner and the helpers", () => {
+  const typed = (name: string) => ({ kind: "user-defined" as const, name });
+  const build = buildSchema.parse({
+    weapon: typed("weapon"),
+    armor: [typed("armor one"), typed("armor two")],
+    badges: [typed("badge one"), typed("badge two")],
+    grastas: [{ ...typed("grasta"), ore: typed("its ore") }, typed("bare")],
+    special: typed("special"),
+    ores: [typed("older ore")],
+    notes: "Shown on its own",
+  });
+  assert.deepEqual(
+    buildItems(build).map(({ field, entry, ore }) =>
+      [field, entry, ore].map((part) =>
+        typeof part === "object" && part.kind === "user-defined"
+          ? part.name
+          : part,
+      ),
+    ),
+    [
+      ["weapon", "weapon", undefined],
+      ["armor", "armor one", undefined],
+      ["armor", "armor two", undefined],
+      ["badges", "badge one", undefined],
+      ["badges", "badge two", undefined],
+      ["grastas", "grasta", "its ore"],
+      ["grastas", "bare", undefined],
+      ["special", "special", undefined],
+      ["ores", "older ore", undefined],
+    ],
+  );
+  // A field added to a build later has to be listed too.
+  assert.deepEqual(
+    Object.keys(buildSchema.shape).sort(),
+    [
+      ...new Set(buildItems(build).map(({ field }) => field)),
+      "catalogVersion",
+      "notes",
+    ].sort(),
+  );
+});
+
+test("what one account typed in the form is gone when another takes its place", () => {
+  const client = new QueryClient();
+  client.setQueryData(strategyNewRequestKey("a"), { title: "Private" });
+  assert.equal(client.getQueryData(strategyNewRequestKey("b")), undefined);
+  clearStrategyAccount(client, "a");
+  assert.equal(client.getQueryData(strategyNewRequestKey("a")), undefined);
+  client.clear();
 });
 
 test("browsers built into other apps are recognised and ordinary ones are not", () => {
@@ -212,7 +279,7 @@ test("browsers built into other apps are recognised and ordinary ones are not", 
     assert.equal(inAppBrowser(agent!), app, agent!);
   assert.equal(
     addressToOpen(
-      "https://edenforge.vercel.app/r?utm_source=facebook&fbclid=click#r=token",
+      "https://edenforge.vercel.app/r?utm_source=facebook&fbclid=click&auth=error#r=token",
     ),
     "https://edenforge.vercel.app/r?utm_source=facebook#r=token",
   );

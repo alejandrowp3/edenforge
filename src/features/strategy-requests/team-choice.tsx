@@ -10,8 +10,11 @@ import {
   type GuestTeamEntry,
 } from "../team-builder/library";
 import { projectPublicTeam, type PublicTeam } from "../team-sharing/projection";
+import { Button } from "../../components/ui/button";
+import { InlineNotice } from "../../components/ui/feedback";
 import { ChoiceGroup } from "./inputs";
 import type { RequestedCharacters } from "./schema";
+import { hasInvalidText } from "./text";
 
 /** "" is no team, "keep" is the one already published, anything else is a saved team. */
 export type TeamPick = string;
@@ -45,20 +48,39 @@ export function useMyTeams(account: string, cloudTeams: boolean) {
       team: entry.team,
     })),
   }));
-  const loading = cloudTeams && cloud.isPending;
+  // Read while rendering: the query re-renders this hook only for what it saw used, and `problem` runs on a click.
+  const { isFetching } = cloud;
+  const failed = cloudTeams && cloud.isError && !cloud.data;
+  /** A Cloud team was picked and the list that holds it is not here, so it can be neither shown nor dropped. */
+  const unresolved = (pick: TeamPick) =>
+    cloudTeams && !cloud.data && pick.startsWith("cloud:");
   const find = (pick: TeamPick) =>
     groups
       .flatMap((group) => group.options)
       .find((option) => option.value === pick)?.team;
   return {
     groups: groups.filter((group) => group.options.length > 0),
-    loading,
-    failed: cloud.isError,
+    loading: cloudTeams && cloud.isPending,
+    failed,
+    retry: () => void cloud.refetch(),
+    unresolved,
     /** The pick as it can be shown: a team deleted since it was picked is no pick at all. */
     current: (pick: TeamPick) =>
-      pick === "keep" || loading || find(pick) ? pick : "",
-    /** A Cloud team was picked and the list that holds it has not arrived. */
-    waiting: (pick: TeamPick) => loading && pick.startsWith("cloud:"),
+      pick === "keep" || unresolved(pick) || find(pick) ? pick : "",
+    /** Why this pick cannot be reviewed yet, said to the owner. A preview must never drop or date a team in silence. */
+    problem(pick: TeamPick): string | undefined {
+      if (pick.startsWith("cloud:") && cloudTeams) {
+        // An edit made a moment ago is still on its way while the list refreshes.
+        if (isFetching)
+          return "Your teams are still loading. Try again in a moment.";
+        if (failed)
+          return "Your Cloud teams couldn’t be loaded. Try again, or choose another team.";
+      }
+      const team = find(pick);
+      return team && hasInvalidText(projectPublicTeam(team))
+        ? `“${team.name}” has a character in its names or notes that can’t be published. Type that text again in the Team Builder, or choose another team.`
+        : undefined;
+    },
     /** What the server is asked to publish: undefined keeps the published team, null shares none. */
     read(pick: TeamPick): PublicTeam | null | undefined {
       if (pick === "keep") return undefined;
@@ -81,7 +103,9 @@ export function TeamChoice({
   published?: string;
 }) {
   const id = useId();
-  const none = teams.groups.length === 0 && published === undefined;
+  const unresolved = teams.unresolved(value);
+  const none =
+    teams.groups.length === 0 && published === undefined && !unresolved;
   return (
     <div className="flex flex-col gap-1.5">
       <label
@@ -105,6 +129,7 @@ export function TeamChoice({
         {published !== undefined && (
           <option value="keep">Keep “{published}” as published</option>
         )}
+        {unresolved && <option value={value}>The Cloud team you chose</option>}
         {teams.groups.map((group) => (
           <optgroup key={group.source} label={group.label}>
             {group.options.map((option) => (
@@ -116,11 +141,9 @@ export function TeamChoice({
         ))}
       </select>
       <p id={`${id}-hint`} className="font-sans text-[13px] text-text-3">
-        {none && !teams.loading ? (
+        {none && !teams.loading && !teams.failed ? (
           <>
-            {teams.failed
-              ? "Your Cloud teams couldn’t be loaded. Close this and try again, or "
-              : "No saved teams with characters yet. You can "}
+            No saved teams with characters yet. You can{" "}
             <Link
               href="/teams"
               className="font-medium text-gold-ink underline underline-offset-2"
@@ -133,6 +156,14 @@ export function TeamChoice({
           "Helpers see its characters, equipment and notes, and can start from it."
         )}
       </p>
+      {teams.failed && (
+        <InlineNotice
+          tone="warning"
+          actions={<Button onClick={teams.retry}>Try again</Button>}
+        >
+          Your Cloud teams couldn’t be loaded, so they aren’t in this list.
+        </InlineNotice>
+      )}
     </div>
   );
 }

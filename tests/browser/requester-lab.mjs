@@ -1887,7 +1887,7 @@ for (const [width, theme] of [
   check(true, "catalog recovery: a retry that succeeds replaces the warning");
   await dialog.getByText("Showing all 327 shared forms · 6 not in the current catalog").waitFor();
   check(
-    (await items.count()) === 327 && (await list.getByText(/not in the current catalog/i).count()) === 6,
+    (await items.count()) === 327 && (await list.getByText(/not in this catalog version/i).count()) === 6,
     "catalog recovery: the same 327 rows, now named, with exactly the 6 missing forms marked",
   );
   await shot(page, "inspector-recovered-390-light");

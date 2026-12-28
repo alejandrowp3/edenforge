@@ -195,7 +195,7 @@ export function SnapshotRoster({
         </select>
       )}
       <p className="font-sans text-[13px] text-text-2">
-        {index.characters && index.ids.length > 0 && (
+        {index.characters && scope === "shared" && index.ids.length > 0 && (
           <b className="font-semibold text-text">
             {charactersLine[index.characters]}{" "}
           </b>

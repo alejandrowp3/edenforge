@@ -55,9 +55,14 @@ tampered, cross-account, cross-request or superseded preview is refused.
 The snapshot can also carry `team`, the team the requester uses now in the same
 public form as a shared team, and `characters`: `owned` (only what they share) or
 `any`. Both are optional and covered by the same review. On a refresh, leaving
-either out keeps what is published, and `team: null` removes the team. Older
-code reads snapshots strictly, so rolling back past this change makes a request
-that carries either field unavailable until the newer code returns.
+either out keeps what is published, and `team: null` removes the team.
+
+Every request created or refreshed from this form carries `characters`, and older
+code reads snapshots strictly. After a rollback past this change those requests
+are unavailable to visitors and to their owners until the newer code returns, and
+a tab that still runs the newer code cannot preview. The recovery tools are just
+as strict: run `pnpm db:backup` and `pnpm db:restore` from this change or later,
+because an older checkout refuses the whole database once one such request exists.
 
 ### Commands
 

@@ -1125,12 +1125,10 @@ function RefreshSheet({
   const [failure, setFailure] = useState<string>();
 
   const build = async () => {
-    if (teams.waiting(team)) {
-      setFailure("Your teams are still loading. Try again in a moment.");
-      return;
-    }
+    const problem = teams.problem(team);
+    setFailure(problem);
+    if (problem) return;
     setBusy(true);
-    setFailure(undefined);
     try {
       const collection =
         source === "guest-published"

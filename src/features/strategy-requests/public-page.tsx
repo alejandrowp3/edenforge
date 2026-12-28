@@ -844,13 +844,12 @@ function OpenView({
         </Section>
         {request.snapshot.team && (
           <Section id="team" title="The team they use now">
-            {catalog ? (
-              <CurrentTeam team={request.snapshot.team} catalog={catalog} />
-            ) : catalogFailed ? (
-              // The collection below explains the failure and offers the retry.
-              <p className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
-                {request.snapshot.team.name}
-              </p>
+            {catalog || catalogFailed ? (
+              // After a failure the collection below explains it and offers the retry.
+              <CurrentTeam
+                team={request.snapshot.team}
+                catalog={catalog ?? null}
+              />
             ) : (
               <SealedRegion message="Loading their team…" />
             )}

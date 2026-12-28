@@ -330,6 +330,25 @@ export function grastaOre(
 }
 
 /** Every entry of one field in order, catalog references and typed names together. */
+/** One thing a build names, with the ore a Grasta carries. */
+export type BuildItem = {
+  field: BuildField;
+  entry: EquipmentReference;
+  ore?: OreReference;
+};
+
+/** Everything a build names, in reading order. What an owner publishes is shown from here, so no field may be left out. */
+export const buildItems = (build: Build | undefined): BuildItem[] =>
+  (
+    ["weapon", "armor", "badges", "grastas", "special", "ores"] as const
+  ).flatMap((field) =>
+    (entriesOf(build, field) as Entry[]).map(({ ore, ...entry }) => ({
+      field,
+      entry,
+      ...(ore ? { ore } : {}),
+    })),
+  );
+
 export function buildEntries(
   build: Build | undefined,
   field: BuildField,

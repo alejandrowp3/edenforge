@@ -12,9 +12,10 @@ const apps = [
 export const inAppBrowser = (userAgent: string) =>
   apps.find(([, pattern]) => pattern.test(userAgent))?.[0] ?? null;
 
-/** This page's address to open elsewhere, without the click label Facebook adds. */
+/** This page's address to open elsewhere, without the click label Facebook adds or the result of a sign-in that failed here. */
 export function addressToOpen(href: string) {
   const url = new URL(href);
   url.searchParams.delete("fbclid");
+  url.searchParams.delete("auth");
   return url.href;
 }

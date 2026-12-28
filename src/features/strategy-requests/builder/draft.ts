@@ -291,7 +291,11 @@ function reduce(draft: Draft, action: DraftAction): Draft {
       return {
         ...draft,
         slots: action.team.slots.map((slot) => slot.assignment?.formId ?? null),
-        sidekicks: action.team.sidekicks,
+        // Sidekicks the helper already chose are theirs, not something to overwrite.
+        sidekicks:
+          draft.sidekicks.main || draft.sidekicks.sub
+            ? draft.sidekicks
+            : action.team.sidekicks,
         selected: 0,
       };
     case "sidekick":

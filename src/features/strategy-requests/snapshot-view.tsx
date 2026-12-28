@@ -211,19 +211,25 @@ export function SnapshotInspector({
           <strong className="font-serif text-[15px] font-semibold text-text">
             The team you use now
           </strong>
-          {catalog ? (
-            <CurrentTeam team={snapshot.team} catalog={catalog} />
-          ) : (
-            <p className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
-              {snapshot.team.name}
+          {byIdentifier && (
+            <p className="font-sans text-[14px] text-text-2">
+              Character names can’t be shown right now, so each one is listed by
+              its identifier.
             </p>
           )}
+          <CurrentTeam team={snapshot.team} catalog={catalog} />
         </section>
       )}
       {snapshot.characters && (
         <p className="font-sans text-[14px] text-text">
-          <strong className="font-semibold">Visitors read:</strong>{" "}
-          {charactersLine[snapshot.characters]}
+          {total > 0 ? (
+            <>
+              <strong className="font-semibold">Visitors read:</strong>{" "}
+              {charactersLine[snapshot.characters]}
+            </>
+          ) : (
+            "You don’t share any characters, so helpers can use any of them."
+          )}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

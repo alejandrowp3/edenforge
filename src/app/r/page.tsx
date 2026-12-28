@@ -9,7 +9,7 @@ import { authConfig } from "../../server/auth";
 // What a pasted link shows. It names no one and nothing about the request, because the server never knows which it is.
 const cardTitle = "A player is asking for help with their Another Eden team";
 const description =
-  "See the team they use now and the characters they own, then propose a team. Looking is free and needs no account.";
+  "See what they shared, then propose a team. Looking is free and needs no account.";
 
 export const metadata: Metadata = {
   title: "Request · EdenForge",

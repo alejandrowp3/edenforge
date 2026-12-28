@@ -12,8 +12,8 @@ const corner =
   "absolute flex h-[18px] items-center rounded-sm bg-plate px-1 font-sans text-[12px] font-semibold leading-none text-text";
 
 /**
- * One character of a mosaic. It shows only what was recorded and disclosed: a missing badge says nothing, and the
- * control or list item around it carries the full sentence for assistive technology.
+ * One character of a mosaic. It shows only what was recorded and disclosed: a missing badge says nothing (the
+ * key puts that in words), and the control or list item around it carries the full sentence for assistive technology.
  */
 export function MosaicFace({
   name,
@@ -95,6 +95,9 @@ export function MosaicKey({
           </span>
           Stellar Awakened
         </span>
+      )}
+      {disclosure.stellar && (
+        <span>No star: not awakened, or not recorded</span>
       )}
       {disclosure.points && (
         <span>Number on the right: Light or Shadow points</span>

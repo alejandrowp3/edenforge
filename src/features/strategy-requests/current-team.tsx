@@ -16,11 +16,19 @@ export const charactersLine: Record<RequestedCharacters, string> = {
   any: "They also welcome characters that aren’t on this list.",
 };
 
-function Seat({ slot, catalog }: { slot: SlotView; catalog: Catalog }) {
+function Seat({
+  slot,
+  formId,
+  catalog,
+}: {
+  slot: SlotView;
+  formId?: string;
+  catalog: Catalog | null;
+}) {
   return (
     <li className="flex min-w-0 gap-2.5 rounded-lg border border-border bg-surface p-2">
       <span className="w-14 shrink-0">
-        {slot.form ? (
+        {slot.form && catalog ? (
           <PortraitArt
             name={slot.form.name}
             element={elementOf(slot.form)}
@@ -36,7 +44,7 @@ function Seat({ slot, catalog }: { slot: SlotView; catalog: Catalog }) {
             aria-hidden="true"
             className="grid aspect-[4/5] place-items-center rounded-md border border-dashed border-border-control font-serif text-text-3"
           >
-            ?
+            {slot.historical && "?"}
           </span>
         )}
       </span>
@@ -46,11 +54,14 @@ function Seat({ slot, catalog }: { slot: SlotView; catalog: Catalog }) {
           {slot.intent && ` · ${slot.intent}`}
         </span>
         <b className="font-serif text-[15.5px] font-semibold leading-tight">
-          {slot.name}
+          {/* Without a catalog nothing can be called missing from it: the identifier is all there is to read. */}
+          {catalog ? slot.name : (formId ?? slot.name)}
         </b>
-        <span className="font-sans text-[12.5px] leading-tight text-text-3">
-          {slot.form ? (slot.alias ?? slot.styleLabel) : slot.historicalLine}
-        </span>
+        {catalog && (
+          <span className="font-sans text-[12.5px] leading-tight text-text-3">
+            {slot.form ? (slot.alias ?? slot.styleLabel) : slot.historicalLine}
+          </span>
+        )}
         <SeatBuild
           variant="public"
           plain
@@ -70,24 +81,28 @@ function Seat({ slot, catalog }: { slot: SlotView; catalog: Catalog }) {
   );
 }
 
-/** The team the requester uses now, with what each character carries. Plain text only, like a shared team. */
+/**
+ * The team the requester uses now, with everything they publish about it: the owner reviews it here before confirming,
+ * so nothing in the team may be left out, with or without a catalog. Plain text only, like a shared team.
+ */
 export function CurrentTeam({
   team,
   catalog,
 }: {
   team: PublicTeam;
-  catalog: Catalog;
+  /** Null while it loads or after it failed. */
+  catalog: Catalog | null;
 }) {
   const view = useMemo(
     () =>
       buildTeamView(
         team,
-        new Map(catalog.forms.map((form) => [form.id, form])),
+        new Map(catalog?.forms.map((form) => [form.id, form])),
       ),
     [team, catalog],
   );
   const seats = [...view.front, ...view.reserve].filter(
-    (slot) => slot.form || slot.historical,
+    (slot) => slot.form || slot.historical || slot.intent,
   );
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -104,7 +119,12 @@ export function CurrentTeam({
           className="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))]"
         >
           {seats.map((slot) => (
-            <Seat key={slot.position} slot={slot} catalog={catalog} />
+            <Seat
+              key={slot.position}
+              slot={slot}
+              formId={team.slots[slot.position].assignment?.formId}
+              catalog={catalog}
+            />
           ))}
         </ul>
       )}
@@ -112,10 +132,12 @@ export function CurrentTeam({
         <p className="font-sans text-[13.5px] text-text-2 [overflow-wrap:anywhere]">
           Sidekicks:{" "}
           {view.sidekicks
-            .map(
-              (sidekick) =>
-                `${sidekick.name} (${sidekick.position === "main" ? "Main" : "Sub"})`,
-            )
+            .map(({ name, position }) => {
+              const reference = team.sidekicks[position];
+              const style =
+                reference?.kind === "user-defined" && reference.style;
+              return `${name}${style ? `, ${style}` : ""} (${position === "main" ? "Main" : "Sub"})`;
+            })
             .join(", ")}
         </p>
       )}

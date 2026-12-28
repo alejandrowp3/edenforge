@@ -1091,7 +1091,7 @@ export function ContributionBuilder({
               <b className="font-semibold text-text">
                 Improve the team they use now.
               </b>{" "}
-              It fills the six positions, and you change only what you would
+              It places their characters, and you change only what you would
               change.
             </p>
             <Button
@@ -1145,7 +1145,7 @@ export function ContributionBuilder({
                   ))}
                 </ul>
               )}
-              {index.characters && (
+              {index.characters && index.ids.length > 0 && (
                 <p className="m-0">{charactersLine[index.characters]}</p>
               )}
               {index.team && catalog && (
