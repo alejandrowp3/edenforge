@@ -300,7 +300,6 @@
 :root:not([data-ef-layout~="teams-cloud"])
   .ef-skeleton
   [data-when="teams-cloud"],
-:root[data-ef-layout~="teams-cloud"] .ef-skeleton [data-when="teams-device"],
 :root:not([data-ef-layout~="teams-sharing"])
   .ef-skeleton
   [data-when="teams-sharing"],

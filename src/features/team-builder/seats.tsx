@@ -39,7 +39,8 @@ export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
           ownership === "owned" && "border-owned bg-owned",
           ownership === "unowned" && "border-missing-border",
           ownership === "not-recorded" && "border-dashed border-missing-border",
-          ownership === "unknown" && "border-dotted border-missing-border",
+          (ownership === "unknown" || ownership === "loading") &&
+            "border-dotted border-missing-border",
         )}
       />
       {ownershipText[ownership].short}
@@ -110,6 +111,24 @@ function seatDescription(props: SeatProps) {
     ? `${label}: ${seatName(props)}${form ? `, ${styleLabels[form.style]}` : ""}. ${ownershipText[ownership].label}.${awakening === "none" ? "" : ` ${awakeningRecordText[awakening].label}.`}`
     : `${label}: empty. Add a traveller.`;
   return `${base}${intent ? ` Role: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
+}
+
+/** The star keeps its place while the collection is read, so nothing grows when it arrives. */
+function SeatAwakening({
+  form,
+  ownership,
+  awakening,
+  className,
+}: Pick<SeatProps, "form" | "ownership" | "awakening"> & {
+  className?: string;
+}) {
+  const waiting = ownership === "loading";
+  return (
+    <AwakeningMark
+      awakening={waiting && form?.stellar ? "verified" : awakening}
+      className={cn(waiting && "invisible", className)}
+    />
+  );
 }
 
 /** Frontline seat: a crest tile with the numeral, style, name, ownership and, once it is set, the position's role. */
@@ -231,7 +250,9 @@ export function FrontSeat(props: SeatProps) {
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
           {slot.assignment && (
-            <AwakeningMark
+            <SeatAwakening
+              form={form}
+              ownership={ownership}
               awakening={props.awakening}
               className="max-md:hidden"
             />
@@ -240,6 +261,7 @@ export function FrontSeat(props: SeatProps) {
             <SeatBuild
               build={slot.assignment.build}
               points={props.points}
+              waiting={ownership === "loading"}
               lightShadow={form?.lightShadow}
               weaponType={form?.weapon}
               armorType={form?.armor}
@@ -316,7 +338,11 @@ export function ReserveSeat(props: SeatProps) {
           {slot.assignment && (
             <span className="flex flex-wrap items-center gap-x-2.5">
               <OwnershipMark ownership={ownership} />
-              <AwakeningMark awakening={props.awakening} />
+              <SeatAwakening
+                form={form}
+                ownership={ownership}
+                awakening={props.awakening}
+              />
             </span>
           )}
         </span>

@@ -4,7 +4,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useEffectEvent,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -106,39 +105,34 @@ export function useCollectionSource() {
   const account =
     session.state === "signed-in" && session.cloud ? session.account.id : null;
   const cloud = useConfirmedCloudOwnership(account);
-  const source = useMemo<CollectionAvailability>(
-    () =>
-      account !== null && cloud.collection && !cloud.failed
-        ? { status: "available", collection: cloud.collection }
-        : guest,
-    [account, cloud.collection, cloud.failed, guest],
-  );
+  const source = useMemo<CollectionAvailability>(() => {
+    if (account === null) return guest;
+    if (cloud.collection && !cloud.failed)
+      return { status: "available", collection: cloud.collection };
+    return {
+      status: "unavailable",
+      loading: !cloud.failed && cloud.fetchStatus !== "paused",
+    };
+  }, [account, cloud.collection, cloud.failed, cloud.fetchStatus, guest]);
   return { source, session, cloud };
 }
 
-/**
- * Reads the Cloud collection once when something needs the recorded points, as pressing "Load ownership" does. The
- * state says why the points are not there: `read` when the collection is known and simply has none.
- */
+/** Why recorded points are not there: `read` when the collection is known and simply has none. */
 export function useRecordedPoints(): {
   state: "read" | "loading" | "paused" | "failed";
   retry?: () => void;
 } {
   const { source, session, cloud } = useCollectionSource();
-  const unread =
-    session.state === "signed-in" &&
-    session.cloud &&
-    source.status !== "available";
-  const ask = unread && !cloud.failed && cloud.fetchStatus === "idle";
-  const load = useEffectEvent(() => cloud.load());
-  useEffect(() => {
-    if (ask) load();
-  }, [ask]);
-  if (!unread) return { state: "read" };
+  if (
+    session.state !== "signed-in" ||
+    !session.cloud ||
+    source.status === "available"
+  )
+    return { state: "read" };
   if (cloud.failed)
     // With an older copy at hand the Collection is the one that checks it again.
     return cloud.collection
       ? { state: "failed" }
-      : { state: "failed", retry: cloud.load };
+      : { state: "failed", retry: cloud.retry };
   return { state: cloud.fetchStatus === "paused" ? "paused" : "loading" };
 }

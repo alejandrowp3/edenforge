@@ -18,14 +18,18 @@ export const ownershipText: Record<
     short: "Not recorded",
   },
   unknown: { label: "Ownership unknown", short: "Unknown" },
+  loading: { label: "Loading ownership", short: "Loading…" },
 };
 
-/** Same four states as the composition summary, for any catalog form. */
+/** Same states as the composition summary, for any catalog form. */
 export function ownershipFor(
   source: CollectionAvailability,
   form: Form | undefined,
 ): TeamOwnership {
-  if (source.status !== "available" || !form) return "unknown";
+  if (source.status !== "available" || !form)
+    return form && source.status === "unavailable" && source.loading
+      ? "loading"
+      : "unknown";
   const progress = progressFor(source.collection, form.id);
   return progress ? (progress.owned ? "owned" : "unowned") : "not-recorded";
 }

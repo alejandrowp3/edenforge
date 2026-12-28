@@ -307,7 +307,7 @@ function TeamTabs() {
   );
 }
 
-/** What an account has above its teams: where they are kept, its actions and the notice about Cloud ownership. */
+/** What an account has above its teams: where they are kept and its actions. */
 function CloudControls() {
   return (
     <div
@@ -325,17 +325,6 @@ function CloudControls() {
       </div>
       <div className="ef-waiting min-h-[51px]">
         <Button variant="tertiary">Refresh Cloud teams</Button>
-      </div>
-      <div className="flex flex-wrap items-start gap-3 rounded-md border border-border bg-surface px-4 py-3.5">
-        <Bone className="mt-px size-5 shrink-0 rounded-full" />
-        <div className="flex min-w-[min(100%,15rem)] flex-1 flex-col gap-[3px]">
-          <Bone kind="line" className="w-[min(235px,90%)] text-[15px]" />
-          <div className="text-[14px]">
-            <Bone kind="line" className="w-[min(450px,100%)]" />
-            <Bone kind="line" className="w-1/2 sm:hidden" />
-          </div>
-        </div>
-        <Button className="ef-waiting">Load ownership</Button>
       </div>
     </div>
   );
@@ -482,8 +471,8 @@ export function TeamsLoading({ message }: { message: string }) {
       <div className="min-w-0">
         <Bone kind="line" className="w-48 text-[14px]" />
         <Bone kind="line" className="w-[min(420px,90%)] text-[14px]" />
-        {/* On this device the page also says whose ownership it uses, on a line of its own on a phone. */}
-        <div data-when="teams-device" className="md:hidden">
+        {/* The page also says whose ownership it uses, on a line of its own on a phone. */}
+        <div className="md:hidden">
           <Bone kind="line" className="w-[72%] text-[13px]" />
         </div>
       </div>

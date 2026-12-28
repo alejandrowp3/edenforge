@@ -52,9 +52,10 @@ export function PartyStrip({
   const light = total("light");
   const shadow = total("shadow");
   return (
-    <div className="@container">
+    <div className="@container relative">
+      {/* Beside the names of the lines, so the cards stay where they are when the points arrive. */}
       {(light > 0 || shadow > 0) && (
-        <p className="mb-1.5 flex justify-end gap-3 font-sans text-[13px] font-semibold tabular-nums text-text">
+        <p className="absolute right-0 top-0 flex gap-3 font-sans text-[13px] font-semibold leading-none tabular-nums text-text">
           <Total alignment="light" value={light} />
           <Total alignment="shadow" value={shadow} />
         </p>

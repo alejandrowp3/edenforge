@@ -102,25 +102,36 @@ async (opener) => {
   const teams = () => page.getByRole("heading", { level: 2, name: "Synthetic ownership" }).waitFor();
   const gate = () => ({ entered: deferred(), release: deferred() });
   try {
-    await page.goto(origin + "/teams");
-    await button("Load ownership").waitFor();
-    await seat("Ownership unknown");
-    check(calls.length === 0, "Direct Teams entry sent a private request");
-    await page.screenshot({ path: ".playwright-cli/cloud-ownership-load-light.png" });
-
-    // If Collection already started a read, Teams can observe it without another GET.
+    // Entering Teams reads the collection by itself. Until it answers, nothing is said about the character.
+    readA = snapshot(true, 0);
+    readA.collection.forms.aldo.stellar = true;
     readGate = gate();
-    await link("My Collection").click();
+    await page.goto(origin + "/teams");
     await readGate.entered.promise;
-    await link("Team Builder").click();
-    await page.getByText("Loading Cloud ownership…", { exact: true }).waitFor();
-    check(calls.length === 1 && calls[0].method === "GET", "Read was not deduplicated");
+    await page.getByText("Loading ownership from your Cloud collection…").waitFor();
+    await seat("Loading ownership");
+    check(await page.getByText("Unknown", { exact: true }).count() === 0, "A read in flight was shown as unknown");
+    await page.screenshot({ path: ".playwright-cli/cloud-ownership-load-light.png" });
+    const height = () => page.locator("#seat-0").evaluate((element) => element.getBoundingClientRect().height);
+    const before = await height();
     readGate.release.resolve();
     readGate = null;
     await confirmed();
-    await seat("Owned");
+    await seat("Owned[.] Stellar Awakened");
+    check(Math.abs(await height() - before) < 1, "The seat changed height when ownership arrived");
     await page.getByText("Known subtotal from 1 character", { exact: true }).first().waitFor();
-    check(calls.length === 1, "Returning to Teams did not reuse the snapshot");
+    check(calls.length === 1 && calls[0].method === "GET", "Entering Teams read the collection more than once");
+
+    // Collection reads again on its own account. Coming back to Teams reuses that snapshot.
+    readA = snapshot(true, 0);
+    await link("My Collection").click();
+    const migration = page.getByRole("dialog", { name: "Bring your collection to this account" });
+    await migration.getByRole("button", { name: "Close dialog" }).click();
+    await migration.waitFor({ state: "hidden" });
+    await button("Ownership for Aldo · Normal Style").waitFor();
+    await link("Team Builder").click();
+    await seat("Owned");
+    check(calls.length === 2, "Returning to Teams did not reuse the snapshot: " + calls.length);
     await page.screenshot({ path: ".playwright-cli/cloud-ownership-confirmed-light.png" });
 
     // A Collection write can remain pending across routes; Teams must only reflect the acknowledgment.
@@ -131,11 +142,6 @@ async (opener) => {
     ]) {
       await link("My Collection").click();
       await button("Ownership for Aldo · Normal Style").waitFor();
-      if (status === 200) {
-        const migration = page.getByRole("dialog", { name: "Bring your collection to this account" });
-        await migration.getByRole("button", { name: "Close dialog" }).click();
-        await migration.waitFor({ state: "hidden" });
-      }
       writeStatus = status;
       if (status === 200) readA = snapshot(false, 42, 2);
       writeGate = gate();
@@ -162,36 +168,45 @@ async (opener) => {
     const other = await context.newPage();
     await other.goto(origin + "/teams");
     const signal = () => other.evaluate(() => localStorage.setItem("edenforge-auth-change", crypto.randomUUID()));
+    // The second tab reads for itself, so only this page's reads are counted.
+    const reads = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/collection")) reads.push(request.headers()["x-edenforge-account"]);
+    });
+    // Another account reads its own collection, and nothing of the first one stays.
+    readB = snapshot(true, 72);
     current = "synthetic-b";
     await signal();
-    await seat("Ownership unknown");
-    // Reload to establish a direct Teams entry without a mounted Collection reader.
-    await page.reload();
-    await button("Load ownership").waitFor();
+    await seat("Owned");
+    check(reads.join() === "synthetic-b", "The new account did not read its own collection once: " + reads);
+    // A failed read says so and waits for the player: it is not repeated by itself.
     readB = 503;
-    await button("Load ownership").click();
+    reads.length = 0;
+    await page.reload();
     await button("Retry ownership").waitFor();
     await seat("Ownership unknown");
+    await page.waitForTimeout(500);
+    check(reads.length === 1, "A failed read was repeated by itself: " + reads);
     readB = snapshot(true, 72);
     const delayed = gate();
     readGate = delayed;
     await button("Retry ownership").click();
     await delayed.entered.promise;
+    readGate = null;
     current = "synthetic-a";
     await signal();
-    await button("Load ownership").waitFor();
+    await seat("Not owned");
     delayed.release.resolve();
-    readGate = null;
-    await seat("Ownership unknown");
+    await page.waitForTimeout(500);
+    await seat("Not owned");
     readA = 403;
-    await button("Load ownership").click();
+    await page.reload();
     await page.getByText("Your session expired", { exact: true }).waitFor();
     await seat("Ownership unknown");
 
     // Restore B with valid data, then exercise real UI logout with a synthetic auth response.
     current = "synthetic-b";
     await signal();
-    await button("Load ownership").click();
     await seat("Owned");
     await inMenu("Ownership source: Last confirmed Cloud collection.");
     await page.getByRole("button", { name: "Account · Signed in" }).filter({ visible: true }).click();
@@ -207,7 +222,7 @@ async (opener) => {
     check(calls.filter(({ method }) => method === "POST").length === 3, "Only the three explicit Collection edits may POST");
     check(errors.length === 0, "Unhandled browser errors: " + errors.join(", "));
     return { gets: calls.filter(({ method }) => method === "GET").length, collectionEditorPosts: 3,
-      directGets: 0, concurrentGets: 1, accountTransitions: true, mobileDark: true };
+      directGets: 1, concurrentGets: 1, accountTransitions: true, mobileDark: true };
   } finally {
     readGate?.release.resolve();
     writeGate?.release.resolve();

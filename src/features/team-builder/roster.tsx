@@ -232,7 +232,10 @@ export function RosterContent({
     [catalog, source],
   );
   const [scopeChoice, setScope] = useState<"owned" | "all" | null>(null);
-  const scope = scopeChoice ?? (ownedCount > 0 ? "owned" : "all");
+  // Opened before the collection was read, the list stays as it is for this position: it never changes under a finger.
+  const loading = source.status === "unavailable" && source.loading === true;
+  const [early, setEarly] = useState(loading);
+  const scope = scopeChoice ?? (ownedCount > 0 && !early ? "owned" : "all");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"crest" | "list">("crest");
   const [filters, setFilters] = useState<Filters>(noFilters);
@@ -253,6 +256,7 @@ export function RosterContent({
     setLimit(pageSize);
     if (search === spent) setSearch("");
     setSpent(null);
+    setEarly(loading);
   }
   // Typing can start at once with a keyboard. On a touch screen that would raise the on-screen keyboard over the list,
   // so the title takes focus there instead.
@@ -776,8 +780,10 @@ export function RosterContent({
               (terms.length && !first
                 ? " Already in the party: choose a form to move it here."
                 : view === "list" && " Choose the exact form.")}
-            {source.status === "unavailable" &&
-              " Ownership is unknown because the collection is unavailable here."}
+            {loading
+              ? " Loading ownership…"
+              : source.status === "unavailable" &&
+                " Ownership is unknown because the collection is unavailable here."}
           </p>
           <SegmentedControl
             label="Roster view"

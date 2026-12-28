@@ -1,7 +1,7 @@
 // Guest Team Builder with SYNTHETIC signed-in sessions (no real account, no network auth). Usage:
 // playwright-cli -s=<session> open http://127.0.0.1:<port>/teams, then
 // playwright-cli -s=<session> run-code --filename=tests/browser/team-builder-signed-in-synthetic.js
-// /api/auth/session is answered by this script with fabricated accounts; /api/collection is blocked and counted.
+// /api/auth/session is answered by this script with fabricated accounts; /api/collection is blocked, counted and never written.
 // The build must have Managed Auth configured (synthetic values are enough: NEON_AUTH_BASE_URL=https://<any>.neon.tech,
 // NEON_AUTH_COOKIE_SECRET, NEON_AUTH_APP_ORIGIN=<origin>), or no account provider is mounted and every session is a
 // Guest; this suite then fails waiting for "Ownership unknown" (P10-A R1).
@@ -20,7 +20,7 @@ async (opener) => {
   const collectionCalls = []
   await context.route("**/api/auth/session", (route) =>
     route.fulfill({ json: { account: current ? accounts[current] : null, cloud: true } }))
-  await context.route("**/api/collection**", (route) => { collectionCalls.push(route.request().url()); return route.abort() })
+  await context.route("**/api/collection**", (route) => { collectionCalls.push(route.request().method()); return route.abort() })
   try {
     const library = { id: "lib-1", selectedId: "t1", teams: [ { revision: 1, team: { version: 1, id: "t1", name: "Shade Team",
       slots: [ { assignment: { id: "a1", formId: "aldo" } }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null } ],
@@ -67,8 +67,9 @@ async (opener) => {
     await page.getByText("Owned", { exact: true }).first().waitFor()
     report.push("fresh guest load: guest ownership shown")
     ok(JSON.stringify(await stored()) === JSON.stringify(seeded), "team and collection bytes unchanged by sessions")
-    ok(collectionCalls.length === 0, "no /api/collection request: " + collectionCalls.join(","))
-    report.push("no Collection requests; stored bytes unchanged")
+    // One read for each account, and a failed one is not repeated.
+    ok(collectionCalls.join() === "GET,GET,GET", "unexpected /api/collection requests: " + collectionCalls.join())
+    report.push("one Collection read per entry; stored bytes unchanged")
     return report.join("\n")
   } finally { await context.close() }
 }

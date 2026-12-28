@@ -89,13 +89,15 @@ function ownershipSource({
     return "Cloud collection unavailable. Ownership is unknown.";
   if (session.state === "signed-in" && source.status === "available")
     return "Ownership source: Last confirmed Cloud collection.";
+  if (source.status === "unavailable" && source.loading)
+    return "Loading ownership from your Cloud collection…";
   if (session.state === "loading") return "Checking your account…";
   if (session.state !== "signed-in" && session.state !== "expired")
     return "Account unavailable. Ownership is unknown.";
   return null;
 }
 
-/** What the player can do about ownership that is not loaded yet, or could not be. */
+/** What the player can do about ownership that could not be loaded. */
 function OwnershipNotice({
   session,
   cloud,
@@ -106,34 +108,34 @@ function OwnershipNotice({
         Sign in again to use your Cloud ownership.
       </InlineNotice>
     );
-  const waiting = cloud.fetchStatus !== "idle";
+  const paused = cloud.fetchStatus === "paused";
+  if (!cloud.failed)
+    return (
+      <InlineNotice tone="info" title="Waiting for a network connection">
+        Ownership and recorded progression load once you are back online.
+      </InlineNotice>
+    );
   return (
     <InlineNotice
-      tone={cloud.failed ? "warning" : "info"}
+      tone="warning"
       title={
-        cloud.fetchStatus === "paused"
+        paused
           ? "Waiting for a network connection"
-          : waiting
+          : cloud.fetchStatus === "fetching"
             ? "Loading Cloud ownership…"
-            : cloud.failed
-              ? "Cloud ownership unavailable"
-              : "Cloud ownership is ready to load"
+            : "Cloud ownership unavailable"
       }
       actions={
-        cloud.failed && cloud.collection ? (
+        cloud.collection ? (
           <Link href="/" className={buttonClass("secondary")}>
             Open Collection
           </Link>
         ) : (
-          <Button onClick={cloud.load} disabled={waiting}>
-            {cloud.failed ? "Retry ownership" : "Load ownership"}
-          </Button>
+          <Button onClick={cloud.retry}>Retry ownership</Button>
         )
       }
     >
-      {cloud.failed
-        ? "The Cloud collection could not be verified. Ownership is unknown."
-        : "Read ownership and recorded progression from your Cloud collection."}
+      The Cloud collection could not be verified. Ownership is unknown.
     </InlineNotice>
   );
 }
