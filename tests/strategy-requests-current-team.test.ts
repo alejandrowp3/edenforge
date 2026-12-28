@@ -184,6 +184,14 @@ test("a helper starts from the requester's team and their characters are never o
     affectedSelections(draft, indexSnapshot(asked("any"), 1)),
     [],
   );
+  // With nothing shared there is no list to be missing from, as the owner is told.
+  assert.deepEqual(
+    affectedSelections(
+      draft,
+      indexSnapshot({ ...asked("owned"), forms: [] }, 1),
+    ),
+    [],
+  );
   // Sidekicks the helper chose first are kept.
   const mine = {
     main: { kind: "user-defined" as const, name: "Mine" },

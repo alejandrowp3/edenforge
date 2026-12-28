@@ -50,7 +50,8 @@ export function useMyTeams(account: string, cloudTeams: boolean) {
   }));
   // Read while rendering: the query re-renders this hook only for what it saw used, and `problem` runs on a click.
   const { isFetching } = cloud;
-  const failed = cloudTeams && cloud.isError && !cloud.data;
+  // Also after a refresh that failed: the teams still listed may be older than the ones saved.
+  const failed = cloudTeams && cloud.isError;
   /** A Cloud team was picked and the list that holds it is not here, so it can be neither shown nor dropped. */
   const unresolved = (pick: TeamPick) =>
     cloudTeams && !cloud.data && pick.startsWith("cloud:");
@@ -73,11 +74,11 @@ export function useMyTeams(account: string, cloudTeams: boolean) {
         // An edit made a moment ago is still on its way while the list refreshes.
         if (isFetching)
           return "Your teams are still loading. Try again in a moment.";
-        if (failed)
+        if (failed || unresolved(pick))
           return "Your Cloud teams couldn’t be loaded. Try again, or choose another team.";
       }
       const team = find(pick);
-      return team && hasInvalidText(projectPublicTeam(team))
+      return team && hasInvalidText(team)
         ? `“${team.name}” has a character in its names or notes that can’t be published. Type that text again in the Team Builder, or choose another team.`
         : undefined;
     },
@@ -161,7 +162,8 @@ export function TeamChoice({
           tone="warning"
           actions={<Button onClick={teams.retry}>Try again</Button>}
         >
-          Your Cloud teams couldn’t be loaded, so they aren’t in this list.
+          Your Cloud teams couldn’t be loaded, so this list may be missing some
+          or show older versions.
         </InlineNotice>
       )}
     </div>
