@@ -10,6 +10,7 @@ const inputs = ["pointerdown", "click", "wheel", "keydown"] as const;
 // Every page loads this file, so it stays free of interface components.
 export function UsageViews() {
   const pathname = usePathname();
+  const loading = useRef(true);
   useEffect(() => {
     const count = () => recordUsage("$pageview");
     // A browser can load a page in advance that nobody ends up opening.
@@ -20,15 +21,25 @@ export function UsageViews() {
   // A robot or an app loading a link in advance also counts as a visit. Someone who touches the page is a person.
   useEffect(() => {
     const listening = new AbortController();
-    const used = (input: Event) => {
-      const { ctrlKey, metaKey, altKey } = input as KeyboardEvent;
-      // Those keys are for the browser, such as changing tabs. An untrusted event comes from a script.
-      if (!input.isTrusted || ctrlKey || metaKey || altKey) return;
+    const used = () => {
       listening.abort();
-      recordOnce("page used", pathname);
+      recordUsage("page used");
+    };
+    // A tap made while the page was still loading. Later pages would inherit it from the one before.
+    if (loading.current && navigator.userActivation?.hasBeenActive) used();
+    loading.current = false;
+    const heard = (input: Event) => {
+      // An untrusted event comes from a script.
+      if (!input.isTrusted) return;
+      if (input instanceof KeyboardEvent) {
+        // Shortcuts are for the browser, such as changing tabs. A key held down may come from the page before.
+        const { ctrlKey, metaKey, altKey, repeat } = input;
+        if (ctrlKey || metaKey || altKey || repeat) return;
+      }
+      used();
     };
     for (const input of inputs)
-      window.addEventListener(input, used, {
+      window.addEventListener(input, heard, {
         capture: true,
         passive: true,
         signal: listening.signal,
