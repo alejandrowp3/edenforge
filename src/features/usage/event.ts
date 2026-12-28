@@ -13,6 +13,7 @@ export const usagePages = [
   "/how-it-was-built",
 ] as const;
 export const usageActions = [
+  "page used",
   "collection started",
   "collection link created",
   "team created",

@@ -180,10 +180,12 @@ export default function PrivacyPage() {
             <strong>What is counted:</strong> the page you open, the site you
             came from (only its name, such as facebook.com), a label in links
             the owner posts, and whether you use a phone, a tablet or a
-            computer. Also that one of these things happened: a collection was
-            started, a team was created, its frontline was completed, a
-            collection or team link was created, a shared team was copied, a
-            request was published, a proposal was sent, or someone signed in.
+            computer. Also that one of these things happened: the page was
+            touched, clicked, scrolled or typed in (only that it happened, never
+            where or what), a collection was started, a team was created, its
+            frontline was completed, a collection or team link was created, a
+            shared team was copied, a request was published, a proposal was
+            sent, or someone signed in.
           </li>
           <li>
             <strong>What is never included:</strong> your name, email or
