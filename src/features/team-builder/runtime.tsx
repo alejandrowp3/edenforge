@@ -137,7 +137,7 @@ export function useRecordedPoints(): {
       : {
           state: "failed",
           retry: cloud.retry,
-          retrying: cloud.fetchStatus !== "idle",
+          retrying: cloud.fetchStatus === "fetching",
         };
   return { state: cloud.fetchStatus === "paused" ? "paused" : "loading" };
 }

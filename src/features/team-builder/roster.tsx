@@ -428,7 +428,8 @@ export function RosterContent({
               className="absolute right-1 top-1"
             />
           </span>
-          <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 font-sans text-[12.5px] leading-tight text-text-2">
+          {/* Narrower at the sides on the smallest phones, so "Not recorded" takes one line, like "Loading…". */}
+          <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 max-[343px]:px-1 font-sans text-[12.5px] leading-tight text-text-2">
             <span className="font-serif text-[15px] leading-[1.15] text-text [overflow-wrap:anywhere]">
               {form.name}
             </span>

@@ -104,7 +104,8 @@ async function retryOwnership(retry: () => Promise<void>) {
     if (document.activeElement !== document.body) return;
     (
       document.getElementById("team-title") ??
-      document.getElementById("library-title")
+      document.getElementById("library-title") ??
+      document.getElementById("teams-title")
     )?.focus({ preventScroll: true });
   }, 60);
 }

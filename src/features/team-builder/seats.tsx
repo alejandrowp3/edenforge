@@ -168,7 +168,8 @@ const expects = ({ ownership, form }: SeatProps) => ({
 
 /**
  * The rows the four front seats share. When one of them has a star or points, or may get them, the others keep that row
- * empty: their equipment lines up, and nothing moves when the collection arrives.
+ * empty: their equipment lines up, and the seats stay as they are when the collection arrives. Only a row that nobody
+ * turns out to need goes away then.
  */
 export function frontRows(seats: readonly SeatProps[]) {
   return {
