@@ -125,6 +125,8 @@ type Props = {
   editorCloud?: EditorCloud;
   issue?: string | null;
   recoveryRequired?: boolean;
+  /** A guest collection, counted when it was started, is waiting to be imported. */
+  importPending?: boolean;
   toggle?: (id: string) => AcceptedChange | null;
   awaken?: (id: string, awakened: boolean) => AcceptedChange | null;
   markOwned?: (ids: string[]) => AcceptedChange | null;
@@ -257,6 +259,7 @@ export function CollectionScreen({
   editorCloud,
   issue,
   recoveryRequired = false,
+  importPending = false,
   toggle,
   awaken,
   markOwned,
@@ -279,8 +282,8 @@ export function CollectionScreen({
   const readOnly = variant !== "mine";
   useReached(
     "collection started",
-    readOnly || recoveryRequired ? null : "mine",
-    Object.keys(collection.forms).length > 0,
+    readOnly || recoveryRequired || importPending ? null : "mine",
+    Object.keys((confirmedCollection ?? collection).forms).length > 0,
   );
   // Legacy fragments have no privacy metadata. Read individual values as
   // supplied, without claiming that a missing field is a negative or a total.

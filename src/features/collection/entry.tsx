@@ -345,6 +345,7 @@ function CloudCollection({
         catalog={catalog}
         collection={collection}
         confirmedCollection={confirmed.collection}
+        importPending={Boolean(migration.candidate)}
         editorCloud={{
           online: cloud.online,
           uncertain: cloud.uncertain,

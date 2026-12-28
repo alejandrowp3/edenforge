@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PolicyPage, PolicySection } from "../../../features/policy/page";
-import { UsageChoice } from "../../../features/usage/usage";
+import { UsageChoice } from "../../../features/usage/choice";
 
 export const metadata: Metadata = {
   title: "Privacy · EdenForge",
@@ -193,15 +193,16 @@ export default function PrivacyPage() {
             <strong>No cookies.</strong> The counts go through EdenForge&rsquo;s
             server to PostHog, a statistics service in the United States, with
             your IP address and browser description. PostHog turns those two
-            into a code that changes every day, and states that it does not keep
-            them with the counts. Someone who returns tomorrow is counted as a
-            new visitor.
+            into a code that changes every day and, according to its published
+            code, removes them before it stores the counts. Someone who returns
+            tomorrow is counted as a new visitor.
           </li>
           <li>PostHog keeps the counts for about one year.</li>
         </ul>
         <p>
           You can stop this for the browser you are using. The choice is saved
-          in this browser only.
+          in this browser only. Clearing this site&rsquo;s data removes it, and
+          Safari can do that by itself after a week without a visit.
         </p>
         <UsageChoice />
       </PolicySection>
@@ -246,9 +247,9 @@ export default function PrivacyPage() {
           Each of them handles that information under its own policies and
           retention periods, which EdenForge does not control. EdenForge&rsquo;s
           own code uses your IP address only in memory, briefly, to limit how
-          fast shared links can be opened and to pass a visit on to PostHog; it
-          does not write it to its database or to the messages it logs.
-          EdenForge has added no advertising tools.
+          fast shared links can be opened and visits are counted, and to pass a
+          visit on to PostHog; it does not write it to its database or to the
+          messages it logs. EdenForge has added no advertising tools.
         </p>
       </PolicySection>
 

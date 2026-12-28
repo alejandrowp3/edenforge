@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { usageFrom, usagePages } from "../src/features/usage/event.ts";
 import { posthogEvent, usageSchema } from "../src/features/usage/posthog.ts";
+import {
+  recordOnce,
+  recordUsage,
+  setUsageOff,
+} from "../src/features/usage/record.ts";
 
 const token = "Ab3_-".repeat(6) + "Zz";
 const at = (address: string) => {
@@ -80,4 +85,57 @@ test("PostHog gets the marks that make it drop the address and browser, and no l
   assert.equal(properties.$ip, visitor.ip);
   assert.equal(properties.$raw_user_agent, visitor.browser);
   assert.equal(properties.$referring_domain, "$direct");
+});
+
+test("a browser that refused is never counted, and what is sent carries no cookie or address", (t) => {
+  const stored = new Map<string, string>();
+  const calls: [string, RequestInit][] = [];
+  let readable = true;
+  const storage = {
+    getItem(key: string) {
+      if (!readable) throw new Error("blocked");
+      return stored.get(key) ?? null;
+    },
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  };
+  const page = Object.assign(globalThis, {
+    window: { location: at(`/t#s=${token}`), localStorage: storage },
+    document: { referrer: "" },
+  }) as Record<string, unknown>;
+  process.env.EDENFORGE_USAGE = "1";
+  t.after(() => {
+    delete page.window;
+    delete page.document;
+    delete process.env.EDENFORGE_USAGE;
+  });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls.push([url, init]);
+    return new Response(null, { status: 204 });
+  });
+
+  recordUsage("$pageview");
+  assert.equal(calls.length, 1);
+  const [url, init] = calls[0]!;
+  assert.equal(url, "/api/usage");
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.referrerPolicy, "no-referrer");
+  assert.equal(init.body, JSON.stringify({ event: "$pageview", page: "/t" }));
+
+  assert.ok(setUsageOff(true));
+  recordUsage("$pageview");
+  readable = false;
+  recordUsage("$pageview");
+  readable = true;
+  assert.equal(calls.length, 1);
+
+  assert.ok(setUsageOff(false));
+  recordOnce("team completed", "synthetic-a");
+  recordOnce("team completed", "synthetic-a");
+  recordOnce("team completed", "synthetic-b");
+  assert.equal(calls.length, 3);
+
+  delete process.env.EDENFORGE_USAGE;
+  recordUsage("$pageview");
+  assert.equal(calls.length, 3);
 });

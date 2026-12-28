@@ -344,7 +344,7 @@ export function ShareDialog({
         controller.signal,
         async (url) => {
           setGenerated({ snapshot, name: cleanName, url });
-          recordUsage("collection link created");
+          if (!link) recordUsage("collection link created");
           let message: string;
           try {
             await navigator.clipboard.writeText(url);

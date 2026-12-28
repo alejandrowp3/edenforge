@@ -1,19 +1,20 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "../../components/ui/button";
+import { useEffect, useRef } from "react";
 import type { Usage } from "./event";
-import {
-  recordUsage,
-  setUsageOff,
-  subscribeUsageChoice,
-  usageIsOff,
-} from "./record";
+import { recordOnce, recordUsage } from "./record";
 
+// Every page loads this file, so it stays free of interface components.
 export function UsageViews() {
   const pathname = usePathname();
-  useEffect(() => recordUsage("$pageview"), [pathname]);
+  useEffect(() => {
+    const count = () => recordUsage("$pageview");
+    // A browser can load a page in advance that nobody ends up opening.
+    if (!("prerendering" in document && document.prerendering)) return count();
+    document.addEventListener("prerenderingchange", count, { once: true });
+    return () => document.removeEventListener("prerenderingchange", count);
+  }, [pathname]);
   return null;
 }
 
@@ -31,30 +32,7 @@ export function useReached(
     if (!reached) waiting.current = subject;
     else if (subject !== null && waiting.current === subject) {
       waiting.current = null;
-      recordUsage(event);
+      recordOnce(event, subject);
     }
   }, [event, subject, reached]);
-}
-
-export function UsageChoice() {
-  const off = useSyncExternalStore(
-    subscribeUsageChoice,
-    usageIsOff,
-    () => false,
-  );
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Button onClick={() => setFailed(!setUsageOff(!off))}>
-        {off ? "Count my visits" : "Don’t count my visits"}
-      </Button>
-      <p role="status">
-        {failed
-          ? "This browser could not save your choice."
-          : off
-            ? "Visits from this browser are not counted."
-            : "Visits from this browser are counted."}
-      </p>
-    </div>
-  );
 }

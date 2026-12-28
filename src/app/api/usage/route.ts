@@ -5,7 +5,8 @@ import { readBoundedJson } from "../../../server/share-http";
 const none = () =>
   new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
-// Keeps one visitor, or many at once, from using up the monthly allowance. Instance-local and held in memory only.
+// Slows down false visits, from one address or many. It is no monthly cap: each instance counts alone, in memory.
+const robot = /headless|crawler|spider|bot\//i;
 let windowStarted = 0;
 let total = 0;
 const clients = new Map<string, number>();
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     !host ||
     !agent.ua ||
     agent.isBot ||
+    robot.test(agent.ua) ||
     request.headers.get("sec-fetch-site") !== "same-origin" ||
     !allow(ip)
   )

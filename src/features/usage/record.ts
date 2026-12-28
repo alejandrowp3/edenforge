@@ -1,4 +1,4 @@
-import { usageFrom, type Usage } from "./event";
+import { usageFrom, type Usage } from "./event.ts";
 
 const key = "edenforge-usage-off";
 const listeners = new Set<() => void>();
@@ -46,5 +46,16 @@ export function recordUsage(event: Usage["event"]) {
     // Leaves the session cookie out, and lets the request finish if the page is closing.
     credentials: "omit",
     keepalive: true,
+    referrerPolicy: "no-referrer",
   }).catch(() => {});
+}
+
+const reached = new Set<string>();
+
+/** Undoing a goal and reaching it again without leaving the site is still one goal. */
+export function recordOnce(event: Usage["event"], subject: string) {
+  const goal = event + ":" + subject;
+  if (reached.has(goal)) return;
+  reached.add(goal);
+  recordUsage(event);
 }
