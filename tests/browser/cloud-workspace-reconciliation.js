@@ -86,6 +86,10 @@ async (opener) => {
       },
     }),
   );
+  // Teams reads the Cloud collection on entry.
+  await context.route("**/api/collection", (route) =>
+    route.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }),
+  );
   await context.route("**/api/teams", (route) => {
     if (route.request().method() === "POST")
       return handlePost(route, route.request().postDataJSON());

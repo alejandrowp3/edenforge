@@ -2,6 +2,9 @@ import { cn } from "../../lib/cn";
 
 /** The boxes of a team in the library, shared with its loading placeholder. */
 export const partyLines = {
+  // Always there, also with nothing to add up, so the cards stay where they are when the collection arrives.
+  totals:
+    "mb-1.5 flex h-5 items-center justify-end gap-3 font-sans text-[13px] font-semibold tabular-nums text-text",
   lines: "flex flex-col gap-2 @[26rem]:flex-row",
   front: { columns: "grid-cols-4", share: "@[26rem]:flex-[4_1_0.75rem]" },
   reserves: {

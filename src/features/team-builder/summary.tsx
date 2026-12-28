@@ -41,6 +41,7 @@ function alignment(
   label: string,
   value: Summary["points"]["light"],
   missing: number,
+  known: boolean,
   loading: boolean,
 ) {
   if (loading)
@@ -55,7 +56,9 @@ function alignment(
       <>
         Unknown
         <span className="block font-sans text-[12.5px] text-text-2">
-          No recorded {label} points for these characters
+          {known
+            ? `No recorded ${label} points for these characters`
+            : "The collection is not available"}
         </span>
       </>
     );
@@ -179,6 +182,7 @@ export function TeamSummary({
             "Light",
             summary.points.light,
             summary.missingProgressionCount,
+            source.status === "available",
             loading,
           )}
         </Stat>
@@ -187,6 +191,7 @@ export function TeamSummary({
             "Shadow",
             summary.points.shadow,
             summary.missingProgressionCount,
+            source.status === "available",
             loading,
           )}
         </Stat>
@@ -195,7 +200,7 @@ export function TeamSummary({
           {source.status === "available"
             ? ` · ${recorded} recorded`
             : loading
-              ? " · … recorded"
+              ? " · loading…"
               : ""}
         </Stat>
       </dl>

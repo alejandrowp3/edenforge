@@ -97,7 +97,19 @@ function ownershipSource({
   return null;
 }
 
-/** What the player can do about ownership that could not be loaded. */
+/** Once ownership is there its notice goes, and focus moves on to the open team or to the list of them. */
+async function retryOwnership(retry: () => Promise<void>) {
+  await retry();
+  window.setTimeout(() => {
+    if (document.activeElement !== document.body) return;
+    (
+      document.getElementById("team-title") ??
+      document.getElementById("library-title")
+    )?.focus({ preventScroll: true });
+  }, 60);
+}
+
+/** What the player can do about ownership that could not be loaded. It stays, with its button, while a retry runs. */
 function OwnershipNotice({
   session,
   cloud,
@@ -109,6 +121,7 @@ function OwnershipNotice({
       </InlineNotice>
     );
   const paused = cloud.fetchStatus === "paused";
+  const retrying = cloud.fetchStatus !== "idle";
   if (!cloud.failed)
     return (
       <InlineNotice tone="info" title="Waiting for a network connection">
@@ -131,7 +144,13 @@ function OwnershipNotice({
             Open Collection
           </Link>
         ) : (
-          <Button onClick={cloud.retry}>Retry ownership</Button>
+          <Button
+            aria-disabled={retrying || undefined}
+            className={cn(retrying && "cursor-progress opacity-60")}
+            onClick={() => void retryOwnership(cloud.retry)}
+          >
+            Retry ownership
+          </Button>
         )
       }
     >

@@ -114,8 +114,21 @@ async (opener) => {
     await page.screenshot({ path: ".playwright-cli/cloud-ownership-load-light.png" });
     const height = () => page.locator("#seat-0").evaluate((element) => element.getBoundingClientRect().height);
     const before = await height();
+    // The picker is open too: the character under a finger must still be there when ownership arrives.
+    await page.locator("#seat-1").click();
+    await page.locator("#roster-title").waitFor();
+    await page.getByRole("radio", { name: "Owned –" }).waitFor();
+    const tiles = () => page.locator("[data-form-id]").evaluateAll((all) => all.slice(0, 40).map((tile) => {
+      const box = tile.getBoundingClientRect();
+      return [tile.dataset.formId, Math.round(box.top), Math.round(box.height)].join();
+    }).join(" "));
+    const aimed = await tiles();
     readGate.release.resolve();
     readGate = null;
+    await page.getByRole("radio", { name: "Owned 1" }).waitFor();
+    check(await tiles() === aimed, "The characters moved in the picker when ownership arrived");
+    await page.keyboard.press("Escape");
+    await page.locator("#roster-title").waitFor({ state: "detached" });
     await confirmed();
     await seat("Owned[.] Stellar Awakened");
     check(Math.abs(await height() - before) < 1, "The seat changed height when ownership arrived");
@@ -142,11 +155,24 @@ async (opener) => {
     ]) {
       await link("My Collection").click();
       await button("Ownership for Aldo · Normal Style").waitFor();
+      // Coming back to the window refreshes the collection. An edit made meanwhile stops that refresh.
+      const refresh = status === 200 ? gate() : null;
+      if (refresh) {
+        readGate = refresh;
+        await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        await refresh.entered.promise;
+        readGate = null;
+      }
       writeStatus = status;
       if (status === 200) readA = snapshot(false, 42, 2);
       writeGate = gate();
       await button("Ownership for Aldo · Normal Style").click();
       await writeGate.entered.promise;
+      if (refresh) {
+        await page.waitForTimeout(100);
+        check(await page.getByRole("alert").filter({ hasText: "still displayed" }).count() === 0, "An edit over a refresh was shown as a failed read");
+        refresh.release.resolve();
+      }
       await link("Team Builder").click();
       await page.getByText("Saving collection changes…").waitFor();
       await seat(ownershipBefore);
@@ -187,6 +213,20 @@ async (opener) => {
     await seat("Ownership unknown");
     await page.waitForTimeout(500);
     check(reads.length === 1, "A failed read was repeated by itself: " + reads);
+    // A retry keeps its notice and the focus until it answers, also when it fails again.
+    const retry = button("Retry ownership");
+    const focused = () => retry.evaluate((element) => element === document.activeElement);
+    const again = gate();
+    readGate = again;
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await again.entered.promise;
+    await page.getByText("Loading Cloud ownership…").waitFor();
+    check(await focused(), "Retrying lost the focus");
+    readGate = null;
+    again.release.resolve();
+    await page.getByText("Cloud ownership unavailable").waitFor();
+    check(await focused(), "A second failure lost the focus");
     readB = snapshot(true, 72);
     const delayed = gate();
     readGate = delayed;

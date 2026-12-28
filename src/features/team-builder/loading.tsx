@@ -373,6 +373,7 @@ function LibraryTeam({ second = false }: { second?: boolean }) {
     >
       <Bone kind="line" className="w-28 text-[20px] leading-[1.15]" />
       <div className="@container">
+        <p className={partyLines.totals} />
         <div className={partyLines.lines}>
           <PartyLine label="Front line" seats={4} {...partyLines.front} />
           <Divider className="ef-waiting" />

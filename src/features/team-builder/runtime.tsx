@@ -120,7 +120,8 @@ export function useCollectionSource() {
 /** Why recorded points are not there: `read` when the collection is known and simply has none. */
 export function useRecordedPoints(): {
   state: "read" | "loading" | "paused" | "failed";
-  retry?: () => void;
+  retry?: () => Promise<void>;
+  retrying?: boolean;
 } {
   const { source, session, cloud } = useCollectionSource();
   if (
@@ -133,6 +134,10 @@ export function useRecordedPoints(): {
     // With an older copy at hand the Collection is the one that checks it again.
     return cloud.collection
       ? { state: "failed" }
-      : { state: "failed", retry: cloud.retry };
+      : {
+          state: "failed",
+          retry: cloud.retry,
+          retrying: cloud.fetchStatus !== "idle",
+        };
   return { state: cloud.fetchStatus === "paused" ? "paused" : "loading" };
 }

@@ -17,10 +17,9 @@ async (opener) => {
     b: { id: "synthetic-b", name: "Synthetic B", email: "b@example.invalid", expiresAt: "2099-01-01T00:00:00.000Z" },
   }
   let current = "a"
-  const collectionCalls = []
   await context.route("**/api/auth/session", (route) =>
     route.fulfill({ json: { account: current ? accounts[current] : null, cloud: true } }))
-  await context.route("**/api/collection**", (route) => { collectionCalls.push(route.request().method()); return route.abort() })
+  await context.route("**/api/collection**", (route) => route.abort())
   try {
     const library = { id: "lib-1", selectedId: "t1", teams: [ { revision: 1, team: { version: 1, id: "t1", name: "Shade Team",
       slots: [ { assignment: { id: "a1", formId: "aldo" } }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null }, { assignment: null } ],
@@ -31,6 +30,9 @@ async (opener) => {
     await page.evaluate(([l, c]) => { localStorage.setItem("edenforge-guest-teams", JSON.stringify({ version: 1, library: l })); localStorage.setItem("edenforge-collection", c) }, [library, collection])
     const stored = () => page.evaluate(() => [localStorage.getItem("edenforge-guest-teams"), localStorage.getItem("edenforge-collection")])
     const seeded = await stored()
+    // Only this page: the other tab reads for itself.
+    const collectionCalls = []
+    page.on("request", (request) => { if (request.url().endsWith("/api/collection")) collectionCalls.push(request.method() + " " + request.headers()["x-edenforge-account"]) })
     await page.reload()
     await page.getByRole("heading", { level: 2, name: "Shade Team" }).waitFor()
     // Signed in as A: ownership is unknown, never taken from the device's guest collection.
@@ -68,7 +70,7 @@ async (opener) => {
     report.push("fresh guest load: guest ownership shown")
     ok(JSON.stringify(await stored()) === JSON.stringify(seeded), "team and collection bytes unchanged by sessions")
     // One read for each account, and a failed one is not repeated.
-    ok(collectionCalls.join() === "GET,GET,GET", "unexpected /api/collection requests: " + collectionCalls.join())
+    ok(collectionCalls.join() === "GET synthetic-a,GET synthetic-b", "unexpected /api/collection requests: " + collectionCalls.join())
     report.push("one Collection read per entry; stored bytes unchanged")
     return report.join("\n")
   } finally { await context.close() }

@@ -65,7 +65,7 @@ import {
   dockClass,
 } from "./roster";
 import { explainResult, type TeamResult } from "./runtime";
-import { FrontSeat, ReserveSeat, SidekickSeat } from "./seats";
+import { FrontSeat, frontRows, ReserveSeat, SidekickSeat } from "./seats";
 import { ElementBalance, frontlineBalance } from "./balance";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
 import { pointsFor } from "../collection/model";
@@ -1313,9 +1313,9 @@ export function TeamEditor({
     onSelect: selectSeat,
     onOpenEquipment: openSeatEquipment,
   });
-  const balance = frontlineBalance(
-    frontlinePositions.map((position) => seatProps(position).form),
-  );
+  const front = frontlinePositions.map(seatProps);
+  const rows = frontRows(front);
+  const balance = frontlineBalance(front.map((seat) => seat.form));
   const purposeIsCustom =
     team.purpose !== undefined &&
     !(presetPurposes as readonly string[]).includes(team.purpose);
@@ -1470,8 +1470,8 @@ export function TeamEditor({
               </span>
             </div>
             <ol className="m-0 grid list-none grid-cols-4 gap-1 p-0 md:gap-3">
-              {frontlinePositions.map((position) => (
-                <FrontSeat key={position} {...seatProps(position)} />
+              {front.map((seat) => (
+                <FrontSeat key={seat.position} rows={rows} {...seat} />
               ))}
             </ol>
             <ElementBalance balance={balance} />

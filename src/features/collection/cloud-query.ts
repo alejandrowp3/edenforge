@@ -105,11 +105,12 @@ export function useConfirmedCloudOwnership(account: string | null) {
 
   return {
     collection: expired ? undefined : query.data,
-    failed: query.isError,
+    // A retry starts over as pending. It still counts as failed until it answers, so what says so stays on screen.
+    failed: query.isError || (query.isPending && query.errorUpdateCount > 0),
     fetchStatus: query.fetchStatus,
-    retry: () => {
+    retry: async () => {
       if (account !== null && !expired && !query.data)
-        void query.refetch({ cancelRefetch: false });
+        await query.refetch({ cancelRefetch: false });
     },
   };
 }
@@ -287,10 +288,8 @@ export function useCloudCollection(account: string, expire: () => void) {
     if (operation.kind === "replace") epoch.current++;
     setIssue(null);
     setSaving(true);
-    void client.cancelQueries(
-      { queryKey: key, exact: true },
-      { revert: false },
-    );
+    // Stops a refresh on its way, back to what was there before it: without that it would count as a failed one.
+    void client.cancelQueries({ queryKey: key, exact: true });
     project(previous.confirmed);
     if (!existingQueue) void flush(previous.confirmed);
     return completion;

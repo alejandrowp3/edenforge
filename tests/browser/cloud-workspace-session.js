@@ -45,6 +45,10 @@ async (opener) => {
       },
     }),
   );
+  // Teams reads the Cloud collection on entry.
+  await context.route("**/api/collection", (route) =>
+    route.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }),
+  );
   await context.route("**/api/teams", async (route) => {
     const request = route.request(),
       header = request.headers()["x-edenforge-account"];

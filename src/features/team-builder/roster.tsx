@@ -66,7 +66,7 @@ import {
   type Group,
 } from "./roster-search";
 import { awakeningRecordText } from "../collection/awakening";
-import { AwakeningMark, OwnershipMark } from "./seats";
+import { AwakeningStar, OwnershipMark } from "./seats";
 
 const pageSize = 36;
 const alignments = ["light", "shadow"] as const;
@@ -232,9 +232,11 @@ export function RosterContent({
     [catalog, source],
   );
   const [scopeChoice, setScope] = useState<"owned" | "all" | null>(null);
-  // Opened before the collection was read, the list stays as it is for this position: it never changes under a finger.
-  const loading = source.status === "unavailable" && source.loading === true;
-  const [early, setEarly] = useState(loading);
+  const known = source.status === "available";
+  const loading = !known && source.loading === true;
+  // Opened before the collection is there, whatever the reason, the list stays on every form for this position: it never
+  // changes under a finger.
+  const [early, setEarly] = useState(!known);
   const scope = scopeChoice ?? (ownedCount > 0 && !early ? "owned" : "all");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"crest" | "list">("crest");
@@ -256,7 +258,8 @@ export function RosterContent({
     setLimit(pageSize);
     if (search === spent) setSearch("");
     setSpent(null);
-    setEarly(loading);
+    // Words that stay were typed over the list as it was.
+    setEarly(!known || (early && search !== spent && search.trim() !== ""));
   }
   // Typing can start at once with a keyboard. On a touch screen that would raise the on-screen keyboard over the list,
   // so the title takes focus there instead.
@@ -420,6 +423,10 @@ export function RosterContent({
                 className="absolute bottom-1 right-1"
               />
             )}
+            <AwakeningStar
+              awakening={awakening}
+              className="absolute right-1 top-1"
+            />
           </span>
           <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5 p-2 pt-1.5 font-sans text-[12.5px] leading-tight text-text-2">
             <span className="font-serif text-[15px] leading-[1.15] text-text [overflow-wrap:anywhere]">
@@ -431,11 +438,9 @@ export function RosterContent({
               </span>
             )}
             {form.weapon && <span>{weaponName(form.weapon)}</span>}
-            {/* The scope or the line above the list already says it for every tile. */}
-            {scope === "all" && source.status === "available" && (
-              <OwnershipMark ownership={ownership} />
-            )}
-            <AwakeningMark awakening={awakening} />
+            {/* "Owned" already says it for every tile. In "All forms" the line is always there, so no tile grows when the
+                collection arrives. */}
+            {scope === "all" && <OwnershipMark ownership={ownership} />}
             {(exact ?? other) !== undefined && (
               <span className="font-medium text-owned-ink">
                 {exact !== undefined
@@ -481,7 +486,7 @@ export function RosterContent({
           ))}
         </span>
         <OwnershipMark ownership={ownership} />
-        <AwakeningMark awakening={awakening} />
+        <AwakeningStar awakening={awakening} />
         {form === first && (
           <span
             aria-hidden="true"
@@ -670,7 +675,11 @@ export function RosterContent({
               restart();
             }}
             options={[
-              { value: "owned", label: "Owned", count: ownedCount },
+              {
+                value: "owned",
+                label: "Owned",
+                count: known ? ownedCount : "–",
+              },
               { value: "all", label: "All forms", count: catalog.forms.length },
             ]}
             className="grow-[99]"
@@ -780,10 +789,7 @@ export function RosterContent({
               (terms.length && !first
                 ? " Already in the party: choose a form to move it here."
                 : view === "list" && " Choose the exact form.")}
-            {loading
-              ? " Loading ownership…"
-              : source.status === "unavailable" &&
-                " Ownership is unknown because the collection is unavailable here."}
+            {loading ? " Loading ownership…" : !known && " Ownership unknown."}
           </p>
           <SegmentedControl
             label="Roster view"
@@ -809,9 +815,13 @@ export function RosterContent({
         {visible.length === 0 ? (
           <div className="rounded-md border border-dashed border-border-control p-5 text-center font-sans text-[14px] text-text-2">
             <p className="font-serif text-[19px] text-text [overflow-wrap:anywhere]">
-              {deferred.trim()
-                ? `Nothing matches “${deferred.trim()}”${filterCount || scope === "owned" ? (scope === "owned" && !filterCount ? " in the forms you own" : " with these filters") : ""}.`
-                : "Nothing matches these filters."}
+              {!known && scope === "owned"
+                ? loading
+                  ? "Your collection is still loading."
+                  : "The forms you own are not known here."
+                : deferred.trim()
+                  ? `Nothing matches “${deferred.trim()}”${filterCount || scope === "owned" ? (scope === "owned" && !filterCount ? " in the forms you own" : " with these filters") : ""}.`
+                  : "Nothing matches these filters."}
             </p>
             <p className="mt-1.5">
               Search by name, element, weapon, style, Light or Shadow. The
@@ -826,7 +836,9 @@ export function RosterContent({
                     restart();
                   }}
                 >
-                  Show {elsewhere} you don’t own
+                  {known
+                    ? `Show ${elsewhere} you don’t own`
+                    : `Show ${elsewhere} in all forms`}
                 </Button>
               )}
               <Button onClick={() => searchFor("")}>Show everyone</Button>
