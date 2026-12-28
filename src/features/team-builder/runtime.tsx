@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -113,4 +114,31 @@ export function useCollectionSource() {
     [account, cloud.collection, cloud.failed, guest],
   );
   return { source, session, cloud };
+}
+
+/**
+ * Reads the Cloud collection once when something needs the recorded points, as pressing "Load ownership" does. The
+ * state says why the points are not there: `read` when the collection is known and simply has none.
+ */
+export function useRecordedPoints(): {
+  state: "read" | "loading" | "paused" | "failed";
+  retry?: () => void;
+} {
+  const { source, session, cloud } = useCollectionSource();
+  const unread =
+    session.state === "signed-in" &&
+    session.cloud &&
+    source.status !== "available";
+  const ask = unread && !cloud.failed && cloud.fetchStatus === "idle";
+  const load = useEffectEvent(() => cloud.load());
+  useEffect(() => {
+    if (ask) load();
+  }, [ask]);
+  if (!unread) return { state: "read" };
+  if (cloud.failed)
+    // With an older copy at hand the Collection is the one that checks it again.
+    return cloud.collection
+      ? { state: "failed" }
+      : { state: "failed", retry: cloud.load };
+  return { state: cloud.fetchStatus === "paused" ? "paused" : "loading" };
 }

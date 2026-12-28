@@ -346,6 +346,32 @@ for (const [width, theme] of [
   await shot(page, `new-request-failed-${width}`);
   await context.close();
 }
+// A review the server refuses goes back to the form, and the reason goes with it.
+{
+  const { context, page } = await session({ width: 390, theme: "light", scenario: "workspace" });
+  await page.getByRole("button", { name: "New request" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Challenge").fill("The Crimson Sentinel");
+  await dialog.getByLabel("What is going wrong?").fill("I lose when the adds come back.");
+  await dialog.getByRole("button", { name: "Review before publishing" }).click();
+  await dialog.getByRole("heading", { name: "Review and publish" }).waitFor();
+  await page.evaluate(() => {
+    const live = window.fetch;
+    window.fetch = (input, init) =>
+      init?.method === "POST"
+        ? Promise.resolve(Response.json({ error: "stale-generation" }, { status: 409 }))
+        : live(input, init);
+  });
+  await dialog.getByRole("button", { name: "Confirm and publish" }).click();
+  await dialog.getByRole("heading", { name: "New request" }).waitFor();
+  await settle(page);
+  check(
+    (await dialog.getByRole("alert").count()) === 1,
+    "a refused review: the form says why it is back",
+  );
+  await shot(page, "new-request-refused-review-390");
+  await context.close();
+}
 
 // ------------------------------------------------------ detail and lifecycle
 for (const [width, theme] of [

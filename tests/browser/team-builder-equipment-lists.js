@@ -195,7 +195,15 @@ async (opener) => {
     await title("Choose badge for slot 2 of 2")
     // A badge the build already has is not taken twice, nor kept as a typed name.
     await board.getByRole("searchbox").fill("pwr")
-    await board.getByText("PWR is already in slot 1.").or(rows("Badges").first()).first().waitFor()
+    await rows("Badges").first().getByText("PWR +25", { exact: true }).waitFor()
+    // Nor when it is found by what it does, with or without the plus sign: Enter takes no other in its place.
+    for (const text of ["pwr + 30", "pwr 30"]) {
+      await board.getByRole("searchbox").fill(text)
+      await board.getByText(/^PWR \(PWR \+30\) is already in slot 1\./).waitFor()
+      await page.keyboard.press("Enter")
+      await settle()
+      ok((await saved()).badges.length === 1, text + " took " + JSON.stringify((await saved()).badges))
+    }
     ok(await rows("Badges").getByText("PWR +30", { exact: true }).count() === 0, "the badge is offered twice")
     await board.getByRole("searchbox").fill("")
     await settle()
@@ -248,6 +256,38 @@ async (opener) => {
     await press(board.getByRole("button", { name: "Remove Power of Pain from Grastas, slot 2" }))
     await settle()
     ok((await saved()).grastas.map((g) => !!g.ore).join() === "false,false", "after removing " + JSON.stringify((await saved()).grastas))
+    // Enter or Space twice on a cross removes one, not the equal one that moves up under the focus.
+    for (const key of ["Enter", "Space"]) {
+      await board.getByRole("button", { name: /^Remove Power of Pain from Grastas/ }).first().focus()
+      const before = (await saved()).grastas.length
+      await page.keyboard.press(key)
+      await page.waitForTimeout(150)
+      await page.keyboard.press(key)
+      await settle()
+      ok(((await saved()).grastas ?? []).length === before - 1, key + " twice left " + JSON.stringify((await saved()).grastas))
+      if (key === "Enter") {
+        await press(slot("Add Grasta, slot 2"))
+        await board.getByRole("searchbox").fill("power of pain")
+        await press(rows("Grastas").first())
+        await title("Choose Grasta for slot 3 of 4")
+        await press(board.getByRole("button", { name: "Equipment", exact: true }))
+      }
+    }
+    // Pressing "Add the same one" several times in a row adds one each time, and nothing after the last slot.
+    await press(board.getByRole("button", { name: /^Remove Power of Pain from Grastas/ }))
+    await press(slot("Add Grasta, slot 1"))
+    await board.getByRole("searchbox").fill("power of pain")
+    await press(rows("Grastas").first())
+    await title("Choose Grasta for slot 2 of 4")
+    await settle()
+    const again = await board.getByRole("button", { name: "Add the same one to slot 2" }).boundingBox()
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.click(again.x + 40, again.y + again.height / 2)
+      await page.waitForTimeout(250)
+    }
+    await board.getByText("Reach 200 Light points").waitFor()
+    await settle()
+    ok((await saved()).grastas.length === 3, "three quick presses left " + JSON.stringify((await saved()).grastas))
   }))
 
   flows.push(() => run("replace and ore", desktop, { build: { grastas: three } }, async ({ page, ok, press, board, saved, title, slot, rows, focus, settle }) => {

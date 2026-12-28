@@ -237,11 +237,23 @@ export const sameEntry = (a: EquipmentReference, b: EquipmentReference) =>
     ? b.kind === "catalog" && a.id === b.id
     : b.kind === "user-defined" && a.name === b.name;
 
-/** Where an entry is: at the position it was seen in or, when the list has changed since, the first one like it. */
-const positionOf = (list: Entry[], entry: EquipmentReference, at?: number) =>
-  at !== undefined && list[at] && sameEntry(list[at], entry)
-    ? at
-    : list.findIndex((other) => sameEntry(other, entry));
+/**
+ * Where an entry is: at the position it was seen in or, when the list has changed since, wherever one with the same ore
+ * is. Without one, only an entry with nothing else like it can be meant; -1 when there is none to tell.
+ */
+function positionOf(list: Entry[], entry: Entry, at?: number) {
+  const same = (other: Entry | undefined) =>
+    !!other &&
+    sameEntry(other, entry) &&
+    (other.ore && entry.ore
+      ? sameEntry(other.ore, entry.ore)
+      : !other.ore && !entry.ore);
+  if (at !== undefined && same(list[at])) return at;
+  const copy = list.findIndex(same);
+  if (copy >= 0) return copy;
+  const alike = list.filter((other) => sameEntry(other, entry));
+  return alike.length === 1 ? list.indexOf(alike[0]!) : -1;
+}
 
 /**
  * Add, replace or remove one entry in a field, wherever it comes from. A weapon or special Grasta is replaced. The

@@ -42,6 +42,7 @@ import {
   type PickDomain,
 } from "./equipment-entries";
 import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
+import { fold } from "./roster-search";
 import { explainResult, type TeamResult } from "./runtime";
 
 export type Picking = {
@@ -363,7 +364,12 @@ export function SlotPicker<Token>({
         : buildEntries(build, group.field).findIndex(
             (other) => other.kind === "catalog" && other.id === entry.id,
           );
-    if (held >= 0) return `${entry.name} is already in slot ${held + 1}.`;
+    if (held >= 0) {
+      // Found by what it does: several share a name, so say which one.
+      const byName = fold(entry.name).includes(fold(text.trim()));
+      const which = byName ? entry.name : `${entry.name} (${entry.detail})`;
+      return `${which} is already in slot ${held + 1}.`;
+    }
     if (restricted)
       return `${entry.name} is another type, ${entry.type}. Show all types to choose it.`;
     if (entry.category === "vc" && formId && !entry.forms?.includes(formId))
@@ -444,8 +450,9 @@ export function SlotPicker<Token>({
       onKeyDown={onKeyDown}
       onMouseDownCapture={settled}
       onClickCapture={settled}
-      // What takes the focus with the keyboard stops short of the bar that stays at the top.
-      className="flex flex-col gap-3 [&>:not(:first-child)_button]:scroll-mt-36 [&>button]:scroll-mt-36"
+      // As tall as the window, so the second half of a double tap lands in it while the list is still loading. What takes
+      // the focus with the keyboard stops short of the bar that stays at the top.
+      className="flex grow flex-col gap-3 [&>:not(:first-child)_button]:scroll-mt-36 [&>button]:scroll-mt-36"
     >
       {/* The dialog scrolls as a whole. The way back, the slot and the search stay in sight over a long list, at the
           very edge: the offsets take back the dialog's own top padding. A short screen has no room to spare for it. */}
@@ -515,6 +522,7 @@ export function SlotPicker<Token>({
         {repeats && filling && last && !full && (
           <button
             type="button"
+            data-repeats="same"
             aria-disabled={saving || undefined}
             onClick={() =>
               void (typeof last === "string" ? typed(last) : pick(last))
@@ -608,7 +616,7 @@ export function SlotPicker<Token>({
       )}
       {full && (
         <p role="alert" className={help}>
-          There is no empty {group.noun} slot left. Go back to change one.
+          There is no open {group.noun} slot left. Go back to change one.
         </p>
       )}
       {!data && catalog.isFetching && (

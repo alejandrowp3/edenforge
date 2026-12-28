@@ -19,7 +19,7 @@ export const ownerBadges: { before: string; badge: Badge }[] = [
           kind: "community",
           url,
           observedOn,
-          note: "The page lists it as PWR +?. The owner reported the value +30 from their game on 2026-12-28.",
+          note: "The owner reported this value from their game on 2026-12-28. The page lists PWR badges without a value (PWR +?).",
         },
       ],
       category: "stat",

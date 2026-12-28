@@ -46,12 +46,13 @@ test("a character carries the same Grasta several times, each with its own ore",
   build = withGrastaOre(build, 2, { typed: "Third" }, same);
   assert.deepEqual(ores(build), [undefined, typed("Second"), typed("Third")]);
   // So do a removal and a replacement.
-  const fewer = withCatalogEdit(build, "grastas", { remove: same, at: 1 });
+  const [, second, third] = build.grastas!;
+  const fewer = withCatalogEdit(build, "grastas", { remove: second!, at: 1 });
   assert.deepEqual(ores(fewer), [undefined, typed("Third")]);
   const other = withCatalogEdit(build, "grastas", {
     add: { domain: "grastas", id: "other" },
     catalogVersion: version,
-    instead: same,
+    instead: second,
     at: 1,
   });
   assert.deepEqual(
@@ -59,9 +60,25 @@ test("a character carries the same Grasta several times, each with its own ore",
     ["pain", "other", "pain"],
   );
   assert.deepEqual(ores(other), [undefined, undefined, typed("Third")]);
-  // A list that changed meanwhile: the first one like it.
-  const late = withCatalogEdit(fewer, "grastas", { remove: same, at: 7 });
-  assert.deepEqual(ores(late), [typed("Third")]);
+  // Another tab removed the first one, so everything moved up: the edit follows the one with the same ore.
+  const moved = withCatalogEdit(build, "grastas", { remove: same, at: 0 });
+  assert.deepEqual(ores(withGrastaOre(moved, 1, { typed: "New" }, second)), [
+    typed("New"),
+    typed("Third"),
+  ]);
+  assert.deepEqual(
+    ores(withCatalogEdit(moved, "grastas", { remove: third!, at: 2 })),
+    [typed("Second")],
+  );
+  // Gone, with others alike left: nothing says which one is meant.
+  const two = addGrasta(fewer, "pain");
+  assert.throws(
+    () => withGrastaOre(two, 1, { typed: "New" }, second),
+    /no longer in this build/,
+  );
+  // Gone, with a single one alike: its ore changed meanwhile, and it is still that Grasta.
+  const last = withCatalogEdit(fewer, "grastas", { remove: same, at: 0 });
+  assert.deepEqual(ores(withGrastaOre(last, 1, null, second)), [undefined]);
   // Badges and armor still hold an item once.
   const badge = {
     add: { domain: "badges" as const, id: "pwr" },

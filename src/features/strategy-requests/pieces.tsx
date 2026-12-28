@@ -353,6 +353,29 @@ export function SheetBody({
     </div>
   );
 }
+
+/**
+ * The last command of this sheet has no answer. It says what to do, so the footer does not repeat it: on a phone on its
+ * side both would leave no room for the sheet. It comes into sight because the button that caused it is below.
+ */
+export function HeldNotice({ children }: { children: React.ReactNode }) {
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    notice.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <div ref={notice} role="alert">
+      <InlineNotice
+        tone="warning"
+        title="The outcome of your last attempt is unknown"
+        live={false}
+      >
+        {children}
+      </InlineNotice>
+    </div>
+  );
+}
+
 export function SheetFooter({
   failure,
   children,

@@ -192,6 +192,22 @@ export function byKind(entries: Entry[], kinds: readonly Kind[]): Section[] {
 const compact = (text: string) => fold(text).replace(/\s+/g, "");
 
 /**
+ * What a search for a value, like "PWR +30", finds in a detail: just that, or that among more. The spaces do not count,
+ * nor does a plus sign the search left out. Words alone are no value: a type is all the detail an item without numbers
+ * has, and closing the spaces of a sentence makes words that are not there ("in the" has "int").
+ */
+function valueSearch(query: string) {
+  const plain = (text: string) =>
+    query.includes("+") ? compact(text) : compact(text).replaceAll("+", "");
+  const value = /\d/.test(query) ? plain(query) : undefined;
+  return (detail: string): "only" | "part" | undefined => {
+    if (!value) return undefined;
+    const text = plain(detail);
+    return text === value ? "only" : text.includes(value) ? "part" : undefined;
+  };
+}
+
+/**
  * The sections a search leaves. Every word must be in the name, the stats, the effect or the category. An item with
  * exactly that name leads its section, then the ones that do exactly that and no more, the ones with every word in the
  * name, and the ones that say it in one piece ("PWR +30") rather than in scattered words ("PWR +20", "+30%"). The
@@ -201,15 +217,15 @@ export function searchSections(sections: Section[], query: string): Section[] {
   const terms = searchTerms(query);
   if (!terms.length) return sections;
   const whole = terms.join(" ");
-  const phrase = compact(query);
+  const valueOf = valueSearch(query);
   const ranks = 5;
   const rankOf = (entry: Entry, { label }: Section) => {
     const name = fold(entry.name);
     if (name === whole) return 0;
-    const detail = compact(entry.detail);
-    if (detail === phrase) return 1;
+    const value = valueOf(entry.detail);
+    if (value === "only") return 1;
     if (terms.every((term) => name.includes(term))) return 2;
-    if (detail.includes(phrase)) return 3;
+    if (value) return 3;
     const all = `${name} ${fold(`${entry.detail} ${label}`)}`;
     return terms.every((term) => all.includes(term)) ? 4 : ranks;
   };
@@ -226,8 +242,8 @@ export function searchSections(sections: Section[], query: string): Section[] {
 }
 
 /**
- * The item a search asks for while the list does not show it: the one with exactly that name or, when the list is
- * empty, the first match. Enter must take nothing else in its place.
+ * The item a search asks for while the list does not show it: the one with exactly that name or that value or, when
+ * the list is empty, the first match. Enter must take nothing else in its place.
  */
 export function missingFrom(
   shown: Section[],
@@ -236,13 +252,16 @@ export function missingFrom(
 ): Entry | undefined {
   const whole = searchTerms(query).join(" ");
   if (!whole) return undefined;
+  const valueOf = valueSearch(query);
+  const asked = (entry: Entry) =>
+    fold(entry.name) === whole || valueOf(entry.detail) === "only";
   const first = shown[0]?.entries[0];
-  if (first && fold(first.name) === whole) return undefined;
+  if (first && asked(first)) return undefined;
   const best = searchSections(
     [{ value: "", label: "", entries: all }],
     query,
   )[0]?.entries[0];
-  return best && (!first || fold(best.name) === whole) ? best : undefined;
+  return best && (!first || asked(best)) ? best : undefined;
 }
 
 const others: Kind = { value: "other", label: "Others" };

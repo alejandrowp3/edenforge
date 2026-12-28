@@ -11,7 +11,7 @@ import { readGuestCollection } from "../collection/store";
 import { newStrategyCommandId, type previewResponseSchema } from "./api";
 import type { useStrategyRequests } from "./client";
 import { createOperation } from "./commands";
-import { StrategyError, strategyMessage } from "./client";
+import { StrategyError, strategyMessage, uncertainMessage } from "./client";
 import { defaultDuration, durationChoices, endsOn, shortDate } from "./format";
 import { ChoiceGroup, Field } from "./inputs";
 import { strategyNewRequestKey } from "./keys";
@@ -20,6 +20,7 @@ import {
   Card,
   DisclosureSwitch,
   FieldLabel,
+  HeldNotice,
   LinkField,
   SheetBody,
   SheetFooter,
@@ -261,9 +262,10 @@ export function NewRequestDialog({
       // Another command of this workspace is already on its way; this click
       // simply does not start a second one.
       if (outcome.status === "busy") return;
-      setFailure(outcome.message);
-      // A refused review cannot be confirmed again; the owner reviews afresh.
+      // A refused review cannot be confirmed again; the owner reviews afresh. Going back clears the last reason, so
+      // this one is set after it.
       if (outcome.status === "rejected" && outcome.review) backToForm();
+      setFailure(outcome.message);
       return;
     }
     // Reached by a first attempt and by a replay alike: the request exists, so
@@ -616,15 +618,11 @@ export function NewRequestDialog({
         <>
           <SheetBody>
             {held && (
-              <InlineNotice
-                tone="warning"
-                title="The outcome of your last attempt is unknown"
-                live={false}
-              >
+              <HeldNotice>
                 It may already have been published. Retry the same attempt — the
                 server answers with the original result rather than publishing a
                 second request — or reload the current state to start again.
-              </InlineNotice>
+              </HeldNotice>
             )}
             <Card>
               <FieldLabel>Challenge</FieldLabel>
@@ -655,7 +653,9 @@ export function NewRequestDialog({
               version={reviewed.snapshotVersion}
             />
           </SheetBody>
-          <SheetFooter failure={failure}>
+          <SheetFooter
+            failure={held && failure === uncertainMessage ? undefined : failure}
+          >
             <Button onClick={backToForm} disabled={busy}>
               Back to the request
             </Button>

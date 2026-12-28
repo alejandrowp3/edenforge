@@ -226,6 +226,34 @@ test("a search that names an item the list hides says which one, so Enter takes 
   assert.equal(missing(" ", "PWR"), undefined);
 });
 
+test("a search for a value that is already in the build says so, and words alone do not count as a value", () => {
+  const all = describe(catalog, "badges");
+  const left = all.filter((item) => item.id !== "pwr-pwr-plus-30");
+  const query = "pwr + 30";
+  const shown = searchSections(byKind(left, badgeKinds), query);
+  assert.ok(shown.length > 0);
+  assert.equal(missingFrom(shown, all, query)?.id, "pwr-pwr-plus-30");
+  // The plus sign can be left out.
+  for (const [text, id] of [
+    ["pwr 30", "pwr-pwr-plus-30"],
+    ["PWR30", "pwr-pwr-plus-30"],
+  ])
+    assert.equal(
+      searchSections(byKind(all, badgeKinds), text!)[0]!.entries[0]!.id,
+      id,
+    );
+  // An item without numbers has only its type as its detail: it does not go before the strongest one.
+  const armor = describe(catalog, "armor").filter(
+    (item) => item.type === "necklace",
+  );
+  const [first] = searchSections(byKind(armor, []), "necklace");
+  assert.match(first!.entries[0]!.detail, /DEF \d+/);
+  // "int" is not in "while in the": no spaces are closed for words.
+  const ores = searchSections(byKind(describe(catalog, "ores"), []), "int");
+  for (const { name, detail } of ores.flatMap((section) => section.entries))
+    assert.match(`${name} ${detail}`, /int/i);
+});
+
 test("Grastas that only differ in being awakened read apart", () => {
   const seen = new Set<string>();
   for (const { name, detail } of describe(catalog, "grastas")) {
