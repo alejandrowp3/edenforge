@@ -65,6 +65,7 @@ import { ElementBalance, frontlineBalance } from "./balance";
 import { classifySidekickPick, sidekickIds, sidekickName } from "./sidekicks";
 import { pointsFor } from "../collection/model";
 import { summarizeTeam, type CollectionAvailability } from "./composition";
+import { useReached } from "../usage/usage";
 import { useSettled } from "./double-click";
 import { TeamSummary } from "./summary";
 
@@ -203,6 +204,7 @@ export function TeamEditor({
     () => summarizeTeam(team, forms, source),
     [team, forms, source],
   );
+  useReached("team completed", team.id, summary.filledFrontline === 4);
   const issues = useMemo(
     () => formationIssues(team, forms, sidekickIds),
     [team, forms],

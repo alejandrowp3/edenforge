@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Newsreader } from "next/font/google";
 import { Providers } from "../components/providers";
+import { UsageViews } from "../features/usage/usage";
 import { viewAttributeScript } from "../features/collection/view-attribute";
 import { layoutHintScript } from "../lib/layout-hint";
 import "./globals.css";
@@ -79,6 +80,7 @@ export default function RootLayout({
       </head>
       <body>
         <Providers>{children}</Providers>
+        <UsageViews />
       </body>
     </html>
   );

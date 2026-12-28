@@ -111,6 +111,7 @@ import {
 import type { DetailEdit } from "./edits";
 import type { SharePrivacy } from "./hosted-share";
 import type { EditorCloud } from "./progression";
+import { useReached } from "../usage/usage";
 
 // Guest commits locally. Cloud also exposes the outcome of its optimistic change.
 type AcceptedChange = Change & { completion?: Promise<boolean> };
@@ -276,6 +277,11 @@ export function CollectionScreen({
   refreshDisabled,
 }: Props) {
   const readOnly = variant !== "mine";
+  useReached(
+    "collection started",
+    readOnly || recoveryRequired ? null : "mine",
+    Object.keys(collection.forms).length > 0,
+  );
   // Legacy fragments have no privacy metadata. Read individual values as
   // supplied, without claiming that a missing field is a negative or a total.
   const visibleProgress = (id: string) =>

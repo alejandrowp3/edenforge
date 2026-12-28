@@ -34,6 +34,7 @@ import {
   sessionStore,
 } from "../strategy-requests/public-return";
 import { readShareReturn } from "../team-sharing/device-source";
+import { recordUsage } from "../usage/record";
 
 const auth = createAuthClient();
 const AccountTriggerContext = createContext<{
@@ -243,6 +244,7 @@ export function AccountProvider({
     const url = new URL(window.location.href);
     if (url.searchParams.get("auth") === "complete") {
       notifyOtherTabs();
+      recordUsage("signed in");
       url.searchParams.delete("auth");
       window.history.replaceState(window.history.state, "", url);
       // Sign-in always returns to the start page. A request being viewed is the freshest intent when its marker is
