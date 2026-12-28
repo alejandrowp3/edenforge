@@ -505,7 +505,7 @@ await run("save", "P9b 1 save", async (ctx) => {
   check(api.library.size === 1, "1: no second copy");
   await page.getByRole("button", { name: "Open in Team Builder" }).click();
   await page.waitForURL(/\/teams/, { timeout: 20000 });
-  await page.getByText("Barrier break, then burst").first().waitFor({ timeout: 20000 });
+  await page.getByText("Barrier break, then burst").filter({ visible: true }).first().waitFor({ timeout: 20000 });
   check(true, "1: Open in Team Builder shows the saved team");
 });
 

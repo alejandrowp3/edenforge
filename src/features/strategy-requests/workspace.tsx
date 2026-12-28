@@ -304,6 +304,7 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
           key={openId}
           api={api}
           account={account}
+          cloudTeams={cloudTeams}
           requestId={openId}
           source={cloud ? "cloud" : "guest-published"}
           onBack={() => show(null)}
@@ -507,6 +508,8 @@ function Workspace({ cloudTeams }: { cloudTeams: boolean }) {
       {creating && (
         <NewRequestDialog
           api={api}
+          account={account}
+          cloudTeams={cloudTeams}
           source={creating}
           onClose={() => setCreating(null)}
           onOpenRequest={show}

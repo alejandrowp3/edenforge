@@ -18,6 +18,7 @@ import {
   matchInspected,
   type InspectedForm,
 } from "./inspection";
+import { charactersLine, CurrentTeam } from "./current-team";
 import { Chip } from "./pieces";
 import type { StrategySnapshot } from "./schema";
 
@@ -202,6 +203,29 @@ export function SnapshotInspector({
 
   return (
     <div className="flex flex-col gap-3">
+      {snapshot.team && (
+        <section
+          aria-label="The team visitors see"
+          className="flex flex-col gap-2 border-b border-border pb-3"
+        >
+          <strong className="font-serif text-[15px] font-semibold text-text">
+            The team you use now
+          </strong>
+          {catalog ? (
+            <CurrentTeam team={snapshot.team} catalog={catalog} />
+          ) : (
+            <p className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
+              {snapshot.team.name}
+            </p>
+          )}
+        </section>
+      )}
+      {snapshot.characters && (
+        <p className="font-sans text-[14px] text-text">
+          <strong className="font-semibold">Visitors read:</strong>{" "}
+          {charactersLine[snapshot.characters]}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <strong className="font-serif text-[15px] font-semibold text-text">
           Visitors see {plural(total, "form", "forms")}

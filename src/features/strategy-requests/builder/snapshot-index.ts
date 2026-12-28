@@ -1,5 +1,5 @@
 import type { Form } from "../../catalog/schema.ts";
-import type { StrategySnapshot } from "../schema.ts";
+import type { RequestedCharacters, StrategySnapshot } from "../schema.ts";
 import { availabilityOf, type FormAvailability } from "../status.ts";
 
 type Entry = StrategySnapshot["forms"][number];
@@ -16,6 +16,11 @@ export type SnapshotIndex = {
   forms: ReadonlyMap<string, Entry>;
   /** Snapshot order, for listing; ids missing from the catalog stay in it. */
   ids: readonly string[];
+  /** The team the requester uses now, when they attached one. */
+  team?: StrategySnapshot["team"];
+  /** Characters of that team the requester did not share as owned: they are theirs to use all the same. */
+  teamOnly: readonly string[];
+  characters?: RequestedCharacters;
 };
 
 export function indexSnapshot(
@@ -29,6 +34,17 @@ export function indexSnapshot(
     disclosure: snapshot.disclosure,
     forms,
     ids: snapshot.forms.map((entry) => entry.formId),
+    ...(snapshot.team ? { team: snapshot.team } : {}),
+    teamOnly: [
+      ...new Set(
+        (snapshot.team?.slots ?? []).flatMap(({ assignment }) =>
+          assignment && !forms.has(assignment.formId)
+            ? [assignment.formId]
+            : [],
+        ),
+      ),
+    ],
+    ...(snapshot.characters ? { characters: snapshot.characters } : {}),
   };
 }
 

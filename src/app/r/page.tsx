@@ -6,8 +6,22 @@ import { AccountProvider } from "../../features/account/account";
 import { ContributablePublicRequestPage } from "../../features/strategy-requests/builder/public-entry";
 import { authConfig } from "../../server/auth";
 
+// What a pasted link shows. It names no one and nothing about the request, because the server never knows which it is.
+const cardTitle = "A player is asking for help with their Another Eden team";
+const description =
+  "See the team they use now and the characters they own, then propose a team. Looking is free and needs no account.";
+
 export const metadata: Metadata = {
   title: "Request · EdenForge",
+  description,
+  openGraph: {
+    type: "website",
+    siteName: "EdenForge",
+    title: cardTitle,
+    description,
+    locale: "en_US",
+  },
+  twitter: { card: "summary_large_image", title: cardTitle, description },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

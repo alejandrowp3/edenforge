@@ -20,6 +20,7 @@ export const usageActions = [
   "team link created",
   "team copied",
   "request published",
+  "proposal sent",
   "signed in",
 ] as const;
 

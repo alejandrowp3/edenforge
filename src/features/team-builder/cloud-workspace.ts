@@ -131,6 +131,21 @@ const messages: Record<string, string> = {
   "request-size": "The selected teams exceed the copy size limit.",
   "command-outside-window": "The execution window for this command has closed.",
 };
+/** The account's Cloud teams, validated. Throws TeamsReadError when the server answers without them. */
+export async function fetchCloudTeams(account: string, signal: AbortSignal) {
+  const response = await fetch("/api/teams", {
+    cache: "no-store",
+    headers: { [accountHeader]: account },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+  });
+  if (!response.ok) throw new TeamsReadError(response.status);
+  const parsed = librarySchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!parsed.success) throw new TeamsReadError(response.status);
+  return parsed.data;
+}
+
 /** Why a Cloud write cannot start. A save in flight is waiting for confirmation, not read-only. */
 export function readOnlyReason({
   online = true,
@@ -259,20 +274,13 @@ export function useCloudWorkspace(account: string, enabled: boolean) {
     queryKey: key,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const priorError = client.getQueryState(key)?.error;
-      const response = await fetch("/api/teams", {
-        cache: "no-store",
-        headers: { [accountHeader]: account },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-      }).catch((error: unknown) => {
+      return fetchCloudTeams(account, signal).catch((error: unknown) => {
         // A transport failure cannot reverse a known server rejection.
-        throw priorError instanceof TeamsReadError ? priorError : error;
+        throw !(error instanceof TeamsReadError) &&
+          priorError instanceof TeamsReadError
+          ? priorError
+          : error;
       });
-      if (!response.ok) throw new TeamsReadError(response.status);
-      const parsed = librarySchema.safeParse(
-        await response.json().catch(() => null),
-      );
-      if (!parsed.success) throw new TeamsReadError(response.status);
-      return parsed.data;
     },
     retry: false as const,
   };

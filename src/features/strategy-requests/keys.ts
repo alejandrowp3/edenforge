@@ -33,6 +33,10 @@ export const strategyGenerationKey = (account: string) =>
 export const strategyWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "work"] as const;
 
+/** What the owner typed in the New request form, kept while the page stays open. Never persisted. */
+export const strategyNewRequestKey = (account: string) =>
+  [...strategyPrivateKey(account), "new-request"] as const;
+
 /** The contributor's command slot (P7): in flight, preparing or of unknown outcome. Never persisted. */
 export const contributorWorkKey = (account: string) =>
   [...strategyPrivateKey(account), "contribution-work"] as const;

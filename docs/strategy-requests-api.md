@@ -52,6 +52,13 @@ labels it. The server never re-reads the collection to publish it, so a
 change made between review and confirmation is not published by accident, and a
 tampered, cross-account, cross-request or superseded preview is refused.
 
+The snapshot can also carry `team`, the team the requester uses now in the same
+public form as a shared team, and `characters`: `owned` (only what they share) or
+`any`. Both are optional and covered by the same review. On a refresh, leaving
+either out keeps what is published, and `team: null` removes the team. Older
+code reads snapshots strictly, so rolling back past this change makes a request
+that carries either field unavailable until the newer code returns.
+
 ### Commands
 
 `create`, `refresh`, `edit`, `close`, `reopen`, `extend`, `replace` and `delete`

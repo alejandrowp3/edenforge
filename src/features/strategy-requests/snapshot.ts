@@ -1,9 +1,11 @@
 import { progressSchema, type Collection } from "../collection/model.ts";
 import type { Form } from "../catalog/schema.ts";
 import type { CollectionAvailability } from "../team-builder/composition.ts";
+import type { PublicTeam } from "../team-sharing/projection.ts";
 import {
   disclosureSchema,
   snapshotSchema,
+  type RequestedCharacters,
   type StrategySnapshot,
 } from "./schema.ts";
 
@@ -31,6 +33,24 @@ export function projectStrategySnapshot(
       };
     });
   return snapshotSchema.parse({ version: 1, disclosure, forms });
+}
+
+/**
+ * What the requester says about their team, added to the projected collection. A field left out keeps what the request
+ * already publishes, so refreshing the collection never drops the team; `null` removes it.
+ */
+export function withRequestedTeam(
+  snapshot: StrategySnapshot,
+  asked: { team?: PublicTeam | null; characters?: RequestedCharacters },
+  published?: Pick<StrategySnapshot, "team" | "characters">,
+): StrategySnapshot {
+  const team = asked.team === undefined ? published?.team : asked.team;
+  const characters = asked.characters ?? published?.characters;
+  return snapshotSchema.parse({
+    ...snapshot,
+    ...(team ? { team } : {}),
+    ...(characters ? { characters } : {}),
+  });
 }
 
 /** Only disclosed fields are represented. Use formAvailability for labels: CollectionAvailability's

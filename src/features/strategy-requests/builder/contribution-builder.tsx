@@ -38,6 +38,8 @@ import { Field } from "../inputs";
 import { limits } from "../limits";
 import type { ProposalEnvelope, StrategySnapshot } from "../schema";
 import { sameCommandInput } from "../commands";
+import { charactersLine, CurrentTeam } from "../current-team";
+import { recordOnce } from "../../usage/record";
 import {
   PhaseEditor,
   StrategySection,
@@ -608,6 +610,7 @@ export function ContributionBuilder({
     revision?: number,
   ) {
     if (!alive() || saved !== proposalId) return;
+    if (target.mode === "new") recordOnce("proposal sent", proposalId);
     settled.current = { sent, ...(revision ? { revision } : {}) };
     confirmed.current = true;
     // Stored now, so changes made after the send stay recoverable at the
@@ -1074,10 +1077,42 @@ export function ContributionBuilder({
             For “{target.title}”
           </h1>
           <p className="max-w-[68ch] font-sans text-[14px] text-text-2">
-            Build from the forms the requester shared. Choose a slot, then a
-            character. Nothing is sent until you choose to.
+            Choose a slot, then a character. Nothing is sent until you choose
+            to.
           </p>
         </div>
+
+        {index.team && filled === 0 && (
+          <section
+            aria-label="Their team"
+            className="flex max-w-[68ch] flex-wrap items-center gap-x-4 gap-y-2.5 rounded-md border border-border bg-surface px-3.5 py-3"
+          >
+            <p className="min-w-[min(100%,14rem)] flex-1 font-sans text-[14px] text-text-2">
+              <b className="font-semibold text-text">
+                Improve the team they use now.
+              </b>{" "}
+              It fills the six positions, and you change only what you would
+              change.
+            </p>
+            <Button
+              variant="primary"
+              onClick={() => {
+                edit({ type: "start", team: index.team! });
+                setAnnouncement(
+                  "Their team is in place. Choose a position to change it.",
+                );
+                // This card leaves the page, so the focus goes to what it filled.
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLButtonElement>('[data-slot="0"]')
+                    ?.focus(),
+                );
+              }}
+            >
+              Start from their team
+            </Button>
+          </section>
+        )}
 
         {challenge && (
           <details className="group max-w-[68ch] rounded-md border border-border bg-surface">
@@ -1109,6 +1144,17 @@ export function ContributionBuilder({
                     <li key={i}>{c}</li>
                   ))}
                 </ul>
+              )}
+              {index.characters && (
+                <p className="m-0">{charactersLine[index.characters]}</p>
+              )}
+              {index.team && catalog && (
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <b className="font-serif text-[14px] font-semibold text-text">
+                    The team they use now
+                  </b>
+                  <CurrentTeam team={index.team} catalog={catalog} />
+                </div>
               )}
             </div>
           </details>
@@ -1281,7 +1327,9 @@ export function ContributionBuilder({
               </>
             ) : (
               <p className="text-text-2">
-                Your characters are all still shared.
+                {index.characters === "any"
+                  ? "This request welcomes any character."
+                  : "Your characters are all still shared."}
               </p>
             )}
             <p className="text-text-2">

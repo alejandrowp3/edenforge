@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { publicTeamSchema } from "../team-sharing/projection.ts";
 import {
+  charactersSchema,
   disclosureSchema,
   snapshotSchema,
   strategyErrorCodes,
@@ -43,8 +45,14 @@ const expiresInDays = z.union([
   z.literal(requestDurationDays[2]),
 ]);
 
+/** On a refresh, a field left out keeps what is published and a null team removes it. */
+const asked = {
+  team: publicTeamSchema.nullable().optional(),
+  characters: charactersSchema.optional(),
+};
 const createPreview = z.strictObject({
   kind: z.literal("create"),
+  ...asked,
   requestId,
   source: z.enum(["cloud", "guest-published"]),
   disclosure: disclosureSchema,
@@ -54,6 +62,7 @@ const createPreview = z.strictObject({
 });
 const refreshPreview = z.strictObject({
   kind: z.literal("refresh"),
+  ...asked,
   requestId,
   source: z.enum(["cloud", "guest-published"]),
   disclosure: disclosureSchema,

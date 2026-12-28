@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Plus, Trash2 } from "lucide-react";
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
@@ -13,6 +14,7 @@ import { createOperation } from "./commands";
 import { StrategyError, strategyMessage } from "./client";
 import { defaultDuration, durationChoices, endsOn, shortDate } from "./format";
 import { ChoiceGroup, Field } from "./inputs";
+import { strategyNewRequestKey } from "./keys";
 import { limits, requestDurationDays } from "./limits";
 import {
   Card,
@@ -22,7 +24,14 @@ import {
   SheetBody,
   SheetFooter,
 } from "./pieces";
+import type { RequestedCharacters } from "./schema";
 import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
+import {
+  CharactersChoice,
+  TeamChoice,
+  useMyTeams,
+  type TeamPick,
+} from "./team-choice";
 import { parseYouTubeReference, type VideoReference } from "./video";
 import { recordUsage } from "../usage/record";
 
@@ -42,24 +51,32 @@ const splitConstraints = (text: string) =>
 /**
  * What the requester typed, kept while the page stays open: Esc or a click
  * outside the sheet must not throw away a long description. Cleared once the
- * request is published.
+ * request is published, and with everything else private to the account when
+ * another one takes its place (`clearStrategyAccount`).
  */
-let keptForm: {
+type KeptForm = {
   title: string;
   description: string;
   constraints: string;
   videos: VideoReference[];
   disclosure: { stellar: boolean; rarity: boolean; points: boolean };
   expiresInDays: Duration;
-} | null = null;
+  team: TeamPick;
+  characters: RequestedCharacters;
+};
 
 export function NewRequestDialog({
   api,
+  account,
+  cloudTeams,
   source,
   onClose,
   onOpenRequest,
 }: {
   api: Api;
+  account: string;
+  /** Cloud teams are switched on, so they can be attached. */
+  cloudTeams: boolean;
   /** Where the published snapshot comes from. The caller resolves this once. */
   source: Source;
   onClose: () => void;
@@ -71,6 +88,10 @@ export function NewRequestDialog({
   const [requestId] = useState(() => newStrategyCommandId());
   const [linkNamespace] = useState(() => crypto.randomUUID());
 
+  const client = useQueryClient();
+  const [keptForm] = useState(() =>
+    client.getQueryData<KeptForm>(strategyNewRequestKey(account)),
+  );
   const [stage, setStage] = useState<Stage>("form");
   const [title, setTitle] = useState(keptForm?.title ?? "");
   const [description, setDescription] = useState(keptForm?.description ?? "");
@@ -90,6 +111,12 @@ export function NewRequestDialog({
   );
   const [expiresInDays, setExpiresInDays] = useState<Duration>(
     keptForm?.expiresInDays ?? defaultDuration,
+  );
+  const teams = useMyTeams(account, cloudTeams);
+  const [pick, setTeam] = useState<TeamPick>(keptForm?.team ?? "");
+  const team = teams.current(pick);
+  const [characters, setCharacters] = useState<RequestedCharacters>(
+    keptForm?.characters ?? "owned",
   );
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const [link, setLink] = useState<string | null>(null);
@@ -122,18 +149,24 @@ export function NewRequestDialog({
   const valid = !!title.trim() && !!description.trim() && !constraintsError;
 
   useEffect(() => {
-    keptForm =
-      stage === "done" || !(title || description || constraints)
-        ? null
-        : {
-            title,
-            description,
-            constraints,
-            videos,
-            disclosure,
-            expiresInDays,
-          };
+    const queryKey = strategyNewRequestKey(account);
+    if (stage === "done" || !(title || description || constraints))
+      return client.removeQueries({ queryKey, exact: true });
+    // Nothing reads it while the form is closed, which is when it has to last.
+    client.setQueryDefaults(queryKey, { gcTime: Infinity });
+    client.setQueryData<KeptForm>(queryKey, {
+      title,
+      description,
+      constraints,
+      videos,
+      disclosure,
+      expiresInDays,
+      team,
+      characters,
+    });
   }, [
+    client,
+    account,
     stage,
     title,
     description,
@@ -141,6 +174,8 @@ export function NewRequestDialog({
     videos,
     disclosure,
     expiresInDays,
+    team,
+    characters,
   ]);
 
   /** Any change to what the snapshot contains retires the reviewed copy. */
@@ -158,6 +193,10 @@ export function NewRequestDialog({
   const runPreview = async (next: Stage) => {
     setTried(true);
     if (!valid) return;
+    if (teams.waiting(team)) {
+      setFailure("Your teams are still loading. Try again in a moment.");
+      return;
+    }
     setBusy(true);
     setFailure(undefined);
     try {
@@ -171,6 +210,8 @@ export function NewRequestDialog({
         source,
         disclosure,
         expiresInDays,
+        team: teams.read(team),
+        characters,
         ...(collection ? { collection } : {}),
       });
       setReviewed(result);
@@ -370,6 +411,22 @@ export function NewRequestDialog({
               placeholder="One per line, for example: no pulls this month"
               hint={`One per line · up to ${limits.constraints}`}
               error={constraintsError}
+            />
+
+            <TeamChoice
+              teams={teams}
+              value={team}
+              onChange={(next) => {
+                setTeam(next);
+                retireReview();
+              }}
+            />
+            <CharactersChoice
+              value={characters}
+              onChange={(next) => {
+                setCharacters(next);
+                retireReview();
+              }}
             />
 
             {/* Optional, so it stays one line until the owner asks for it. */}
