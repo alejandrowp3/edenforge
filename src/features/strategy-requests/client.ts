@@ -180,7 +180,7 @@ export type ReconcileOutcome =
   /** There was nothing to settle, or something else is settling it. */
   | { status: "busy" };
 
-const uncertainMessage =
+export const uncertainMessage =
   "The outcome of that change is unknown. Retry the same attempt, or reload to see the current state.";
 const busyMessage = "That change is already being sent.";
 const blockedMessage =

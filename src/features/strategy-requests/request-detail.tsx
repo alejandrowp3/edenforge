@@ -20,6 +20,7 @@ import type { previewResponseSchema, requestDetailSchema } from "./api";
 import {
   StrategyError,
   strategyMessage,
+  uncertainMessage,
   useStrategyRequestDetail,
   type useStrategyRequests,
 } from "./client";
@@ -38,6 +39,7 @@ import {
   Chip,
   DisclosureSwitch,
   FieldLabel,
+  HeldNotice,
   LinkField,
   SheetBody,
   SheetFooter,
@@ -811,20 +813,20 @@ function EditSheet({
           </InlineNotice>
         )}
         {held && (
-          <InlineNotice
-            tone="warning"
-            title="The outcome of your last attempt is unknown"
-            live={false}
-          >
+          <HeldNotice>
             Retry the same attempt, or reload the current state.
-          </InlineNotice>
+          </HeldNotice>
         )}
-        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         <Field
           label="Challenge"
           value={title}
           onChange={setTitle}
           maxLength={limits.title}
+          error={
+            title.trim()
+              ? undefined
+              : "Name the challenge so contributors know what to plan for."
+          }
         />
         <Field
           label="What is going wrong?"
@@ -832,6 +834,11 @@ function EditSheet({
           onChange={setDescription}
           rows={5}
           maxLength={limits.description}
+          error={
+            description.trim()
+              ? undefined
+              : "Describe what is going wrong, so a proposal can answer it."
+          }
         />
         <Field
           label="Constraints"
@@ -846,7 +853,9 @@ function EditSheet({
           snapshot separately when your collection changes.
         </p>
       </SheetBody>
-      <SheetFooter>
+      <SheetFooter
+        failure={held && failure === uncertainMessage ? undefined : failure}
+      >
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -1218,17 +1227,12 @@ function RefreshSheet({
           </InlineNotice>
         )}
         {held && (
-          <InlineNotice
-            tone="warning"
-            title="The outcome of your last attempt is unknown"
-            live={false}
-          >
+          <HeldNotice>
             Retry the same attempt — the server answers with the original result
             rather than publishing a second version — or reload the current
             state.
-          </InlineNotice>
+          </HeldNotice>
         )}
-        {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
         {reviewed ? (
           <>
             <InlineNotice tone="info" live={false}>
@@ -1283,7 +1287,9 @@ function RefreshSheet({
           </>
         )}
       </SheetBody>
-      <SheetFooter>
+      <SheetFooter
+        failure={held && failure === uncertainMessage ? undefined : failure}
+      >
         {reviewed ? (
           <>
             <Button onClick={() => setReviewed(null)} disabled={busy}>

@@ -1,5 +1,9 @@
 import { visibleAlias } from "../catalog/display.ts";
 import { styleLabels, type Form } from "../catalog/schema.ts";
+import {
+  awakeningRecord,
+  type AwakeningRecord,
+} from "../collection/awakening.ts";
 import { progressFor } from "../collection/model.ts";
 import type { CollectionAvailability, TeamOwnership } from "./composition.ts";
 
@@ -24,6 +28,19 @@ export function ownershipFor(
   if (source.status !== "available" || !form) return "unknown";
   const progress = progressFor(source.collection, form.id);
   return progress ? (progress.owned ? "owned" : "unowned") : "not-recorded";
+}
+
+/** The Stellar Awakening recorded for an owned form, read as the Collection reads it. */
+export function awakeningFor(
+  source: CollectionAvailability,
+  form: Form | undefined,
+): AwakeningRecord {
+  if (source.status !== "available" || !form) return "none";
+  const progress = progressFor(source.collection, form.id);
+  return awakeningRecord(
+    form.stellar,
+    progress?.owned === true && progress.stellar === true,
+  );
 }
 
 export const isAlter = (form: Form) => form.style.startsWith("AC");

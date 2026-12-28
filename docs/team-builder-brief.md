@@ -165,7 +165,7 @@ Moving a Sidekick between Main and Sub is one revision-bound operation, `moveSid
 
 #### Account-scoped, read-only ownership on /teams
 
-Direct `/teams` entry makes zero private Collection requests. The workspace observes the active account’s existing in-memory Collection query. **Load ownership** starts or joins its GET when no snapshot is available. If Collection already has valid data, Teams reuses it and subscribes to changes. Ownership and progression come from the last confirmed snapshot. Pending projections, rejected edits and uncertain outcomes never become confirmed through Teams. Reconcile uncertain saves in Collection.
+Direct `/teams` entry makes zero private Collection requests. The workspace observes the active account’s existing in-memory Collection query. **Load ownership** starts or joins its GET when no snapshot is available, and so does opening a character's equipment, because the recorded points decide which slots are open. If Collection already has valid data, Teams reuses it and subscribes to changes. Ownership and progression come from the last confirmed snapshot. Pending projections, rejected edits and uncertain outcomes never become confirmed through Teams. Reconcile uncertain saves in Collection.
 
 During a session transition or a failed read, ownership is unavailable. Logout, switching, expiration and loss of Cloud access remove the previous account’s cache entry and cancel its read. An unauthorized or deleted-account response uses the existing session-expiration path. A cached snapshot reflects the last successful read until the existing session or Collection checks observe a remote change. Teams neither writes to Collection nor stores private snapshots in browser storage. The team library still lives on this device.
 

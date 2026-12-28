@@ -18,6 +18,7 @@ import { cn } from "../../lib/cn";
 import type { EquipmentCatalog } from "../catalog/equipment";
 import {
   buildEntries,
+  canRepeat,
   type EquipmentReference,
   type OreReference,
 } from "./build";
@@ -41,11 +42,14 @@ import {
   type PickDomain,
 } from "./equipment-entries";
 import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
+import { fold } from "./roster-search";
 import { explainResult, type TeamResult } from "./runtime";
 
 export type Picking = {
   group: Group;
   replacing?: EquipmentReference;
+  /** The position of the one being replaced, since several can be alike. */
+  at?: number;
   /** Picking the ore of this Grasta. */
   oreOf?: OreSlot;
   /** The ore that Grasta carries now. */
@@ -81,7 +85,6 @@ export function SlotPicker<Token>({
   catalog,
   build,
   points,
-  lightShadow,
   begin,
   onBuildCatalog,
   onGrastaOre,
@@ -96,12 +99,15 @@ export function SlotPicker<Token>({
   /** Back to the slots, after a choice or without one. */
   onClose: (chosen: boolean) => void;
 }) {
-  const { group, replacing, oreOf, ore } = picking;
+  const { group, replacing, at, oreOf, ore } = picking;
+  const repeats = canRepeat(group.field);
   const domain = domainOf[group.field];
   const [text, setText] = useState("");
   const [kind, setKind] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [landed, setLanded] = useState("");
+  /** What went in the last slot, from the catalog or typed, to put it in the next one too. */
+  const [last, setLast] = useState<Entry | string | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const gone = useRef(false);
@@ -179,9 +185,9 @@ export function SlotPicker<Token>({
     [data, domain],
   );
   const sections = useMemo(() => {
-    // An item can only be in the build once. An ore can sit in many Grastas, so none is hidden.
+    // A list holds an item once, except the Grastas. An ore can sit in many Grastas, so none is hidden.
     const taken = new Set(
-      oreOf !== undefined || single
+      oreOf !== undefined || single || repeats
         ? []
         : buildEntries(build, group.field).flatMap((entry) =>
             entry.kind === "catalog" ? [entry.id] : [],
@@ -209,6 +215,7 @@ export function SlotPicker<Token>({
     build,
     group.field,
     single,
+    repeats,
     oreOf,
     formId,
     showSpecial,
@@ -235,7 +242,10 @@ export function SlotPicker<Token>({
   const settled = useSettled(`${used}|${kind}|${showAll}|${showSpecial}`);
 
   /** Runs one save at a time. Until it is answered the list stays as it is and takes no other choice. */
-  async function save(change: () => Promise<TeamResult>, label = "") {
+  async function save(
+    change: () => Promise<TeamResult>,
+    what: Entry | string = "",
+  ) {
     if (busy.current) return;
     busy.current = true;
     setSaving(true);
@@ -256,7 +266,9 @@ export function SlotPicker<Token>({
       !slotLocked(group.unlocks?.[next] ?? 0, points);
     if (!more) return onClose(true);
     setText((now) => (now === text ? "" : now));
+    const label = typeof what === "string" ? what : what.name;
     setLanded(`${label} is in slot ${next}. Now choose for slot ${next + 1}.`);
+    setLast(what);
     settleFocus();
   }
 
@@ -272,20 +284,20 @@ export function SlotPicker<Token>({
         oreOf === undefined
           ? onBuildCatalog(
               group.field,
-              { add: { domain, id }, catalogVersion, instead },
+              { add: { domain, id }, catalogVersion, instead, at },
               begin(),
             )
           : onGrastaOre(oreOf, { add: { id }, catalogVersion }, begin()),
-      entry.name,
+      entry,
     );
   }
 
-  function typed() {
-    const typedName = text.trim();
+  function typed(typedName = text.trim()) {
     if (!typedName) return;
     if (oreOf !== undefined)
       return save(() => onGrastaOre(oreOf, { typed: typedName }, begin()));
     if (
+      !repeats &&
       buildEntries(build, group.field).some(
         (entry) => entry.kind === "user-defined" && entry.name === typedName,
       )
@@ -294,7 +306,8 @@ export function SlotPicker<Token>({
       return;
     }
     return save(
-      () => onBuildCatalog(group.field, { typed: typedName, instead }, begin()),
+      () =>
+        onBuildCatalog(group.field, { typed: typedName, instead, at }, begin()),
       typedName,
     );
   }
@@ -345,12 +358,18 @@ export function SlotPicker<Token>({
   const currentName = nameOf(current);
   /** Why the item the search asks for is not in the list, and what to do about it. */
   function whyMissing(entry: Entry) {
-    const at = single
-      ? -1
-      : buildEntries(build, group.field).findIndex(
-          (held) => held.kind === "catalog" && held.id === entry.id,
-        );
-    if (at >= 0) return `${entry.name} is already in slot ${at + 1}.`;
+    const held =
+      single || repeats
+        ? -1
+        : buildEntries(build, group.field).findIndex(
+            (other) => other.kind === "catalog" && other.id === entry.id,
+          );
+    if (held >= 0) {
+      // Found by what it does: several share a name, so say which one.
+      const byName = fold(entry.name).includes(fold(text.trim()));
+      const which = byName ? entry.name : `${entry.name} (${entry.detail})`;
+      return `${which} is already in slot ${held + 1}.`;
+    }
     if (restricted)
       return `${entry.name} is another type, ${entry.type}. Show all types to choose it.`;
     if (entry.category === "vc" && formId && !entry.forms?.includes(formId))
@@ -431,9 +450,9 @@ export function SlotPicker<Token>({
       onKeyDown={onKeyDown}
       onMouseDownCapture={settled}
       onClickCapture={settled}
-      // What takes the focus with the keyboard stops short of the bar that stays at the top.
-      // The height keeps the dialog where it is while the catalog loads or a search leaves few items.
-      className="flex min-h-[70dvh] flex-col gap-3 sm:min-h-[60dvh] [&>:not(:first-child)_button]:scroll-mt-36 [&>button]:scroll-mt-36"
+      // As tall as the window, so the second half of a double tap lands in it while the list is still loading. What takes
+      // the focus with the keyboard stops short of the bar that stays at the top.
+      className="flex grow flex-col gap-3 [&>:not(:first-child)_button]:scroll-mt-36 [&>button]:scroll-mt-36"
     >
       {/* The dialog scrolls as a whole. The way back, the slot and the search stay in sight over a long list, at the
           very edge: the offsets take back the dialog's own top padding. A short screen has no room to spare for it. */}
@@ -500,17 +519,24 @@ export function SlotPicker<Token>({
         <p role="status" className={help}>
           {landed}
         </p>
+        {repeats && filling && last && !full && (
+          <button
+            type="button"
+            data-repeats="same"
+            aria-disabled={saving || undefined}
+            onClick={() =>
+              void (typeof last === "string" ? typed(last) : pick(last))
+            }
+            className={cn(textButton, "min-h-11 font-serif text-[14px]")}
+          >
+            Add the same one to slot {used + 1}
+          </button>
+        )}
       </div>
       {/* What the mark on the first row says to the eye. */}
       <p role="status" className="sr-only">
         {best && `Enter chooses ${best.name}.`}
       </p>
-      {need > 0 && points === undefined && (
-        <p className={help}>
-          In the game this slot needs {need} {pointsName(lightShadow)}. The
-          points of {name} are not known here, so it stays open.
-        </p>
-      )}
       {oreOf !== undefined && ore && (
         <button
           type="button"
@@ -590,7 +616,7 @@ export function SlotPicker<Token>({
       )}
       {full && (
         <p role="alert" className={help}>
-          There is no empty {group.noun} slot left. Go back to change one.
+          There is no open {group.noun} slot left. Go back to change one.
         </p>
       )}
       {!data && catalog.isFetching && (

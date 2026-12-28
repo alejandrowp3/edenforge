@@ -38,7 +38,11 @@ import {
   sidekickLabels,
 } from "./picks";
 import { elementOf, formTitle, ownershipText, roles } from "./present";
-import { OwnershipMark } from "./seats";
+import {
+  awakeningRecordText,
+  type AwakeningRecord,
+} from "../collection/awakening";
+import { AwakeningMark, OwnershipMark } from "./seats";
 import {
   sameSidekick,
   listedSidekicks,
@@ -131,6 +135,7 @@ export type SeatConsoleProps = {
   siblings: Form[];
   ownership: TeamOwnership;
   ownershipOf: (form: Form) => TeamOwnership;
+  awakeningOf: (form: Form) => AwakeningRecord;
   nameAt: (position: Position) => string | null;
   writable: boolean;
   begin: () => Token;
@@ -218,6 +223,7 @@ export function SeatConsole(props: SeatConsoleProps) {
               {form.weapon ? weaponName(form.weapon) : "No weapon recorded"}
             </span>
             <OwnershipMark ownership={props.ownership} />
+            <AwakeningMark awakening={props.awakeningOf(form)} />
           </p>
         )}
         {unknownForm && (
@@ -346,6 +352,7 @@ export function SeatConsole(props: SeatConsoleProps) {
             {siblings.map((sibling) => {
               const current = sibling.id === form.id;
               const ownership = props.ownershipOf(sibling);
+              const awakening = props.awakeningOf(sibling);
               return (
                 <li key={sibling.id} className="min-w-0 flex-1 basis-[98px]">
                   <button
@@ -353,7 +360,7 @@ export function SeatConsole(props: SeatConsoleProps) {
                     aria-pressed={current}
                     disabled={!writable || current}
                     onClick={() => props.onStyle(sibling)}
-                    aria-label={`${current ? "Current form" : "Switch to"} ${styleLabels[sibling.style]}. ${ownershipText[ownership].label}.`}
+                    aria-label={`${current ? "Current form" : "Switch to"} ${styleLabels[sibling.style]}. ${ownershipText[ownership].label}.${awakening === "none" ? "" : ` ${awakeningRecordText[awakening].label}.`}`}
                     className={cn(
                       "flex min-h-11 size-full flex-col items-center justify-center gap-0.5 rounded-sm border px-1 py-1.5 text-center font-serif text-[13.5px] font-semibold disabled:opacity-100 max-[380px]:text-[12.5px]",
                       choiceClass(current),
@@ -364,6 +371,7 @@ export function SeatConsole(props: SeatConsoleProps) {
                   >
                     {styleLabels[sibling.style]}
                     <OwnershipMark ownership={ownership} />
+                    <AwakeningMark awakening={awakening} />
                   </button>
                 </li>
               );

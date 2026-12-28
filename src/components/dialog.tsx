@@ -32,6 +32,7 @@ export function Dialog({
   placement = "auto",
   narrow = false,
   wide = false,
+  steady = false,
   closeDisabled = false,
   hero,
 }: {
@@ -43,6 +44,8 @@ export function Dialog({
   placement?: DialogPlacement;
   narrow?: boolean;
   wide?: boolean;
+  /** Always as tall as it can be, for a search whose results come and go: the window does not move while typing. */
+  steady?: boolean;
   closeDisabled?: boolean;
   /** Full-bleed presentation beside (wide) or above (narrow) the content, such as a character's artwork. */
   hero?: ReactNode;
@@ -145,6 +148,8 @@ export function Dialog({
               kind === "center" &&
               cn(
                 "max-h-[calc(100%-3rem)] w-full gap-[18px] rounded-lg border border-border p-7",
+                // The room for the scrollbar stays too, so a short list is not wider than a long one.
+                steady && "h-full [scrollbar-gutter:stable]",
                 wide
                   ? "max-w-[960px]"
                   : narrow
@@ -155,7 +160,10 @@ export function Dialog({
               kind === "bottom" &&
               (sheet
                 ? "h-[92%] w-full max-w-[640px] gap-0 rounded-t-xl bg-canvas pt-2"
-                : "max-h-[90%] w-full max-w-[640px] gap-[18px] rounded-t-xl px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-2"),
+                : cn(
+                    "max-h-[90%] w-full max-w-[640px] gap-[18px] rounded-t-xl px-5 pb-[calc(1.25rem+var(--ef-safe-bottom))] pt-2",
+                    steady && "h-full",
+                  )),
             !hero &&
               kind === "right" &&
               (sheet

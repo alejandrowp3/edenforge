@@ -11,7 +11,7 @@ import { readGuestCollection } from "../collection/store";
 import { newStrategyCommandId, type previewResponseSchema } from "./api";
 import type { useStrategyRequests } from "./client";
 import { createOperation } from "./commands";
-import { StrategyError, strategyMessage } from "./client";
+import { StrategyError, strategyMessage, uncertainMessage } from "./client";
 import { defaultDuration, durationChoices, endsOn, shortDate } from "./format";
 import { ChoiceGroup, Field } from "./inputs";
 import { strategyNewRequestKey } from "./keys";
@@ -20,6 +20,7 @@ import {
   Card,
   DisclosureSwitch,
   FieldLabel,
+  HeldNotice,
   LinkField,
   SheetBody,
   SheetFooter,
@@ -190,9 +191,20 @@ export function NewRequestDialog({
     setStage("form");
   };
 
+  /** The fields are above the buttons, often out of sight: go to the first one that needs something. */
+  const intro = useRef<HTMLParagraphElement>(null);
+  const showFirstError = () =>
+    window.requestAnimationFrame(() => {
+      const field = intro.current?.parentElement?.querySelector<HTMLElement>(
+        '[aria-invalid="true"]',
+      );
+      field?.scrollIntoView({ block: "center" });
+      field?.focus({ preventScroll: true });
+    });
+
   const runPreview = async (next: Stage) => {
     setTried(true);
-    if (!valid) return;
+    if (!valid) return showFirstError();
     const problem = teams.problem(team);
     setFailure(problem);
     if (problem) return;
@@ -250,9 +262,10 @@ export function NewRequestDialog({
       // Another command of this workspace is already on its way; this click
       // simply does not start a second one.
       if (outcome.status === "busy") return;
-      setFailure(outcome.message);
-      // A refused review cannot be confirmed again; the owner reviews afresh.
+      // A refused review cannot be confirmed again; the owner reviews afresh. Going back clears the last reason, so
+      // this one is set after it.
       if (outcome.status === "rejected" && outcome.review) backToForm();
+      setFailure(outcome.message);
       return;
     }
     // Reached by a first attempt and by a replay alike: the request exists, so
@@ -364,14 +377,16 @@ export function NewRequestDialog({
       closeDisabled={busy}
       onClose={onClose}
     >
-      <p className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2">
+      <p
+        ref={intro}
+        className="flex-none px-[18px] pb-2 font-sans text-[13px] text-text-2"
+      >
         {subtitle}
       </p>
 
       {stage === "form" && (
         <>
           <SheetBody className="gap-4">
-            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Field
               label="Challenge"
               value={title}
@@ -568,7 +583,7 @@ export function NewRequestDialog({
               and their authors.
             </InlineNotice>
           </SheetBody>
-          <SheetFooter>
+          <SheetFooter failure={failure}>
             <Button onClick={onClose} disabled={busy}>
               Cancel
             </Button>
@@ -603,17 +618,12 @@ export function NewRequestDialog({
         <>
           <SheetBody>
             {held && (
-              <InlineNotice
-                tone="warning"
-                title="The outcome of your last attempt is unknown"
-                live={false}
-              >
+              <HeldNotice>
                 It may already have been published. Retry the same attempt — the
                 server answers with the original result rather than publishing a
                 second request — or reload the current state to start again.
-              </InlineNotice>
+              </HeldNotice>
             )}
-            {failure && <InlineNotice tone="error">{failure}</InlineNotice>}
             <Card>
               <FieldLabel>Challenge</FieldLabel>
               <p className="font-serif text-[15px] font-semibold text-text [overflow-wrap:anywhere]">
@@ -643,7 +653,9 @@ export function NewRequestDialog({
               version={reviewed.snapshotVersion}
             />
           </SheetBody>
-          <SheetFooter>
+          <SheetFooter
+            failure={held && failure === uncertainMessage ? undefined : failure}
+          >
             <Button onClick={backToForm} disabled={busy}>
               Back to the request
             </Button>

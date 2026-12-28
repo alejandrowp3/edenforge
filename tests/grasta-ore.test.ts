@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildSchema,
+  grastaOre,
   isEmptyBuild,
   withCatalogEdit,
   withGrastaOre,
@@ -28,8 +29,63 @@ test("an ore belongs to its Grasta and survives adding another Grasta", () => {
     id: "bull-s-eye-ore",
   });
   assert.equal(build.grastas?.[1]?.ore, undefined);
-  // Picking the same Grasta again changes nothing, so its ore stays.
-  assert.deepEqual(addGrasta(build, "grasta-a"), build);
+});
+
+test("a character carries the same Grasta several times, each with its own ore", () => {
+  const same = { kind: "catalog", domain: "grastas", id: "pain" } as const;
+  const ores = (build: Build) =>
+    build.grastas?.map((_, index) => grastaOre(build, index));
+  let build = addGrasta(
+    addGrasta(addGrasta(undefined, "pain"), "pain"),
+    "pain",
+  );
+  assert.equal(build.grastas?.length, 3);
+  const typed = (name: string) => ({ kind: "user-defined", name });
+  // The ore goes to the one that was opened, not to the first one like it.
+  build = withGrastaOre(build, 1, { typed: "Second" }, same);
+  build = withGrastaOre(build, 2, { typed: "Third" }, same);
+  assert.deepEqual(ores(build), [undefined, typed("Second"), typed("Third")]);
+  // So do a removal and a replacement.
+  const [, second, third] = build.grastas!;
+  const fewer = withCatalogEdit(build, "grastas", { remove: second!, at: 1 });
+  assert.deepEqual(ores(fewer), [undefined, typed("Third")]);
+  const other = withCatalogEdit(build, "grastas", {
+    add: { domain: "grastas", id: "other" },
+    catalogVersion: version,
+    instead: second,
+    at: 1,
+  });
+  assert.deepEqual(
+    other.grastas?.map((g) => g.kind === "catalog" && g.id),
+    ["pain", "other", "pain"],
+  );
+  assert.deepEqual(ores(other), [undefined, undefined, typed("Third")]);
+  // Another tab removed the first one, so everything moved up: the edit follows the one with the same ore.
+  const moved = withCatalogEdit(build, "grastas", { remove: same, at: 0 });
+  assert.deepEqual(ores(withGrastaOre(moved, 1, { typed: "New" }, second)), [
+    typed("New"),
+    typed("Third"),
+  ]);
+  assert.deepEqual(
+    ores(withCatalogEdit(moved, "grastas", { remove: third!, at: 2 })),
+    [typed("Second")],
+  );
+  // Gone, with others alike left: nothing says which one is meant.
+  const two = addGrasta(fewer, "pain");
+  assert.throws(
+    () => withGrastaOre(two, 1, { typed: "New" }, second),
+    /no longer in this build/,
+  );
+  // Gone, with a single one alike: its ore changed meanwhile, and it is still that Grasta.
+  const last = withCatalogEdit(fewer, "grastas", { remove: same, at: 0 });
+  assert.deepEqual(ores(withGrastaOre(last, 1, null, second)), [undefined]);
+  // Badges and armor still hold an item once.
+  const badge = {
+    add: { domain: "badges" as const, id: "pwr" },
+    catalogVersion: version,
+  };
+  const one = withCatalogEdit(undefined, "badges", badge);
+  assert.deepEqual(withCatalogEdit(one, "badges", badge), one);
 });
 
 test("no ore, Dormant Ore and an effect ore are three different states", () => {
