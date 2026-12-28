@@ -41,13 +41,24 @@ function alignment(
   label: string,
   value: Summary["points"]["light"],
   missing: number,
+  known: boolean,
+  loading: boolean,
 ) {
+  if (loading)
+    return (
+      <>
+        Loading…
+        <span className="block font-sans text-[12.5px]">&nbsp;</span>
+      </>
+    );
   if (value.knownIdentities === 0) {
     return (
       <>
         Unknown
         <span className="block font-sans text-[12.5px] text-text-2">
-          No recorded {label} points for these characters
+          {known
+            ? `No recorded ${label} points for these characters`
+            : "The collection is not available"}
         </span>
       </>
     );
@@ -76,7 +87,14 @@ export function TeamSummary({
 }) {
   const forms = new Map(catalog.forms.map((form) => [form.id, form]));
   const summary = summarizeTeam(team, forms, source);
-  const counts = { owned: 0, unowned: 0, "not-recorded": 0, unknown: 0 };
+  const loading = source.status === "unavailable" && source.loading === true;
+  const counts = {
+    owned: 0,
+    unowned: 0,
+    "not-recorded": 0,
+    unknown: 0,
+    loading: 0,
+  };
   for (const { ownership } of summary.assignments) counts[ownership]++;
   const filled = summary.assignments.length;
   const eligible = summary.assignments.filter(
@@ -102,7 +120,9 @@ export function TeamSummary({
           2 reserve
         </Stat>
         <Stat label="Ownership">
-          {source.status === "unavailable" ? (
+          {loading ? (
+            ownershipText.loading.short
+          ) : source.status === "unavailable" ? (
             <>
               {ownershipText.unknown.label}. The collection is not available on
               this screen.
@@ -162,6 +182,8 @@ export function TeamSummary({
             "Light",
             summary.points.light,
             summary.missingProgressionCount,
+            source.status === "available",
+            loading,
           )}
         </Stat>
         <Stat label="Shadow points">
@@ -169,11 +191,17 @@ export function TeamSummary({
             "Shadow",
             summary.points.shadow,
             summary.missingProgressionCount,
+            source.status === "available",
+            loading,
           )}
         </Stat>
         <Stat label="Stellar Awakening">
           {eligible} eligible in the catalog · {filled - eligible} not listed
-          {source.status === "available" ? ` · ${recorded} recorded` : ""}
+          {source.status === "available"
+            ? ` · ${recorded} recorded`
+            : loading
+              ? " · loading…"
+              : ""}
         </Stat>
       </dl>
       <p className={cn("font-sans text-[12.5px] text-text-3")}>

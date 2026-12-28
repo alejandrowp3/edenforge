@@ -417,6 +417,13 @@ test("guest storage stays local when the host switches collection/account views"
       .ownership,
     "unknown",
   );
+  // On its way is not unknown, and nothing is claimed until it is here.
+  const loading = summarizeTeam(team, catalog, {
+    status: "unavailable",
+    loading: true,
+  });
+  assert.equal(loading.assignments[0].ownership, "loading");
+  assert.equal(loading.assignments[0].stellarRecorded, undefined);
   assert.equal(
     summarizeTeam(team, catalog, { status: "available", collection: b })
       .assignments[0].ownership,

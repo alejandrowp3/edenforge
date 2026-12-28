@@ -39,7 +39,8 @@ export function OwnershipMark({ ownership }: { ownership: TeamOwnership }) {
           ownership === "owned" && "border-owned bg-owned",
           ownership === "unowned" && "border-missing-border",
           ownership === "not-recorded" && "border-dashed border-missing-border",
-          ownership === "unknown" && "border-dotted border-missing-border",
+          (ownership === "unknown" || ownership === "loading") &&
+            "border-dotted border-missing-border",
         )}
       />
       {ownershipText[ownership].short}
@@ -71,6 +72,34 @@ export function AwakeningMark({
         className={listed ? "text-sa" : "text-unknown-ink"}
       />
       {awakeningRecordText[awakening].short}
+    </span>
+  );
+}
+
+/** The star alone, where there is no room for its words. The control around it says them to a screen reader. */
+export function AwakeningStar({
+  awakening,
+  className,
+}: {
+  awakening: AwakeningRecord;
+  className?: string;
+}) {
+  if (awakening === "none") return null;
+  const listed = awakening === "verified";
+  return (
+    <span
+      aria-hidden="true"
+      title={awakeningRecordText[awakening].label}
+      className={cn(
+        "grid size-6 shrink-0 place-items-center rounded-full bg-plate",
+        className,
+      )}
+    >
+      <StarGlyph
+        size={14}
+        filled={listed}
+        className={listed ? "text-sa" : "text-unknown-ink"}
+      />
     </span>
   );
 }
@@ -112,8 +141,50 @@ function seatDescription(props: SeatProps) {
   return `${base}${intent ? ` Role: ${intent}.` : ""}${assignment?.notes ? " Has a character note." : ""}`;
 }
 
+/** The star, or its empty place when `keep` asks for one. */
+function SeatAwakening({
+  awakening,
+  keep,
+  className,
+}: {
+  awakening: AwakeningRecord;
+  keep: boolean;
+  className?: string;
+}) {
+  const empty = awakening === "none";
+  return (
+    <AwakeningMark
+      awakening={empty && keep ? "verified" : awakening}
+      className={cn(empty && "invisible", className)}
+    />
+  );
+}
+
+/** What a seat may still get from a collection that is being read. */
+const expects = ({ ownership, form }: SeatProps) => ({
+  star: ownership === "loading" && form?.stellar === true,
+  points: ownership === "loading" && form?.lightShadow !== undefined,
+});
+
+/**
+ * The rows the four front seats share. When one of them has a star or points, or may get them, the others keep that row
+ * empty: their equipment lines up, and the seats stay as they are when the collection arrives. Only a row that nobody
+ * turns out to need goes away then.
+ */
+export function frontRows(seats: readonly SeatProps[]) {
+  return {
+    star: seats.some((seat) => seat.awakening !== "none" || expects(seat).star),
+    points: seats.some(
+      (seat) => seat.points !== undefined || expects(seat).points,
+    ),
+  };
+}
+
 /** Frontline seat: a crest tile with the numeral, style, name, ownership and, once it is set, the position's role. */
-export function FrontSeat(props: SeatProps) {
+export function FrontSeat({
+  rows,
+  ...props
+}: SeatProps & { rows: ReturnType<typeof frontRows> }) {
   const { position, team, form, catalog, ownership, selected, onSelect } =
     props;
   const slot = team.slots[position];
@@ -189,21 +260,11 @@ export function FrontSeat(props: SeatProps) {
             </span>
           )}
           {/* Four seats share a phone's width: the star alone, where the element is on a wider screen. */}
-          {form && props.awakening !== "none" && (
-            <span
-              aria-hidden="true"
-              className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-full bg-plate md:hidden"
-            >
-              <StarGlyph
-                size={14}
-                filled={props.awakening === "verified"}
-                className={
-                  props.awakening === "verified"
-                    ? "text-sa"
-                    : "text-unknown-ink"
-                }
-              />
-            </span>
+          {form && (
+            <AwakeningStar
+              awakening={props.awakening}
+              className="absolute right-1.5 top-1.5 md:hidden"
+            />
           )}
           {form && form.style !== "NS" && (
             <span className="absolute bottom-2 left-2 hidden md:block">
@@ -231,8 +292,9 @@ export function FrontSeat(props: SeatProps) {
           )}
           {slot.assignment && <OwnershipMark ownership={ownership} />}
           {slot.assignment && (
-            <AwakeningMark
+            <SeatAwakening
               awakening={props.awakening}
+              keep={rows.star}
               className="max-md:hidden"
             />
           )}
@@ -240,6 +302,7 @@ export function FrontSeat(props: SeatProps) {
             <SeatBuild
               build={slot.assignment.build}
               points={props.points}
+              keepPoints={rows.points}
               lightShadow={form?.lightShadow}
               weaponType={form?.weapon}
               armorType={form?.armor}
@@ -316,7 +379,10 @@ export function ReserveSeat(props: SeatProps) {
           {slot.assignment && (
             <span className="flex flex-wrap items-center gap-x-2.5">
               <OwnershipMark ownership={ownership} />
-              <AwakeningMark awakening={props.awakening} />
+              <SeatAwakening
+                awakening={props.awakening}
+                keep={expects(props).star}
+              />
             </span>
           )}
         </span>

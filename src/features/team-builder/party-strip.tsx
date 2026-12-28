@@ -53,12 +53,14 @@ export function PartyStrip({
   const shadow = total("shadow");
   return (
     <div className="@container">
-      {(light > 0 || shadow > 0) && (
-        <p className="mb-1.5 flex justify-end gap-3 font-sans text-[13px] font-semibold tabular-nums text-text">
-          <Total alignment="light" value={light} />
-          <Total alignment="shadow" value={shadow} />
-        </p>
-      )}
+      <p className={partyLines.totals}>
+        {(light > 0 || shadow > 0) && (
+          <>
+            <Total alignment="light" value={light} />
+            <Total alignment="shadow" value={shadow} />
+          </>
+        )}
+      </p>
       <div className={partyLines.lines}>
         <Line
           label="Front line"

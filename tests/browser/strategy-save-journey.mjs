@@ -392,6 +392,8 @@ async function start({ width = 1280, height = 900, account = "owner-a", cloud = 
     if (done === null) return route.fallback();
   });
   await context.route(/\/api\/teams(\?.*)?$/, (route) => api.teamsHandler(route, route.request()));
+  // Teams reads the Cloud collection on entry.
+  await context.route("**/api/collection", (route) => route.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }));
   const page = await context.newPage();
   const problems = await watch(page);
   return { context, page, problems, api, ...installed };

@@ -21,6 +21,8 @@ async (opener) => {
     await context.route("**/api/auth/session", (route) => server.session === "unavailable"
       ? route.fulfill({ status: 503, json: { error: "unavailable" } })
       : route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
+    // Teams reads the Cloud collection on entry.
+    await context.route("**/api/collection", (route) => route.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }))
     await context.route("**/api/teams", async (route) => {
       if (route.request().method() !== "GET") throw new Error("Unexpected write")
       server.reads++

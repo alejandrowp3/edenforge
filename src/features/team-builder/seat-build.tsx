@@ -191,6 +191,7 @@ function Group({
 export function SeatBuild({
   build,
   points,
+  keepPoints = false,
   lightShadow,
   weaponType,
   armorType,
@@ -203,6 +204,8 @@ export function SeatBuild({
   plain?: boolean;
   build: Build | undefined;
   points: number | undefined;
+  /** Keep the place of the points when there are none to show. */
+  keepPoints?: boolean;
   lightShadow: "light" | "shadow" | undefined;
   weaponType: string | undefined;
   armorType: string | undefined;
@@ -250,18 +253,23 @@ export function SeatBuild({
       title="Edit equipment"
       className="mt-1.5 flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg pt-1 font-sans transition-colors hover:bg-surface-2/60"
     >
-      {lightShadow && points !== undefined && (
-        <span className="mx-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border-control bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-semibold text-text md:gap-1.5 md:px-2.5">
-          <AlignmentIcon alignment={lightShadow} size={12} />
+      {(lightShadow && points !== undefined) || keepPoints ? (
+        <span
+          className={cn(
+            "mx-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border-control bg-surface-2 px-1.5 py-0.5 font-sans text-[12px] font-semibold text-text md:gap-1.5 md:px-2.5",
+            (!lightShadow || points === undefined) && "invisible",
+          )}
+        >
+          <AlignmentIcon alignment={lightShadow ?? "light"} size={12} />
           {/* Four seats share a phone's width: the icon says which of the two it is. */}
           <span>
             <span className="max-md:sr-only">
               {lightShadow === "light" ? "Light" : "Shadow"}{" "}
             </span>
-            {points}
+            {points ?? 0}
           </span>
         </span>
-      )}
+      ) : null}
       <span className="hidden w-full min-w-0 flex-col gap-2 border-t border-border pt-2 md:flex">
         <Group title="Equipment">
           {weapon ? (

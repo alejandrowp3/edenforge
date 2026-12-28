@@ -353,10 +353,11 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
               {recorded.retry ? (
                 <button
                   type="button"
-                  onClick={recorded.retry}
+                  aria-disabled={recorded.retrying || undefined}
+                  onClick={() => void recorded.retry?.()}
                   className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
                 >
-                  Try again
+                  {recorded.retrying ? "Trying again…" : "Try again"}
                 </button>
               ) : (
                 <>Open {collection} to check them.</>

@@ -62,6 +62,10 @@ async (opener) => {
         },
       }),
     );
+    // Teams reads the Cloud collection on entry.
+    await isolated.route("**/api/collection", (route) =>
+      route.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }),
+    );
     await isolated.route("**/api/teams", async (route) => {
       if (route.request().method() === "GET")
         return route.fulfill({
@@ -264,6 +268,10 @@ async (opener) => {
         },
       },
     }),
+  );
+  // Teams reads the Cloud collection on entry.
+  await context.route("**/api/collection", (r) =>
+    r.fulfill({ json: { revision: 1, collection: { forms: {}, points: {} } } }),
   );
   await context.route("**/api/teams", (r) => {
     if (r.request().method() === "GET")

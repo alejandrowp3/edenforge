@@ -84,12 +84,18 @@ function readOptions(account: string | null) {
   };
 }
 
-/** Teams observes the same query while leaving fetches to Collection or explicit user action. */
+/**
+ * What Teams reads: the same query, asked for once when there is no snapshot yet. A snapshot already there is enough,
+ * because Collection owns refreshing it and reconciling any in-flight or uncertain writes. A failed read waits for the
+ * player to ask again.
+ */
 export function useConfirmedCloudOwnership(account: string | null) {
   const { expire } = useAccountSession();
   const query = useQuery({
     ...readOptions(account),
-    enabled: false,
+    enabled: account !== null,
+    staleTime: "static",
+    retryOnMount: false,
     select: (cache) => cache.confirmed.collection,
   });
   const expired = sessionError(query.error);
@@ -99,13 +105,12 @@ export function useConfirmedCloudOwnership(account: string | null) {
 
   return {
     collection: expired ? undefined : query.data,
-    failed: query.isError,
+    // A retry starts over as pending. It still counts as failed until it answers, so what says so stays on screen.
+    failed: query.isError || (query.isPending && query.errorUpdateCount > 0),
     fetchStatus: query.fetchStatus,
-    load: () => {
-      // A confirmed snapshot is sufficient here. Collection owns refreshing
-      // existing snapshots and reconciling any in-flight/uncertain writes.
+    retry: async () => {
       if (account !== null && !expired && !query.data)
-        void query.refetch({ cancelRefetch: false });
+        await query.refetch({ cancelRefetch: false });
     },
   };
 }
@@ -283,10 +288,8 @@ export function useCloudCollection(account: string, expire: () => void) {
     if (operation.kind === "replace") epoch.current++;
     setIssue(null);
     setSaving(true);
-    void client.cancelQueries(
-      { queryKey: key, exact: true },
-      { revert: false },
-    );
+    // Stops a refresh on its way, back to what was there before it: without that it would count as a failed one.
+    void client.cancelQueries({ queryKey: key, exact: true });
     project(previous.confirmed);
     if (!existingQueue) void flush(previous.confirmed);
     return completion;

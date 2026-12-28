@@ -13,10 +13,10 @@ async (opener) => {
   const entry = (n, name, forms) => ({ revision: 1, team: { version: 1, id: uuid(2, n), name, slots: slots(forms), sidekicks: { main: null, sub: null } } })
   async function run(name, forms, flow, viewport = { width: 1440, height: 900 }) {
     const context = await browser.newContext({ viewport })
-    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, refuse: false, edits: [], seen: new Map(), next: 100, points: {}, reads: 0, unread: false }
+    const server = { teams: forms ? [entry(1, "Alpha", forms)] : [], delay: 0, lose: false, refuse: false, edits: [], seen: new Map(), next: 100, owned: [], points: {}, reads: 0, unread: false }
     await context.route("**/api/collection", (route) => {
       server.reads++
-      const owned = Object.fromEntries((forms ?? []).map((id) => [id, { owned: true, stellar: true }]))
+      const owned = Object.fromEntries(server.owned.map((id) => [id, { owned: true, stellar: true }]))
       return route.fulfill(server.unread ? { status: 503, json: {} } : { json: { revision: 1, collection: { forms: owned, points: server.points } } })
     })
     await context.route("**/api/auth/session", (route) => route.fulfill({ json: { cloud: true, account: { id: "test", email: "test@example.invalid", name: "Test", expiresAt: new Date(Date.now() + 9e8).toISOString() } } }))
@@ -327,17 +327,20 @@ async (opener) => {
   }, { width: 390, height: 844 })
 
   await run("points of a direct entry", ["mariel"], async ({ page, server, ok }) => {
-    // Teams reads the Cloud collection only when asked. Opening the equipment asks, since the points open its slots.
+    // Entering Teams reads the Cloud collection once. When that fails, the equipment says why its slots stay locked.
     const board = page.getByRole("dialog", { name: "Equipment for Mariel" })
     const equipment = async () => {
       if (!(await page.getByRole("button", { name: "Edit equipment" }).count())) await page.locator("#seat-0").click()
       await page.getByRole("button", { name: "Edit equipment" }).click()
       await board.waitFor()
     }
+    server.owned = ["mariel"]
     server.points = { mariel: 210 }
     server.unread = true
-    await page.waitForTimeout(300)
-    ok(server.reads === 0, "the collection was read before it was needed")
+    server.reads = 0
+    await page.reload()
+    await page.getByRole("button", { name: "Retry ownership" }).waitFor()
+    await page.getByRole("button", { name: "Alpha", exact: true }).click()
     await equipment()
     await board.getByText("could not be read, so the second badge and the fourth Grasta stay locked").waitFor()
     await board.getByText("Reach 200 Light points").waitFor()

@@ -8,9 +8,12 @@ import type { CharacterCatalog } from "./formation.ts";
 import { frontlinePositions, positions, type Team } from "./model.ts";
 
 export type CollectionAvailability =
-  { status: "available"; collection: Collection } | { status: "unavailable" };
+  | { status: "available"; collection: Collection }
+  /** `loading` while the collection is on its way: too soon to say that anything is unknown. */
+  | { status: "unavailable"; loading?: boolean };
 
-export type TeamOwnership = "owned" | "unowned" | "not-recorded" | "unknown";
+export type TeamOwnership =
+  "owned" | "unowned" | "not-recorded" | "unknown" | "loading";
 
 export function summarizeTeam(
   team: Team,
@@ -66,7 +69,9 @@ export function summarizeTeam(
         : "unowned"
       : collection && form
         ? "not-recorded"
-        : "unknown";
+        : form && source.status === "unavailable" && source.loading
+          ? "loading"
+          : "unknown";
     return [
       {
         position,
