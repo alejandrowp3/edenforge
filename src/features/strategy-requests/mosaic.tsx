@@ -1,0 +1,107 @@
+import { StyleBadge } from "../../components/codex/controls";
+import { PortraitArt } from "../../components/codex/portrait";
+import { StarGlyph } from "../../components/icons";
+import { cn } from "../../lib/cn";
+import { styleLabels, type Form } from "../catalog/schema";
+
+/** As many small portraits per row as fit: four on a phone. */
+export const mosaicGrid =
+  "m-0 grid list-none gap-1.5 p-0 [grid-template-columns:repeat(auto-fill,minmax(76px,1fr))] md:gap-2 md:[grid-template-columns:repeat(auto-fill,minmax(88px,1fr))]";
+
+const corner =
+  "absolute flex h-[18px] items-center rounded-sm bg-plate px-1 font-sans text-[12px] font-semibold leading-none text-text";
+
+/**
+ * One character of a mosaic. It shows only what was recorded and disclosed: a missing badge says nothing (the
+ * key puts that in words), and the control or list item around it carries the full sentence for assistive technology.
+ */
+export function MosaicFace({
+  name,
+  element,
+  src,
+  style,
+  badges,
+  dim = false,
+  children,
+}: {
+  name: string;
+  element?: string;
+  src: string | null;
+  style?: Form["style"];
+  badges?: { awakened: boolean; rarity: number | null; points: number | null };
+  dim?: boolean;
+  /** A last line, such as where the character is in the team. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
+      <span className="relative block">
+        <PortraitArt
+          name={name}
+          element={element}
+          src={src}
+          initialSize={28}
+          glyphSize={0}
+          frameOpacity={0}
+          dim={dim}
+          className="aspect-square rounded-none"
+        />
+        {style && (
+          <StyleBadge
+            style={style}
+            label={styleLabels[style]}
+            className="absolute left-1 top-1"
+          />
+        )}
+        {badges?.awakened && (
+          <span className={cn(corner, "right-1 top-1 text-gold-ink")}>
+            <StarGlyph size={12} filled />
+          </span>
+        )}
+        {badges && badges.rarity !== null && (
+          <span className={cn(corner, "bottom-1 left-1")}>
+            {badges.rarity}★
+          </span>
+        )}
+        {badges && badges.points !== null && (
+          <span className={cn(corner, "bottom-1 right-1 tabular-nums")}>
+            {badges.points}
+          </span>
+        )}
+      </span>
+      <span className="flex flex-1 flex-col gap-0.5 px-1 pb-1.5 pt-1">
+        <b className="line-clamp-2 font-serif text-[13px] font-semibold leading-[1.15] text-text [overflow-wrap:anywhere]">
+          {name}
+        </b>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** What the badges mean, listed only for what the requester disclosed. */
+export function MosaicKey({
+  disclosure,
+}: {
+  disclosure: { stellar: boolean; rarity: boolean; points: boolean };
+}) {
+  if (!disclosure.stellar && !disclosure.points) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[13px] text-text-2">
+      {disclosure.stellar && (
+        <span className="inline-flex items-center gap-1">
+          <span className="text-gold-ink">
+            <StarGlyph size={13} filled />
+          </span>
+          Stellar Awakened
+        </span>
+      )}
+      {disclosure.stellar && (
+        <span>No star: not awakened, or not recorded</span>
+      )}
+      {disclosure.points && (
+        <span>Number on the right: Light or Shadow points</span>
+      )}
+    </p>
+  );
+}

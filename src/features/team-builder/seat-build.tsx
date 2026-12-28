@@ -3,22 +3,25 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { equipmentQuery } from "../catalog/equipment-query";
-import { buildEntries, type Build, type EquipmentReference } from "./build";
+import {
+  buildEntries,
+  buildItems,
+  type Build,
+  type BuildItem,
+  type EquipmentReference,
+} from "./build";
 import { describe, slotLocked, type Entry } from "./equipment-entries";
-import { Lock, Plus, ShieldHalf } from "lucide-react";
+import { Lock, Plus, ShieldHalf, Sword } from "lucide-react";
 import { AlignmentIcon, ArmorIcon, WeaponIcon } from "../../components/icons";
-import { GrastaMark } from "./equipment-icons";
+import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import { cn } from "../../lib/cn";
 
 const domains = ["grastas", "weapons", "armor", "ores", "badges"] as const;
 
-function hasCatalogItems(build: Build | undefined) {
-  return (
-    (["weapon", "armor", "special", "badges", "grastas"] as const).some(
-      (field) => buildEntries(build, field).some((e) => e.kind === "catalog"),
-    ) || !!build?.grastas?.some((g) => g.ore?.kind === "catalog")
+const hasCatalogItems = (build: Build | undefined) =>
+  buildItems(build).some(
+    ({ entry, ore }) => entry.kind === "catalog" || ore?.kind === "catalog",
   );
-}
 
 /** Names of the catalog items in a build. Loads the equipment catalog only when the build names something from it. */
 function useEquipmentLookup(build: Build | undefined) {
@@ -32,17 +35,24 @@ function useEquipmentLookup(build: Build | undefined) {
       for (const domain of domains)
         for (const entry of describe(query.data, domain))
           map.set(`${domain}:${entry.id}`, entry);
-    return map;
-  }, [query.data]);
+    return { map, settled: !query.isPending };
+  }, [query.data, query.isPending]);
 }
 
-function entryOf(lookup: Map<string, Entry>, entry: EquipmentReference) {
+function entryOf(
+  { map, settled }: { map: Map<string, Entry>; settled: boolean },
+  entry: EquipmentReference,
+) {
   const found =
     entry.kind === "catalog"
-      ? lookup.get(`${entry.domain}:${entry.id}`)
+      ? map.get(`${entry.domain}:${entry.id}`)
       : undefined;
   return {
-    name: entry.kind === "user-defined" ? entry.name : (found?.name ?? "…"),
+    // An item the catalog doesn't have, or a catalog that didn't load, leaves the identifier to read.
+    name:
+      entry.kind === "user-defined"
+        ? entry.name
+        : (found?.name ?? (settled ? entry.id : "…")),
     category: found?.category,
   };
 }
@@ -70,6 +80,68 @@ function Chip({
     >
       <span className="shrink-0 text-text-2">{icon}</span>
       {!empty && <span className="truncate">{label}</span>}
+    </span>
+  );
+}
+
+function PublicItem({
+  item: { field, entry, ore },
+  lookup,
+  weaponType,
+  armorType,
+}: {
+  item: BuildItem;
+  lookup: ReturnType<typeof useEquipmentLookup>;
+  weaponType: string | undefined;
+  armorType: string | undefined;
+}) {
+  const { name, category } = entryOf(lookup, entry);
+  const noteOf = (reference: EquipmentReference | undefined) =>
+    reference?.kind === "user-defined" ? reference.note : undefined;
+  return (
+    <span
+      className={cn(
+        "flex min-h-7 min-w-0 items-start gap-1.5 rounded-lg border px-1.5 py-1.5 font-sans text-[12px] leading-tight",
+        field === "special"
+          ? "border-gold-ink/40 text-gold-ink"
+          : "border-text/10 bg-text/[0.04] text-text",
+      )}
+    >
+      <span className="shrink-0 text-text-2">
+        {field === "weapon" ? (
+          weaponType ? (
+            <WeaponIcon weapon={weaponType} size={13} />
+          ) : (
+            <Sword size={13} aria-hidden="true" />
+          )
+        ) : field === "armor" ? (
+          <ArmorIcon
+            armor={armorType}
+            size={13}
+            fallback={<ShieldHalf size={13} aria-hidden="true" />}
+          />
+        ) : field === "badges" ? (
+          <BadgeMark category={category} size={13} />
+        ) : field === "ores" ? (
+          <OreMark
+            id={entry.kind === "catalog" ? entry.id : undefined}
+            size={13}
+          />
+        ) : (
+          <GrastaMark category={category} size={13} />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
+        <span>{name}</span>
+        {ore && (
+          <span className="text-text-2">Ore: {entryOf(lookup, ore).name}</span>
+        )}
+        {[noteOf(entry), noteOf(ore)].filter(Boolean).map((note, index) => (
+          <span key={index} className="text-text-2">
+            {note}
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
@@ -146,7 +218,8 @@ export function SeatBuild({
   const special = buildEntries(build, "special")[0];
   const itemCount = [weapon, armor].filter(Boolean).length + (special ? 1 : 0);
   if (variant === "public") {
-    if (!weapon && !armor && !grastas.length && !special) return null;
+    const items = buildItems(build);
+    if (!items.length && !build?.notes) return null;
     return (
       <span
         className={cn(
@@ -154,35 +227,20 @@ export function SeatBuild({
           plain ? "mt-1" : "mt-2 border-t border-border pt-2",
         )}
       >
-        {weapon && (
-          <Chip
-            icon={<WeaponIcon weapon={weaponType} size={13} />}
-            label={weapon}
+        {items.map((item, index) => (
+          <PublicItem
+            key={index}
+            item={item}
+            lookup={lookup}
+            weaponType={weaponType}
+            armorType={armorType}
           />
+        ))}
+        {build?.notes && (
+          <span className="text-[13px] leading-[1.45] text-text-2 [overflow-wrap:anywhere]">
+            {build.notes}
+          </span>
         )}
-        {armor && (
-          <Chip
-            icon={
-              <ArmorIcon
-                armor={armorType}
-                size={13}
-                fallback={<ShieldHalf size={13} aria-hidden="true" />}
-              />
-            }
-            label={armor}
-          />
-        )}
-        {[...grastas, ...(special ? [special] : [])].map((entry, index) => {
-          const { name, category } = entryOf(lookup, entry);
-          return (
-            <Chip
-              key={index}
-              special={entry === special}
-              icon={<GrastaMark category={category} size={13} />}
-              label={name}
-            />
-          );
-        })}
       </span>
     );
   }

@@ -15,7 +15,10 @@ import {
   snapshotSchema,
   type StrategySnapshot,
 } from "../../features/strategy-requests/schema.ts";
-import { projectStrategySnapshot } from "../../features/strategy-requests/snapshot.ts";
+import {
+  projectStrategySnapshot,
+  withRequestedTeam,
+} from "../../features/strategy-requests/snapshot.ts";
 import {
   snapshotHistorySchema,
   strategyRequestUrl,
@@ -382,6 +385,8 @@ type PreviewInput = {
   expiresInDays?: number;
   expectedSnapshotVersion?: number;
   collection?: unknown;
+  team?: StrategySnapshot["team"] | null;
+  characters?: StrategySnapshot["characters"];
 };
 
 /**
@@ -423,6 +428,7 @@ export async function previewStrategySnapshot(
 
   let snapshotVersion = 1;
   let expiresAt: string;
+  let published: StrategySnapshot | undefined;
   if (input.kind === "create") {
     const existing = (
       await tx.execute(
@@ -450,6 +456,12 @@ export async function previewStrategySnapshot(
       });
     snapshotVersion = Number(row.snapshot_version) + 1;
     expiresAt = isoOf(row.expires_at);
+    published = snapshotSchema.parse(row.snapshot);
+  }
+  try {
+    snapshot = withRequestedTeam(snapshot, input, published);
+  } catch {
+    return fail("invalid-input", 400);
   }
   return {
     generation,

@@ -16,6 +16,7 @@ import {
 } from "../schema.ts";
 import type { VideoReference } from "../video.ts";
 import type { Phase } from "../guidance/operations.ts";
+import type { PublicTeam } from "../../team-sharing/projection.ts";
 import type { SnapshotIndex } from "./snapshot-index.ts";
 
 /**
@@ -133,6 +134,8 @@ export type DraftAction =
   | { type: "pick"; formId: string; catalog: ReadonlyMap<string, Form> }
   | { type: "remove"; position: Position }
   | { type: "clear" }
+  /** Put the requester's own team in the formation, to change it from there. */
+  | { type: "start"; team: PublicTeam }
   | {
       type: "sidekick";
       position: SidekickPosition;
@@ -284,6 +287,17 @@ function reduce(draft: Draft, action: DraftAction): Draft {
       };
     case "clear":
       return { ...draft, slots: emptySlots(), selected: 0 };
+    case "start":
+      return {
+        ...draft,
+        slots: action.team.slots.map((slot) => slot.assignment?.formId ?? null),
+        // Sidekicks the helper already chose are theirs, not something to overwrite.
+        sidekicks:
+          draft.sidekicks.main || draft.sidekicks.sub
+            ? draft.sidekicks
+            : action.team.sidekicks,
+        selected: 0,
+      };
     case "sidekick":
       return chooseSidekick(draft, action.position, action.reference).draft;
     case "text":
@@ -310,11 +324,15 @@ export const filledCount = (draft: Draft) =>
 /**
  * Selections the current snapshot no longer lists as shared. They are kept,
  * never silently swapped or dropped: the author decides, and the draft cannot be
- * sent until they confirm they reviewed it against this version.
+ * sent until they confirm they reviewed it against this version. Nothing is out
+ * of place when the requester welcomes any character, uses it in their team, or
+ * shares none to choose from, which leaves every character open.
  */
 export function affectedSelections(draft: Draft, index: SnapshotIndex) {
+  if (index.characters === "any" || (index.characters && !index.ids.length))
+    return [];
   return draft.slots.flatMap((formId, position) =>
-    formId && !index.forms.has(formId)
+    formId && !index.forms.has(formId) && !index.teamOnly.includes(formId)
       ? [{ position: position as Position, formId }]
       : [],
   );

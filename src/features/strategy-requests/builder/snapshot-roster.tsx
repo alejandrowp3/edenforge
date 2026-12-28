@@ -1,22 +1,26 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { Ban, Check, CircleHelp, Search, X } from "lucide-react";
-import { PortraitArt } from "../../../components/codex/portrait";
+import { Check, CircleHelp, Search, X } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { SegmentedControl } from "../../../components/ui/fields";
 import { cn } from "../../../lib/cn";
 import { styleLabels, type Catalog, type Form } from "../../catalog/schema";
 import type { Position } from "../../team-builder/model";
 import { positionLabels } from "../../team-builder/picks";
+import { charactersLine } from "../current-team";
+import { MosaicFace, mosaicGrid, MosaicKey } from "../mosaic";
 import { availabilityText, formView, type FormView } from "./present";
 import { availabilityIn, type SnapshotIndex } from "./snapshot-index";
 
-const step = 60;
+const step = 120;
 
 type Row = {
   view: FormView;
   shared: boolean;
+  /** In the requester's own team, although they did not share it as owned. */
+  inTeam: boolean;
+  style?: Form["style"];
   awakening: string | null;
   detail: string | null;
   haystack: string;
@@ -26,7 +30,9 @@ type Row = {
  * The roster, fed only by the requester's disclosed snapshot (indexed once).
  * "Shared" lists exactly what the requester shared as owned, ids this catalog
  * does not know included. "All forms" adds the rest of the catalog, each marked
- * "Not shared as owned" — which never means the requester lacks it.
+ * "Not shared as owned" — which never means the requester lacks it. A requester
+ * who asked for a team made only with their characters is taken at their word:
+ * there is no "All forms", and only their list and their own team are offered.
  */
 export function SnapshotRoster({
   index,
@@ -43,7 +49,9 @@ export function SnapshotRoster({
   selected: Position;
   onPick: (formId: string) => void;
 }) {
-  const [scope, setScope] = useState<"shared" | "all">("shared");
+  const only = index.characters === "owned" && index.ids.length > 0;
+  const [chosen, setScope] = useState<"shared" | "all">("shared");
+  const scope = only ? "shared" : chosen;
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(step);
   const [element, setElement] = useState("");
@@ -58,6 +66,8 @@ export function SnapshotRoster({
       return {
         view,
         shared: text.shared,
+        inTeam: index.teamOnly.includes(formId),
+        style: form?.style,
         awakening: text.awakening,
         detail: text.detail,
         haystack:
@@ -70,9 +80,12 @@ export function SnapshotRoster({
       Number(!a.view.known) - Number(!b.view.known) ||
       a.view.name.localeCompare(b.view.name, "en") ||
       a.view.formId.localeCompare(b.view.formId);
-    const shared = index.ids.map(row).sort(byName);
+    const shared = [...index.ids, ...index.teamOnly].map(row).sort(byName);
     const others = catalog.forms
-      .filter((form) => !index.forms.has(form.id))
+      .filter(
+        (form) =>
+          !index.forms.has(form.id) && !index.teamOnly.includes(form.id),
+      )
       .map((form) => row(form.id));
     return { shared, all: [...shared, ...others].sort(byName) };
   }, [index, catalog, forms]);
@@ -119,19 +132,21 @@ export function SnapshotRoster({
         >
           Choose characters
         </h2>
-        <SegmentedControl
-          label="Character scope"
-          value={scope}
-          onChange={(next) => {
-            setScope(next);
-            setLimit(step);
-          }}
-          height={44}
-          options={[
-            { value: "shared", label: "Shared", count: rows.shared.length },
-            { value: "all", label: "All forms" },
-          ]}
-        />
+        {!only && (
+          <SegmentedControl
+            label="Character scope"
+            value={scope}
+            onChange={(next) => {
+              setScope(next);
+              setLimit(step);
+            }}
+            height={44}
+            options={[
+              { value: "shared", label: "Shared", count: rows.shared.length },
+              { value: "all", label: "All forms" },
+            ]}
+          />
+        )}
       </div>
       {/* The whole 44px label is the touch target; the input inside it is 2px shorter for the border. */}
       <label
@@ -180,8 +195,13 @@ export function SnapshotRoster({
         </select>
       )}
       <p className="font-sans text-[13px] text-text-2">
+        {index.characters && scope === "shared" && index.ids.length > 0 && (
+          <b className="font-semibold text-text">
+            {charactersLine[index.characters]}{" "}
+          </b>
+        )}
         {scope === "shared"
-          ? `Only forms the requester chose to share. Unknown details stay unknown.`
+          ? "Details they didn’t share stay unknown."
           : "“Not shared as owned” means the requester didn’t share this form as owned. It doesn’t mean they don’t have it."}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -213,6 +233,7 @@ export function SnapshotRoster({
           {terms.length || element ? " match" : ""}
         </p>
       </div>
+      <MosaicKey disclosure={index.disclosure} />
       {list.length === 0 ? (
         <p className="rounded-md border border-dashed border-border-control p-4 text-center font-sans text-[14px] text-text-2">
           {rows.shared.length === 0 && scope === "shared"
@@ -220,66 +241,69 @@ export function SnapshotRoster({
             : "No characters match."}
         </p>
       ) : (
-        <ul
-          aria-label="Characters"
-          className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:[grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))]"
-        >
+        <ul aria-label="Characters" className={mosaicGrid}>
           {shown.map((row) => {
             const placed = at.get(row.view.formId);
             const used = placed !== undefined;
-            const awakening = row.awakening ? `${row.awakening}.` : "";
+            const entry = index.forms.get(row.view.formId);
+            const said = [row.awakening, row.detail].filter(Boolean).join(". ");
+            const standing = row.shared
+              ? `Shared. ${said}.`
+              : row.inTeam
+                ? "In their team."
+                : "Not shared as owned.";
             return (
               <li key={row.view.formId} className="flex min-w-0">
                 <button
                   type="button"
                   data-form-id={row.view.formId}
                   aria-pressed={used}
-                  aria-label={`${row.view.full}. ${row.shared ? `Shared. ${awakening}` : "Not shared as owned."} ${used ? `In your team at ${positionLabels[placed as Position]}. Press to remove.` : `Press to place in ${positionLabels[selected]}.`}`}
+                  aria-label={`${row.view.full}. ${standing} ${used ? `In your team at ${positionLabels[placed as Position]}. Press to remove.` : `Press to place in ${positionLabels[selected]}.`}`}
+                  title={`${row.view.full}. ${standing}`}
                   onClick={() => onPick(row.view.formId)}
                   className={cn(
-                    "flex w-full min-w-0 flex-row items-center overflow-hidden rounded-md border-[1.5px] bg-surface text-left text-text transition-[border-color,box-shadow] duration-fast hover:bg-secondary [contain-intrinsic-size:auto_72px] [content-visibility:auto] sm:flex-col sm:items-stretch sm:[contain-intrinsic-size:auto_210px]",
+                    "flex w-full min-w-0 overflow-hidden rounded-md border-[1.5px] bg-surface text-left text-text transition-[border-color,box-shadow] duration-fast hover:bg-secondary [contain-intrinsic-size:auto_124px] [content-visibility:auto]",
                     used
                       ? "border-selected-border shadow-[0_0_0_0.5px_var(--ef-selected-border)]"
                       : "border-border",
-                    !row.shared && "border-dashed",
+                    !row.shared && !row.inTeam && "border-dashed",
                   )}
                 >
-                  <PortraitArt
+                  <MosaicFace
                     name={row.view.name}
                     element={row.view.element}
                     src={row.view.portrait}
-                    initialSize={34}
-                    glyphSize={14}
-                    frameOpacity={0}
-                    dim={!row.shared}
-                    className="aspect-auto min-h-[72px] w-[72px] shrink-0 self-stretch rounded-none sm:aspect-square sm:w-full sm:self-auto"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-1.5 font-sans text-[12.5px] sm:px-2 sm:pb-2 [overflow-wrap:anywhere]"
+                    style={row.style}
+                    dim={!row.shared && !row.inTeam}
+                    badges={
+                      entry && {
+                        awakened: entry.awakened === true,
+                        rarity: entry.rarity,
+                        points: entry.points,
+                      }
+                    }
                   >
-                    <b className="font-serif text-[14.5px] leading-[1.15]">
-                      {row.view.name}
-                    </b>
-                    <span className="text-text-3">{row.view.detail}</span>
-                    {row.shared ? (
-                      <>
-                        <span className="text-text-2">{row.awakening}</span>
-                        <span className="text-text-3">{row.detail}</span>
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-text-2">
-                        <Ban size={12} strokeWidth={1.8} />
-                        Not shared as owned
-                      </span>
-                    )}
-                    {used && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-text">
-                        <Check size={12} strokeWidth={2.2} />
+                    {used ? (
+                      <span className="flex items-center gap-0.5 font-sans text-[12px] font-semibold leading-tight text-text">
+                        <Check
+                          size={12}
+                          strokeWidth={2.4}
+                          className="shrink-0"
+                        />
                         {positionLabels[placed as Position]}
                       </span>
+                    ) : row.inTeam ? (
+                      <span className="font-sans text-[12px] leading-tight text-text-2">
+                        Their team
+                      </span>
+                    ) : (
+                      !row.shared && (
+                        <span className="font-sans text-[12px] leading-tight text-text-2">
+                          Not shared
+                        </span>
+                      )
                     )}
-                  </span>
+                  </MosaicFace>
                 </button>
               </li>
             );

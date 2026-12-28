@@ -18,6 +18,7 @@ import {
   matchInspected,
   type InspectedForm,
 } from "./inspection";
+import { charactersLine, CurrentTeam } from "./current-team";
 import { Chip } from "./pieces";
 import type { StrategySnapshot } from "./schema";
 
@@ -202,6 +203,35 @@ export function SnapshotInspector({
 
   return (
     <div className="flex flex-col gap-3">
+      {snapshot.team && (
+        <section
+          aria-label="The team visitors see"
+          className="flex flex-col gap-2 border-b border-border pb-3"
+        >
+          <strong className="font-serif text-[15px] font-semibold text-text">
+            The team you use now
+          </strong>
+          {byIdentifier && (
+            <p className="font-sans text-[14px] text-text-2">
+              Character names can’t be shown right now, so each one is listed by
+              its identifier.
+            </p>
+          )}
+          <CurrentTeam team={snapshot.team} catalog={catalog} />
+        </section>
+      )}
+      {snapshot.characters && (
+        <p className="font-sans text-[14px] text-text">
+          {total > 0 ? (
+            <>
+              <strong className="font-semibold">Visitors read:</strong>{" "}
+              {charactersLine[snapshot.characters]}
+            </>
+          ) : (
+            "You don’t share any characters, so helpers can use any of them."
+          )}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <strong className="font-serif text-[15px] font-semibold text-text">
           Visitors see {plural(total, "form", "forms")}

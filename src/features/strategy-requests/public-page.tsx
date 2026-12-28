@@ -26,6 +26,7 @@ import { Symbol } from "../../components/brand/brand";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { SegmentedControl } from "../../components/ui/fields";
 import { SealedRegion, SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
 import { t } from "../../lib/motion";
@@ -33,7 +34,9 @@ import { AccountTrigger, useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import { PolicyFooter } from "../policy/report";
 import type { Catalog } from "../catalog/schema";
+import { charactersLine, CurrentTeam } from "./current-team";
 import { statusLine } from "./format";
+import { MosaicFace, mosaicGrid, MosaicKey } from "./mosaic";
 import type { RenderBuilder } from "./contribution-handoff";
 import { limits } from "./limits";
 import {
@@ -473,6 +476,24 @@ function Tile({ tile }: { tile: CollectionTile }) {
   );
 }
 
+function MosaicTile({ tile }: { tile: CollectionTile }) {
+  return (
+    <li
+      aria-label={tile.label}
+      title={`${tile.name}, ${tile.detail}`}
+      className="flex min-w-0 overflow-hidden rounded-md border border-border bg-surface [contain-intrinsic-size:auto_124px] [content-visibility:auto]"
+    >
+      <MosaicFace
+        name={tile.name}
+        element={tile.element}
+        src={tile.portrait}
+        style={tile.style}
+        badges={tile.badges}
+      />
+    </li>
+  );
+}
+
 function Collection({
   request,
   catalog,
@@ -485,19 +506,32 @@ function Collection({
   retry: () => void;
 }) {
   const headingId = useId();
-  const [shown, setShown] = useState(tileStep);
+  const [view, setView] = useState<"mosaic" | "details">("mosaic");
+  const [shown, setShown] = useState<number>(tileStep.mosaic);
   const [search, setSearch] = useState("");
+  const [element, setElement] = useState("");
+  const { characters } = request.snapshot;
   const tiles = useMemo(
     () => (catalog ? buildCollectionTiles(request.snapshot, catalog) : null),
     [request.snapshot, catalog],
   );
   const count = request.snapshot.forms.length;
   const visible = useMemo(
-    () => (tiles ? filterTiles(tiles, search) : null),
-    [tiles, search],
+    () => (tiles ? filterTiles(tiles, search, element) : null),
+    [tiles, search, element],
+  );
+  const elements = useMemo(
+    () =>
+      [...new Set(tiles?.flatMap((tile) => tile.element ?? []) ?? [])].sort(),
+    [tiles],
   );
   return (
     <Section id={headingId} title={`Characters shared with you · ${count}`}>
+      {characters && count > 0 && (
+        <p className="font-sans text-[15px] font-semibold text-text">
+          {charactersLine[characters]}
+        </p>
+      )}
       <Legend items={disclosureLegend(request.snapshot)} />
       <p className="font-sans text-[13px] text-text-3">
         Only forms the requester shared as owned are listed. Anything not marked
@@ -519,35 +553,76 @@ function Collection({
       ) : (
         <>
           {count >= searchFrom && (
-            <label
-              data-target-ok
-              className="ef-field flex h-11 max-w-[420px] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
-            >
-              <Search size={18} aria-hidden="true" className="shrink-0" />
-              <input
-                type="search"
-                aria-label="Search the shared characters"
-                placeholder="Search by name, style or alias"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setShown(tileStep);
-                }}
-                className="h-full min-w-0 flex-1 rounded-sm border-0 bg-transparent font-sans text-[15px] text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setSearch("")}
-                  className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+            <div className="flex max-w-[560px] flex-wrap gap-2">
+              <label
+                data-target-ok
+                className="ef-field flex h-11 min-w-0 flex-[1_1_13rem] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
+              >
+                <Search size={18} aria-hidden="true" className="shrink-0" />
+                <input
+                  type="search"
+                  aria-label="Search the shared characters"
+                  placeholder="Search by name, style or alias"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setShown(tileStep[view]);
+                  }}
+                  className="h-full min-w-0 flex-1 rounded-sm border-0 bg-transparent font-sans text-[15px] text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearch("")}
+                    className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </label>
+              {elements.length > 1 && (
+                <select
+                  aria-label="Filter by element"
+                  value={element}
+                  onChange={(event) => {
+                    setElement(event.target.value);
+                    setShown(tileStep[view]);
+                  }}
+                  className="h-11 min-w-0 flex-[1_1_8rem] rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
-                  <X size={16} aria-hidden="true" />
-                </button>
+                  <option value="">All elements</option>
+                  {elements.map((name) => (
+                    <option key={name} value={name}>
+                      {name.charAt(0).toUpperCase() + name.slice(1)}
+                    </option>
+                  ))}
+                </select>
               )}
-            </label>
+            </div>
           )}
-          {visible && search.trim() && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {view === "mosaic" ? (
+              <MosaicKey disclosure={request.snapshot.disclosure} />
+            ) : (
+              <span />
+            )}
+            <SegmentedControl
+              label="How the characters are shown"
+              value={view}
+              height={44}
+              className="min-w-[15rem]"
+              onChange={(next) => {
+                setView(next);
+                setShown(tileStep[next]);
+              }}
+              options={[
+                { value: "mosaic", label: "Mosaic" },
+                { value: "details", label: "Details" },
+              ]}
+            />
+          </div>
+          {visible && (search.trim() || element) && (
             <p role="status" className="font-sans text-[13px] text-text-3">
               {visible.length} of {tiles.length} match
             </p>
@@ -560,15 +635,25 @@ function Collection({
           )}
           <ul
             aria-label="Shared characters"
-            className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            className={
+              view === "mosaic"
+                ? mosaicGrid
+                : "grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            }
           >
-            {(visible ?? tiles).slice(0, shown).map((tile) => (
-              <Tile key={tile.formId} tile={tile} />
-            ))}
+            {(visible ?? tiles)
+              .slice(0, shown)
+              .map((tile) =>
+                view === "mosaic" ? (
+                  <MosaicTile key={tile.formId} tile={tile} />
+                ) : (
+                  <Tile key={tile.formId} tile={tile} />
+                ),
+              )}
           </ul>
           {shown < (visible ?? tiles).length && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => setShown((n) => n + tileStep)}>
+              <Button onClick={() => setShown((n) => n + tileStep[view])}>
                 Show more characters
               </Button>
               <span role="status" className="font-sans text-[13px] text-text-3">
@@ -757,6 +842,19 @@ function OpenView({
             </ul>
           )}
         </Section>
+        {request.snapshot.team && (
+          <Section id="team" title="The team they use now">
+            {catalog || catalogFailed ? (
+              // After a failure the collection below explains it and offers the retry.
+              <CurrentTeam
+                team={request.snapshot.team}
+                catalog={catalog ?? null}
+              />
+            ) : (
+              <SealedRegion message="Loading their team…" />
+            )}
+          </Section>
+        )}
         <Collection
           request={request}
           catalog={catalog}

@@ -67,6 +67,8 @@ export const strategyRows = z.strictObject({
               points: counter.max(255).nullable(),
             }),
           ),
+          team: object.optional(),
+          characters: z.enum(["owned", "any"]).optional(),
         })
         .refine(
           (value) =>

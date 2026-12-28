@@ -48,11 +48,17 @@ const snapshotFormSchema = z.strictObject({
   rarity: rarity.nullable(),
   points: z.number().int().min(0).max(255).nullable(),
 });
+/** Which characters the requester accepts in a proposal: only the ones they shared, or any. */
+export const charactersSchema = z.enum(["owned", "any"]);
 export const snapshotSchema = z
   .strictObject({
     version: z.literal(1),
     disclosure: disclosureSchema,
     forms: z.array(snapshotFormSchema).max(limits.snapshotForms),
+    /** The team the requester uses now, exactly as Team Sharing would publish it. */
+    team: publicTeamSchema.optional(),
+    /** Absent on requests made before the requester could choose. */
+    characters: charactersSchema.optional(),
   })
   .superRefine((value, ctx) => {
     checkPayload(value, ctx, limits.snapshotBytes);
@@ -79,6 +85,7 @@ export const snapshotSchema = z
     }
   });
 export type StrategySnapshot = z.infer<typeof snapshotSchema>;
+export type RequestedCharacters = z.infer<typeof charactersSchema>;
 /** The fields an owner may edit after creation; the snapshot is refreshed, never edited. */
 export const requestMetadataSchema = z.strictObject({
   title: text(limits.title),

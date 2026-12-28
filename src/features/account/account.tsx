@@ -18,6 +18,7 @@ import {
 import { Dialog } from "../../components/dialog";
 import { Button } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
+import { InAppBrowserNotice } from "./in-app-notice";
 import { cloudTeamsKey, cloudTeamWorkKey } from "../team-builder/cloud-key";
 import { accountHeader, cloudCollectionKey } from "../collection/cloud-model";
 import { clearStrategyAccount } from "../strategy-requests/keys";
@@ -516,6 +517,7 @@ export function AccountProvider({
               </div>
             ) : session.state === "guest" || session.state === "expired" ? (
               <div className="grid gap-2">
+                <InAppBrowserNotice />
                 <Button
                   variant="primary"
                   loading={busy === "google"}

@@ -44,6 +44,12 @@ import {
   StatePill,
 } from "./pieces";
 import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
+import {
+  CharactersChoice,
+  TeamChoice,
+  useMyTeams,
+  type TeamPick,
+} from "./team-choice";
 import { videosSchema } from "./video";
 import { verdictNotice, type Verdict } from "./reconcile";
 import { Confirm } from "./confirm";
@@ -84,6 +90,7 @@ type Sheet =
 export function RequestDetail({
   api,
   account,
+  cloudTeams,
   requestId,
   source,
   onBack,
@@ -91,6 +98,8 @@ export function RequestDetail({
 }: {
   api: Api;
   account: string;
+  /** Cloud teams are switched on, so they can be attached. */
+  cloudTeams: boolean;
   requestId: string;
   source: Source;
   onBack: () => void;
@@ -572,6 +581,8 @@ export function RequestDetail({
 
       {sheet === "refresh" && expected && (
         <RefreshSheet
+          account={account}
+          cloudTeams={cloudTeams}
           api={api}
           detail={detail}
           expected={expected}
@@ -1079,6 +1090,8 @@ function ExtendSheet({
  */
 function RefreshSheet({
   api,
+  account,
+  cloudTeams,
   detail,
   expected,
   conflict,
@@ -1088,6 +1101,8 @@ function RefreshSheet({
   onClose,
 }: {
   api: Api;
+  account: string;
+  cloudTeams: boolean;
   detail: Detail;
   expected: Expected;
   conflict?: string;
@@ -1097,13 +1112,23 @@ function RefreshSheet({
   onClose: () => void;
 }) {
   const [disclosure, setDisclosure] = useState(detail.snapshot.disclosure);
+  const teams = useMyTeams(account, cloudTeams);
+  const [pick, setTeam] = useState<TeamPick>(
+    detail.snapshot.team ? "keep" : "",
+  );
+  const team = teams.current(pick);
+  const [characters, setCharacters] = useState(
+    detail.snapshot.characters ?? null,
+  );
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
 
   const build = async () => {
+    const problem = teams.problem(team);
+    setFailure(problem);
+    if (problem) return;
     setBusy(true);
-    setFailure(undefined);
     try {
       const collection =
         source === "guest-published"
@@ -1116,6 +1141,8 @@ function RefreshSheet({
           source,
           disclosure,
           expectedSnapshotVersion: expected.snapshotVersion,
+          team: teams.read(team),
+          ...(characters ? { characters } : {}),
           ...(collection ? { collection } : {}),
         }),
       );
@@ -1242,6 +1269,13 @@ function RefreshSheet({
               label="Light and Shadow points"
               description="Off shows no points at all."
             />
+            <TeamChoice
+              teams={teams}
+              value={team}
+              onChange={setTeam}
+              published={detail.snapshot.team?.name}
+            />
+            <CharactersChoice value={characters} onChange={setCharacters} />
             <InlineNotice tone="warning" live={false}>
               Older versions leave EdenForge, but anyone who already opened the
               link may have seen or copied them.

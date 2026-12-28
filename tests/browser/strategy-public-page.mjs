@@ -144,6 +144,11 @@ for (const width of widths)
   await page.goto(`${origin}/r#r=${token}`);
   await settled(page);
   await page.waitForSelector("[aria-label='Shared characters'] li");
+  // The mosaic is the first view: small portraits whose full sentence is their accessible name.
+  const spoken = await page.locator("[aria-label='Shared characters'] li").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label") ?? ""));
+  check(spoken.length === 40 && spoken.every(Boolean) && spoken.some((s) => /not awakened/i.test(s)), "open: every mosaic portrait says its name and what was shared");
+  await page.getByRole("radio", { name: "Details" }).click();
+  await page.locator("[aria-label='Shared characters'] li").getByText("Not awakened").first().waitFor();
   const text = await page.locator("main").evaluate((m) => m.textContent ?? "");
   const request = fixtures.open();
   check(text.includes("The challenge") && text.includes("I keep losing at phase three."), "open: description");
@@ -282,18 +287,17 @@ for (const width of widths)
       return { interactive: Boolean(interactive), name, ring, visible: el?.matches(":focus-visible") ?? false };
     });
   const forward = [];
-  // Twelve stops: the four policy links sit between the last content control and the entry action.
-  for (let i = 0; i < 12; i++) {
+  // Fourteen stops: the four policy links sit between the last content control and the entry action.
+  for (let i = 0; i < 14; i++) {
     await page.keyboard.press("Tab");
     forward.push(await stop());
   }
   const names = forward.filter((s) => s.interactive).map((s) => s.name);
   const idx = (re) => names.findIndex((n) => re.test(n));
-  // The collection comes before the videos, so its search and "Show more characters" controls (when it has them) come first.
+  // The collection comes before the videos, so its controls come first: search, element, view, then the next step.
   const play = idx(/^Play video/);
-  const before = (re) => idx(re) === 0;
-  const lead = (before(/^Search the shared characters/) ? 1 : 0) + (idx(/^Show more characters/) === (before(/^Search the shared characters/) ? 1 : 0) ? 1 : 0);
-  check(play === lead, `keyboard: Play is the first video stop after the collection (${names.join(" > ")})`);
+  const controls = [/^Search the shared characters/, /^Filter by element/, /^Mosaic/, /^Show more characters/];
+  check(controls.every((re, i) => idx(re) === i) && play === controls.length, `keyboard: Play is the first video stop after the collection (${names.join(" > ")})`);
   if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
   else results.notes.push("webkit: links are not Tab stops by default; link order not asserted");
   check(idx(/Show more characters/) >= 0 && idx(/Sign in to contribute/) > idx(/Show more characters/), `keyboard: Show more precedes the entry action (${names.join(" > ")})`);
@@ -316,7 +320,7 @@ for (const width of widths)
   // the large collection is revealed in steps and says how much remains
   const total = fixtures.large().snapshot.forms.length;
   const first = await page.locator("[aria-label='Shared characters'] li").count();
-  check(first === 96, `collection: first step shows 96 tiles, got ${first}`);
+  check(first === 240, `collection: first step shows 240 tiles, got ${first}`);
   await page.getByRole("button", { name: "Show more characters" }).click();
   // the click returns before React has rendered the next step: wait for the count, never sleep
   const tilesNow = async (n) => {
@@ -326,8 +330,8 @@ for (const width of widths)
     }
     return false;
   };
-  check(await tilesNow(192), "collection: Show more adds a step");
-  check((await page.getByText(`Showing 192 of ${total}`).count()) === 1, "collection: progress is announced");
+  check(await tilesNow(480), "collection: Show more adds a step");
+  check((await page.getByText(`Showing 480 of ${total}`).count()) === 1, "collection: progress is announced");
   while (await page.getByRole("button", { name: "Show more characters" }).count()) {
     await page.getByRole("button", { name: "Show more characters" }).click();
     await page.waitForTimeout(60);

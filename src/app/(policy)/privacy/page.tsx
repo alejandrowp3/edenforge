@@ -153,8 +153,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Strategy Requests</strong> show the title, description,
             constraints, videos and the part of your collection you chose to
-            share, while the request is open. You can close, extend, replace the
-            link of, or delete a request.
+            share, while the request is open. If you attach a team, its name,
+            notes, characters and equipment are shown too. You can close,
+            extend, replace the link of, or delete a request.
           </li>
           <li>
             <strong>Proposals</strong> you send are shown to the person who made
@@ -182,7 +183,7 @@ export default function PrivacyPage() {
             computer. Also that one of these things happened: a collection was
             started, a team was created, its frontline was completed, a
             collection or team link was created, a shared team was copied, a
-            request was published, or someone signed in.
+            request was published, a proposal was sent, or someone signed in.
           </li>
           <li>
             <strong>What is never included:</strong> your name, email or

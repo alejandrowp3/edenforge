@@ -40,6 +40,7 @@ import {
   strategyRequestLink,
 } from "../src/server/strategy-requests/service.ts";
 import { readRequestToken } from "../src/features/strategy-requests/api.ts";
+import type { PublicTeam } from "../src/features/team-sharing/projection.ts";
 
 type Db = ReturnType<typeof openDatabase>["db"];
 
@@ -583,6 +584,21 @@ test("P3 requester corrections on a disposable Neon Development database", async
   );
 
   const first = requestId();
+  const empty = { assignment: null };
+  const currentTeam: PublicTeam = {
+    version: 1,
+    name: "Synthetic team",
+    // A character the owner did not record as owned still belongs to their team.
+    slots: [
+      { assignment: { formId: forms[2].id, notes: "Synthetic note" } },
+      empty,
+      empty,
+      empty,
+      empty,
+      empty,
+    ],
+    sidekicks: { main: null, sub: null },
+  };
   const preview = await as(requester, (tx) =>
     previewStrategySnapshot(
       tx,
@@ -593,6 +609,8 @@ test("P3 requester corrections on a disposable Neon Development database", async
         source: "cloud",
         disclosure: { stellar: true, rarity: false, points: true },
         expiresInDays: 30,
+        team: currentTeam,
+        characters: "owned",
       },
       ring,
     ),
@@ -663,6 +681,8 @@ test("P3 requester corrections on a disposable Neon Development database", async
   );
   assert.equal(detail.status, "open");
   assert.equal(detail.keyVersionAvailable, true);
+  assert.deepEqual(detail.snapshot.team, currentTeam);
+  assert.equal(detail.snapshot.characters, "owned");
 
   // F30-4: a review is bound to its owner, its request, its version, its
   // contents and the recovery generation that produced it.
@@ -771,6 +791,9 @@ test("P3 requester corrections on a disposable Neon Development database", async
     ),
   );
   assert.equal(refreshPreview.snapshot.forms.length, 3);
+  // Refreshing the collection says nothing about the team, so it stays.
+  assert.deepEqual(refreshPreview.snapshot.team, currentTeam);
+  assert.equal(refreshPreview.snapshot.characters, "owned");
   const refreshed = await as(requester, (tx) =>
     runStrategyCommand(
       tx,
@@ -821,6 +844,8 @@ test("P3 requester corrections on a disposable Neon Development database", async
         source: "cloud",
         disclosure: { stellar: true, rarity: true, points: true },
         expectedSnapshotVersion: 2,
+        team: null,
+        characters: "any",
       },
       ring,
     ),
@@ -850,6 +875,8 @@ test("P3 requester corrections on a disposable Neon Development database", async
     strategyRequestDetail(tx, requester, first, ring),
   );
   assert.equal(afterRefresh.snapshotVersion, 3);
+  assert.equal("team" in afterRefresh.snapshot, false);
+  assert.equal(afterRefresh.snapshot.characters, "any");
   assert.deepEqual(
     afterRefresh.snapshotHistory.map((entry) => entry.version),
     [1, 2],

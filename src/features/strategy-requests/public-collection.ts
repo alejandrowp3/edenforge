@@ -20,6 +20,9 @@ export type CollectionTile = {
   awakening: string;
   rarity: string;
   points: string;
+  style?: Form["style"];
+  /** The recorded values themselves, for the mosaic's badges. Null when unknown or not disclosed. */
+  badges: { awakened: boolean; rarity: number | null; points: number | null };
   /** One sentence for assistive technology. */
   label: string;
 };
@@ -76,6 +79,12 @@ export function buildCollectionTiles(
       awakening,
       rarity,
       points,
+      style: form?.style,
+      badges: {
+        awakened: entry.awakened === true,
+        rarity: entry.rarity,
+        points: entry.points,
+      },
       label: `${name}, ${detail}. ${awakening}. ${rarity}. ${points}.`,
     };
   });
@@ -86,20 +95,21 @@ export function buildCollectionTiles(
 }
 
 /** Large collections are revealed in steps so the page stays light; nothing is hidden from the count. */
-export const tileStep = 96;
+export const tileStep = { mosaic: 240, details: 96 } as const;
 
 /** Every word typed must appear in the name or the style/alias, so "iphi" and "iphi fire" both narrow the list. */
 export function filterTiles(
   tiles: readonly CollectionTile[],
   query: string,
+  element = "",
 ): CollectionTile[] {
   const terms = query
     .trim()
     .toLocaleLowerCase("en")
     .split(/\s+/)
     .filter(Boolean);
-  if (terms.length === 0) return [...tiles];
   return tiles.filter((tile) => {
+    if (element && tile.element !== element) return false;
     const text = `${tile.name} ${tile.detail}`.toLocaleLowerCase("en");
     return terms.every((term) => text.includes(term));
   });
