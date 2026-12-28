@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PolicyPage, PolicySection } from "../../../features/policy/page";
+import { UsageChoice } from "../../../features/usage/choice";
 
 export const metadata: Metadata = {
   title: "Privacy · EdenForge",
@@ -33,8 +34,11 @@ export default function PrivacyPage() {
             account ID, not your name or email. EdenForge sends no emails.
           </li>
           <li>
-            No advertising, analytics or tracking tools. Your data is not sold
-            or shared with advertisers.
+            <strong>No advertising and no cookies for statistics.</strong>{" "}
+            EdenForge counts visits and a few actions, without your name or
+            anything you enter, and{" "}
+            <a href="#statistics">you can turn that off</a>. Your data is not
+            sold or shared with advertisers.
           </li>
           <li>
             You can delete your teams, links and requests yourself. Deleting the
@@ -45,7 +49,8 @@ export default function PrivacyPage() {
           <li>
             The site is run by one person, who as the operator can technically
             reach the database. Data sits with the providers listed below,
-            Vercel and Neon, under their own security and policies.
+            Vercel and Neon, and PostHog for the statistics, under their own
+            security and policies.
           </li>
         </ul>
         <p>The details follow, including the limits and what we do not know.</p>
@@ -164,6 +169,44 @@ export default function PrivacyPage() {
         </p>
       </PolicySection>
 
+      <PolicySection id="statistics" title="Visit statistics">
+        <p>
+          EdenForge counts visits to learn whether the site is useful and where
+          people get stuck. It started doing so on 27 December 2026.
+        </p>
+        <ul>
+          <li>
+            <strong>What is counted:</strong> the page you open, the site you
+            came from (only its name, such as facebook.com), a label in links
+            the owner posts, and whether you use a phone, a tablet or a
+            computer. Also that one of these things happened: a collection was
+            started, a team was created, its frontline was completed, a
+            collection or team link was created, a shared team was copied, a
+            request was published, or someone signed in.
+          </li>
+          <li>
+            <strong>What is never included:</strong> your name, email or
+            account, your characters, the names and notes you type, and the
+            private part of a shared link.
+          </li>
+          <li>
+            <strong>No cookies.</strong> The counts go through EdenForge&rsquo;s
+            server to PostHog, a statistics service in the United States, with
+            your IP address and browser description. PostHog turns those two
+            into a code that changes every day and, according to its published
+            code, removes them before it stores the counts. Someone who returns
+            tomorrow is counted as a new visitor.
+          </li>
+          <li>PostHog keeps the counts for about one year.</li>
+        </ul>
+        <p>
+          You can stop this for the browser you are using. The choice is saved
+          in this browser only. Clearing this site&rsquo;s data removes it, and
+          Safari can do that by itself after a week without a visit.
+        </p>
+        <UsageChoice />
+      </PolicySection>
+
       <PolicySection id="youtube" title="YouTube videos">
         <p>
           A request or proposal can reference YouTube videos. EdenForge stores
@@ -191,6 +234,11 @@ export default function PrivacyPage() {
             press Play.
           </li>
           <li>
+            <strong>PostHog</strong> receives the{" "}
+            <a href="#statistics">visit statistics</a>, unless you turn them
+            off.
+          </li>
+          <li>
             <strong>Reddit</strong>, only if you write to the owner there: your
             username and message are handled by Reddit.
           </li>
@@ -199,9 +247,9 @@ export default function PrivacyPage() {
           Each of them handles that information under its own policies and
           retention periods, which EdenForge does not control. EdenForge&rsquo;s
           own code uses your IP address only in memory, briefly, to limit how
-          fast shared links can be opened; it does not write it to its database
-          or to the messages it logs. EdenForge has added no analytics,
-          advertising or tracking tools.
+          fast shared links can be opened and visits are counted, and to pass a
+          visit on to PostHog; it does not write it to its database or to the
+          messages it logs. EdenForge has added no advertising tools.
         </p>
       </PolicySection>
 

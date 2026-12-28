@@ -17,6 +17,7 @@ import {
 } from "./hosted-share";
 import type { Collection } from "./model";
 import type { z } from "zod";
+import { recordUsage } from "../usage/record";
 
 export type HostedShareProps = {
   account: string;
@@ -95,6 +96,7 @@ export function HostedShareDialog({
           digest: preview.review,
         });
       } else if (action.action === "create") {
+        recordUsage("collection link created");
         setUrl(body.url);
         setReference(body.id);
         setNotice("Link created. Copy it before closing.");

@@ -22,6 +22,7 @@ import {
   publishShareLink,
 } from "./share";
 import { count } from "../../lib/plural";
+import { recordUsage } from "../usage/record";
 function Facts({ children }: { children: ReactNode }) {
   return (
     <dl className="my-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 font-sans text-small [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-text-3">
@@ -343,6 +344,7 @@ export function ShareDialog({
         controller.signal,
         async (url) => {
           setGenerated({ snapshot, name: cleanName, url });
+          if (!link) recordUsage("collection link created");
           let message: string;
           try {
             await navigator.clipboard.writeText(url);

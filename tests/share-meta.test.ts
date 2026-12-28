@@ -33,6 +33,17 @@ test("links without a name or date, and old links, read exactly as before", asyn
   assert.deepEqual(await decodeShare(new URL(plain).hash), snapshot);
 });
 
+test("a link leaves out the labels that brought the sharer here", async () => {
+  const page = "https://example.com/?utm_source=facebook&fbclid=click#roster";
+  for (const link of [
+    await encodeShare(snapshot, page),
+    await createShareLink(snapshot, page),
+  ]) {
+    assert.equal(new URL(link).search, "");
+    assert.deepEqual(await decodeShare(new URL(link).hash), snapshot);
+  }
+});
+
 test("a date alone is kept and an empty name is dropped", async () => {
   const link = await encodeShare(snapshot, "https://example.com/", {
     name: "   ",

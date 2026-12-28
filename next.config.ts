@@ -6,6 +6,8 @@ import {
 
 const config: NextConfig = {
   devIndicators: false,
+  // Tells the browser whether visits are counted. The key itself stays on the server.
+  env: { EDENFORGE_USAGE: process.env.EDENFORGE_POSTHOG_KEY ? "1" : "" },
   // Database tests on a throwaway PostgreSQL only: the server must load the stand-in driver (tests/local), so the
   // driver cannot be bundled.
   ...(process.env.EDENFORGE_TEST_TARGET === "disposable-postgres"

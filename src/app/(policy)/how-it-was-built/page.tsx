@@ -103,9 +103,10 @@ export default function HowItWasBuiltPage() {
 
       <PolicySection id="data" title="Your data">
         <p>
-          EdenForge has no ads and no analytics. You can use the Collection and
-          the Team Builder without an account. If you sign in, EdenForge keeps
-          an account ID, not your name or email. The details are on the{" "}
+          EdenForge has no ads. It counts visits without cookies, and you can
+          turn that off. You can use the Collection and the Team Builder without
+          an account. If you sign in, EdenForge keeps an account ID, not your
+          name or email. The details are on the{" "}
           <Link href="/privacy">Privacy page</Link>.
         </p>
       </PolicySection>

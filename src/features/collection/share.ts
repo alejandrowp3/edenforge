@@ -48,6 +48,8 @@ export async function encodeShare(
       "This collection is too large for a link. Export it as JSON instead.",
     );
   const url = new URL(pageUrl);
+  // The labels of the link that brought the sharer here say nothing about whoever opens this one.
+  url.search = "";
   url.hash = "";
   const compressed = await readBounded(
     streamFrom(input).pipeThrough(new CompressionStream("gzip")),

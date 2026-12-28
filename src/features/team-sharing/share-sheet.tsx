@@ -57,6 +57,7 @@ import { maxPublicTeamBytes } from "./projection";
 import { PreviewCard } from "./team-view";
 import { buildTeamView } from "./view";
 import { choiceClass } from "../../components/ui/fields";
+import { recordUsage } from "../usage/record";
 
 const noSubscribe = () => () => {};
 /** Native sharing exists only in some browsers and secure contexts; feature-detect after mount. */
@@ -431,6 +432,7 @@ export function ShareSheet({
       const created = outcome.result;
       setUrl(teamShareUrl(window.location.origin, created.token));
       setPhase("done");
+      recordUsage("team link created");
       void client.invalidateQueries({ queryKey: shareLinksKey(accountId) });
     } catch (error) {
       if (error instanceof ShareRequestError && error.uncertain) {

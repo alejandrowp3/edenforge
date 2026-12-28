@@ -67,6 +67,7 @@ import {
   type TeamResult,
 } from "./runtime";
 import { choiceClass, FilterChip } from "../../components/ui/fields";
+import { recordUsage } from "../usage/record";
 
 type Asking =
   | { kind: "rename"; entry: GuestTeamEntry; libraryId: string }
@@ -259,6 +260,7 @@ function Workspace({
       giveBack(12);
       return;
     }
+    recordUsage("team created");
     setView("team");
     setViewId(null);
     if (result.createdId) setStart({ teamId: result.createdId, selection });

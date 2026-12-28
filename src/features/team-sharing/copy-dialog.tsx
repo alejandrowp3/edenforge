@@ -33,6 +33,7 @@ import {
 import { rememberCopyReturn, rememberOpenTeam } from "./copy-return";
 import type { PublicTeam } from "./projection";
 import { Busy, Closed, resolveShare } from "./resolve";
+import { recordUsage } from "../usage/record";
 
 type Destination = "cloud" | "device";
 type Phase =
@@ -283,6 +284,7 @@ export function CopyDialog({
           : "teams-many",
         "teams-sharing",
       );
+    recordUsage("team copied");
     setPhase({ kind: "done", destination: "device" });
   }
 
@@ -302,6 +304,7 @@ export function CopyDialog({
       destination: "cloud",
     });
     void client.invalidateQueries({ queryKey: cloudTeamsKey(ctx.account) });
+    recordUsage("team copied");
     setPhase({ kind: "done", destination: "cloud" });
   }
 

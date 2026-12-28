@@ -398,6 +398,8 @@ export async function encodeShareV2(
   frame.set([2, dictionaryVersion, flags]);
   frame.set(payload, 3);
   const url = new URL(pageUrl);
+  // The labels of the link that brought the sharer here say nothing about whoever opens this one.
+  url.search = "";
   url.hash = "";
   const suffix = meta ? encodeMeta(meta) : "";
   const link =

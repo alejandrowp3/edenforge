@@ -87,6 +87,8 @@ Authorized artwork can use a provider-neutral catalog `assetKey`, with `NEXT_PUB
 
 A share link and the Share sheet preview ("Preview what others will see") are built by the same `snapshotOf` (`share.ts`): owned forms, the rarity you recorded, optional awakenings and the Light/Shadow points of only the shared characters. The share dialog disables its option while a link is being created and discards a result that no longer matches the options. Stellar Awakening statistics (`stats.ts`) keep three populations apart: awakened on verified-eligible forms (against the verified total), awakened on forms with unconfirmed eligibility, and the total recorded. Unknown eligibility is never counted as available or unavailable.
 
+Visit statistics (`src/features/usage`) are the only thing EdenForge counts. The browser sends an event name and a page from two fixed lists to `/api/usage`, which passes them to PostHog in cookieless mode; anything else is refused, so a new event needs its name in `event.ts` and in the Privacy page. PostHog's own script and a rewrite to its host are deliberately not used: the first reads text on the page, and the second would forward the session cookie.
+
 ## Performance notes
 
 Per-control confirmation animations are CSS keyframes (`animate-ef-pop|seal|ring`), not motion components: hundreds of controls render at once. Records use `content-visibility`. There is no virtualization; measure before adding any.

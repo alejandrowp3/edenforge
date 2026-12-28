@@ -24,6 +24,7 @@ import {
 } from "./pieces";
 import { SnapshotInspector, useRequestsCatalog } from "./snapshot-view";
 import { parseYouTubeReference, type VideoReference } from "./video";
+import { recordUsage } from "../usage/record";
 
 type Reviewed = z.infer<typeof previewResponseSchema>;
 type Duration = (typeof requestDurationDays)[number];
@@ -225,6 +226,7 @@ export function NewRequestDialog({
         "The request was published, but its link could not be read just now. Open the request to copy it.",
       );
     }
+    recordUsage("request published");
     setBusy(false);
     setStage("done");
   };
@@ -255,6 +257,7 @@ export function NewRequestDialog({
         "The request was published, but its link could not be read just now. Open the request to copy it.",
       );
     }
+    recordUsage("request published");
     setBusy(false);
     setStage("done");
   };
