@@ -154,7 +154,16 @@ function initialState(
       ? {
           draft: begun ?? restoreDraft(stored),
           proposalId: stored.proposalId,
-          restored: true,
+          // The characters are the ones they just saw on the request page: only the rest is news to them.
+          restored:
+            !begun ||
+            Boolean(
+              stored.alias ||
+              stored.name ||
+              stored.explanation ||
+              stored.guidance ||
+              stored.videos,
+            ),
           earlier: null,
         }
       : {

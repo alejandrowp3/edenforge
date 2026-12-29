@@ -31,6 +31,7 @@ import {
   draftReducer,
   filledCount,
   tap,
+  type DraftAction,
 } from "./builder/draft";
 import { formView, type FormView } from "./builder/present";
 import { indexSnapshot } from "./builder/snapshot-index";
@@ -581,8 +582,8 @@ function OpenView({
   );
   const { draft } = picks;
   const sent = useGuestTeam({ request, token, active: guest });
-  /** The guest is working on a new version of the team they already sent. */
-  const [changing, setChanging] = useState(false);
+  /** The guest has picks of their own that they have not sent, even if a team of theirs is already with the requester. */
+  const [changing, setChanging] = useState(picks.resumed);
   const settled = guest && sent.team !== null && !changing;
   const slots = settled && sent.team ? sent.team.slots : draft.slots;
   const filled = filledCount({ ...draft, slots });
@@ -600,6 +601,7 @@ function OpenView({
   const [step, setStep] = useState<"pick" | "send">("pick");
   const panel = useRef<HTMLHeadingElement>(null);
   const next = useRef<HTMLButtonElement>(null);
+  const pick = useRef<HTMLHeadingElement>(null);
   const scrolled = useRef(0);
   function turn(to: "pick" | "send") {
     if (to === step) return;
@@ -620,16 +622,21 @@ function OpenView({
         ? "Nobody picked yet"
         : `${filled} of 6 picked`);
 
+  function edit(action: DraftAction) {
+    setChanging(true);
+    return picks.edit(action);
+  }
   /** Changing a team that was already sent starts from what they have, not from what was left on this device. */
   function base() {
     if (!settled || !sent.team) return draft;
-    setChanging(true);
-    return picks.edit({
+    return edit({
       type: "replace",
       draft: { ...draft, slots: sent.team.slots, explanation: sent.team.note },
     });
   }
   function choose(formId: string) {
+    // What is on its way is what was on screen when they pressed Send.
+    if (sent.busy) return;
     const from = base();
     const { draft: after, result } = tap(from, formId, forms);
     if (guest && request.acceptsGuests) void loadGuestCheck();
@@ -637,7 +644,7 @@ function OpenView({
       setSaid("The team is full. Tap someone in it to take them out.");
       return;
     }
-    picks.edit({ type: "replace", draft: after });
+    edit({ type: "replace", draft: after });
     const { name, detail } = formView(formId, forms, catalog);
     setSaid(
       result.kind === "removed"
@@ -715,6 +722,12 @@ function OpenView({
                 : "Pick their team, then choose Next."}
             </InlineNotice>
           )}
+          {account !== null && sent.used && (
+            <InlineNotice tone="info">
+              If you sent a team from this browser without an account, sign out
+              to change it or take it back.
+            </InlineNotice>
+          )}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:gap-8">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <p className="font-sans text-[14px] font-semibold text-gold-ink">
@@ -763,16 +776,20 @@ function OpenView({
                     ))}
                   </div>
                 </div>
+                {/* Offered only while nobody is picked, as in the full builder: it would replace the team. It keeps its
+                    place, so the characters below stay under the finger. */}
                 <Button
+                  className={filled > 0 ? "invisible" : undefined}
                   onClick={() => {
-                    picks.edit({
+                    edit({
                       type: "replace",
-                      draft: draftReducer(base(), {
+                      draft: draftReducer(draft, {
                         type: "start",
                         team: request.snapshot.team!,
                       }),
                     });
                     setSaid("This is their team. Change whoever you like.");
+                    pick.current?.focus({ preventScroll: true });
                   }}
                 >
                   Start from it
@@ -787,7 +804,9 @@ function OpenView({
             <div>
               <h2
                 id="pick"
-                className="font-serif text-[21px] font-semibold leading-[1.2] [text-wrap:balance] md:text-[24px]"
+                ref={pick}
+                tabIndex={-1}
+                className="font-serif text-[21px] font-semibold leading-[1.2] [text-wrap:balance] focus:outline-none md:text-[24px]"
               >
                 Pick up to 6 to build them a team
               </h2>
@@ -854,7 +873,6 @@ function OpenView({
           hidden={step === "pick" && !settled}
           way={way}
           signInAvailable={signInAvailable}
-          expiresAt={request.expiresAt}
           sent={sent}
           settled={settled}
           slots={slots}
@@ -864,9 +882,9 @@ function OpenView({
           missing={missing.map(
             ({ formId }) => formView(formId, forms, catalog).name,
           )}
-          onNote={(value) =>
-            picks.edit({ type: "text", field: "explanation", value })
-          }
+          onNote={(value) => {
+            if (!sent.busy) edit({ type: "text", field: "explanation", value });
+          }}
           onRemove={(position) => {
             const formId = draft.slots[position];
             if (formId) choose(formId);
@@ -884,6 +902,8 @@ function OpenView({
               if (step === "send") window.scrollTo(0, 0);
               panel.current?.focus({ preventScroll: true });
             } else if (outcome?.code === "snapshot-stale") reread();
+            // A team they had already sent turned up: these picks are now a change to it.
+            else if (outcome?.code === "already-sent") setChanging(true);
             return outcome;
           }}
           onChange={() => {
@@ -891,6 +911,7 @@ function OpenView({
             turn("send");
           }}
           onKeep={() => {
+            picks.spend();
             setChanging(false);
             setStep("pick");
           }}
@@ -911,12 +932,6 @@ function OpenView({
           onNext={begin}
           onSignIn={signIn}
         >
-          {account !== null && sent.used && (
-            <p className="font-sans text-[14px] leading-normal text-text-2">
-              If you sent a team from this browser without an account, sign out
-              to change it or take it back.
-            </p>
-          )}
           {sent.failed && (
             <InlineNotice
               tone="warning"
@@ -966,7 +981,10 @@ function OpenView({
             <Button
               ref={next}
               variant="primary"
-              disabled={(filled === 0 && account === null) || sent.checking}
+              disabled={
+                (filled === 0 && account === null && !sent.team) ||
+                sent.checking
+              }
               onClick={() => (way.kind === "account" ? begin() : turn("send"))}
               className="h-12 shrink-0"
             >

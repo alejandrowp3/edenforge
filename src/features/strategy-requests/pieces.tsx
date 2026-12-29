@@ -57,10 +57,6 @@ export function Chip({
   );
 }
 
-/**
- * One disclosure control. Off is described as "unknown", never as an absence
- * of the thing: a visitor learns nothing about a value that is not shared.
- */
 /** Whether people without an account may answer. The same words when a request is made and while it is open. */
 export function GuestsSwitch({
   checked,
@@ -97,6 +93,10 @@ export function GuestsSwitch({
   );
 }
 
+/**
+ * One disclosure control. Off is described as "unknown", never as an absence
+ * of the thing: a visitor learns nothing about a value that is not shared.
+ */
 export function DisclosureSwitch({
   checked,
   onChange,

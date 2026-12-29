@@ -48,6 +48,7 @@ DECLARE
   today date := (observed_at AT TIME ZONE 'UTC')::date;
   own integer;
   held integer;
+  sent integer;
   budget integer;
 BEGIN
   -- Taking a team back is always possible, and a restore brings back what was already accepted.
@@ -68,14 +69,17 @@ BEGIN
   END IF;
   IF TG_OP='UPDATE' THEN RETURN NEW; END IF;
 
-  -- A hidden team, or one from a blocked guest, no longer takes a place.
-  SELECT count(*) FILTER (WHERE p.contributor_id=NEW.contributor_id)::int,
-      count(*) FILTER (WHERE NOT p.hidden AND NOT EXISTS (SELECT 1 FROM edenforge.strategy_request_blocks b
-        WHERE (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id)))::int
-    INTO own,held FROM edenforge.strategy_proposals p
-    WHERE p.request_id=NEW.request_id AND p.state='active' AND edenforge.strategy_is_guest(p.contributor_id);
+  -- A hidden team, or one from a blocked guest, no longer takes a place. What a request took today counts even if it was
+  -- taken back or hidden since, so one person can neither refill it all day nor spend the allowance of every request.
+  SELECT count(*) FILTER (WHERE p.state='active' AND p.contributor_id=NEW.contributor_id)::int,
+      count(*) FILTER (WHERE p.state='active' AND NOT p.hidden AND NOT EXISTS (
+        SELECT 1 FROM edenforge.strategy_request_blocks b
+        WHERE (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id)))::int,
+      count(*) FILTER (WHERE (p.created_at AT TIME ZONE 'UTC')::date=today)::int
+    INTO own,held,sent FROM edenforge.strategy_proposals p
+    WHERE p.request_id=NEW.request_id AND edenforge.strategy_is_guest(p.contributor_id);
   IF own>=1 THEN RAISE EXCEPTION 'limit-reached'; END IF;
-  IF held>=20 THEN RAISE EXCEPTION 'guests-full'; END IF;
+  IF held>=20 OR sent>=40 THEN RAISE EXCEPTION 'guests-full'; END IF;
 
   -- One guest at a time tidies up after the others; whoever finds it taken simply goes on. Guests have no account whose
   -- deletion would ever remove their receipts and counters.
@@ -97,11 +101,12 @@ BEGIN
       LIMIT 100 FOR UPDATE SKIP LOCKED);
   END IF;
 
-  -- All guests share one daily allowance, so clearing the browser does not buy a new one.
+  -- All guests share one daily allowance, so clearing the browser does not buy a new one. Running out of it says nothing
+  -- about this request, so it has its own code.
   INSERT INTO edenforge.strategy_write_budget AS b(owner_id,day,kind,count) VALUES('guest_all',today,'proposal',1)
     ON CONFLICT ON CONSTRAINT strategy_write_budget_pkey
     DO UPDATE SET count=b.count+1 WHERE b.count<200 RETURNING count INTO budget;
-  IF budget IS NULL THEN RAISE EXCEPTION 'guests-full'; END IF;
+  IF budget IS NULL THEN RAISE EXCEPTION 'guests-paused'; END IF;
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION edenforge.strategy_guest_guard() FROM PUBLIC;
@@ -109,7 +114,7 @@ CREATE TRIGGER strategy_guest_guard BEFORE INSERT OR UPDATE OF content,state ON 
   FOR EACH ROW WHEN (edenforge.strategy_is_guest(NEW.contributor_id))
   EXECUTE FUNCTION edenforge.strategy_guest_guard();
 
--- Unchanged from 0013 except for the first count: teams from guests never use up the 40 places kept for accounts.
+-- Unchanged from 0013 except for the 40 places, which are the accounts' own: guests neither use them up nor wait for them.
 CREATE OR REPLACE FUNCTION edenforge.strategy_submit_proposal(
   expected_generation uuid, target uuid, digest text, expected_snapshot integer,
   proposal uuid, display_alias text, envelope jsonb
@@ -129,7 +134,7 @@ BEGIN
   SELECT count(*) FILTER (WHERE NOT edenforge.strategy_is_guest(contributor_id))::int,
       count(*) FILTER (WHERE contributor_id=actor)::int INTO total,own_total
     FROM edenforge.strategy_proposals WHERE request_id=target AND state='active';
-  IF total>=40 OR own_total>=3 THEN RAISE EXCEPTION 'limit-reached'; END IF;
+  IF (total>=40 AND NOT edenforge.strategy_is_guest(actor)) OR own_total>=3 THEN RAISE EXCEPTION 'limit-reached'; END IF;
   INSERT INTO edenforge.strategy_write_budget AS b(owner_id,day,kind,count)
     VALUES(actor,(statement_timestamp() AT TIME ZONE 'UTC')::date,'proposal',1)
     ON CONFLICT ON CONSTRAINT strategy_write_budget_pkey DO UPDATE SET count=b.count+1 WHERE b.count<20 RETURNING count INTO budget;
@@ -139,8 +144,9 @@ BEGIN
   RETURN assigned;
 END $$;
 
--- The requester's two reads, unchanged from 0015 except for the last column: which teams came without an account. The
--- identity itself still never leaves these functions.
+-- The requester's two reads, unchanged from 0015 except for two things. The last column says which teams came without an
+-- account; the identity itself still never leaves these functions. And a team that was taken back is no longer read: the
+-- client never showed it, and enough of them would have pushed the others off the page.
 DROP FUNCTION edenforge.strategy_request_proposals(uuid,text,uuid);
 CREATE FUNCTION edenforge.strategy_request_proposals(
   target uuid, mode text DEFAULT 'all', before_id uuid DEFAULT NULL
@@ -160,11 +166,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   LEFT JOIN edenforge.strategy_request_blocks b
     ON (b.request_id,b.contributor_id)=(p.request_id,p.contributor_id)
   WHERE r.id=target AND r.owner_id=(SELECT edenforge.strategy_actor())
-    AND mode=ANY(ARRAY['all','new','hidden'])
+    AND mode=ANY(ARRAY['all','new','hidden']) AND p.state='active'
     AND CASE mode
       WHEN 'hidden' THEN p.hidden OR b.request_id IS NOT NULL
       WHEN 'new' THEN NOT p.hidden AND b.request_id IS NULL
-        AND p.state='active' AND p.revision>p.requester_seen_revision
+        AND p.revision>p.requester_seen_revision
       ELSE NOT p.hidden AND b.request_id IS NULL END
     AND (before_id IS NULL OR p.id<before_id)
   ORDER BY p.id DESC
@@ -192,13 +198,19 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   LEFT JOIN edenforge.strategy_request_blocks b
     ON (b.request_id,b.contributor_id)=(c.request_id,c.contributor_id)
   WHERE r.id=target AND r.owner_id=(SELECT edenforge.strategy_actor())
+    -- A guest who took their team back is nobody the requester can act on.
+    AND (b.request_id IS NOT NULL OR NOT edenforge.strategy_is_guest(c.contributor_id) OR EXISTS (
+      SELECT 1 FROM edenforge.strategy_proposals p
+      WHERE (p.request_id,p.contributor_id)=(c.request_id,c.contributor_id) AND p.state='active'))
   ORDER BY c.handle;
 $$;
 REVOKE ALL ON FUNCTION edenforge.strategy_request_roster(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION edenforge.strategy_request_roster(uuid) TO edenforge_runtime;
 
--- Unchanged from 0015 except that `create` and `edit` carry the choice. An input that does not name it, which is every
--- one the previous client sends, creates with it on and leaves an existing request as it is.
+-- Unchanged from 0015 except for two things. `create` and `edit` carry the choice; an input that does not name it, which
+-- is every one the previous client sends, creates with it on and leaves an existing request as it is. And what protects
+-- the requester no longer waits behind the ten changes a day: now that anyone can send a team, hiding, blocking, turning
+-- guests off, closing and deleting are charged to the 200 a day kept for reading and reviewing.
 CREATE OR REPLACE FUNCTION edenforge.strategy_request_command(
   expected_generation uuid, cmd uuid, kind text, target uuid, expected_revision integer, input jsonb
 ) RETURNS jsonb
@@ -223,6 +235,7 @@ DECLARE
   changed boolean := true;
   requested_expiry timestamptz;
   requested_days integer;
+  protects boolean;
 BEGIN
   IF cmd IS NULL OR kind IS NULL OR target IS NULL OR
      substring(cmd::text,15,1)<>'7' OR substring(cmd::text,20,1) NOT IN ('8','9','a','b')
@@ -264,9 +277,12 @@ BEGIN
   DELETE FROM edenforge.strategy_commands WHERE owner_id=actor AND expires_at<=observed_at;
   SELECT count(*)::int INTO receipt_count FROM edenforge.strategy_commands WHERE owner_id=actor;
   IF receipt_count>=256 THEN RAISE EXCEPTION 'receipt-capacity'; END IF;
+  protects := kind IN ('hide','restore','block','unblock','close','delete') OR
+    (kind='edit' AND request.accept_guests AND coalesce(input->>'acceptGuests'='false',false));
   INSERT INTO edenforge.strategy_write_budget AS b(owner_id,day,kind,count)
-    VALUES(actor,accounting_day,'request',1) ON CONFLICT ON CONSTRAINT strategy_write_budget_pkey
-    DO UPDATE SET count=b.count+1 WHERE b.count<10 RETURNING count INTO budget;
+    VALUES(actor,accounting_day,CASE WHEN protects THEN 'marker' ELSE 'request' END,1)
+    ON CONFLICT ON CONSTRAINT strategy_write_budget_pkey
+    DO UPDATE SET count=b.count+1 WHERE b.count<CASE WHEN protects THEN 200 ELSE 10 END RETURNING count INTO budget;
   IF budget IS NULL THEN RAISE EXCEPTION 'quota-exceeded'; END IF;
 
   IF kind IN ('create','reopen','extend') THEN

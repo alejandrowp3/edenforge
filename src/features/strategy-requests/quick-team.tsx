@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { Search, X } from "lucide-react";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button } from "../../components/ui/button";
@@ -196,6 +197,20 @@ function Portrait({ view, initial }: { view: FormView; initial: number }) {
   );
 }
 
+/**
+ * Takes someone out of the team. Their place stops being a button, so the keyboard goes on from the next character in
+ * the team, or from the team itself once nobody is left.
+ */
+function takeOut(event: MouseEvent<HTMLButtonElement>, act: () => void) {
+  const pressed = event.currentTarget;
+  const team = pressed.closest("ul");
+  const at = team ? [...team.querySelectorAll("button")].indexOf(pressed) : -1;
+  flushSync(act);
+  if (!team || pressed.isConnected) return;
+  const left = team.querySelectorAll("button");
+  (left[Math.min(at, left.length - 1)] ?? team).focus({ preventScroll: true });
+}
+
 /** Six small positions that show the team filling up. A tap takes someone out; without `onRemove` it is a picture. */
 export function TeamStrip({
   slots,
@@ -219,7 +234,8 @@ export function TeamStrip({
       </div>
       <ul
         aria-label="Team"
-        className="m-0 grid list-none grid-cols-6 gap-1 p-0 min-[360px]:gap-1.5"
+        tabIndex={-1}
+        className="m-0 grid list-none grid-cols-6 gap-1 p-0 focus:outline-none min-[360px]:gap-1.5"
       >
         {places.map((position) => {
           const formId = slots[position];
@@ -236,7 +252,7 @@ export function TeamStrip({
                 <button
                   type="button"
                   aria-label={`Take ${view.full} out of ${positionLabels[position]}`}
-                  onClick={() => onRemove(position)}
+                  onClick={(event) => takeOut(event, () => onRemove(position))}
                   className={frame}
                 >
                   <Portrait view={view} initial={20} />
@@ -280,7 +296,8 @@ export function NamedSeats({
   return (
     <ul
       aria-label="Your team"
-      className="m-0 grid list-none grid-cols-3 gap-2 p-0"
+      tabIndex={-1}
+      className="m-0 grid list-none grid-cols-3 gap-2 p-0 focus:outline-none"
     >
       {places.map((position) => {
         const formId = slots[position];
@@ -320,7 +337,7 @@ export function NamedSeats({
               <button
                 type="button"
                 aria-label={`Take ${view.full} out of ${positionLabels[position]}`}
-                onClick={() => onRemove(position)}
+                onClick={(event) => takeOut(event, () => onRemove(position))}
                 className={cn(box, "hover:bg-secondary")}
               >
                 {inside}

@@ -243,7 +243,7 @@ test("the guest routes are dark by default, and bounded before a connection exis
   });
   assert.equal(foreign.status, 403);
   let limited: Response | null = null;
-  for (let attempt = 0; attempt < 60 && !limited; attempt++) {
+  for (let attempt = 0; attempt < 100 && !limited; attempt++) {
     const response = await app.post({}, paths[0]);
     if (response.status === 429) limited = response;
   }

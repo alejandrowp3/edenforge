@@ -16,23 +16,41 @@ import {
 } from "../../../../server/strategy-requests/http";
 import { perMinute } from "../../../../server/strategy-requests/limiter";
 
-const allow = perMinute(10, 60);
+const allow = perMinute(20, 400);
+const allowSending = perMinute(10, 60);
+const checkTimeoutMs = 5_000;
 
-/** Vercel's own invisible check. It only exists there, and a check that cannot be made is a refusal. */
+/**
+ * Vercel's own invisible check. Only a verdict that says "not a bot" lets a team through: the package also answers when
+ * its service fails, without a verdict, and a check that cannot be made is a refusal. Only `next dev` goes without it.
+ */
 async function human() {
-  if (process.env.VERCEL !== "1") return true;
+  if (process.env.NODE_ENV !== "production") return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return (await checkBotId()).isHuman;
+    const { isBot } = await Promise.race([
+      checkBotId(),
+      new Promise<never>((_, refuse) => {
+        timer = setTimeout(
+          () => refuse(new Error("bot check timed out")),
+          checkTimeoutMs,
+        );
+      }),
+    ]);
+    if (typeof isBot === "boolean") return !isBot;
   } catch {
-    console.warn("edenforge.strategy_requests.guest_check_unavailable");
-    return false;
+    /* Said below: no verdict arrived. */
+  } finally {
+    clearTimeout(timer);
   }
+  console.warn("edenforge.strategy_requests.guest_check_unavailable");
+  return false;
 }
 
 /**
  * Send, change or take back a team without an account. The secret that proves
  * whose it is travels in the body. Taking a team back is never held to the bot
- * check: it is the guest's own privacy action.
+ * check or to the limit on sending: it is the guest's own privacy action.
  */
 export async function POST(request: Request) {
   if (!strategyRequestsEnabled()) return strategyUnavailable();
@@ -43,8 +61,11 @@ export async function POST(request: Request) {
     );
     if (!parsed.success) return shareReply({ error: "invalid-request" }, 400);
     const { secret, command } = parsed.data;
-    if (command.operation.kind !== "withdraw" && !(await human()))
-      return shareReply({ error: "guest-check-failed" }, 403);
+    if (command.operation.kind !== "withdraw") {
+      if (!allowSending(request)) return strategyLimited();
+      if (!(await human()))
+        return shareReply({ error: "guest-check-failed" }, 403);
+    }
     return shareReply(
       await withGuest(request, secret, (tx, guest) =>
         runGuestCommand(tx, guest, command),

@@ -139,7 +139,6 @@ export type TapResult =
 
 export type DraftAction =
   | { type: "select"; position: Position }
-  | { type: "tap"; formId: string; catalog: ReadonlyMap<string, Form> }
   | { type: "pick"; formId: string; catalog: ReadonlyMap<string, Form> }
   | { type: "remove"; position: Position }
   | { type: "clear" }
@@ -340,8 +339,6 @@ function reduce(draft: Draft, action: DraftAction): Draft {
       return { ...draft, selected: action.position };
     case "pick":
       return pick(draft, action.formId, action.catalog).draft;
-    case "tap":
-      return tap(draft, action.formId, action.catalog).draft;
     case "remove":
       return {
         ...draft,

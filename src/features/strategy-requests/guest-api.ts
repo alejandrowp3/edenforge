@@ -24,10 +24,19 @@ export const guestAlias = (digest: string) =>
  * Addresses are what a spammer wants to leave behind, so a guest's text cannot hold one. It is shown as plain text
  * either way, never as a link; this only has to catch what a reader could copy.
  */
-export const hasLink = (text: string) =>
-  /\/\/|\bwww\.|[a-z0-9-]\.(?:com|net|org|io|gg|ru|xyz|app|dev|ly|tv|info|shop|site|cc)\b|[a-z0-9-]\.[a-z]{2,}\/\S/i.test(
-    text,
+export function hasLink(text: string) {
+  // Full-width letters and characters nobody sees would otherwise hide one.
+  const plain = text
+    .normalize("NFKC")
+    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
+  return (
+    /[a-z]:\/\/|\/\/[a-z0-9-]+\.[a-z]|\bwww\.|[a-z0-9-]\.(?:com|net|org|io|co|gg|me|ru|uk|xyz|app|dev|ly|tv|info|link|shop|site|cc)\b|\b\d{1,3}(?:\.\d{1,3}){3}\b/i.test(
+      plain,
+    ) ||
+    // Any other name with a path after it. An ending is written small: "Atk.Up/Def.Up" is not an address.
+    /[A-Za-z0-9-]\.[a-z]{2,}\/\S/.test(plain)
   );
+}
 
 /** What only a signed-in player may send: videos, combat guidance and links, wherever in the content they are. */
 export function beyondGuest(content: unknown): boolean {

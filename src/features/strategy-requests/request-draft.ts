@@ -5,6 +5,7 @@ import { newStrategyCommandId } from "./api";
 import {
   draftReducer,
   emptyDraft,
+  filledCount,
   type Draft,
   type DraftAction,
 } from "./builder/draft";
@@ -45,15 +46,20 @@ export function useRequestDraft(
     touched: false,
     draft: kept(guest) ?? emptyDraft(version),
   }));
+  /** A guest's picks were waiting here when the page opened. */
+  const [resumed] = useState(filledCount(picks.draft) > 0);
   const owner = account === undefined ? undefined : (account ?? guest);
   if (owner !== undefined && picks.owner !== owner) {
     const theirs = kept(owner);
     const signingIn =
       owner !== guest && (picks.owner === undefined || picks.owner === guest);
-    // What was picked last wins: here just now, or as a guest since the account last touched its own draft.
+    // What was picked last wins: here just now, or as a guest since the account last touched its own draft. Nobody
+    // picked is not a team, so it never takes the place of one.
     const later =
-      picks.touched ||
-      (stored(guest)?.savedAt ?? 0) > (stored(owner)?.savedAt ?? 0);
+      !theirs ||
+      (filledCount(picks.draft) > 0 &&
+        (picks.touched ||
+          (stored(guest)?.savedAt ?? 0) > (stored(owner)?.savedAt ?? 0)));
     const stays = signingIn ? later : picks.owner === undefined;
     setPicks({
       owner,
@@ -70,14 +76,18 @@ export function useRequestDraft(
   function edit(action: DraftAction): Draft {
     const draft = draftReducer(picks.draft, action);
     setPicks({ ...picks, touched: true, draft });
-    if (picks.owner === undefined || picks.owner === guest)
-      writeDraft(draftStore(), guest, scope, draft, { proposalId: identity });
+    const who = picks.owner ?? guest;
+    // The full builder keeps the same entry, and the identity its proposal will be sent under stays the same.
+    writeDraft(draftStore(), who, scope, draft, {
+      proposalId: stored(who)?.proposalId ?? identity,
+    });
     return draft;
   }
   return {
     draft: picks.draft,
+    resumed,
     edit,
-    /** The guest's copy is spent: the team was sent, or an account took it over. */
+    /** The guest's copy is spent: the team was sent or left as it was, or an account took it over. */
     spend: () => removeDraft(draftStore(), guest, scope),
     /** Back from the full builder, which keeps its own copy as the author works. */
     reload: () =>

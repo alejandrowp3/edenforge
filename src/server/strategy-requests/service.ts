@@ -106,6 +106,7 @@ const commandFailures: Record<string, [string, number]> = {
   "strategy-unavailable": ["strategy-requests-unavailable", 503],
   "guests-not-accepted": ["guests-not-accepted", 409],
   "guests-full": ["guests-full", 409],
+  "guests-paused": ["guests-paused", 429],
 };
 /**
  * The stable code and status a refusal is shown as, or null when nothing names

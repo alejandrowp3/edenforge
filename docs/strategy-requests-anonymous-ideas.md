@@ -10,14 +10,21 @@ it differs, this section is what the application does.
   request). Turning it off refuses new guest teams and changes; taking one back always works.
 - **Identity.** `guest_` plus the SHA-256 of a random secret kept in the browser, one per request. A guest is an ordinary
   contributor with that identity, so receipts, revisions, blocks, withdrawal and recovery are the existing ones.
-- **What it carries.** Characters and one explanation. Links are refused by the service; videos and guidance also by the
-  database.
-- **Limits** (`edenforge.strategy_guest_guard`): one team per guest and request, 20 guest teams at a time per request (hidden,
-  blocked and withdrawn ones free their place, and accounts keep their own 40), 200 new guest teams a day in total.
+- **What it carries.** Characters and one explanation; the service drops anything else the full contract allows. Links are
+  refused by the service; videos and guidance also by the database.
+- **Limits** (`edenforge.strategy_guest_guard`): one team per guest and request; 20 guest teams at a time per request (hidden,
+  blocked and withdrawn ones free their place, and accounts keep their own 40); 40 new guest teams a day per request, whatever
+  became of them; 200 a day in total, answered with its own code (`guests-paused`).
+- **Protecting a request is not rationed with the rest.** Hiding, restoring, blocking, unblocking, closing, deleting and
+  turning guests off count against the 200 markers a day, not the ten changes.
 - **Automated senders.** Vercel BotID (Basic) on `POST /api/strategy-requests/guest`, instead of Turnstile: no account, no keys
-  and no Content-Security-Policy change. It only exists on Vercel; elsewhere the check is skipped. If it cannot be made, the
-  team is refused. A per-minute limit per address runs in memory. No Firewall rule was added.
-- **Order of release.** Apply 0017 first, then deploy. The previous client keeps working with the new schema.
+  and no Content-Security-Policy change. It only exists on Vercel, so a production build anywhere else refuses guest teams;
+  only `next dev` skips it. If no verdict arrives in five seconds, the team is refused. A per-minute limit per address (per
+  /64 for IPv6) runs in memory; taking a team back has its own, wider one. No Firewall rule was added.
+- **One browser is one guest.** All tabs share the secret. A tab that finds a team or a change it did not know about says so
+  before replacing it.
+- **Order of release.** Apply 0017 first, then deploy. The previous client keeps working with the new schema. A requester's tab
+  left open across the deploy has to be reloaded, and a backup taken after 0017 has to be made and read by this version.
 
 ## Why
 

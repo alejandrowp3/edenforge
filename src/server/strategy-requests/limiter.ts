@@ -1,4 +1,5 @@
 import "server-only";
+import { networkOf } from "./network.ts";
 
 /**
  * Instance-local protection that supplements unguessable tokens and indexed
@@ -16,14 +17,15 @@ export function perMinute(perClient: number, total: number) {
       count = 0;
       clients.clear();
     }
-    const client =
-      (process.env.VERCEL === "1" &&
-        request.headers
-          .get("x-vercel-forwarded-for")
-          ?.split(",")[0]
-          ?.trim()
-          .slice(0, 64)) ||
-      "local";
+    const address =
+      process.env.VERCEL === "1"
+        ? request.headers
+            .get("x-vercel-forwarded-for")
+            ?.split(",")[0]
+            ?.trim()
+            .slice(0, 64)
+        : undefined;
+    const client = address ? networkOf(address) : "local";
     const own = clients.get(client) ?? 0;
     if (count >= total || own >= (client === "local" ? 4 : 1) * perClient)
       return false;

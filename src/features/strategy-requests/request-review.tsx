@@ -612,8 +612,8 @@ const moderation = {
 const rosterSender = (c: {
   handle: number;
   guest: boolean;
-  aliasHistory: readonly string[];
-}): Sender => ({ ...c, alias: c.aliasHistory[0] ?? `Guest ${c.handle}` });
+  alias: string | null;
+}): Sender => ({ ...c, alias: c.alias ?? `Guest ${c.handle}` });
 
 /** The aside card listing blocked contributors, with Unblock. */
 export function BlockedContributors({
@@ -672,10 +672,12 @@ export function BlockedContributors({
                 <span className="font-semibold text-text">
                   {contributor(rosterSender(c))}
                 </span>
-                {!c.guest && c.aliasHistory.length > 0 && (
+                {!c.guest && c.alias && (
                   <span className="block text-text-3">
                     Seen as{" "}
-                    {c.aliasHistory.map((alias) => `“${alias}”`).join(", ")}
+                    {[c.alias, ...c.aliasHistory]
+                      .map((alias) => `“${alias}”`)
+                      .join(", ")}
                   </span>
                 )}
               </span>

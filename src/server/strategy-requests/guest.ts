@@ -5,6 +5,7 @@ import {
   beyondGuest,
   guestAlias,
 } from "../../features/strategy-requests/guest-api.ts";
+import { proposalEnvelopeSchema } from "../../features/strategy-requests/schema.ts";
 import {
   withCollectionSession,
   type CollectionTransaction,
@@ -36,6 +37,30 @@ export async function withGuest<T>(
 }
 
 /**
+ * What a guest's team is stored as: their characters and their explanation, under the server's own name. The full
+ * contract also has a purpose, intents, Sidekicks and a note on each character, which the page never sends and the
+ * requester would not be shown before saving the team as their own, so nothing of that is kept.
+ */
+export function guestContent(content: unknown, alias: string) {
+  const parsed = proposalEnvelopeSchema.safeParse(content);
+  if (!parsed.success || beyondGuest(content)) return null;
+  const { slots, strategyNotes } = parsed.data.team;
+  if (!slots.some((slot) => slot.assignment)) return null;
+  return proposalEnvelopeSchema.parse({
+    version: 1,
+    team: {
+      version: 1,
+      name: `Team by ${alias}`,
+      ...(strategyNotes ? { strategyNotes } : {}),
+      slots: slots.map(({ assignment }) => ({
+        assignment: assignment ? { formId: assignment.formId } : null,
+      })),
+      sidekicks: { main: null, sub: null },
+    },
+  });
+}
+
+/**
  * One command of a guest. Everything but the name and what a guest may say is
  * the contributor command itself; the places, the daily allowance and whether
  * this request takes guests at all are decided by `strategy_guest_guard`.
@@ -48,12 +73,11 @@ export async function runGuestCommand(
   const { operation } = command;
   if (operation.kind === "withdraw")
     return runContributorCommand(tx, guest, command);
-  if (beyondGuest(operation.content)) return fail("invalid-input", 400);
+  const alias = guestAlias(guest.slice("guest_".length));
+  const content = guestContent(operation.content, alias);
+  if (!content) return fail("invalid-input", 400);
   return runContributorCommand(tx, guest, {
     ...command,
-    operation: {
-      ...operation,
-      alias: guestAlias(guest.slice("guest_".length)),
-    },
+    operation: { ...operation, alias, content },
   });
 }

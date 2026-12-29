@@ -83,7 +83,7 @@ export function openRequest(name, over = {}) {
     },
     snapshotVersion: 3,
     expiresAt: future(20),
-    ...(over.acceptsGuests === undefined ? { acceptsGuests: true } : over.acceptsGuests === null ? {} : { acceptsGuests: over.acceptsGuests }),
+    acceptsGuests: over.acceptsGuests ?? true,
   };
 }
 

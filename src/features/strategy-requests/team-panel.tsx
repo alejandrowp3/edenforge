@@ -22,8 +22,6 @@ export type Way =
   /** The requester takes teams only from players who sign in. */
   | { kind: "sign-in"; ready: boolean };
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 const wide = "w-full whitespace-normal py-1 text-center leading-tight";
 
 /**
@@ -35,7 +33,6 @@ export function TeamPanel({
   hidden,
   way,
   signInAvailable,
-  expiresAt,
   sent,
   settled,
   slots,
@@ -59,7 +56,6 @@ export function TeamPanel({
   hidden: boolean;
   way: Way;
   signInAvailable: boolean;
-  expiresAt: string;
   sent: ReturnType<typeof useGuestTeam>;
   /** The guest's team is with the requester and nobody is changing it. */
   settled: boolean;
@@ -129,11 +125,11 @@ export function TeamPanel({
             <p className="max-w-[34ch] font-sans text-[15px] leading-normal text-text-2 [text-wrap:pretty]">
               {sent.team.shown
                 ? "They can read it now. "
-                : "They have it hidden right now. "}
+                : "It isn’t shown to them right now. "}
               {way.kind !== "guest"
                 ? "This player now takes teams only from people who sign in, so you can’t change it. You can still take it back."
                 : sent.kept
-                  ? `Until ${day(expiresAt)}, you can change it or take it back from this browser.`
+                  ? "While their request is open, you can change it or take it back from this browser."
                   : "This browser won’t remember it, so change it or take it back before you close this page."}
             </p>
           </div>

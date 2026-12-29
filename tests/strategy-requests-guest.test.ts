@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { catalogSchema, type Form } from "../src/features/catalog/schema.ts";
 import {
-  draftReducer,
   emptyDraft,
   tap,
   type Draft,
@@ -30,6 +29,7 @@ import {
 import type { StrategyContributions } from "../src/features/strategy-requests/contributor-api.ts";
 import { pickerTiles } from "../src/features/strategy-requests/public-collection.ts";
 import { snapshotSchema } from "../src/features/strategy-requests/schema.ts";
+import { networkOf } from "../src/server/strategy-requests/network.ts";
 
 const catalog = catalogSchema.parse(
   JSON.parse(readFileSync("public/data/characters.v1.json", "utf8")),
@@ -43,25 +43,26 @@ const requestId = "01990000-0000-7000-8000-000000000001";
 
 const tapped = (...picked: string[]) =>
   picked.reduce(
-    (draft, formId) =>
-      draftReducer(draft, { type: "tap", formId, catalog: forms }),
+    (draft, formId) => tap(draft, formId, forms).draft,
     emptyDraft(1),
   );
 
 /* ------------------------------------------------------------------ picking */
 
 test("tapping fills the team in order, and tapping again takes that one out", () => {
-  let draft = tapped(ids[0], ids[1], ids[2]);
+  const draft = tapped(ids[0], ids[1], ids[2]);
   assert.deepEqual(draft.slots, [ids[0], ids[1], ids[2], null, null, null]);
   const out = tap(draft, ids[1], forms);
   assert.deepEqual(out.result, { kind: "removed", position: 1 });
   // The gap is the next place to fill; nobody else moves.
-  draft = draftReducer(out.draft, {
-    type: "tap",
-    formId: ids[3],
-    catalog: forms,
-  });
-  assert.deepEqual(draft.slots, [ids[0], ids[3], ids[2], null, null, null]);
+  assert.deepEqual(tap(out.draft, ids[3], forms).draft.slots, [
+    ids[0],
+    ids[3],
+    ids[2],
+    null,
+    null,
+    null,
+  ]);
 });
 
 test("a full team takes nobody else, but another style replaces its own", () => {
@@ -185,6 +186,12 @@ test("addresses are caught and ordinary sentences are not", () => {
     "join discord.gg/abc",
     "watch youtu.be/abcdefghijk",
     "EXAMPLE.COM has it",
+    "http://203.0.113.7/x",
+    "go to 203.0.113.7",
+    "bit.ly or t.me",
+    "exam\u200Bple.com",
+    "ｅｘａｍｐｌｅ．ｃｏｍ",
+    "see my-site.dev",
   ])
     assert.equal(hasLink(text), true, text);
   for (const text of [
@@ -193,6 +200,9 @@ test("addresses are caught and ordinary sentences are not", () => {
     "Use 1.5x damage, e.g. with Radica/Felmina",
     "Front: Radica, Myrus. Reserve: Ciel",
     "50/50 chance, i.e. not reliable",
+    "Atk.Up/Def.Up on turn 1",
+    "w/ Radica // then swap",
+    "Wait... me first, then Myrus",
   ])
     assert.equal(hasLink(text), false, text);
 });
@@ -261,4 +271,18 @@ test("the guest contract carries the secret in the body and refuses anything els
     { secret, command, account: "someone" },
   ])
     assert.equal(guestCommandRequestSchema.safeParse(bad).success, false);
+});
+
+test("one home is one sender, however many addresses it has", () => {
+  const home = networkOf("2001:db8:0:1:aaaa::1");
+  for (const same of [
+    "2001:0db8:0000:0001:0000:0000:0000:0002",
+    "2001:DB8::1:0:0:0:3",
+  ])
+    assert.equal(networkOf(same), home, same);
+  assert.notEqual(networkOf("2001:db8:0:2::1"), home);
+  assert.equal(networkOf("::1"), "0:0:0:0");
+  // Version 4 addresses, also when written inside a version 6 one, are counted one by one.
+  assert.equal(networkOf("203.0.113.7"), "203.0.113.7");
+  assert.equal(networkOf("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
 });

@@ -8,6 +8,7 @@ import { requestCsp } from "../../src/features/strategy-requests/csp.ts";
 import {
   audit,
   chromium,
+  catalogForms,
   checker,
   fixtures,
   install,
@@ -85,7 +86,7 @@ const settled = (page) => page.waitForSelector("[data-public-state]:not([data-pu
 const policyNotices = [
   /Refused to load/i,
   /violates the following Content Security Policy/i,
-  /[Report Only]/i,/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
+  /\[Report Only\]/i,/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
 async function finish(ctx, label, { console: consoleOk = true, expected = [], failures = false } = {}) {
   violationsAll.push(...(await ctx.problems.collect()));
   // WebKit refuses a same-origin Next.js route prefetch (`?_rsc=`) that the harness's request interception has touched,
@@ -1024,6 +1025,13 @@ if (runs("guests")) {
     await tile(page, 0).waitFor();
     await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
     check((await inTeam(page)) === 6 && ctx.log.guest.length === 0, "computer: the picks are kept on this device only");
+    // taking people out one after another with the keyboard
+    await seats.getByRole("button").first().focus();
+    for (let left = 5; left >= 0; left--) {
+      await page.keyboard.press("Enter");
+      const at = await page.evaluate(() => ({ tag: document.activeElement?.tagName, team: !!document.activeElement?.closest("ul[aria-label='Your team']") }));
+      check((await inTeam(page)) === left && at.team && at.tag === (left ? "BUTTON" : "UL"), `computer: with ${left} left, the keyboard stays in the team (${JSON.stringify(at)})`);
+    }
     await finish(ctx, "guest computer");
   }
 
@@ -1036,6 +1044,7 @@ if (runs("guests")) {
     await tile(page, 0).click();
     for (const [code, status, copy, signIn] of [
       ["guests-full", 409, null, true],
+      ["guests-paused", 429, /can’t take more teams without an account today/, true],
       ["guests-not-accepted", 403, null, true],
       ["guest-check-failed", 403, null, true],
       ["not-accepting", 403, /isn’t accepting teams from you right now/, false],
@@ -1063,10 +1072,11 @@ if (runs("guests")) {
     await finish(ctx, "guest refusals", { expected: [/status of (403|409|429)/, /Failed to load resource/], failures: true });
   }
 
-  /* 12d. requests that take teams only from accounts, and servers from before guests */
-  for (const [label, acceptsGuests] of [["accounts only", false], ["older server", null]]) {
+  /* 12d. a request that takes teams only from accounts */
+  {
+    const label = "accounts only";
     const t = tokenFor(label);
-    const ctx = await open("open", { resolve: { [t]: () => ({ body: openRequest("open", { acceptsGuests }) }) } });
+    const ctx = await open("open", { resolve: { [t]: () => ({ body: openRequest("open", { acceptsGuests: false }) }) } });
     const { page, log } = ctx;
     await page.goto(`${origin}/r#r=${t}`);
     await tile(page, 0).waitFor();
@@ -1103,6 +1113,108 @@ if (runs("guests")) {
     check(names.length === 2 && names.every((name) => formation.includes(name)), `signing in: the full builder starts from them (${names})`);
     check(log.guest.length === 0, "signing in: an account never sends as a guest");
     await finish(ctx, "picks through sign-in", { console: false, failures: true });
+  }
+
+  /* 12f. two tabs are one guest: neither replaces what the other sent before saying so */
+  {
+    const ctx = await openSame();
+    const { page: one, token, state, log } = ctx;
+    const two = await ctx.context.newPage();
+    for (const page of [one, two]) {
+      await page.goto(`${origin}/r#r=${token}`);
+      await tile(page, 0).waitFor();
+    }
+    const told = (page) => page.getByRole("alert").filter({ hasText: "You already sent them a team from this browser" }).waitFor();
+    const held = () => [...state.guestTeams.values()].map((team) => [team.revision, team.content.team.slots.filter((slot) => slot.assignment).length]);
+    await tile(one, 0).click();
+    await button(one, "Send team").click();
+    await sentNote(one).waitFor();
+    for (const i of [3, 4]) await tile(two, i).click();
+    await button(two, "Send team").click();
+    await told(two);
+    check(commands(log).length === 1 && (await inTeam(two)) === 2, "two tabs: the second one is told first, and keeps its picks");
+    await button(two, "Save changes").click();
+    await sentNote(two).waitFor();
+    check(JSON.stringify(held()) === "[[2,2]]", `two tabs: then it replaces the same team (${JSON.stringify(held())})`);
+    await button(one, "Change my team").click();
+    for (const i of [5, 6]) await tile(one, i).click();
+    await button(one, "Save changes").click();
+    await told(one);
+    check(JSON.stringify(held()) === "[[2,2]]", "two tabs: a change made in the other one is not undone unseen");
+    await button(one, "Save changes").click();
+    await sentNote(one).waitFor();
+    check(JSON.stringify(held()) === "[[3,3]]", `two tabs: the person decides (${JSON.stringify(held())})`);
+    await finish(ctx, "two tabs");
+  }
+
+  /* 12g. a change that was not saved survives a reload, and leaving it as it was forgets it */
+  {
+    const ctx = await openSame({ width: 390, height: 844 });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await tile(page, 0).click();
+    await button(page, "Next").click();
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    await button(page, "Change my team").click();
+    await button(page, "Back to characters").click();
+    await tile(page, 3).click();
+    await page.reload();
+    await tile(page, 0).waitFor();
+    await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.endsWith("/guest/teams")));
+    await page.waitForTimeout(300);
+    check((await inTeam(page)) === 2 && (await sentNote(page).count()) === 0, "unsaved change: a reload keeps it, even once the team that was sent is known");
+    for (const i of [0, 3]) await tile(page, i).click();
+    check(await button(page, "Next").isEnabled(), "unsaved change: with nobody picked there is still a way to the team that was sent");
+    await button(page, "Next").click();
+    await button(page, "Leave it as it was").click();
+    await sentNote(page).waitFor();
+    await page.reload();
+    await sentNote(page).waitFor();
+    check(commands(log).length === 1, "unsaved change: leaving it as it was sends nothing, and the next visit shows what they have");
+    await finish(ctx, "unsaved change");
+  }
+
+  /* 12h. an account's picks survive a reload too, and the full builder does not call them an old draft */
+  {
+    const account = { id: "acct-r", name: "Synthetic Traveller", email: "r@example.test", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+    const ctx = await openSame({ session: { account, cloud: false } });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await page.getByText("Signed in as Synthetic Traveller").waitFor();
+    for (const i of [0, 3]) await tile(page, i).click();
+    await page.reload();
+    await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
+    check((await inTeam(page)) === 2, "signed in: a reload keeps the characters");
+    await button(page, "Next").click();
+    await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
+    check((await page.getByText("was restored from this device").count()) === 0, "signed in: what they just picked is not announced as a restored draft");
+    check(log.guest.length === 0, "signed in: nothing is sent as a guest");
+    await finish(ctx, "signed in reload", { console: false, failures: true });
+  }
+
+  /* 12i. their own team is a starting point only while nobody is picked, and nothing moves when it is taken */
+  {
+    const team = catalogForms.slice(0, 3).map((form) => form.id);
+    const body = openRequest("open", { team });
+    const ctx = await open("open", { resolve: { [tokenFor("open")]: () => ({ body }) } });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    const top = () => page.locator("#pick").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+    const before = await top();
+    await button(page, "Start from it").focus();
+    await page.keyboard.press("Enter");
+    check((await inTeam(page)) === 3, "their team: it is where the new one starts");
+    check(await page.evaluate(() => document.activeElement?.id === "pick"), "their team: the keyboard goes on to the characters");
+    check((await button(page, "Start from it").count()) === 0 && (await top()) === before, "their team: it is not offered over someone's own picks, and nothing moves");
+    const seats = page.getByRole("list", { name: "Your team" });
+    for (let i = 0; i < 3; i++) await seats.getByRole("button").first().click();
+    check(await button(page, "Start from it").isVisible(), "their team: and it comes back once nobody is picked");
+    await finish(ctx, "their team");
   }
 }
 

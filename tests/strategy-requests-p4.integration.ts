@@ -2907,6 +2907,19 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     guestRoster.contributors.map((entry) => [entry.handle, entry.guest]),
     [[1, true]],
   );
+  // Only the characters and the explanation are kept: no purpose, intent, note or Sidekick the page never offered.
+  assert.deepEqual(inbox.proposals[0].content, {
+    version: 1,
+    team: {
+      version: 1,
+      name: `Team by ${nameA}`,
+      strategyNotes: "Hold the front.",
+      slots: [forms[0], forms[1], forms[2], null, null, null].map((formId) => ({
+        assignment: formId ? { formId } : null,
+      })),
+      sidekicks: { main: null, sub: null },
+    },
+  });
   for (const read of [inbox, guestRoster]) {
     assert.ok(!JSON.stringify(read).includes(guestIdentity(guestA).slice(12)));
     assert.ok(!JSON.stringify(read).includes(guestA));
@@ -3017,12 +3030,37 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     proposalId: theirs19.proposalId,
     expectedRevision: 1,
   });
-  await refuses(asGuest(newSecret(), guestSubmit()), "guests-full");
+  await refuses(asGuest(newSecret(), guestSubmit()), "guests-paused");
   await maintain(
     sql`delete from edenforge.strategy_write_budget where owner_id='guest_all'`,
   );
+  // A team that was taken back is gone from both of the requester's reads.
+  const guestHandles = async () => {
+    const [all, hidden, roster] = [
+      await as(hostG, (tx) =>
+        strategyRequestProposals(tx, hostG, welcoming.id, "all"),
+      ),
+      await as(hostG, (tx) =>
+        strategyRequestProposals(tx, hostG, welcoming.id, "hidden"),
+      ),
+      await as(hostG, (tx) =>
+        strategyRequestContributors(tx, hostG, welcoming.id),
+      ),
+    ];
+    return {
+      shown: all.proposals.map((entry) => entry.handle),
+      hidden: hidden.proposals.map((entry) => entry.handle),
+      roster: roster.contributors.map((entry) => entry.handle),
+    };
+  };
+  const afterLeaving = await guestHandles();
+  for (const list of Object.values(afterLeaving))
+    assert.ok(!list.includes(theirs19.handle));
+  // The blocked guest stays where the requester can unblock them.
+  assert.deepEqual(afterLeaving.hidden, [1]);
+  assert.ok(afterLeaving.roster.includes(1));
   t.diagnostic(
-    "0017: a request holds twenty guest teams at a time apart from the places for accounts, a blocked or withdrawn one frees its place, and all guests share one daily allowance",
+    "0017: a request holds twenty guest teams at a time apart from the places for accounts, a blocked or withdrawn one frees its place, one taken back is no longer listed, and all guests share one daily allowance",
   );
 
   // ------------------------------------------------- the requester's choice
@@ -3067,6 +3105,106 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   await asGuest(newSecret(), guestSubmit());
   t.diagnostic(
     "0017: the requester turns guest teams off and on; off refuses new teams and changes, never taking one back, and an edit that does not mention it changes nothing",
+  );
+
+  // ------------------------------ protecting a request on a day of many changes
+  await maintain(
+    sql`insert into edenforge.strategy_write_budget as b(owner_id,day,kind,count)
+      values(${hostG},(statement_timestamp() at time zone 'UTC')::date,'request',10)
+      on conflict (owner_id,day,kind) do update set count=10`,
+  );
+  const [third] = (await guestHandles()).shown;
+  const moderate = async (operation: {
+    kind: "block" | "unblock";
+    handle: number;
+  }) =>
+    review(hostG, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        ...operation,
+        requestId: welcoming.id,
+        expectedRevision: await requestRevision(welcoming.id),
+      },
+    });
+  await moderate({ kind: "block", handle: third });
+  await moderate({ kind: "unblock", handle: third });
+  await editGuests(false);
+  assert.equal(await accepts(), false);
+  // Only closing the door is free of it: opening it again is an ordinary change.
+  await refuses(editGuests(true), "quota-exceeded");
+  await refuses(editGuests(), "quota-exceeded");
+  await clearBudget(hostG);
+  await editGuests(true);
+  t.diagnostic(
+    "0017: a requester who has used up the day's ten changes can still block, unblock and stop teams from guests, and nothing else",
+  );
+
+  // --------------------------------- places apart, and what one day may bring
+  const helpers = Array.from(
+    { length: 13 },
+    (_, index) => `p4-helper-${index}-${suffix}`,
+  );
+  const fromAccount = (account: string) =>
+    contribute(account, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        ...guestSubmit(),
+        alias: "Helper",
+        content: envelopeFor(forms, "From an account."),
+      },
+    });
+  for (const account of helpers)
+    for (let place = 0; place < 3; place++) await fromAccount(account);
+  await refuses(fromAccount("p4-helper-late-" + suffix), "limit-reached");
+  // Forty from accounts leave a guest's places alone.
+  const guestToday = async () =>
+    Number(
+      (
+        await run(
+          owner.db,
+          sql`select count(*)::int as sent from edenforge.strategy_proposals
+            where request_id=${welcoming.id}::uuid and contributor_id like 'guest\\_%'`,
+        )
+      )[0].sent,
+    );
+  const sendAndLeave = async () => {
+    const secret = newSecret();
+    const proposal = proposalId();
+    await asGuest(secret, guestSubmit(undefined, proposal));
+    await asGuest(secret, {
+      kind: "withdraw",
+      requestId: welcoming.id,
+      proposalId: proposal,
+      expectedRevision: 1,
+    });
+  };
+  // Make room first: twenty may already be there.
+  const [, , third19] = guestCrowd;
+  const [lostKey] = (
+    await as(guestIdentity(third19), (tx) =>
+      strategyContributions(tx, guestIdentity(third19)),
+    )
+  ).contributions;
+  // An operator can take one team back for a guest who lost the key (docs/cloud-release.md).
+  await maintain(
+    sql`update edenforge.strategy_proposals
+      set state='withdrawn', content='{"version":1,"withdrawn":true}'::jsonb,
+        revision=revision+1, updated_at=now()
+      where id=${lostKey.proposalId}::uuid and request_id=${welcoming.id}::uuid and state='active'`,
+  );
+  const [byHand] = (
+    await as(guestIdentity(third19), (tx) =>
+      strategyContributions(tx, guestIdentity(third19)),
+    )
+  ).contributions;
+  assert.equal(byHand.status, "withdrawn");
+  while ((await guestToday()) < 40) await sendAndLeave();
+  assert.ok((await guestHandles()).shown.length > 0);
+  await refuses(asGuest(newSecret(), guestSubmit()), "guests-full");
+  t.diagnostic(
+    "0017: forty teams from accounts leave the guests' places alone, a request takes forty from guests in a day however many are taken back, and an operator can take one team back by hand",
   );
 
   // ============================================= restore-blocked and fenced

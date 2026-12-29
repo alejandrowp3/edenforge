@@ -130,6 +130,8 @@ const messages: Record<string, string> = {
   "request-closed": "This request closed, so it can’t take teams any more.",
   "request-unavailable": "This request isn’t available any more.",
   "not-accepting": "This request isn’t accepting teams from you right now.",
+  "limit-reached":
+    "You already sent them a team from this browser. Reload the page to change it.",
   "quota-exceeded":
     "You’ve made many changes today. Your team is kept here; try again tomorrow.",
   "invalid-input": "Some of this can’t be sent. Check your explanation.",
@@ -143,4 +145,5 @@ export const guestMessage = (code: string) =>
 export const signInHelps = (code: string | undefined) =>
   code === "guests-not-accepted" ||
   code === "guests-full" ||
+  code === "guests-paused" ||
   code === "guest-check-failed";

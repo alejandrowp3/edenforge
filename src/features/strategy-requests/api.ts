@@ -259,6 +259,7 @@ export const strategyTransportCodes = [
   "contributor-unavailable",
   "guests-not-accepted",
   "guests-full",
+  "guests-paused",
   "guest-check-failed",
   "expiry-shortened",
   "strategy-requests-unavailable",
@@ -353,6 +354,8 @@ export const strategyContributorMessages: Record<string, string> = {
     "They aren’t taking teams from guests now. Sign in to send yours.",
   "guests-full":
     "They can’t take more teams from guests right now. Sign in to send yours.",
+  "guests-paused":
+    "EdenForge can’t take more teams without an account today. Sign in to send yours, or try again tomorrow.",
   "guest-check-failed":
     "We couldn’t check that you’re a person. Reload the page and try again, or sign in to send it.",
 };

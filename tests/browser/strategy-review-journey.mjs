@@ -262,7 +262,7 @@ function service(owner) {
     if (m[2] === "/contributors" && method === "GET") {
       const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
         const mine = [...proposals.values()].filter((x) => x.handle === handle);
-        return { handle, guest: mine[0].guest ?? false, alias: mine.at(-1).alias, aliasHistory: [...aliases.get(handle)].slice(-3), blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
+        return { handle, guest: mine[0].guest ?? false, alias: mine.at(-1).alias, aliasHistory: [...aliases.get(handle)].filter((alias) => alias !== mine.at(-1).alias).slice(-3), blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
       });
       return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, contributors } });
     }
