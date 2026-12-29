@@ -57,7 +57,7 @@ function PublicBuilder({
   handoff: ContributionHandoff;
   reference: CatalogReference;
 }) {
-  const { account, token, request, constraints, exit } = handoff;
+  const { account, token, request, constraints, draft, exit } = handoff;
   const catalog = useQuery(catalogQuery(reference));
   // The current authorized read is the public resolve of the same link: the same contract the page used.
   const reload: Reload = async (signal) => {
@@ -106,6 +106,7 @@ function PublicBuilder({
           snapshot: request.snapshot,
           version: request.snapshotVersion,
         }}
+        start={draft}
         catalog={catalog.data}
         catalogFailed={catalog.isError}
         retryCatalog={() => void catalog.refetch()}

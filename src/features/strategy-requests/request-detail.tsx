@@ -39,6 +39,7 @@ import {
   Chip,
   DisclosureSwitch,
   FieldLabel,
+  GuestsSwitch,
   HeldNotice,
   LinkField,
   SheetBody,
@@ -70,6 +71,20 @@ type EditMetadata = Extract<
   Parameters<Api["run"]>[2],
   { kind: "edit" }
 >["metadata"];
+
+/**
+ * What a request says today, re-sent unchanged with whatever is being edited. The videos are parsed first: a stored value
+ * is never trusted just because it came back from the server.
+ */
+function metadataOf(detail: Detail): EditMetadata {
+  const videos = videosSchema.safeParse(detail.videos);
+  return {
+    title: detail.title,
+    description: detail.description,
+    ...(detail.constraints.length ? { constraints: detail.constraints } : {}),
+    ...(videos.success && videos.data.length ? { videos: videos.data } : {}),
+  };
+}
 type Source = "cloud" | "guest-published";
 /** What an open dialog was opened against. Never re-read while it is open. */
 type Expected = {
@@ -267,6 +282,33 @@ export function RequestDetail({
     setFailure(outcome.message);
   };
 
+  /** One switch, acted on at once: there is nothing to review, and pressing it again undoes it. */
+  const acceptGuests = async (next: boolean) => {
+    if (!api.overview) return;
+    setBusy(true);
+    setNotice(undefined);
+    setReconcile(undefined);
+    const outcome = await api.run(
+      intentFor("edit"),
+      api.overview.generation,
+      {
+        kind: "edit",
+        requestId,
+        expectedRevision: current.revision,
+        metadata: { ...metadataOf(current), acceptGuests: next },
+      },
+      "Saving who can send you teams",
+    );
+    setBusy(false);
+    if (outcome.status === "ok")
+      setNotice(
+        next
+          ? "Anyone with the link can send you a team now."
+          : "Only people who sign in can send you teams now. The ones you have stay here.",
+      );
+    if (outcome.status === "rejected") setReconcile(outcome.message);
+  };
+
   return (
     <Shell onBack={onBack}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -408,6 +450,15 @@ export function RequestDetail({
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4">
+          {!closed && (
+            <Card>
+              <GuestsSwitch
+                checked={detail.acceptGuests}
+                disabled={busy || api.busy || api.work?.phase === "uncertain"}
+                onChange={(next) => void acceptGuests(next)}
+              />
+            </Card>
+          )}
           <BlockedContributors
             api={api}
             account={account}
@@ -797,8 +848,7 @@ function EditSheet({
     .map((line) => line.trim())
     .filter(Boolean);
   const valid = !!title.trim() && !!description.trim();
-  const parsedVideos = videosSchema.safeParse(detail.videos);
-  const storedVideos = parsedVideos.success ? parsedVideos.data : [];
+  const { videos } = metadataOf(detail);
   return (
     <Dialog
       title="Edit the request"
@@ -874,9 +924,8 @@ function EditSheet({
               description: description.trim(),
               ...(lines.length ? { constraints: lines } : {}),
               // The stored references are re-sent unchanged; this screen does
-              // not edit them. They are parsed first: a stored value is never
-              // trusted just because it came back from the server.
-              ...(storedVideos.length ? { videos: storedVideos } : {}),
+              // not edit them.
+              ...(videos ? { videos } : {}),
             })
           }
         >

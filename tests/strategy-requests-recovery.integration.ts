@@ -45,6 +45,7 @@ import {
   runContributorCommand,
   strategyContributionSnapshot,
 } from "../src/server/strategy-requests/contributor.ts";
+import { guestIdentity } from "../src/server/strategy-requests/guest.ts";
 import { runReviewCommand } from "../src/server/strategy-requests/review.ts";
 import { readRequestToken } from "../src/features/strategy-requests/api.ts";
 import type { ReviewCommand } from "../src/features/strategy-requests/review-api.ts";
@@ -228,6 +229,8 @@ test(
         "p4r-author-one-" + suffix,
         "p4r-author-two-" + suffix,
         "p4r-author-three-" + suffix,
+        // Without an account: its team has to come back whatever the request accepts by then.
+        guestIdentity(randomBytes(24).toString("base64url")),
       ];
       const proposals = authors.map(() => uuid7());
       const envelope = (note: string) => ({
@@ -251,7 +254,7 @@ test(
               proposalId: proposals[index],
               token: keptToken,
               expectedSnapshotVersion: 1,
-              alias: ["Alder", "Birch", "Cedar"][index],
+              alias: ["Alder", "Birch", "Cedar", "Guest 4F2A"][index],
               content: envelope("Before the cut."),
             },
           }),
@@ -313,6 +316,27 @@ test(
         handle: 2,
         expectedRevision: await keptRevision(),
       });
+      await as(source.runtime, requester, async (tx) =>
+        runStrategyCommand(
+          tx,
+          requester,
+          {
+            generation: source.generation,
+            commandId: uuid7(),
+            operation: {
+              kind: "edit",
+              requestId: kept,
+              expectedRevision: await keptRevision(),
+              metadata: {
+                title: "Kept through the restore",
+                description: "Synthetic recovery subject.",
+                acceptGuests: false,
+              },
+            },
+          },
+          ring,
+        ),
+      );
       await moderate({
         kind: "seen",
         requestId: kept,
@@ -374,6 +398,7 @@ test(
             db,
             sql`select
             (select next_handle from edenforge.strategy_requests where id=${kept}) as next_handle,
+            (select accept_guests from edenforge.strategy_requests where id=${kept}) as accept_guests,
             (select jsonb_agg(jsonb_build_array(handle,alias_history) order by handle)
               from edenforge.strategy_request_contributors where request_id=${kept}) as roster,
             (select jsonb_agg(jsonb_build_array(c.handle,p.alias,p.state,p.content,p.hidden,
@@ -393,11 +418,13 @@ test(
           )
         )[0];
       const beforeCut = await strategyShape(source.admin);
-      assert.equal(Number(beforeCut.next_handle), 4);
+      assert.equal(Number(beforeCut.next_handle), 5);
+      assert.equal(beforeCut.accept_guests, false);
       assert.deepEqual(beforeCut.roster, [
         [1, ["Alder"]],
         [2, []],
         [3, []],
+        [4, []],
       ]);
       assert.deepEqual(beforeCut.blocked, [2]);
       assert.ok(
@@ -553,12 +580,14 @@ test(
       assert.deepEqual(
         {
           next_handle: afterRestore.next_handle,
+          accept_guests: afterRestore.accept_guests,
           roster: afterRestore.roster,
           proposals: afterRestore.proposals,
           blocked: afterRestore.blocked,
         },
         {
           next_handle: beforeCut.next_handle,
+          accept_guests: beforeCut.accept_guests,
           roster: beforeCut.roster,
           proposals: beforeCut.proposals,
           blocked: beforeCut.blocked,
@@ -581,6 +610,7 @@ test(
           ["Alder of the North", "active", false],
           ["Birch", "withdrawn", false],
           ["Cedar", "active", true],
+          ["Guest 4F2A", "active", false],
         ],
       );
       // The withdrawal tombstone is the stored content, not an empty row.
@@ -651,7 +681,7 @@ test(
         "A v4 cut taken after a P3 delete restores the kept request unchanged, carries the tombstone, and still refuses the deleted identity",
       );
       t.diagnostic(
-        "The same cut carries the P4 surface: stable handles 1-3 with next_handle 4, one alias in the history, the withdrawal tombstone, a hidden proposal, a blocked identity, both markers and the marker budget kind all restore unchanged, receipts restore empty, and the restored installation still serves a marker, the merged moderation command and an author read",
+        "The same cut carries the P4 surface: stable handles 1-4 with next_handle 5, one alias in the history, a guest's team on a request that no longer takes them, the withdrawal tombstone, a hidden proposal, a blocked identity, both markers and the marker budget kind all restore unchanged, receipts restore empty, and the restored installation still serves a marker, the merged moderation command and an author read",
       );
     } finally {
       await Promise.all(handles.map((handle) => handle.close()));

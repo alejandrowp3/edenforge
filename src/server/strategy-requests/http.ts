@@ -16,6 +16,12 @@ export const strategyRequestsEnabled = () =>
 export const strategyUnavailable = () =>
   shareReply({ error: "strategy-requests-unavailable" }, 503);
 
+export function strategyLimited() {
+  const response = shareReply({ error: "rate-limited" }, 429);
+  response.headers.set("Retry-After", "60");
+  return response;
+}
+
 /**
  * Maps a failure to a status and a stable code. Database messages, tokens,
  * snapshots and request bodies never leave the server.

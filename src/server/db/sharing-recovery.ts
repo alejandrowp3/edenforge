@@ -1184,7 +1184,15 @@ export async function restoreSharingDatabase(
     ).rows;
     if (resurrected.found) throw new Error("Deleted team survived restore");
     if (backup.version === 4) {
-      const strategy: StrategyRows = backup.strategy;
+      // A backup from before 0017 has no answer about guests; the column's own
+      // default is the one the live installation gave those same requests.
+      const strategy: StrategyRows = {
+        ...backup.strategy,
+        strategy_requests: backup.strategy.strategy_requests.map((row) => ({
+          accept_guests: true,
+          ...row,
+        })),
+      };
       for (const table of strategyBackupTables) {
         const ref = reference(table);
         await tx.execute(sql`insert into ${ref}

@@ -95,6 +95,8 @@ export const requestMetadataSchema = z.strictObject({
     .max(limits.constraints)
     .optional(),
   videos: videosSchema.optional(),
+  /** Whether people without an account may send a team. Left out, nothing changes (and a new request takes them). */
+  acceptGuests: z.boolean().optional(),
 });
 export const requestInputSchema = requestMetadataSchema
   .extend({

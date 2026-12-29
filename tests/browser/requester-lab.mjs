@@ -262,6 +262,13 @@ for (const [width, theme] of [
     (await dialog.getByRole("radio", { name: /^30 days/ }).getAttribute("aria-checked")) === "true",
     `new request ${width}: 30 days is the default duration`,
   );
+  const guests = dialog.getByRole("switch", { name: /Accept teams without an account/ });
+  check(
+    (await guests.getAttribute("aria-checked")) === "true",
+    `new request ${width}: teams without an account are accepted unless turned off`,
+  );
+  await guests.scrollIntoViewIfNeeded();
+  await shot(page, `new-request-guests-${width}-${theme}`);
   await shot(page, `new-request-disclosure-${width}-${theme}`);
 
   // Full snapshot inspection, built by the server and shown verbatim.
@@ -1740,8 +1747,8 @@ for (const [width, theme] of [
   await context.close();
 }
 // P5 measured this sheet body at 1,447px (320) and 1,323px (390) before UX-02.
-// The current team and the characters helpers can use came later, and take at most this much.
-const addedFields = 200;
+// The current team, the characters helpers can use and who can send teams came later, and take at most this much.
+const addedFields = 285;
 check(
   metrics["form-390-light"].scrollHeight <= 1323 * 0.9 + addedFields,
   `form: at least 10% shorter than P5 at 390px (${metrics["form-390-light"].scrollHeight}px vs 1,323px)`,

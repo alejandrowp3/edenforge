@@ -274,7 +274,7 @@ for (const [name, url] of [
     await page.keyboard.press("Tab");
     stops.push(await active());
   }
-  record("keyboard: header order", stops.map((s) => s.text), ["Skip to content", "EdenForge", "Privacy", "Guidelines", "Credits", "Contact"]);
+  record("keyboard: header order", stops.map((s) => s.text), ["Skip to content", "EdenForge", "Privacy", "Guidelines", "Credits", "How it's built"]);
   record("keyboard: every stop shows a focus ring", stops.every((s) => s.ring), true);
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");

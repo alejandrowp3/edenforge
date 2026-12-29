@@ -68,14 +68,14 @@ const shape = (page) => page.locator("main").evaluate((m) => m.innerHTML.replace
     console.log("DIAGNOSTIC state", v.state, JSON.stringify(v.responses[0]), (await v.page.locator("main").innerText()).slice(0, 300), v.problems.console);
     process.exit(1);
   }
-  await v.page.locator("[aria-label='Shared characters'] li").first().waitFor({ timeout: 15000 }).catch(async () => {
+  await v.page.locator("[data-form-id]").first().waitFor({ timeout: 15000 }).catch(async () => {
     console.log("DIAGNOSTIC no tiles:", (await v.page.locator("main").innerText()).slice(0, 500), JSON.stringify(v.log.requests.filter((r) => /characters|portraits/.test(r.url))), v.problems.console, v.log.sameOriginFailures);
     process.exit(1);
   });
   const text = await v.page.locator("main").evaluate((m) => m.textContent ?? "");
   check(text.includes("Synthetic request for the P6 real-HTTP rehearsal."), "open: description from the real database");
   check(text.includes("No healer in the formation"), "open: constraints");
-  check(text.includes(`Characters shared with you · ${fixtures.open.forms}`), "open: collection count matches the stored snapshot");
+  check((await v.page.locator("[data-form-id]").count()) === Math.min(fixtures.open.forms, 48), "open: the characters on offer match the stored snapshot");
   check(/Awakened/.test(text) && /Points unknown/.test(text), "open: disclosure respected (points undisclosed)");
   check((await v.page.getByRole("button", { name: /^Play video/ }).count()) === 2, "open: two videos, idle");
   check(v.log.youtube.length === 0, "open: no YouTube traffic before Play");
@@ -99,7 +99,7 @@ const shape = (page) => page.locator("main").evaluate((m) => m.innerHTML.replace
 }
 {
   const v = await visit(on, fixtures.open.token, { width: 390, height: 844, theme: "dark" });
-  await v.page.locator("[aria-label='Shared characters'] li").first().waitFor();
+  await v.page.locator("[data-form-id]").first().waitFor();
   const problems = await v.page.evaluate(audit, 390);
   check(problems.length === 0, `open 390 dark: ${problems.join("; ")}`);
   await v.page.screenshot({ path: path.join(shots, "real-open-390-dark.png") });
@@ -108,7 +108,7 @@ const shape = (page) => page.locator("main").evaluate((m) => m.innerHTML.replace
 /* ---------- hidden disclosure */
 {
   const v = await visit(on, fixtures.hidden.token);
-  await v.page.locator("[aria-label='Shared characters'] li").first().waitFor();
+  await v.page.locator("[data-form-id]").first().waitFor();
   const text = await v.page.locator("main").evaluate((m) => m.textContent ?? "");
   check(/Awakening unknown/.test(text) && /Rarity unknown/.test(text) && /Points unknown/.test(text), "hidden: undisclosed stays unknown over the real route");
   await done(v, "hidden");

@@ -39,6 +39,7 @@ import {
   strategyRequestDetail,
   strategyRequestLink,
 } from "../src/server/strategy-requests/service.ts";
+import { runContributorCommand } from "../src/server/strategy-requests/contributor.ts";
 import { readRequestToken } from "../src/features/strategy-requests/api.ts";
 import type { PublicTeam } from "../src/features/team-sharing/projection.ts";
 
@@ -563,6 +564,9 @@ test("P3 requester corrections on a disposable Neon Development database", async
     "F30-3: capability 3, an unactivated capability 4 and a restore-blocked installation all refuse identically, over the service and over HTTP",
   );
 
+  // The service from here on is the shipped one, on the schema it ships with.
+  await migrateTo(17);
+
   // ============================================== snapshots and disclosure
   const forms = (
     await run(
@@ -683,6 +687,8 @@ test("P3 requester corrections on a disposable Neon Development database", async
   assert.equal(detail.keyVersionAvailable, true);
   assert.deepEqual(detail.snapshot.team, currentTeam);
   assert.equal(detail.snapshot.characters, "owned");
+  // Whoever says nothing about it takes teams from people without an account.
+  assert.equal(detail.acceptGuests, true);
 
   // F30-4: a review is bound to its owner, its request, its version, its
   // contents and the recovery generation that produced it.
@@ -1481,12 +1487,27 @@ test("P3 requester corrections on a disposable Neon Development database", async
     return { id, token: readRequestToken(new URL(url).hash)! };
   })();
   await as(contributor, (tx) =>
-    run(
-      tx as unknown as Db,
-      sql`select edenforge.strategy_submit_proposal(${generation}::uuid,${unreadRequest.id}::uuid,
-        ${requestTokenDigest(unreadRequest.token)},1,${requestId()}::uuid,'Synthetic alias',
-        ${JSON.stringify({ version: 1 })}::jsonb) as handle`,
-    ),
+    runContributorCommand(tx, contributor, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        kind: "submit",
+        requestId: unreadRequest.id,
+        proposalId: requestId(),
+        token: unreadRequest.token,
+        expectedSnapshotVersion: 1,
+        alias: "Synthetic alias",
+        content: {
+          version: 1,
+          team: {
+            version: 1,
+            name: "Synthetic proposal",
+            slots: [empty, empty, empty, empty, empty, empty],
+            sidekicks: { main: null, sub: null },
+          },
+        },
+      },
+    }),
   );
   const overview = await as(requester, (tx) => strategyOverview(tx, requester));
   const unreadEntry = overview.requests.find(

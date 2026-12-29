@@ -6,7 +6,7 @@
 // The synthetic Managed Auth values below only make the account provider render; no request ever reaches Neon Auth
 // because the browser harness answers /api/auth/* itself.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { portInUse, startNext, waitFor } from "./ui-lab-generated.mjs";
 
 const root = process.cwd();
@@ -49,12 +49,24 @@ try {
     // Every engine on the report-only build; the enforced build is the Chromium proof of the same flows.
     for (const engine of mode === "report-only" ? engines : ["chromium"]) {
       console.log(`\n== CSP ${mode}: ${engine} ==`);
-      const run = spawnSync(
-        process.execPath,
-        ["tests/browser/strategy-public-page.mjs", origin, `--engine=${engine}`, `--csp=${mode}`],
-        { stdio: "inherit", cwd: root },
-      );
-      if (run.status !== 0) status = 1;
+      // The parts do not depend on each other: two browsers at a time, each part's report printed whole.
+      const parts = (process.argv.find((a) => a.startsWith("--parts="))?.slice(8) ?? "matrix,content,account,documents,guests").split(",");
+      const lane = async () => {
+        for (let part; (part = parts.shift()); ) {
+          const run = spawn(
+            process.execPath,
+            ["tests/browser/strategy-public-page.mjs", origin, `--engine=${engine}`, `--csp=${mode}`, `--part=${part}`],
+            { cwd: root },
+          );
+          let report = "";
+          run.stdout.on("data", (chunk) => (report += chunk));
+          run.stderr.on("data", (chunk) => (report += chunk));
+          const code = await new Promise((resolve) => run.on("close", resolve));
+          console.log(`-- ${part}\n${report.trim()}`);
+          if (code !== 0) status = 1;
+        }
+      };
+      await Promise.all([lane(), lane()]);
     }
     stop();
     server = undefined;

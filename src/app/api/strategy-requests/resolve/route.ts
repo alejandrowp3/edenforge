@@ -7,44 +7,24 @@ import { openDatabase } from "../../../../server/db/connection";
 import { bridgeRuntime } from "../../../../server/db/capability";
 import { readBoundedJson, shareReply } from "../../../../server/share-http";
 import {
+  strategyLimited,
   strategyRequestsEnabled,
   strategyUnavailable,
 } from "../../../../server/strategy-requests/http";
+import { perMinute } from "../../../../server/strategy-requests/limiter";
 import {
   resolveStrategyRequest,
+  strategyAcceptsGuests,
   StrategyFailure,
 } from "../../../../server/strategy-requests/service";
 
 const tokenInput = z.strictObject({
   token: z.string().regex(requestTokenPattern),
+  // Asked for by name: a page from before guests refuses a field it did not
+  // expect, so its answer has to stay the one it knows.
+  guests: z.literal(true).optional(),
 });
-// Instance-local protection supplements the unguessable token and the indexed
-// lookup. It is per warm instance, not an aggregate budget; the global cap also
-// bounds the map if client identifiers vary.
-let windowStarted = 0;
-let total = 0;
-const clients = new Map<string, number>();
-function allowLookup(request: Request) {
-  const now = Date.now();
-  if (now - windowStarted >= 60_000) {
-    windowStarted = now;
-    total = 0;
-    clients.clear();
-  }
-  const client =
-    (process.env.VERCEL === "1" &&
-      request.headers
-        .get("x-vercel-forwarded-for")
-        ?.split(",")[0]
-        ?.trim()
-        .slice(0, 64)) ||
-    "local";
-  const count = clients.get(client) ?? 0;
-  if (total >= 240 || count >= (client === "local" ? 120 : 30)) return false;
-  total++;
-  clients.set(client, count + 1);
-  return true;
-}
+const allowLookup = perMinute(30, 240);
 
 /**
  * Anonymous. The token travels in the body, never in the URL, so it cannot
@@ -54,11 +34,7 @@ function allowLookup(request: Request) {
  */
 export async function POST(request: Request) {
   if (!strategyRequestsEnabled()) return strategyUnavailable();
-  if (!allowLookup(request)) {
-    const response = shareReply({ error: "rate-limited" }, 429);
-    response.headers.set("Retry-After", "60");
-    return response;
-  }
+  if (!allowLookup(request)) return strategyLimited();
   const unavailable = () => shareReply({ error: "request-unavailable" }, 404);
   const parsed = tokenInput.safeParse(
     await readBoundedJson(request, maxResolveRequestBytes),
@@ -71,7 +47,11 @@ export async function POST(request: Request) {
     connection = openDatabase("EDENFORGE_DATABASE_URL");
     const result = await connection.db.transaction(async (tx) => {
       await tx.execute(bridgeRuntime);
-      return resolveStrategyRequest(tx, parsed.data.token);
+      const { token, guests } = parsed.data;
+      const found = await resolveStrategyRequest(tx, token);
+      return found?.status === "open" && guests
+        ? { ...found, acceptsGuests: await strategyAcceptsGuests(tx, token) }
+        : found;
     });
     return result ? shareReply(result) : unavailable();
   } catch (error) {

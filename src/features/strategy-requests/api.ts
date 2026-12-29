@@ -192,6 +192,7 @@ export const requestDetailSchema = requestSummarySchema.extend({
   description: z.string(),
   constraints: z.array(z.string()),
   videos: z.array(z.unknown()),
+  acceptGuests: z.boolean(),
   snapshot: snapshotSchema,
   snapshotRefreshedAt: z.iso.datetime(),
   snapshotHistory: snapshotHistorySchema,
@@ -232,6 +233,8 @@ export const publicRequestSchema = z.discriminatedUnion("status", [
     snapshot: snapshotSchema,
     snapshotVersion,
     expiresAt: resolvedInstant,
+    /** Only in the answer to a page that asked: it may offer to send a team without an account. */
+    acceptsGuests: z.boolean().optional(),
   }),
   z.strictObject({ status: z.literal("closed"), title: z.string() }),
   z.strictObject({ status: z.literal("expired"), title: z.string() }),
@@ -254,6 +257,9 @@ export const strategyTransportCodes = [
   "proposal-unavailable",
   "proposal-exists",
   "contributor-unavailable",
+  "guests-not-accepted",
+  "guests-full",
+  "guest-check-failed",
   "expiry-shortened",
   "strategy-requests-unavailable",
   "account-unavailable",
@@ -343,6 +349,12 @@ export const strategyContributorMessages: Record<string, string> = {
   "proposal-exists": "That proposal already exists.",
   "proposal-unavailable": "That proposal is no longer available.",
   "contributor-unavailable": "That contributor is no longer available.",
+  "guests-not-accepted":
+    "They aren’t taking teams from guests now. Sign in to send yours.",
+  "guests-full":
+    "They can’t take more teams from guests right now. Sign in to send yours.",
+  "guest-check-failed":
+    "We couldn’t check that you’re a person. Reload the page and try again, or sign in to send it.",
 };
 Object.assign(strategyErrorMessages, strategyContributorMessages);
 

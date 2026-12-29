@@ -442,6 +442,7 @@ export const strategyRequests = edenforge
         .default(sql`'[]'::jsonb`),
       revision: integer().notNull().default(1),
       nextHandle: integer("next_handle").notNull().default(1),
+      acceptGuests: boolean("accept_guests").notNull().default(true),
     },
     (t) => [
       index("strategy_requests_owner_order").on(t.ownerId, t.createdAt.desc()),

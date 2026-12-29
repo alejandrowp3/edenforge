@@ -88,6 +88,9 @@ export const strategyRows = z.strictObject({
         .max(32),
       revision: positive,
       next_handle: positive,
+      // Absent from backups taken before 0017. Left absent here, never defaulted:
+      // the ledger's digest covers the rows exactly as they were captured.
+      accept_guests: z.boolean().optional(),
     }),
   ),
   strategy_request_contributors: z.array(

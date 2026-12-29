@@ -44,7 +44,7 @@ const failureBody = z.object({
   currentRevision: z.number().int().positive().optional(),
 });
 
-async function readFailure(response: Response) {
+export async function readFailure(response: Response) {
   const payload: unknown = await response.json().catch(() => null);
   const parsed = failureBody.safeParse(payload);
   const failure = readCommandFailure(payload, response.status);
@@ -63,7 +63,7 @@ async function readFailure(response: Response) {
   );
 }
 
-const signalFor = (signal?: AbortSignal) =>
+export const signalFor = (signal?: AbortSignal) =>
   signal
     ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
     : AbortSignal.timeout(timeoutMs);

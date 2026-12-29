@@ -104,6 +104,8 @@ const commandFailures: Record<string, [string, number]> = {
   "contributor-unavailable": ["contributor-unavailable", 404],
   "stale-generation": ["stale-generation", 409],
   "strategy-unavailable": ["strategy-requests-unavailable", 503],
+  "guests-not-accepted": ["guests-not-accepted", 409],
+  "guests-full": ["guests-full", 409],
 };
 /**
  * The stable code and status a refusal is shown as, or null when nothing names
@@ -243,7 +245,7 @@ export async function readOwnedRequest(
   const rows = (
     await tx.execute(
       sql`select ${requestColumns}, r.description, r.constraints, r.videos,
-        r.snapshot, r.snapshot_refreshed_at, r.snapshot_history
+        r.accept_guests, r.snapshot, r.snapshot_refreshed_at, r.snapshot_history
       from edenforge.strategy_requests r
       where r.id=${requestId}::uuid and r.owner_id=${account}`,
     )
@@ -318,6 +320,7 @@ export async function strategyRequestDetail(
     description: String(row.description),
     constraints: z.array(z.string()).parse(row.constraints),
     videos: z.array(z.unknown()).parse(row.videos),
+    acceptGuests: row.accept_guests === true,
     snapshot: snapshotSchema.parse(row.snapshot),
     snapshotRefreshedAt: isoOf(row.snapshot_refreshed_at),
     snapshotHistory: snapshotHistorySchema.parse(
@@ -742,19 +745,38 @@ export async function resolveStrategyRequest(
   return (row?.request as Record<string, unknown> | null) ?? null;
 }
 
-/** The session wrapper every protected requester call shares with Team Sharing. */
-export async function withStrategyRequest<T>(
-  request: Request,
-  expectedAccount: string,
-  work: (tx: CollectionTransaction, account: string) => Promise<T>,
+/** Whether requests made through this link take teams from people without an account. */
+export async function strategyAcceptsGuests(
+  tx: CollectionTransaction,
+  token: string,
 ) {
-  const { authConfig, verifiedAccount } = await import("../auth.ts");
+  const row = (
+    await tx.execute(
+      sql`select edenforge.strategy_accepts_guests(${requestTokenDigest(token)}) as accepts`,
+    )
+  ).rows[0];
+  return row?.accepts === true;
+}
+
+/** A write only ever comes from this site's own pages. */
+export async function requireSameOrigin(request: Request) {
+  const { authConfig } = await import("../auth.ts");
   if (
     !authConfig ||
     new URL(request.url).origin !== authConfig.origin ||
     request.headers.get("origin") !== authConfig.origin
   )
     return fail("forbidden", 403);
+}
+
+/** The session wrapper every protected requester call shares with Team Sharing. */
+export async function withStrategyRequest<T>(
+  request: Request,
+  expectedAccount: string,
+  work: (tx: CollectionTransaction, account: string) => Promise<T>,
+) {
+  await requireSameOrigin(request);
+  const { verifiedAccount } = await import("../auth.ts");
   const account = await verifiedAccount();
   if (!account) return fail("session-expired", 401);
   if (account.id !== expectedAccount) return fail("account-changed", 403);

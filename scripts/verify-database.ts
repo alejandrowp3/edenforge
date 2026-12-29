@@ -247,6 +247,8 @@ try {
       "strategy_submit_proposal(uuid,uuid,text,integer,uuid,text,jsonb)",
       "strategy_enroll_contributor(uuid,uuid,text,integer)",
       "strategy_command_actor(uuid)",
+      "strategy_is_guest(text)",
+      "strategy_guest_guard()",
     ]) {
       const [acl] = await rows(
         owner.db,
@@ -261,6 +263,9 @@ try {
       "strategy_marker_command(uuid,uuid,text,uuid,uuid,integer,jsonb)",
       "strategy_request_command(uuid,uuid,text,uuid,integer,jsonb)",
       "strategy_contribution_snapshot(uuid)",
+      "strategy_request_proposals(uuid,text,uuid)",
+      "strategy_request_roster(uuid)",
+      "strategy_accepts_guests(text)",
     ]) {
       const [acl] = await rows(
         owner.db,

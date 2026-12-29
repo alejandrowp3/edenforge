@@ -30,6 +30,7 @@ import { parseKeyring } from "../src/server/team-sharing/crypto.ts";
 import {
   previewStrategySnapshot,
   runStrategyCommand,
+  strategyAcceptsGuests,
   strategyCode,
   strategyOverview,
   strategyRequestLink,
@@ -39,6 +40,11 @@ import {
   strategyContributionSnapshot,
   strategyContributions,
 } from "../src/server/strategy-requests/contributor.ts";
+import {
+  guestIdentity,
+  runGuestCommand,
+} from "../src/server/strategy-requests/guest.ts";
+import { guestAlias } from "../src/features/strategy-requests/guest-api.ts";
 import {
   runReviewCommand,
   strategyRequestContributors,
@@ -431,8 +437,8 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     "F: on a real capability-3 schema every contributor and review call fails closed with the installation-wide code, with no missing function reaching the client",
   );
 
-  // ============================== capability 4 with 0015, still unactivated
-  await migrateTo(15);
+  // ================= capability 4 with the shipped schema, still unactivated
+  await migrateTo(17);
   await refuses(
     as(contributorA, (tx) => strategyContributions(tx, contributorA)),
     "strategy-requests-unavailable",
@@ -2822,6 +2828,245 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
   assert.ok(whileClosed.content);
   t.diagnostic(
     "A, D: an author resumes and rebases from their own proposal, through a snapshot refresh and a link replacement they never held; the read carries the current disclosed snapshot only, is refused for another account, and shows nothing of the request once it closes",
+  );
+
+  // ================================================ teams without an account
+  const hostG = "p4-guest-host-" + suffix;
+  const welcoming = await makeRequest(hostG, "P4 guest request");
+  const newSecret = () => randomBytes(24).toString("base64url");
+  const guestTeam = (note: string) => {
+    const { version, team } = envelopeFor(forms, note);
+    return { version, team };
+  };
+  const asGuest = (
+    secret: string,
+    operation: ContributorCommand["operation"],
+  ) =>
+    as(guestIdentity(secret), (tx) =>
+      runGuestCommand(tx, guestIdentity(secret), {
+        generation,
+        commandId: commandId(),
+        operation,
+      }),
+    );
+  const guestSubmit = (
+    content = guestTeam("Hold the front."),
+    proposal = proposalId(),
+  ): Extract<ContributorCommand["operation"], { kind: "submit" }> => ({
+    kind: "submit",
+    requestId: welcoming.id,
+    proposalId: proposal,
+    token: welcoming.token,
+    expectedSnapshotVersion: 1,
+    alias: "Not what a guest is called",
+    content,
+  });
+  const accepts = () =>
+    as(contributorA, (tx) => strategyAcceptsGuests(tx, welcoming.token));
+  const editGuests = async (acceptGuests?: boolean) =>
+    as(hostG, async (tx) =>
+      runStrategyCommand(
+        tx,
+        hostG,
+        {
+          generation,
+          commandId: commandId(),
+          operation: {
+            kind: "edit",
+            requestId: welcoming.id,
+            expectedRevision: await requestRevision(welcoming.id),
+            metadata: {
+              title: "P4 guest request",
+              description: "Synthetic P4 request.",
+              ...(acceptGuests === undefined ? {} : { acceptGuests }),
+            },
+          },
+        },
+        ring,
+      ),
+    );
+
+  assert.equal(await accepts(), true);
+  const guestA = newSecret();
+  const guestTeamId = proposalId();
+  const guestSent = await asGuest(guestA, guestSubmit(undefined, guestTeamId));
+  assert.equal(guestSent.revision, 1);
+  // The name is the server's, whatever the request carried.
+  const nameA = guestAlias(guestIdentity(guestA).slice("guest_".length));
+  const inbox = await as(hostG, (tx) =>
+    strategyRequestProposals(tx, hostG, welcoming.id, "all"),
+  );
+  assert.deepEqual(
+    inbox.proposals.map((entry) => [entry.alias, entry.guest]),
+    [[nameA, true]],
+  );
+  const guestRoster = await as(hostG, (tx) =>
+    strategyRequestContributors(tx, hostG, welcoming.id),
+  );
+  assert.deepEqual(
+    guestRoster.contributors.map((entry) => [entry.handle, entry.guest]),
+    [[1, true]],
+  );
+  for (const read of [inbox, guestRoster]) {
+    assert.ok(!JSON.stringify(read).includes(guestIdentity(guestA).slice(12)));
+    assert.ok(!JSON.stringify(read).includes(guestA));
+  }
+  // One team per guest and request; it is changed, never multiplied.
+  await refuses(asGuest(guestA, guestSubmit()), "limit-reached");
+  const revised = await asGuest(guestA, {
+    kind: "revise",
+    requestId: welcoming.id,
+    proposalId: guestTeamId,
+    expectedRevision: 1,
+    expectedSnapshotVersion: 1,
+    alias: "Still ignored",
+    content: guestTeam("Hold the front, then switch."),
+  });
+  assert.equal(revised.revision, 2);
+  // Another guest's secret reaches nothing of it.
+  await refuses(
+    asGuest(newSecret(), {
+      kind: "withdraw",
+      requestId: welcoming.id,
+      proposalId: guestTeamId,
+      expectedRevision: 2,
+    }),
+    "proposal-unavailable",
+  );
+  // Links are the service's rule; videos and guidance are the database's too.
+  await refuses(
+    asGuest(newSecret(), guestSubmit(guestTeam("See www.example.test"))),
+    "invalid-input",
+  );
+  const rogue = guestIdentity(newSecret());
+  await refuses(
+    contribute(rogue, {
+      generation,
+      commandId: commandId(),
+      operation: {
+        ...guestSubmit(),
+        content: envelopeFor(forms, "With a video and guidance."),
+      },
+    }),
+    "invalid-input",
+  );
+  t.diagnostic(
+    "0017: a team sent without an account is one per guest and request, carries the server's own name, is marked as a guest's to the requester only by that name, and cannot carry links, videos or guidance",
+  );
+
+  // ------------------------------------------- twenty at once, and a way out
+  const guestCrowd = Array.from({ length: 19 }, newSecret);
+  for (const secret of guestCrowd) await asGuest(secret, guestSubmit());
+  const late = newSecret();
+  await refuses(asGuest(late, guestSubmit()), "guests-full");
+  // Accounts keep their own places.
+  await contribute(contributorB, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      ...guestSubmit(),
+      alias: "Birch",
+      content: envelopeFor(forms, "From an account."),
+    },
+  });
+  assert.deepEqual(
+    (
+      await as(hostG, (tx) =>
+        strategyRequestProposals(tx, hostG, welcoming.id, "all"),
+      )
+    ).proposals.filter((entry) => !entry.guest).length,
+    1,
+  );
+  // Blocking a guest frees the place and shuts that guest out.
+  await review(hostG, {
+    generation,
+    commandId: commandId(),
+    operation: {
+      kind: "block",
+      requestId: welcoming.id,
+      handle: 1,
+      expectedRevision: await requestRevision(welcoming.id),
+    },
+  });
+  await asGuest(late, guestSubmit());
+  await refuses(
+    asGuest(guestA, {
+      kind: "revise",
+      requestId: welcoming.id,
+      proposalId: guestTeamId,
+      expectedRevision: 2,
+      expectedSnapshotVersion: 1,
+      alias: "x",
+      content: guestTeam("Again."),
+    }),
+    "not-accepting",
+  );
+  // The allowance all guests share, which a new browser does not reset.
+  await maintain(
+    sql`update edenforge.strategy_write_budget set count=200
+      where owner_id='guest_all' and kind='proposal'`,
+  );
+  const [first19] = guestCrowd;
+  const held19 = await as(guestIdentity(first19), (tx) =>
+    strategyContributions(tx, guestIdentity(first19)),
+  );
+  const [theirs19] = held19.contributions;
+  await asGuest(first19, {
+    kind: "withdraw",
+    requestId: welcoming.id,
+    proposalId: theirs19.proposalId,
+    expectedRevision: 1,
+  });
+  await refuses(asGuest(newSecret(), guestSubmit()), "guests-full");
+  await maintain(
+    sql`delete from edenforge.strategy_write_budget where owner_id='guest_all'`,
+  );
+  t.diagnostic(
+    "0017: a request holds twenty guest teams at a time apart from the places for accounts, a blocked or withdrawn one frees its place, and all guests share one daily allowance",
+  );
+
+  // ------------------------------------------------- the requester's choice
+  await editGuests(false);
+  assert.equal(await accepts(), false);
+  // An edit that does not name the choice, as the previous client sends, keeps it.
+  await editGuests();
+  assert.equal(await accepts(), false);
+  await refuses(asGuest(newSecret(), guestSubmit()), "guests-not-accepted");
+  const [, second19] = guestCrowd;
+  const [kept19] = (
+    await as(guestIdentity(second19), (tx) =>
+      strategyContributions(tx, guestIdentity(second19)),
+    )
+  ).contributions;
+  await refuses(
+    asGuest(second19, {
+      kind: "revise",
+      requestId: welcoming.id,
+      proposalId: kept19.proposalId,
+      expectedRevision: 1,
+      expectedSnapshotVersion: 1,
+      alias: "x",
+      content: guestTeam("Too late."),
+    }),
+    "guests-not-accepted",
+  );
+  const takenBack = await asGuest(second19, {
+    kind: "withdraw",
+    requestId: welcoming.id,
+    proposalId: kept19.proposalId,
+    expectedRevision: 1,
+  });
+  assert.equal(takenBack.state, "withdrawn");
+  const [erased] = await run(
+    owner.db,
+    sql`select content from edenforge.strategy_proposals where id=${kept19.proposalId}::uuid`,
+  );
+  assert.deepEqual(erased.content, { version: 1, withdrawn: true });
+  await editGuests(true);
+  assert.equal(await accepts(), true);
+  await asGuest(newSecret(), guestSubmit());
+  t.diagnostic(
+    "0017: the requester turns guest teams off and on; off refuses new teams and changes, never taking one back, and an edit that does not mention it changes nothing",
   );
 
   // ============================================= restore-blocked and fenced

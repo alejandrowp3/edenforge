@@ -61,6 +61,42 @@ export function Chip({
  * One disclosure control. Off is described as "unknown", never as an absence
  * of the thing: a visitor learns nothing about a value that is not shared.
  */
+/** Whether people without an account may answer. The same words when a request is made and while it is open. */
+export function GuestsSwitch({
+  checked,
+  onChange,
+  disabled,
+  brief = false,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  /** One option among many, in the form for a new request. */
+  brief?: boolean;
+}) {
+  const option = (
+    <DisclosureSwitch
+      checked={checked}
+      onChange={onChange}
+      disabled={disabled}
+      label="Accept teams without an account"
+      description={
+        brief
+          ? "Guests can’t send links or videos."
+          : "More people answer when they don’t have to sign in. Guests can’t send links or videos, and you keep up to 20 of their teams at a time."
+      }
+    />
+  );
+  return brief ? (
+    option
+  ) : (
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel>Who can send you teams</FieldLabel>
+      {option}
+    </div>
+  );
+}
+
 export function DisclosureSwitch({
   checked,
   onChange,

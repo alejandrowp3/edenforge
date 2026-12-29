@@ -11,7 +11,6 @@ import {
 } from "../src/features/strategy-requests/csp.ts";
 import {
   buildCollectionTiles,
-  disclosureLegend,
   filterTiles,
 } from "../src/features/strategy-requests/public-collection.ts";
 import {
@@ -113,7 +112,11 @@ test("the resolve call carries the capability in the body only", async () => {
   assert.equal(seen?.init.cache, "no-store");
   assert.equal(seen?.init.credentials, "omit");
   assert.equal(seen?.init.referrerPolicy, "no-referrer");
-  assert.deepEqual(JSON.parse(String(seen?.init.body)), { token });
+  // It also asks whether a team can be sent without an account; a server that does not say means it cannot.
+  assert.deepEqual(JSON.parse(String(seen?.init.body)), {
+    token,
+    guests: true,
+  });
   assert.equal(result.status, "open");
   // Plain text only: anything that is not a non-empty string is dropped rather than rendered.
   if (result.status === "open")
@@ -381,18 +384,7 @@ test("zero points is a value, and a value is not confused with unknown", () => {
   assert.notEqual(tile.points, "Points unknown");
 });
 
-test("the legend says shown or unknown for each disclosure, and tiles are ordered", () => {
-  const legend = disclosureLegend(
-    snapshot([], { stellar: true, rarity: false, points: true }),
-  );
-  assert.deepEqual(
-    legend.map((l) => [l.label, l.shown]),
-    [
-      ["Awakening", true],
-      ["Rarity", false],
-      ["Points", true],
-    ],
-  );
+test("tiles are ordered by name", () => {
   const tiles = buildCollectionTiles(
     snapshot(
       demo.forms
@@ -844,8 +836,22 @@ test("the instrumentation hook decides zod's mode before any schema exists, and 
 
 test("searching the shared collection needs every word and never hides the count", () => {
   const tile = (name: string, detail: string) =>
-    ({ formId: name + detail, known: true, name, detail, portrait: null, awakening: "", rarity: "", points: "", label: "" }) as never;
-  const tiles = [tile("Iphi", "Fire Style"), tile("Iphi", "Another Style"), tile("Aisha", "Alter")];
+    ({
+      formId: name + detail,
+      known: true,
+      name,
+      detail,
+      portrait: null,
+      awakening: "",
+      rarity: "",
+      points: "",
+      label: "",
+    }) as never;
+  const tiles = [
+    tile("Iphi", "Fire Style"),
+    tile("Iphi", "Another Style"),
+    tile("Aisha", "Alter"),
+  ];
   assert.equal(filterTiles(tiles, "").length, 3);
   assert.equal(filterTiles(tiles, "  ").length, 3);
   assert.equal(filterTiles(tiles, "iphi").length, 2);

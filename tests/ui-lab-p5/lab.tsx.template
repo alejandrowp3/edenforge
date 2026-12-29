@@ -230,6 +230,9 @@ const otherAccountRequests = (): Summary[] => [
   },
 ];
 
+/** The requests whose owner has said who can send teams; the others accept guests, as a new request does. */
+const guestsAccepted = new Map<string, boolean>();
+
 const detailFor = (summary: Summary) => ({
   ...summary,
   description:
@@ -238,6 +241,7 @@ const detailFor = (summary: Summary) => ({
     "No characters pulled this month",
     "Nothing that needs a maxed sub sidekick",
   ],
+  acceptGuests: guestsAccepted.get(summary.id) ?? true,
   videos: summary.id === ids.open ? [{ id: "EdenForgeDm", start: 92 }] : [],
   snapshot: snapshotFor(openDisclosure),
   snapshotRefreshedAt: iso(-1 * day),
@@ -502,7 +506,7 @@ function install(scenario: string, large: boolean, catalogIds: string[]) {
       Record<string, never> & {
         kind: string;
         requestId: string;
-        metadata?: { title: string };
+        metadata?: { title: string; acceptGuests?: boolean };
         expiresInDays?: number;
         expiresAt?: string;
       };
@@ -527,6 +531,11 @@ function install(scenario: string, large: boolean, catalogIds: string[]) {
     const target = store.findIndex(
       (request) => request.id === operation.requestId,
     );
+    if (operation.metadata?.acceptGuests !== undefined)
+      guestsAccepted.set(
+        operation.requestId,
+        operation.metadata.acceptGuests,
+      );
     if (operation.kind === "create") {
       // P3 inserts on conflict do nothing and refuses a second create of the
       // same id, so a changed confirmation can never publish a twin.
