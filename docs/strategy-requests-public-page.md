@@ -63,9 +63,11 @@ Requester identity is not in the public response and is not shown.
 ## Guest and signed-in entry
 
 - A guest can read an open request. Nothing is asked of them to read.
-- The action bar says what will happen: a guest sees "Sign in to contribute"; a signed-in visitor sees "Start
-  contributing"; a session that is loading, expired, offline or unavailable says so; with Managed Auth not configured the
-  action is disabled and explains why.
+- The characters come first. A tap puts one in the team; the team strip (a panel beside them on a computer) leads to the
+  way to send it. A guest sends it without an account when the request accepts that (the resolver says so in
+  `acceptsGuests`, asked for with `guests: true`); otherwise they are asked to sign in, and what they picked is still
+  there afterwards. A signed-in visitor goes on to the full builder. The rules for guests are in
+  `docs/strategy-requests-anonymous-ideas.md`.
 - **Sign-in return.** The way back is remembered in **this tab's session storage** only at the point of no return: when
   the visitor _chooses a provider_ in the account dialog (the page hands the dialog a one-shot callback that runs then and is
   forgotten if the dialog closes). A cancelled dialog therefore leaves nothing behind. The marker

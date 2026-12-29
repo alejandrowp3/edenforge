@@ -8,9 +8,11 @@ import { requestCsp } from "../../src/features/strategy-requests/csp.ts";
 import {
   audit,
   chromium,
+  catalogForms,
   checker,
   fixtures,
   install,
+  openRequest,
   out,
   shots,
   tokenFor,
@@ -26,6 +28,9 @@ const flag = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name
 const engine = flag("engine", "chromium");
 const cspMode = flag("csp", "report-only");
 const quick = process.argv.includes("--quick");
+// Independent parts, so a run can take them two at a time against one server: --part=matrix|content|account|documents|guests.
+const part = flag("part", "all");
+const runs = (name) => part === "all" || part === name;
 const require = createRequire(
   process.env.PLAYWRIGHT_CORE_DIR ??
     path.join(process.env.APPDATA ?? "", "npm/node_modules/@playwright/cli/node_modules/playwright-core/"),
@@ -81,7 +86,7 @@ const settled = (page) => page.waitForSelector("[data-public-state]:not([data-pu
 const policyNotices = [
   /Refused to load/i,
   /violates the following Content Security Policy/i,
-  /[Report Only]/i,/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
+  /\[Report Only\]/i,/Content-Security-Policy:/i, /Content Security Policy[\s\S]*report-only/i];
 async function finish(ctx, label, { console: consoleOk = true, expected = [], failures = false } = {}) {
   violationsAll.push(...(await ctx.problems.collect()));
   // WebKit refuses a same-origin Next.js route prefetch (`?_rsc=`) that the harness's request interception has touched,
@@ -107,7 +112,7 @@ const matrix = [
   ["closed", "closed"],
   ["expired", "expired"],
 ];
-for (const [name, expected] of matrix)
+for (const [name, expected] of runs("matrix") ? matrix : [])
   for (const width of widths)
     for (const theme of themes) {
       const label = `${name} ${width}px ${theme}`;
@@ -115,7 +120,7 @@ for (const [name, expected] of matrix)
       await ctx.page.goto(`${origin}/r#r=${ctx.token}`);
       await settled(ctx.page);
       check((await stateOf(ctx.page)) === expected, `${label}: state`);
-      if (expected === "open") await ctx.page.locator("[aria-label='Shared characters'] li").or(ctx.page.getByText("hasn’t shared")).first().waitFor({ timeout: 20000 });
+      if (expected === "open") await ctx.page.locator("[data-form-id]").first().waitFor({ timeout: 20000 });
       await ctx.page.waitForTimeout(250);
       const problems = await ctx.page.evaluate(audit, width);
       check(problems.length === 0, `${label}: ${problems.join("; ")}`);
@@ -124,7 +129,7 @@ for (const [name, expected] of matrix)
       await finish(ctx, label);
     }
 // the unavailable page, once per viewport and theme
-for (const width of widths)
+for (const width of runs("matrix") ? widths : [])
   for (const theme of themes) {
     const label = `unavailable ${width}px ${theme}`;
     const ctx = await open("none", { width, height: width < 700 ? 844 : 900, theme, resolve: {} });
@@ -138,33 +143,33 @@ for (const width of widths)
   }
 
 /* ---------------------------------------------------------------- 2. the open state's content and privacy */
-{
+if (runs("content")) {
   const ctx = await open("open");
   const { page, token, log } = ctx;
   await page.goto(`${origin}/r#r=${token}`);
   await settled(page);
-  await page.waitForSelector("[aria-label='Shared characters'] li");
-  // The mosaic is the first view: small portraits whose full sentence is their accessible name.
-  const spoken = await page.locator("[aria-label='Shared characters'] li").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label") ?? ""));
-  check(spoken.length === 40 && spoken.every(Boolean) && spoken.some((s) => /not awakened/i.test(s)), "open: every mosaic portrait says its name and what was shared");
-  await page.getByRole("radio", { name: "Details" }).click();
-  await page.locator("[aria-label='Shared characters'] li").getByText("Not awakened").first().waitFor();
+  await page.waitForSelector("[data-form-id]");
+  // Small portraits to tap: the full sentence of each one is its accessible name.
+  const spoken = await page.locator("[data-form-id]").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label") ?? ""));
+  check(spoken.length === 40 && spoken.every(Boolean), "open: every portrait says its name and what was shared");
+  check(spoken.some((s) => /[^t] awakened|\. Awakened/.test(s)) && spoken.some((s) => /Not awakened/.test(s)), "open: awakening values are said");
+  check(spoken.every((s) => /Points unknown/.test(s) && !/\d points/.test(s)), "open: undisclosed points stay unknown");
+  const brief = await page.locator("main").evaluate((m) => m.textContent ?? "");
+  check(brief.includes("No healer in the formation") && !brief.includes("Must clear under 25 turns"), "open: the first rules are in sight and the rest are one press away");
+  await page.getByRole("button", { name: "Read more and all 3 rules" }).click();
   const text = await page.locator("main").evaluate((m) => m.textContent ?? "");
   const request = fixtures.open();
-  check(text.includes("The challenge") && text.includes("I keep losing at phase three."), "open: description");
+  check(text.includes("I keep losing at phase three."), "open: description");
   check(text.includes("No healer in the formation") && text.includes("Must clear under 25 turns"), "open: constraints");
-  check(text.includes("Characters shared with you · 40"), "open: collection heading");
-  check(text.includes("Awakening shown") && text.includes("Rarity shown") && text.includes("Points unknown"), "open: disclosure legend");
-  check(text.includes("Points unknown") && !/\b0 points\b/.test(text.replace(/\b\d\d? points\b/g, "")), "open: undisclosed points stay unknown");
-  check(/Awakened/.test(text) && /Not awakened/.test(text), "open: awakening values shown");
-  check((await page.locator("[aria-label='Shared characters'] li").count()) === 40, "open: 40 tiles");
+  check(text.includes("Pick up to 6 to build them a team") && text.includes("No account needed."), "open: what to do, and that it takes no account");
   check((await page.getByRole("button", { name: /^Play video/ }).count()) === 2, "open: two video cards");
-  check(await page.getByRole("button", { name: "Sign in to contribute" }).isVisible(), "open: guest entry action");
+  check(await page.getByRole("button", { name: "Send team" }).isDisabled(), "open: there is nothing to send yet");
+  check(log.guest.length === 0, "open: reading a request sends nothing about the visitor");
   // network before any consent
   const resolveCalls = log.resolves;
   check(resolveCalls.length === 1 && resolveCalls[0].method === "POST", "open: one resolve POST");
   check(!resolveCalls[0].url.includes(token) && !resolveCalls[0].url.includes("?"), "open: no capability in the resolve URL");
-  check(JSON.stringify(resolveCalls[0].body) === JSON.stringify({ token }), "open: the body is the token only");
+  check(JSON.stringify(resolveCalls[0].body) === JSON.stringify({ token, guests: true }), "open: the body is the token, and the question whether a team can be sent without an account");
   check(resolveCalls[0].referer === null, "open: no Referer on the resolve call");
   check(resolveCalls[0].credentials === "none", "open: no cookies on the anonymous resolve call");
   check(log.youtube.length === 0 && log.external.length === 0, "open: zero YouTube/Google/external requests before Play");
@@ -199,7 +204,7 @@ for (const width of widths)
 }
 
 /* ---------------------------------------------------------------- 3. player lifecycle */
-{
+if (runs("content")) {
   const ctx = await open("open");
   const { page, token, log } = ctx;
   await page.goto(`${origin}/r#r=${token}`);
@@ -270,12 +275,12 @@ for (const width of widths)
 }
 
 /* ---------------------------------------------------------------- 4. keyboard */
-{
+if (runs("content")) {
   const ctx = await open("large");
   const { page, token } = ctx;
   await page.goto(`${origin}/r#r=${token}`);
   await settled(page);
-  await page.waitForSelector("[aria-label='Shared characters'] li");
+  await page.waitForSelector("[data-form-id]");
   // Tab from the heading (focused on arrival) walks the content; Shift+Tab from it reaches the header.
   const stop = () =>
     page.evaluate(() => {
@@ -287,20 +292,26 @@ for (const width of widths)
       return { interactive: Boolean(interactive), name, ring, visible: el?.matches(":focus-visible") ?? false };
     });
   const forward = [];
-  // Fourteen stops: the four policy links sit between the last content control and the entry action.
-  for (let i = 0; i < 14; i++) {
+  // Every character is a stop, so the walk covers the first of them and then goes on from "Show all".
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    forward.push(await stop());
+  }
+  await page.getByRole("button", { name: /^Show all / }).focus();
+  await page.keyboard.press("Shift+Tab");
+  for (let i = 0; i < 10; i++) {
     await page.keyboard.press("Tab");
     forward.push(await stop());
   }
   const names = forward.filter((s) => s.interactive).map((s) => s.name);
   const idx = (re) => names.findIndex((n) => re.test(n));
-  // The collection comes before the videos, so its controls come first: search, element, view, then the next step.
+  // The characters come before the videos: search, element, whose, the characters themselves, and then the rest.
   const play = idx(/^Play video/);
-  const controls = [/^Search the shared characters/, /^Filter by element/, /^Mosaic/, /^Show more characters/];
-  check(controls.every((re, i) => idx(re) === i) && play === controls.length, `keyboard: Play is the first video stop after the collection (${names.join(" > ")})`);
+  const controls = [/^Read more/, /^Their 2 videos/, /^Search characters/, /^Filter by element/, /^Theirs/];
+  check(controls.every((re, i) => idx(re) === i), `keyboard: the way to the characters is short (${names.join(" > ")})`);
+  check(play > idx(/^Show all/) && idx(/^Show all/) > 0, `keyboard: the videos follow the characters (${names.join(" > ")})`);
   if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
   else results.notes.push("webkit: links are not Tab stops by default; link order not asserted");
-  check(idx(/Show more characters/) >= 0 && idx(/Sign in to contribute/) > idx(/Show more characters/), `keyboard: Show more precedes the entry action (${names.join(" > ")})`);
   check(forward.filter((s) => s.interactive).every((s) => s.visible && s.ring), `keyboard: every stop shows a focus indicator (${JSON.stringify(forward.filter((s) => s.interactive && !(s.visible && s.ring)))})`);
   await page.locator("h1").focus();
   const backward = [];
@@ -317,46 +328,40 @@ for (const width of widths)
   await page.getByRole("button", { name: "Close player" }).focus();
   await page.keyboard.press("Enter");
   check(await page.evaluate(() => /Play video from 1:15/.test(document.activeElement?.textContent ?? "")), "keyboard: closing by keyboard returns focus to Play");
-  // the large collection is revealed in steps and says how much remains
+  // a large collection starts with enough to pick from, and says how many there are
   const total = fixtures.large().snapshot.forms.length;
-  const first = await page.locator("[aria-label='Shared characters'] li").count();
-  check(first === 240, `collection: first step shows 240 tiles, got ${first}`);
-  await page.getByRole("button", { name: "Show more characters" }).click();
+  const first = await page.locator("[data-form-id]").count();
+  check(first === 48, `collection: 48 characters at first, got ${first}`);
+  await page.getByRole("button", { name: `Show all ${total}` }).click();
   // the click returns before React has rendered the next step: wait for the count, never sleep
   const tilesNow = async (n) => {
     for (let i = 0; i < 240; i++) {
-      if ((await page.locator("[aria-label='Shared characters'] li").count()) === n) return true;
+      if ((await page.locator("[data-form-id]").count()) === n) return true;
       await page.waitForTimeout(50);
     }
     return false;
   };
-  check(await tilesNow(480), "collection: Show more adds a step");
-  check((await page.getByText(`Showing 480 of ${total}`).count()) === 1, "collection: progress is announced");
-  while (await page.getByRole("button", { name: "Show more characters" }).count()) {
-    await page.getByRole("button", { name: "Show more characters" }).click();
-    await page.waitForTimeout(60);
-  }
-  await tilesNow(total);
-  check((await page.locator("[aria-label='Shared characters'] li").count()) === total, `collection: all ${total} tiles after the last step`);
+  check(await tilesNow(total), `collection: all ${total} characters after one press`);
   check((await page.getByText("Unknown form").count()) >= 300, "collection: forms missing from the catalog render as unknown forms");
   await finish(ctx, "keyboard and large collection");
 }
 
 /* ---------------------------------------------------------------- 5. disclosure stays unknown */
-{
+if (runs("content")) {
   const ctx = await open("hidden");
   await ctx.page.goto(`${origin}/r#r=${ctx.token}`);
   await settled(ctx.page);
-  await ctx.page.waitForSelector("[aria-label='Shared characters'] li");
-  const text = await ctx.page.locator("main").evaluate((m) => m.textContent ?? "");
-  check(/Awakening unknown/.test(text) && /Rarity unknown/.test(text) && /Points unknown/.test(text), "hidden: all three stay unknown");
-  check(!/Awakened|Not awakened|★|\d+ points/.test(text.replace(/Awakening unknown|Rarity unknown|Points unknown/g, "")), "hidden: no value is invented for an undisclosed field");
-  check(/Awakening unknown/.test(text) && !/Awakening shown/.test(text), "hidden: the legend says unknown");
+  await ctx.page.waitForSelector("[data-form-id]");
+  const spoken = await ctx.page.locator("[data-form-id]").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label") ?? ""));
+  check(spoken.every((s) => /Awakening unknown/.test(s) && /Rarity unknown/.test(s) && /Points unknown/.test(s)), "hidden: all three stay unknown");
+  const text = spoken.join(" ") + (await ctx.page.locator("main").evaluate((m) => m.textContent ?? ""));
+  check(!/Awakened|Not awakened|★|\d+ points/.test(text.replace(/Awakening unknown|Rarity unknown|Points unknown/g, "")), "hidden: no value is invented for an undisclosed field, and no key explains badges that are not there");
   await finish(ctx, "hidden disclosure");
   const none = await open("none");
   await none.page.goto(`${origin}/r#r=${none.token}`);
   await settled(none.page);
-  check((await none.page.getByText("The requester hasn’t shared any characters.").count()) === 1, "none: an empty collection is stated");
+  await none.page.waitForSelector("[data-form-id]");
+  check((await none.page.getByText("They haven’t shared any characters, so choose from the whole game.").count()) === 1, "none: an empty collection is stated, and the whole game is on offer");
   await finish(none, "empty collection");
   const bad = await open("badVideo");
   await bad.page.goto(`${origin}/r#r=${bad.token}`);
@@ -367,7 +372,7 @@ for (const width of widths)
 }
 
 /* ---------------------------------------------------------------- 6. closed and expired carry nothing */
-for (const name of ["closed", "expired"]) {
+if (runs("content")) for (const name of ["closed", "expired"]) {
   const ctx = await open(name);
   await ctx.page.goto(`${origin}/r#r=${ctx.token}`);
   await settled(ctx.page);
@@ -377,8 +382,8 @@ for (const name of ["closed", "expired"]) {
   check(text.includes(fixture.title), `${name}: the title is shown`);
   check(/isn’t accepting new proposals/.test(text) && /no longer shown/.test(text), `${name}: the state is explained`);
   check((await ctx.page.locator("img, iframe, video, canvas").count()) === 0, `${name}: no image, frame or media`);
-  check((await ctx.page.getByRole("button", { name: /Play|contribute|Show more/ }).count()) === 0, `${name}: no player, collection or contribution action`);
-  check((await ctx.page.getByText(/Characters shared|Videos ·|Awakened/).count()) === 0, `${name}: no collection or video section`);
+  check((await ctx.page.getByRole("button", { name: /Play|Send|Next|Show/ }).count()) === 0, `${name}: no player, collection or contribution action`);
+  check((await ctx.page.getByText(/Pick up to 6|Videos ·|Awakened/).count()) === 0, `${name}: no collection or video section`);
   const paths = ctx.log.requests.map((r) => new URL(r.url).pathname);
   check(!paths.some((p) => /characters|portraits|local-catalog/.test(p)), `${name}: no catalog or portrait was downloaded`);
   check(ctx.log.youtube.length === 0 && ctx.log.external.length === 0, `${name}: no video or external traffic`);
@@ -388,7 +393,7 @@ for (const name of ["closed", "expired"]) {
 }
 
 /* ---------------------------------------------------------------- 7. unavailable parity, installation and transport */
-{
+if (runs("content")) {
   const variants = [
     ["absent hash", () => `${origin}/r`],
     ["bare fragment", () => `${origin}/r#`],
@@ -447,7 +452,7 @@ for (const name of ["closed", "expired"]) {
 }
 
 /* ---------------------------------------------------------------- 8. sign-in, the way back, and its lifecycle */
-{
+if (runs("account")) {
   const account = (id) => ({
     account: { id, name: `Synthetic Traveller ${id}`, email: `${id}@example.test`, expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
     cloud: false,
@@ -466,7 +471,7 @@ for (const name of ["closed", "expired"]) {
     check((await page.locator("main").innerText()).includes("I keep losing"), "guest: a guest can inspect an open request");
     check((await marker(page)) === null, "guest: nothing is remembered before the visitor acts");
     // a cancelled dialog leaves nothing behind
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     await page.getByRole("button", { name: "Continue with Google" }).waitFor();
     check((await marker(page)) === null, "cancelled dialog: opening the dialog writes no marker");
     await page.keyboard.press("Escape");
@@ -474,7 +479,7 @@ for (const name of ["closed", "expired"]) {
     check((await marker(page)) === null, "cancelled dialog: closing it leaves no marker");
     check(new URL(page.url()).search === "" && page.url().endsWith(`#r=${token}`), "cancelled dialog: the address is unchanged");
     // choosing a provider is the point of no return: now, and only now, the way back is remembered
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     state.session = account("acct-a");
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await page.waitForURL(`${origin}/r#r=${token}`, { timeout: 20000 });
@@ -482,18 +487,18 @@ for (const name of ["closed", "expired"]) {
     check(new URL(page.url()).search === "", "return: no query string carries the capability or the callback state");
     check(!log.requests.some((r) => r.url.includes(token)), "return: the capability appears in no request URL");
     await page.getByText("Welcome back").waitFor();
-    check(/Nothing has been sent/.test(await page.locator("main").innerText()), "return: the visitor is told nothing was sent");
-    check(await page.getByRole("button", { name: "Start contributing" }).isVisible(), "return: contributing needs an explicit action");
+    check(/nothing has been sent/.test(await page.locator("main").innerText()), "return: the visitor is told nothing was sent");
+    check(await page.getByRole("button", { name: "Next", exact: true }).isVisible(), "return: contributing needs an explicit action");
     check(nonAuthWrites(log).length === 0, `return: nothing was written after signing in (${JSON.stringify(nonAuthWrites(log))})`);
-    check(log.resolves.every((r) => JSON.stringify(r.body) === JSON.stringify({ token })), "return: every resolve call carries only the token");
+    check(log.resolves.every((r) => JSON.stringify(r.body) === JSON.stringify({ token, guests: true })), "return: every resolve call carries only the token");
     // one-time consumption: the marker and the welcome note are gone, and a reload says nothing more
     check((await marker(page)) === null && (await welcome(page)) === null, "return: the marker and the note are consumed");
     await page.reload();
     await settled(page);
-    await page.getByRole("button", { name: "Start contributing" }).waitFor();
+    await page.getByRole("button", { name: "Next", exact: true }).waitFor();
     check((await page.getByText("Welcome back").count()) === 0, "return: a reload does not welcome the visitor back again");
     // explicit start: the P7 builder opens and nothing is sent
-    await page.getByRole("button", { name: "Start contributing" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
     check(nonAuthWrites(log).length === 0, "return: starting sends nothing");
     // another account: the notice belongs to the first one
@@ -507,8 +512,8 @@ for (const name of ["closed", "expired"]) {
     check((await page.locator("[aria-label='Formation']").count()) === 0, "account change: A→B→A does not bring the builder back");
     state.session = GUEST;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.getByRole("button", { name: "Sign in to contribute" }).waitFor();
-    check((await page.getByRole("button", { name: "Start contributing" }).count()) === 0, "sign-out: the contribute action is gone");
+    await page.getByRole("button", { name: "Or sign in to add videos" }).waitFor();
+    check((await page.getByRole("button", { name: "Next", exact: true }).count()) === 0, "sign-out: the contribute action is gone");
     await finish(ctx, "sign-in and return", { console: false, failures: true });
   }
 
@@ -518,7 +523,7 @@ for (const name of ["closed", "expired"]) {
     const { page, token, state } = ctx;
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     state.signInReturnsTo = `${origin}/?auth=error`;
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await page.waitForURL(/\/\?auth=error/, { timeout: 20000 });
@@ -529,7 +534,7 @@ for (const name of ["closed", "expired"]) {
     state.session = account("acct-a");
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
-    await page.getByRole("button", { name: "Start contributing" }).waitFor();
+    await page.getByRole("button", { name: "Next", exact: true }).waitFor();
     check((await page.getByText("Welcome back").count()) === 0, "failed attempt: a signed-in visit on its own is not a return");
     await finish(ctx, "failed attempt", { console: false, failures: true });
   }
@@ -539,13 +544,13 @@ for (const name of ["closed", "expired"]) {
     const { page, token, state } = ctx;
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     state.signInReturnsTo = `${origin}/?auth=error`;
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await page.waitForURL(/\/\?auth=error/, { timeout: 20000 });
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     state.signInReturnsTo = `${origin}/?auth=complete`;
     state.session = account("acct-a");
     await page.getByRole("button", { name: "Continue with Google" }).click();
@@ -562,7 +567,7 @@ for (const name of ["closed", "expired"]) {
     const { page, token, state } = ctx;
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     // the visitor chose a provider, then left for somewhere else instead of finishing
     state.signInReturnsTo = `${origin}/s`;
     await page.getByRole("button", { name: "Continue with Google" }).click();
@@ -613,7 +618,7 @@ for (const name of ["closed", "expired"]) {
     await page.goto(`${origin}/r#r=${token}`);
     await settled(page);
     check((await stateOf(page)) === "open", "storage blocked: the request still opens");
-    await page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await page.getByRole("button", { name: "Or sign in to add videos" }).click();
     await page.getByRole("button", { name: "Continue with Google" }).waitFor();
     await page.getByText(/won’t let EdenForge remember this page/).waitFor();
     check(true, "storage blocked: the visitor is told before leaving");
@@ -633,7 +638,7 @@ for (const name of ["closed", "expired"]) {
     });
     await half.page.goto(`${origin}/r#r=${half.token}`);
     await settled(half.page);
-    await half.page.getByRole("button", { name: "Sign in to contribute" }).click();
+    await half.page.getByRole("button", { name: "Or sign in to add videos" }).click();
     await half.page.getByText(/won’t let EdenForge remember this page/).waitFor();
     check(true, "storage read-only: the same notice");
     await finish(half, "storage read-only", { console: false, failures: true });
@@ -703,7 +708,7 @@ for (const name of ["closed", "expired"]) {
 }
 
 /* ---------------------------------------------------------------- 9. reduced motion */
-{
+if (runs("content")) {
   const ctx = await open("open", { reduced: true });
   await ctx.page.goto(`${origin}/r#r=${ctx.token}`);
   await settled(ctx.page);
@@ -717,7 +722,7 @@ for (const name of ["closed", "expired"]) {
 }
 
 /* ---------------------------------------------------------------- 10. the document CSP (route-scoped until P10-A) */
-{
+if (runs("documents")) {
   const ctx = await open("open");
   const request = ctx.context.request;
   const fetchHeaders = async (p) => (await request.get(origin + p)).headers();
@@ -773,7 +778,7 @@ for (const name of ["closed", "expired"]) {
   await finish(live, "csp live", { expected: [/ERR_BLOCKED_BY_CLIENT/, /Content Security Policy/i, /Refused to/i] });
 }
 /* ---------------------------------------------------------------- 11. document boundaries under the document policy */
-{
+if (runs("documents")) {
   const header = cspMode === "enforce" ? "content-security-policy" : "content-security-policy-report-only";
   const disposition = cspMode === "enforce" ? "enforce" : "report";
   // a foreign frame is what the policy exists to refuse; the event says whether a policy is in force in THIS document
@@ -904,6 +909,353 @@ for (const name of ["closed", "expired"]) {
     check(installed.log.youtube.length >= 1 && installed.log.external.length === 0, "bfcache: no traffic beyond the one explicit Play");
     await context.close();
     await bf.close();
+  }
+}
+
+/* ---------------------------------------------------------------- 12. a team without an account */
+if (runs("guests")) {
+  /** The same request on every visit, as a real link gives: what this browser keeps is kept by request. */
+  const openSame = (options = {}) => {
+    const body = fixtures.open();
+    return open("open", { ...options, resolve: { [tokenFor("open")]: () => ({ body }) } });
+  };
+  const tile = (page, i) => page.locator("[data-form-id]").nth(i);
+  const button = (page, name) => page.getByRole("button", { name, exact: true });
+  const sentNote = (page) => page.getByRole("heading", { name: "Team sent. Thank you!" });
+  const commands = (log) => log.guest.filter((g) => g.body.command).map((g) => g.body.command.operation);
+  const said = (page, text) => page.getByRole("status").filter({ hasText: text }).first().waitFor();
+  const inTeam = (page) => page.locator("[data-form-id][aria-pressed=true]").count();
+  const audited = async (page, width, label) => {
+    const problems = await page.evaluate(audit, width);
+    check(problems.length === 0, `${label}: ${problems.join("; ")}`);
+  };
+
+  /* 12a. the whole way on a phone: pick, say why, send, come back, change, take back */
+  for (const theme of themes) {
+    const width = theme === "light" ? 390 : 320;
+    const label = `guest ${width}px ${theme}`;
+    const ctx = await openSame({ width, height: 844, theme });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    check(await button(page, "Next").isDisabled(), `${label}: Next waits for the first character`);
+    for (const i of [0, 3, 4]) await tile(page, i).click();
+    check((await inTeam(page)) === 3 && /In your team, Front 3\./.test(await tile(page, 4).getAttribute("aria-label")), `${label}: a tap puts them in the next free position (${await tile(page, 4).getAttribute("aria-label")})`);
+    await tile(page, 3).click();
+    check((await inTeam(page)) === 2, `${label}: a second tap takes them out`);
+    check(log.guest.length === 0, `${label}: picking sends nothing`);
+    await audited(page, width, `${label}: picking`);
+    await button(page, "Next").click();
+    check(await page.evaluate(() => document.activeElement?.textContent === "Your team for them"), `${label}: focus moves to the send screen`);
+    await page.getByText(/You’ll appear as Guest [0-9A-F]{4}/).waitFor();
+    const note = page.getByLabel(/Why this team/);
+    await note.fill("Watch https://example.test/video first");
+    check(await button(page, "Send team").isDisabled() && (await page.getByText(/Guests can’t send links/).count()) === 1, `${label}: a link is refused before it is sent`);
+    await note.fill("Two healers keep everyone standing.");
+    await audited(page, width, `${label}: sending`);
+    await page.screenshot({ path: path.join(shots, `guest-send-${width}-${theme}.png`) });
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    check(await page.evaluate(() => document.activeElement?.textContent === "Team sent. Thank you!"), `${label}: focus moves to the answer`);
+    await audited(page, width, `${label}: sent`);
+    await page.screenshot({ path: path.join(shots, `guest-sent-${width}-${theme}.png`) });
+    const [submit] = commands(log);
+    const secret = log.guest.at(-1).body.secret;
+    check(submit.kind === "submit" && submit.token === token && /^Guest [0-9A-F]{4}$/.test(submit.alias), `${label}: one submit, under the name that was shown`);
+    const envelope = JSON.stringify(submit.content);
+    check(envelope.includes("Two healers") && !/https?:/.test(envelope) && !envelope.includes(secret), `${label}: the team and its explanation, and nothing else`);
+    check(log.guest.every((g) => g.referer === null) && log.requests.every((r) => !r.url.includes(secret) && !r.url.includes(token)), `${label}: neither the link nor the key is in an address or a Referer`);
+    check(log.apiWrites.every((w) => /\/api\/(strategy-requests\/guest|usage)/.test(w.path)), `${label}: nothing else was written (${JSON.stringify(log.apiWrites)})`);
+    // a new visit from the same browser finds it again
+    await page.reload();
+    await sentNote(page).waitFor();
+    await button(page, "Change my team").click();
+    await button(page, "Save changes").waitFor();
+    check((await note.inputValue()) === "Two healers keep everyone standing.", `${label}: changing starts from what they have`);
+    await button(page, "Back to characters").click();
+    await tile(page, 6).click();
+    await button(page, "Next").click();
+    await button(page, "Save changes").click();
+    await sentNote(page).waitFor();
+    const changed = commands(log).at(-1);
+    check(changed.kind === "revise" && changed.expectedRevision === 1 && changed.proposalId === submit.proposalId, `${label}: a change replaces the same team`);
+    await button(page, "Change my team").click();
+    await button(page, "Leave it as it was").click();
+    await sentNote(page).waitFor();
+    check(commands(log).length === 2, `${label}: leaving it as it was sends nothing`);
+    await button(page, "Take it back").click();
+    await sentNote(page).waitFor({ state: "detached" });
+    check(commands(log).at(-1).kind === "withdraw" && (await inTeam(page)) === 3, `${label}: taken back, with the characters still picked`);
+    await button(page, "Next").click();
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    check(commands(log).at(-1).kind === "submit" && commands(log).at(-1).proposalId !== submit.proposalId, `${label}: and it can be sent again`);
+    await finish(ctx, label);
+  }
+
+  /* 12b. a computer: characters and team side by side, a full team, and whoever is already there in another style */
+  {
+    const ctx = await openSame();
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    // one form per character, so none of the six replaces another
+    const distinct = await page.locator("[data-form-id]").evaluateAll((all) => {
+      const seen = new Set();
+      return all.flatMap((e, i) => {
+        const name = e.getAttribute("aria-label").split(",")[0];
+        return seen.has(name) ? [] : (seen.add(name), [i]);
+      });
+    });
+    for (const i of distinct.slice(0, 6)) await tile(page, i).click();
+    await said(page, "goes to position VI.");
+    await tile(page, distinct[6]).click();
+    await said(page, "The team is full. Tap someone in it to take them out.");
+    check((await inTeam(page)) === 6, "computer: a seventh character changes nothing");
+    const seats = page.getByRole("list", { name: "Your team" });
+    await seats.getByRole("button").first().click();
+    check((await inTeam(page)) === 5, "computer: a seat takes its character out");
+    check(await button(page, "Send team").isEnabled(), "computer: five are enough to send");
+    // keyboard only
+    await tile(page, distinct[6]).focus();
+    await page.keyboard.press("Enter");
+    check((await inTeam(page)) === 6, "computer: Enter picks too");
+    // a reload keeps what was picked, and nobody has been told
+    await page.reload();
+    await tile(page, 0).waitFor();
+    await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
+    check((await inTeam(page)) === 6 && ctx.log.guest.length === 0, "computer: the picks are kept on this device only");
+    // taking people out one after another with the keyboard
+    await seats.getByRole("button").first().focus();
+    for (let left = 5; left >= 0; left--) {
+      await page.keyboard.press("Enter");
+      const at = await page.evaluate(() => ({ tag: document.activeElement?.tagName, team: !!document.activeElement?.closest("ul[aria-label='Your team']") }));
+      check((await inTeam(page)) === left && at.team && at.tag === (left ? "BUTTON" : "UL"), `computer: with ${left} left, the keyboard stays in the team (${JSON.stringify(at)})`);
+    }
+    await finish(ctx, "guest computer");
+  }
+
+  /* 12c. every refusal says why and keeps the team; a lost answer is looked up, not guessed */
+  {
+    const ctx = await openSame();
+    const { page, token, state, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await tile(page, 0).click();
+    for (const [code, status, copy, signIn] of [
+      ["guests-full", 409, null, true],
+      ["guests-paused", 429, /can’t take more teams without an account today/, true],
+      ["guests-not-accepted", 403, null, true],
+      ["guest-check-failed", 403, null, true],
+      ["not-accepting", 403, /isn’t accepting teams from you right now/, false],
+      ["rate-limited", 429, null, false],
+      ["request-closed", 409, /This request closed/, false],
+    ]) {
+      state.guestRefusal = { status, body: { error: code } };
+      await button(page, "Send team").click();
+      const notice = page.getByRole("alert").filter({ hasText: copy ?? /\S/ }).first();
+      await notice.waitFor();
+      const text = await notice.innerText();
+      check(!text.includes(code) && text.length > 25, `refused (${code}): it says why in words (${text.replace(/\s+/g, " ")})`);
+      check(((await notice.getByRole("button", { name: "Sign in" }).count()) === 1) === signIn, `refused (${code}): signing in is offered only where it helps`);
+      check((await inTeam(page)) === 1, `refused (${code}): the team is still here`);
+    }
+    state.guestRefusal = "abort";
+    await button(page, "Send team").click();
+    await page.getByText(/Your team wasn’t sent. Try again/).waitFor();
+    check(state.guestTeams.size === 0, "no answer: the page looked and says it was not sent");
+    const before = commands(log).length;
+    state.guestRefusal = "lost";
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    check(state.guestTeams.size === 1 && commands(log).length === before + 1, "lost answer: the team is found, not sent twice");
+    await finish(ctx, "guest refusals", { expected: [/status of (403|409|429)/, /Failed to load resource/], failures: true });
+  }
+
+  /* 12d. a request that takes teams only from accounts */
+  {
+    const label = "accounts only";
+    const t = tokenFor(label);
+    const ctx = await open("open", { resolve: { [t]: () => ({ body: openRequest("open", { acceptsGuests: false }) }) } });
+    const { page, log } = ctx;
+    await page.goto(`${origin}/r#r=${t}`);
+    await tile(page, 0).waitFor();
+    await tile(page, 0).click();
+    check(await button(page, "Sign in to send").isVisible(), `${label}: the way to send is to sign in`);
+    check((await button(page, "Send team").count()) === 0 && (await page.getByText(/No account needed/).count()) === 0, `${label}: nothing promises otherwise`);
+    check(log.guest.length === 0, `${label}: no guest call is made`);
+    await finish(ctx, label);
+  }
+
+  /* 12e. the characters picked before signing in are there afterwards, in the full builder */
+  {
+    const session = { account: null, cloud: false };
+    const ctx = await openSame({ session });
+    const { page, token, state, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    for (const i of [0, 3]) await tile(page, i).click();
+    const picked = await page.locator("[data-form-id][aria-pressed=true]").evaluateAll((all) => all.map((e) => e.getAttribute("data-form-id")).sort());
+    const names = await page.locator("[data-form-id][aria-pressed=true]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label").split(",")[0]));
+    await button(page, "Or sign in to add videos").click();
+    state.session = {
+      account: { id: "acct-a", name: "Synthetic Traveller", email: "a@example.test", expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+      cloud: false,
+    };
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.getByText("Welcome back").waitFor({ timeout: 20000 });
+    await page.getByText(/Your team is still here/).waitFor();
+    const kept = await page.locator("[data-form-id][aria-pressed=true]").evaluateAll((all) => all.map((e) => e.getAttribute("data-form-id")).sort());
+    check(JSON.stringify(kept) === JSON.stringify(picked), `signing in: the same characters are picked (${kept})`);
+    await button(page, "Next").click();
+    await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
+    const formation = await page.locator("[aria-label='Formation']").first().evaluate((el) => el.innerHTML);
+    check(names.length === 2 && names.every((name) => formation.includes(name)), `signing in: the full builder starts from them (${names})`);
+    check(log.guest.length === 0, "signing in: an account never sends as a guest");
+    await finish(ctx, "picks through sign-in", { console: false, failures: true });
+  }
+
+  /* 12f. two tabs are one guest: neither replaces what the other sent before saying so */
+  {
+    const ctx = await openSame();
+    const { page: one, token, state, log } = ctx;
+    const two = await ctx.context.newPage();
+    for (const page of [one, two]) {
+      await page.goto(`${origin}/r#r=${token}`);
+      await tile(page, 0).waitFor();
+    }
+    const told = (page) => page.getByRole("alert").filter({ hasText: "You already sent them a team from this browser" }).waitFor();
+    const held = () => [...state.guestTeams.values()].map((team) => [team.revision, team.content.team.slots.filter((slot) => slot.assignment).length]);
+    await tile(one, 0).click();
+    await button(one, "Send team").click();
+    await sentNote(one).waitFor();
+    for (const i of [3, 4]) await tile(two, i).click();
+    await button(two, "Send team").click();
+    await told(two);
+    check(commands(log).length === 1 && (await inTeam(two)) === 2, "two tabs: the second one is told first, and keeps its picks");
+    await button(two, "Save changes").click();
+    await sentNote(two).waitFor();
+    check(JSON.stringify(held()) === "[[2,2]]", `two tabs: then it replaces the same team (${JSON.stringify(held())})`);
+    await button(one, "Change my team").click();
+    for (const i of [5, 6]) await tile(one, i).click();
+    await button(one, "Save changes").click();
+    await told(one);
+    check(JSON.stringify(held()) === "[[2,2]]", "two tabs: a change made in the other one is not undone unseen");
+    await button(one, "Save changes").click();
+    await sentNote(one).waitFor();
+    check(JSON.stringify(held()) === "[[3,3]]", `two tabs: the person decides (${JSON.stringify(held())})`);
+    await finish(ctx, "two tabs");
+  }
+
+  /* 12g. a change that was not saved survives a reload, and leaving it as it was forgets it */
+  {
+    const ctx = await openSame({ width: 390, height: 844 });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await tile(page, 0).click();
+    await button(page, "Next").click();
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    await button(page, "Change my team").click();
+    await button(page, "Back to characters").click();
+    await tile(page, 3).click();
+    await page.reload();
+    await tile(page, 0).waitFor();
+    await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.endsWith("/guest/teams")));
+    await page.waitForTimeout(300);
+    check((await inTeam(page)) === 2 && (await sentNote(page).count()) === 0, "unsaved change: a reload keeps it, even once the team that was sent is known");
+    for (const i of [0, 3]) await tile(page, i).click();
+    check(await button(page, "Next").isEnabled(), "unsaved change: with nobody picked there is still a way to the team that was sent");
+    await button(page, "Next").click();
+    await button(page, "Leave it as it was").click();
+    await sentNote(page).waitFor();
+    await page.reload();
+    await sentNote(page).waitFor();
+    check(commands(log).length === 1, "unsaved change: leaving it as it was sends nothing, and the next visit shows what they have");
+    await finish(ctx, "unsaved change");
+  }
+
+  /* 12h. an account's picks survive a reload too, and the full builder does not call them an old draft */
+  {
+    const account = { id: "acct-r", name: "Synthetic Traveller", email: "r@example.test", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+    const ctx = await openSame({ session: { account, cloud: false } });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await page.getByText("Signed in as Synthetic Traveller").waitFor();
+    for (const i of [0, 3]) await tile(page, i).click();
+    await page.reload();
+    await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
+    check((await inTeam(page)) === 2, "signed in: a reload keeps the characters");
+    await button(page, "Next").click();
+    await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
+    check((await page.getByText("was restored from this device").count()) === 0, "signed in: what they just picked is not announced as a restored draft");
+    check(log.guest.length === 0, "signed in: nothing is sent as a guest");
+    await finish(ctx, "signed in reload", { console: false, failures: true });
+  }
+
+  /* 12i. their own team is a starting point only while nobody is picked, and nothing moves when it is taken */
+  {
+    const team = catalogForms.slice(0, 3).map((form) => form.id);
+    const body = openRequest("open", { team });
+    const ctx = await open("open", { resolve: { [tokenFor("open")]: () => ({ body }) } });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    const top = () => page.locator("#pick").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+    const before = await top();
+    await button(page, "Start from it").focus();
+    await page.keyboard.press("Enter");
+    check((await inTeam(page)) === 3, "their team: it is where the new one starts");
+    check(await page.evaluate(() => document.activeElement?.id === "pick"), "their team: the keyboard goes on to the characters");
+    check((await button(page, "Start from it").count()) === 0 && (await top()) === before, "their team: it is not offered over someone's own picks, and nothing moves");
+    const seats = page.getByRole("list", { name: "Your team" });
+    for (let i = 0; i < 3; i++) await seats.getByRole("button").first().click();
+    check(await button(page, "Start from it").isVisible(), "their team: and it comes back once nobody is picked");
+    await finish(ctx, "their team");
+  }
+
+  /* 12j. the bot check, which the page leaves out on localhost itself: check.localhost is the same server. A blocked
+     script is said, and the next press loads it again. --live-check runs Vercel's own script instead of a stand-in. */
+  if (engine === "chromium") {
+    const named = `http://check.localhost:${new URL(origin).port}`;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const body = fixtures.open();
+    const token = tokenFor("open");
+    const { log, state } = await install(context, named, { resolve: { [token]: () => ({ body }) } });
+    let blocked = true;
+    let loads = 0;
+    const script = process.argv.includes("--live-check")
+      ? await fetch("https://edenforge.vercel.app/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/a-4-a/c.js?i=0&v=3&h=edenforge.vercel.app&t=1").then((r) => r.text())
+      : "(window.V_C = window.V_C || []).push(() => ({ b: 1, d: 0, answer: 'stand-in' }));";
+    await context.route("**/149e9513-01fa-4fb0-aad4-566afd725d1b/**", (route) => {
+      loads++;
+      return blocked ? route.abort("blockedbyclient") : route.fulfill({ contentType: "text/javascript", body: script });
+    });
+    const page = await context.newPage();
+    const problems = await watch(page);
+    const signed = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/strategy-requests/guest") signed.push(request.headers()["x-is-human"] ?? null);
+    });
+    await page.goto(`${named}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    check(loads === 0, "bot check: reading a request does not load it");
+    await tile(page, 0).click();
+    await button(page, "Send team").click();
+    await page.getByText(/Your team wasn’t sent. Try again. If you block ads/).waitFor({ timeout: 20000 });
+    check(state.guestTeams.size === 0 && signed.length === 0 && loads === 1, `bot check: a blocked script sends nothing and says so (${loads})`);
+    blocked = false;
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor({ timeout: 20000 });
+    check(loads === 2 && signed.length === 1 && !!signed[0], `bot check: the next press loads it again, and the team carries its answer (${loads}, ${String(signed[0]).slice(0, 40)})`);
+    const violations = await problems.collect();
+    violationsAll.push(...violations);
+    check(violations.length === 0 && problems.pageErrors.length === 0, `bot check: nothing in it breaks the page's policy (${JSON.stringify(violations.slice(0, 3))} ${problems.pageErrors.join("|").slice(0, 200)})`);
+    check(log.external.length === 0, "bot check: it stays on this site");
+    await context.close();
   }
 }
 

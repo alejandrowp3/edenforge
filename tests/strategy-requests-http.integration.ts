@@ -12,6 +12,7 @@ import {
 } from "../src/features/strategy-requests/api.ts";
 import { maxContributorRequestBytes } from "../src/features/strategy-requests/contributor-api.ts";
 import { maxReviewRequestBytes } from "../src/features/strategy-requests/review-api.ts";
+import { maxGuestRequestBytes } from "../src/features/strategy-requests/guest-api.ts";
 
 const privacy = (response: Response) => ({
   store: response.headers.get("Cache-Control"),
@@ -194,6 +195,62 @@ test("the requester API bounds and refuses before a session exists", async (t) =
   assert.equal(page.headers.get("X-Robots-Tag"), "noindex, nofollow");
   t.diagnostic(
     "D: the public resolver takes the token in the body, answers every unavailable cause identically, is rate limited per instance, and /r carries the no-referrer and noindex headers",
+  );
+});
+
+test("the guest routes are dark by default, and bounded before a connection exists", async (t) => {
+  const paths = [
+    "/api/strategy-requests/guest",
+    "/api/strategy-requests/guest/teams",
+  ];
+  const secret = "A".repeat(32);
+  const dark = await server(undefined, await freePort());
+  try {
+    for (const path of paths) {
+      const response = await dark.post({ secret }, path);
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), {
+        error: "strategy-requests-unavailable",
+      });
+      assert.deepEqual(privacy(response), expected);
+    }
+  } finally {
+    await dark.stop();
+  }
+  const app = await server("1", await freePort());
+  t.after(app.stop);
+  for (const path of paths)
+    for (const body of [
+      {},
+      { secret: "short" },
+      { secret, extra: true },
+      { secret, command: { operation: { kind: "submit" } } },
+      { secret, filler: "x".repeat(maxGuestRequestBytes) },
+    ]) {
+      const response = await app.post(body, path);
+      assert.equal(response.status, 400);
+      assert.deepEqual(await response.json(), { error: "invalid-request" });
+      assert.deepEqual(privacy(response), expected);
+    }
+  // Another site's page cannot act for a guest any more than for an account.
+  const foreign = await fetch(app.origin + paths[1], {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://elsewhere.example",
+    },
+    body: JSON.stringify({ secret }),
+  });
+  assert.equal(foreign.status, 403);
+  let limited: Response | null = null;
+  for (let attempt = 0; attempt < 100 && !limited; attempt++) {
+    const response = await app.post({}, paths[0]);
+    if (response.status === 429) limited = response;
+  }
+  assert.ok(limited, "sending without an account is rate limited");
+  assert.equal(limited.headers.get("Retry-After"), "60");
+  t.diagnostic(
+    "0017: sending and reading a team without an account answer as every other route does before a key or a connection is touched, only to this site's own pages, and at a limited rate",
   );
 });
 

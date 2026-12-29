@@ -140,20 +140,34 @@ const scopeOf = (target: BuilderTarget): DraftScope =>
     ? { kind: "request", requestId: target.requestId }
     : { kind: "proposal", proposalId: target.proposalId };
 
-function initialState(account: string, target: BuilderTarget, version: number) {
+function initialState(
+  account: string,
+  target: BuilderTarget,
+  version: number,
+  begun?: Draft,
+) {
   const store = draftStore();
   const scope = scopeOf(target);
   const stored = readDraft(store, account, scope);
   if (target.mode === "new") {
     return stored
       ? {
-          draft: restoreDraft(stored),
+          draft: begun ?? restoreDraft(stored),
           proposalId: stored.proposalId,
-          restored: true,
+          // The characters are the ones they just saw on the request page: only the rest is news to them.
+          restored:
+            !begun ||
+            Boolean(
+              stored.alias ||
+              stored.name ||
+              stored.explanation ||
+              stored.guidance ||
+              stored.videos,
+            ),
           earlier: null,
         }
       : {
-          draft: emptyDraft(version),
+          draft: begun ?? emptyDraft(version),
           proposalId: newStrategyCommandId(),
           restored: false,
           earlier: null,
@@ -202,6 +216,7 @@ export function ContributionBuilder({
   account,
   target,
   initial,
+  start: begun,
   catalog,
   catalogFailed,
   retryCatalog,
@@ -219,6 +234,8 @@ export function ContributionBuilder({
   account: string;
   target: BuilderTarget;
   initial: BuilderSnapshot;
+  /** New only: the team the author already picked on the request page, on top of anything they had kept. */
+  start?: Draft;
   catalog: Catalog | undefined;
   catalogFailed: boolean;
   retryCatalog: () => void;
@@ -240,7 +257,7 @@ export function ContributionBuilder({
   readAt?: number;
 }) {
   const [start] = useState(() =>
-    initialState(account, target, initial.version),
+    initialState(account, target, initial.version, begun),
   );
   const [storageOk] = useState(() => storageWorks(draftStore()));
   const [earlier, setEarlier] = useState(start.earlier);
@@ -361,7 +378,7 @@ export function ContributionBuilder({
   const reviewRef = useRef<HTMLDivElement>(null);
   const earlierRef = useRef<HTMLDivElement>(null);
   const aliasRef = useRef<HTMLDivElement>(null);
-  const changed = useRef(start.restored);
+  const changed = useRef(start.restored || begun !== undefined);
   /** The operation this screen last sent, to tell an existing proposal from proof of this draft. */
   const attempted = useRef<{
     alias: string;

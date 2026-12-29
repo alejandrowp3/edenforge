@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -12,48 +11,43 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { motion, useReducedMotion } from "motion/react";
-import {
-  BookOpen,
-  Check,
-  CircleHelp,
-  Hourglass,
-  Lock,
-  Search,
-  X,
-} from "lucide-react";
+import { BookOpen, Hourglass, Lock } from "lucide-react";
 import { Symbol } from "../../components/brand/brand";
 import { PortraitArt } from "../../components/codex/portrait";
 import { Button, buttonClass } from "../../components/ui/button";
 import { InlineNotice } from "../../components/ui/feedback";
-import { SegmentedControl } from "../../components/ui/fields";
 import { SealedRegion, SharedViewSkeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/cn";
-import { t } from "../../lib/motion";
 import { AccountTrigger, useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import { PolicyFooter } from "../policy/report";
-import type { Catalog } from "../catalog/schema";
-import { charactersLine, CurrentTeam } from "./current-team";
+import type { Catalog, Form } from "../catalog/schema";
+import { positionNumerals } from "../team-builder/picks";
+import { CurrentTeam } from "./current-team";
 import { statusLine } from "./format";
-import { MosaicFace, mosaicGrid, MosaicKey } from "./mosaic";
-import type { RenderBuilder } from "./contribution-handoff";
-import { limits } from "./limits";
+import { MosaicKey } from "./mosaic";
 import {
-  buildCollectionTiles,
-  filterTiles,
-  searchFrom,
-  disclosureLegend,
-  tileStep,
-  type CollectionTile,
-} from "./public-collection";
+  affectedSelections,
+  draftReducer,
+  filledCount,
+  tap,
+  type DraftAction,
+} from "./builder/draft";
+import { formView, type FormView } from "./builder/present";
+import { indexSnapshot } from "./builder/snapshot-index";
+import type { RenderBuilder } from "./contribution-handoff";
+import { loadGuestCheck, useGuestTeam } from "./guest-team";
+import { limits } from "./limits";
+import { pickerTiles, type CollectionTile } from "./public-collection";
+import { CharacterPicker, TeamStrip } from "./quick-team";
+import { useRequestDraft } from "./request-draft";
+import { TeamPanel, type Way } from "./team-panel";
 import { readRequestToken } from "./api";
 import {
   InstallationUnavailable,
   RequestUnavailable,
   resolveRequest,
   TransportFailure,
-  type OpenRequest,
   type PublicView,
 } from "./public-request";
 import {
@@ -389,6 +383,7 @@ export function PublicRequestPage({
       catalog={catalog.data}
       catalogFailed={catalog.isError}
       retryCatalog={() => void catalog.refetch()}
+      reread={() => void share.refetch()}
       signInAvailable={signInAvailable}
       renderBuilder={renderBuilder}
     />
@@ -408,7 +403,8 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2
         id={id}
-        className="font-serif text-[22px] leading-tight [text-wrap:balance]"
+        tabIndex={-1}
+        className="scroll-mt-[calc(68px+var(--ef-safe-top))] font-serif text-[21px] font-semibold leading-tight [text-wrap:balance] focus:outline-none"
       >
         {title}
       </h2>
@@ -417,254 +413,81 @@ function Section({
   );
 }
 
-function Legend({ items }: { items: ReturnType<typeof disclosureLegend> }) {
-  return (
-    <ul
-      aria-label="What the requester chose to show"
-      className="flex flex-wrap gap-1.5 font-sans"
-    >
-      {items.map((item) => (
-        <li
-          key={item.key}
-          className={cn(
-            "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 font-sans text-[12.5px] font-medium",
-            item.shown
-              ? "border-transparent bg-success-tint text-success"
-              : "border-border text-text-2",
-          )}
-        >
-          {item.shown ? (
-            <Check size={13} strokeWidth={2.2} aria-hidden="true" />
-          ) : (
-            <CircleHelp size={13} strokeWidth={1.8} aria-hidden="true" />
-          )}
-          {item.label} {item.shown ? "shown" : "unknown"}
-        </li>
-      ))}
-    </ul>
-  );
+/** Moves to a part further down. Never an anchor: the address holds the link's capability. */
+function show(id: string) {
+  const heading = document.getElementById(id);
+  heading?.scrollIntoView();
+  heading?.focus({ preventScroll: true });
 }
+const jumpClass =
+  "h-11 px-0 font-sans text-[14px] font-medium tracking-normal underline underline-offset-[3px] hover:bg-transparent";
 
-function Tile({ tile }: { tile: CollectionTile }) {
-  return (
-    <li
-      aria-label={tile.label}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-2 [contain-intrinsic-size:auto_250px] [content-visibility:auto]"
-    >
-      <PortraitArt
-        name={tile.name}
-        element={tile.element}
-        src={tile.portrait}
-        initialSize={44}
-        glyphSize={18}
-      />
-      <div aria-hidden="true" className="flex min-w-0 flex-col gap-0.5 px-0.5">
-        <b className="font-serif text-[14px] font-semibold leading-tight [overflow-wrap:anywhere]">
-          {tile.name}
-        </b>
-        <span className="font-sans text-[12.5px] leading-tight text-text-3 [overflow-wrap:anywhere]">
-          {tile.detail}
-        </span>
-        <span className="font-sans text-[12.5px] text-text-2">
-          {tile.awakening}
-        </span>
-        <span className="font-sans text-[12.5px] text-text-2">
-          {tile.rarity} · {tile.points}
-        </span>
-      </div>
-    </li>
-  );
-}
-
-function MosaicTile({ tile }: { tile: CollectionTile }) {
-  return (
-    <li
-      aria-label={tile.label}
-      title={`${tile.name}, ${tile.detail}`}
-      className="flex min-w-0 overflow-hidden rounded-md border border-border bg-surface [contain-intrinsic-size:auto_124px] [content-visibility:auto]"
-    >
-      <MosaicFace
-        name={tile.name}
-        element={tile.element}
-        src={tile.portrait}
-        style={tile.style}
-        badges={tile.badges}
-      />
-    </li>
-  );
-}
-
-function Collection({
-  request,
-  catalog,
-  failed,
-  retry,
+/** What they need, in about three lines, so the characters are on the first screen. The rest is one press away. */
+function Challenge({
+  description,
+  constraints,
+  videos,
 }: {
-  request: OpenRequest;
-  catalog: Catalog | undefined;
-  failed: boolean;
-  retry: () => void;
+  description: string;
+  constraints: readonly string[];
+  videos: number;
 }) {
-  const headingId = useId();
-  const [view, setView] = useState<"mosaic" | "details">("mosaic");
-  const [shown, setShown] = useState<number>(tileStep.mosaic);
-  const [search, setSearch] = useState("");
-  const [element, setElement] = useState("");
-  const { characters } = request.snapshot;
-  const tiles = useMemo(
-    () => (catalog ? buildCollectionTiles(request.snapshot, catalog) : null),
-    [request.snapshot, catalog],
-  );
-  const count = request.snapshot.forms.length;
-  const visible = useMemo(
-    () => (tiles ? filterTiles(tiles, search, element) : null),
-    [tiles, search, element],
-  );
-  const elements = useMemo(
-    () =>
-      [...new Set(tiles?.flatMap((tile) => tile.element ?? []) ?? [])].sort(),
-    [tiles],
-  );
+  const [open, setOpen] = useState(false);
+  const long =
+    description.length > 150 ||
+    description.split("\n").length > 3 ||
+    constraints.length > 2;
   return (
-    <Section id={headingId} title={`Characters shared with you · ${count}`}>
-      {characters && count > 0 && (
-        <p className="font-sans text-[15px] font-semibold text-text">
-          {charactersLine[characters]}
-        </p>
-      )}
-      <Legend items={disclosureLegend(request.snapshot)} />
-      <p className="font-sans text-[13px] text-text-3">
-        Only forms the requester shared as owned are listed. Anything not marked
-        as shown is unknown, not “no”.
+    <div className="flex flex-col gap-1.5 font-sans">
+      <p
+        className={cn(
+          "max-w-[62ch] whitespace-pre-line text-[15px] leading-[1.45] text-text-2 [overflow-wrap:anywhere] md:text-[16px]",
+          !open && "line-clamp-3",
+        )}
+      >
+        {open ? description : description.replace(/\n\s*\n/g, "\n")}
       </p>
-      {count === 0 ? (
-        <InlineNotice tone="info" live={false}>
-          The requester hasn’t shared any characters.
-        </InlineNotice>
-      ) : failed ? (
-        <InlineNotice
-          tone="warning"
-          actions={<Button onClick={retry}>Try again</Button>}
+      {constraints.length > 0 && (
+        <ul
+          aria-label="Their rules"
+          className="m-0 max-w-[62ch] list-disc pl-5 text-[15px] leading-[1.45] text-text [overflow-wrap:anywhere]"
         >
-          The character catalog could not be loaded.
-        </InlineNotice>
-      ) : !tiles ? (
-        <SealedRegion message="Loading characters…" />
-      ) : (
-        <>
-          {count >= searchFrom && (
-            <div className="flex max-w-[560px] flex-wrap gap-2">
-              <label
-                data-target-ok
-                className="ef-field flex h-11 min-w-0 flex-[1_1_13rem] items-center gap-2 rounded-md border border-border-control bg-surface pl-3 pr-1 text-text-3 focus-within:border-focus"
-              >
-                <Search size={18} aria-hidden="true" className="shrink-0" />
-                <input
-                  type="search"
-                  aria-label="Search the shared characters"
-                  placeholder="Search by name, style or alias"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setShown(tileStep[view]);
-                  }}
-                  className="h-full min-w-0 flex-1 rounded-sm border-0 bg-transparent font-sans text-[15px] text-text placeholder:text-text-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    aria-label="Clear search"
-                    onClick={() => setSearch("")}
-                    className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </label>
-              {elements.length > 1 && (
-                <select
-                  aria-label="Filter by element"
-                  value={element}
-                  onChange={(event) => {
-                    setElement(event.target.value);
-                    setShown(tileStep[view]);
-                  }}
-                  className="h-11 min-w-0 flex-[1_1_8rem] rounded-md border border-border-control bg-surface px-3 font-sans text-[15px] text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
-                  <option value="">All elements</option>
-                  {elements.map((name) => (
-                    <option key={name} value={name}>
-                      {name.charAt(0).toUpperCase() + name.slice(1)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            {view === "mosaic" ? (
-              <MosaicKey disclosure={request.snapshot.disclosure} />
-            ) : (
-              <span />
-            )}
-            <SegmentedControl
-              label="How the characters are shown"
-              value={view}
-              height={44}
-              className="min-w-[15rem]"
-              onChange={(next) => {
-                setView(next);
-                setShown(tileStep[next]);
-              }}
-              options={[
-                { value: "mosaic", label: "Mosaic" },
-                { value: "details", label: "Details" },
-              ]}
-            />
-          </div>
-          {visible && (search.trim() || element) && (
-            <p role="status" className="font-sans text-[13px] text-text-3">
-              {visible.length} of {tiles.length} match
-            </p>
-          )}
-          {visible && visible.length === 0 && (
-            <p className="rounded-md border border-dashed border-border-control p-4 text-center font-sans text-[14px] text-text-2">
-              No shared character matches. A form that isn’t listed says nothing
-              about whether the requester owns it.
-            </p>
-          )}
-          <ul
-            aria-label="Shared characters"
-            className={
-              view === "mosaic"
-                ? mosaicGrid
-                : "grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-            }
-          >
-            {(visible ?? tiles)
-              .slice(0, shown)
-              .map((tile) =>
-                view === "mosaic" ? (
-                  <MosaicTile key={tile.formId} tile={tile} />
-                ) : (
-                  <Tile key={tile.formId} tile={tile} />
-                ),
-              )}
-          </ul>
-          {shown < (visible ?? tiles).length && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => setShown((n) => n + tileStep[view])}>
-                Show more characters
-              </Button>
-              <span role="status" className="font-sans text-[13px] text-text-3">
-                Showing {Math.min(shown, (visible ?? tiles).length)} of{" "}
-                {(visible ?? tiles).length}
-              </span>
-            </div>
-          )}
-        </>
+          {(open ? constraints : constraints.slice(0, 2)).map((rule, i) => (
+            <li key={i}>
+              {/* Clamped inside the item: a clamped item would lose its bullet. */}
+              <span className={open ? undefined : "line-clamp-2"}>{rule}</span>
+            </li>
+          ))}
+        </ul>
       )}
-    </Section>
+      {(long || videos > 0) && (
+        <div className="-my-1.5 flex flex-wrap gap-x-5">
+          {long && (
+            <Button
+              variant="tertiary"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className={jumpClass}
+            >
+              {open
+                ? "Show less"
+                : constraints.length > 2
+                  ? `Read more and all ${constraints.length} rules`
+                  : "Read more"}
+            </Button>
+          )}
+          {videos > 0 && (
+            <Button
+              variant="tertiary"
+              onClick={() => show("videos")}
+              className={jumpClass}
+            >
+              {videos === 1 ? "Their video" : `Their ${videos} videos`}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -674,6 +497,7 @@ function OpenView({
   catalog,
   catalogFailed,
   retryCatalog,
+  reread,
   signInAvailable,
   renderBuilder,
 }: {
@@ -682,14 +506,16 @@ function OpenView({
   catalog: Catalog | undefined;
   catalogFailed: boolean;
   retryCatalog: () => void;
+  /** Read the request again: what they share changed while this page was open. */
+  reread: () => void;
   signInAvailable: boolean;
   renderBuilder?: RenderBuilder;
 }) {
   const { request, constraints } = view;
-  const reduced = useReducedMotion() ?? false;
   const { session, openAccountFor } = useAccountSession();
   const heading = useHeadingFocus();
   const account = session.state === "signed-in" ? session.account.id : null;
+  const guest = account === null && session.state !== "loading";
   // What the visitor started belongs to one account and one request. It is retired, not hidden, the moment either
   // changes, the session ends or the view goes away (the view is keyed by the capability, so a different request is a
   // different instance): an earlier account or request can never regain it, and the builder is only ever shown again
@@ -706,7 +532,6 @@ function OpenView({
   )
     setStarted(null);
   if (notReady !== null && notReady !== account) setNotReady(null);
-  const contributing = started;
   // The way back from signing in, read once. The provider leaves a two-minute note; the page reads it here (a pure read)
   // and removes it in an effect, so it can say "welcome back" once and never again.
   const [welcome] = useState(
@@ -717,7 +542,7 @@ function OpenView({
   }, [welcome]);
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const [cannotRemember, setCannotRemember] = useState(false);
-  // Back from signing in. Nothing was sent, and nothing is sent until the visitor chooses to contribute.
+  // Back from signing in. Nothing was sent, and nothing is sent until the visitor chooses to.
   const returning = welcome && !welcomeDismissed && account !== null;
   // Players are removed whenever the document is hidden or restored from the back/forward cache, so a page that comes
   // back never shows a player that was playing and never resumes one: playing needs a new explicit Play.
@@ -734,19 +559,114 @@ function OpenView({
       window.removeEventListener("pageshow", show);
     };
   }, []);
-  const rise = {
-    initial: { opacity: 0, y: reduced ? 0 : 16 },
-    animate: { opacity: 1, y: 0 },
-    transition: t(reduced).dialogIn,
-  };
 
-  if (contributing && renderBuilder) {
+  const index = useMemo(
+    () => indexSnapshot(request.snapshot, request.snapshotVersion),
+    [request.snapshot, request.snapshotVersion],
+  );
+  const forms = useMemo(
+    () => new Map<string, Form>(catalog?.forms.map((f) => [f.id, f]) ?? []),
+    [catalog],
+  );
+  const tiles = useMemo(
+    () => (catalog ? pickerTiles(request.snapshot, catalog, index) : null),
+    [request.snapshot, catalog, index],
+  );
+  // The same rule the full builder follows: only their characters when they asked for that and shared some.
+  const only = index.characters === "owned" && index.ids.length > 0;
+
+  const picks = useRequestDraft(
+    request.id,
+    request.snapshotVersion,
+    session.state === "loading" ? undefined : account,
+  );
+  const { draft } = picks;
+  const sent = useGuestTeam({ request, token, active: guest });
+  /** The guest has picks of their own that they have not sent, even if a team of theirs is already with the requester. */
+  const [changing, setChanging] = useState(picks.resumed);
+  const settled = guest && sent.team !== null && !changing;
+  const slots = settled && sent.team ? sent.team.slots : draft.slots;
+  const filled = filledCount({ ...draft, slots });
+  const views = useMemo(() => {
+    const map = new Map<string, FormView>();
+    for (const formId of slots)
+      if (formId) map.set(formId, formView(formId, forms, catalog));
+    return map;
+  }, [slots, forms, catalog]);
+  const theirTeam = request.snapshot.team?.slots.flatMap(
+    ({ assignment }) => assignment?.formId ?? [],
+  );
+
+  // On a phone the characters and the team are two screens; on a computer they sit side by side and `step` is unused.
+  const [step, setStep] = useState<"pick" | "send">("pick");
+  const panel = useRef<HTMLHeadingElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const pick = useRef<HTMLHeadingElement>(null);
+  const scrolled = useRef(0);
+  function turn(to: "pick" | "send") {
+    if (to === step) return;
+    if (to === "send") scrolled.current = window.scrollY;
+    flushSync(() => {
+      setStep(to);
+      setSaid("");
+    });
+    window.scrollTo(0, to === "send" ? 0 : scrolled.current);
+    (to === "send" ? panel : next).current?.focus({ preventScroll: true });
+  }
+  const [said, setSaid] = useState("");
+  const status =
+    said ||
+    (sent.checking
+      ? "Looking for the team you sent…"
+      : filled === 0
+        ? "Nobody picked yet"
+        : `${filled} of 6 picked`);
+
+  function edit(action: DraftAction) {
+    setChanging(true);
+    return picks.edit(action);
+  }
+  /** Changing a team that was already sent starts from what they have, not from what was left on this device. */
+  function base() {
+    if (!settled || !sent.team) return draft;
+    return edit({
+      type: "replace",
+      draft: { ...draft, slots: sent.team.slots, explanation: sent.team.note },
+    });
+  }
+  function choose(formId: string) {
+    // What is on its way is what was on screen when they pressed Send.
+    if (sent.busy) return;
+    const from = base();
+    const { draft: after, result } = tap(from, formId, forms);
+    if (guest && request.acceptsGuests) void loadGuestCheck();
+    if (result.kind === "full") {
+      setSaid("The team is full. Tap someone in it to take them out.");
+      return;
+    }
+    edit({ type: "replace", draft: after });
+    const { name, detail } = formView(formId, forms, catalog);
+    setSaid(
+      result.kind === "removed"
+        ? `${name} is out of the team.`
+        : result.kind === "swapped"
+          ? `${name}: ${detail} takes the place of ${formView(result.previous, forms, catalog).detail}.`
+          : `${name} goes to position ${positionNumerals[result.position]}.`,
+    );
+  }
+
+  if (started && renderBuilder) {
     const builder = renderBuilder({
-      account: contributing.account,
+      account: started.account,
       token,
       request,
       constraints,
-      exit: () => setStarted(null),
+      draft,
+      exit: () => {
+        setStarted(null);
+        picks.reload();
+        setSaid("");
+      },
     });
     if (builder) return <>{builder}</>;
   }
@@ -762,153 +682,265 @@ function OpenView({
   function begin() {
     if (account === null) return;
     setWelcomeDismissed(true);
+    picks.spend();
     if (renderBuilder) setStarted({ account, request: request.id });
     else setNotReady(account);
   }
 
-  const name = session.state === "signed-in" ? session.account.name : "";
-  const message =
-    session.state === "loading"
-      ? "Checking your account…"
-      : account !== null
-        ? `${name ? `Signed in as ${name}. ` : ""}Your proposal is private to the requester.`
-        : !signInAvailable
-          ? "Sign-in isn’t available here, so proposals can’t be sent."
-          : session.state === "expired"
-            ? "Your session ended. Sign in again to propose a team."
-            : session.state === "offline" || session.state === "unavailable"
-              ? "We couldn’t check your account. You can still read this request."
-              : "Sign in to propose a team. It’s free.";
+  const way: Way =
+    account !== null
+      ? {
+          kind: "account",
+          name: session.state === "signed-in" ? session.account.name : "",
+        }
+      : request.acceptsGuests
+        ? { kind: "guest", ready: guest }
+        : { kind: "sign-in", ready: session.state !== "loading" };
+  const missing = only ? affectedSelections(draft, index) : [];
+  const faces = (theirTeam ?? []).map((formId) =>
+    formView(formId, forms, catalog),
+  );
 
   return (
     <Page state="open" action>
-      <div className="ef-band relative isolate overflow-hidden border-b border-border">
-        <motion.div
-          {...rise}
-          className="relative flex flex-col items-center gap-2.5 px-5 pb-8 pt-9 text-center md:pb-10 md:pt-12"
+      <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col px-3.5 pt-4 md:px-6 md:pt-6 lg:flex-row lg:items-start lg:gap-7 lg:pb-6">
+        <main
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-5 max-lg:pb-5 lg:gap-6",
+            (step === "send" || settled) && "max-lg:hidden",
+          )}
         >
-          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.2em] text-gold-ink">
-            A request for help
-          </p>
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="max-w-[22ch] font-serif text-[30px] leading-[1.12] [overflow-wrap:anywhere] [text-wrap:balance] focus:outline-none md:text-[44px]"
-          >
-            {request.title}
-          </h1>
-          <span
-            aria-hidden="true"
-            className="flex items-center gap-3 text-gold"
-          >
-            <span className="h-px w-14 bg-current md:w-[72px]" />
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2.5l2.1 7.4 7.4 2.1-7.4 2.1-2.1 7.4-2.1-7.4L2.5 12l7.4-2.1z" />
-            </svg>
-            <span className="h-px w-14 bg-current md:w-[72px]" />
-          </span>
-          <p className="font-sans text-[14px] text-text-2">
-            {statusLine("open", request.expiresAt)}
-          </p>
-          {account === null && signInAvailable && (
-            <p className="max-w-[46ch] font-sans text-[13.5px] text-text-3 [text-wrap:pretty]">
-              Browse their collection, then sign in to build and send a team.
-              Only the requester can read it, and you can edit or withdraw it
-              later.
-            </p>
+          {returning && (
+            <InlineNotice
+              tone="info"
+              title="Welcome back"
+              onDismiss={() => setWelcomeDismissed(true)}
+            >
+              You’re signed in and nothing has been sent.{" "}
+              {filled > 0
+                ? "Your team is still here: choose Next when it’s ready."
+                : "Pick their team, then choose Next."}
+            </InlineNotice>
           )}
-        </motion.div>
-      </div>
-      <main className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-8 px-3.5 pb-8 pt-6 md:px-6 md:pt-8">
-        {returning && (
-          <InlineNotice
-            tone="info"
-            title="Welcome back"
-            onDismiss={() => setWelcomeDismissed(true)}
-          >
-            You’re signed in. Nothing has been sent. Choose Start contributing
-            when you’re ready.
-          </InlineNotice>
-        )}
-        <Section id="challenge" title="The challenge">
-          <p className="max-w-[68ch] whitespace-pre-line font-sans text-[16px] leading-[1.6] text-text [overflow-wrap:anywhere]">
-            {request.description}
-          </p>
-          {constraints.length > 0 && (
-            <ul className="m-0 max-w-[68ch] list-disc pl-5 font-sans text-[15px] leading-[1.7] text-text-2 [overflow-wrap:anywhere]">
-              {constraints.map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
+          {account !== null && sent.used && (
+            <InlineNotice tone="info">
+              If you sent a team from this browser without an account, sign out
+              to change it or take it back.
+            </InlineNotice>
           )}
-        </Section>
-        {request.snapshot.team && (
-          <Section id="team" title="The team they use now">
-            {catalog || catalogFailed ? (
-              // After a failure the collection below explains it and offers the retry.
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:gap-8">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <p className="font-sans text-[14px] font-semibold text-gold-ink">
+                A player needs help with
+              </p>
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className="font-serif text-[29px] leading-[1.1] [overflow-wrap:anywhere] [text-wrap:balance] focus:outline-none md:text-[40px] md:leading-[1.08]"
+              >
+                {request.title}
+              </h1>
+              <Challenge
+                description={request.description}
+                constraints={constraints}
+                videos={request.videos.length}
+              />
+            </div>
+            {faces.length > 0 && request.snapshot.team && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:w-[340px] lg:shrink-0">
+                <div className="min-w-0 flex-[1_1_12rem]">
+                  <div className="flex items-center gap-3">
+                    <p className="font-sans text-[13px] text-text-3">
+                      Their team now
+                    </p>
+                    <Button
+                      variant="tertiary"
+                      onClick={() => show("team")}
+                      className={cn(jumpClass, "-my-2 text-[13px]")}
+                    >
+                      See their gear
+                    </Button>
+                  </div>
+                  <div aria-hidden="true" className="flex gap-1">
+                    {faces.map((face, i) => (
+                      <PortraitArt
+                        key={i}
+                        name={face.name}
+                        element={face.element}
+                        src={face.portrait}
+                        initialSize={14}
+                        glyphSize={0}
+                        frameOpacity={0}
+                        className="aspect-square w-[30px] rounded-sm"
+                      />
+                    ))}
+                  </div>
+                </div>
+                {/* Offered only while nobody is picked, as in the full builder: it would replace the team. It keeps its
+                    place, so the characters below stay under the finger. */}
+                <Button
+                  className={filled > 0 ? "invisible" : undefined}
+                  onClick={() => {
+                    edit({
+                      type: "replace",
+                      draft: draftReducer(draft, {
+                        type: "start",
+                        team: request.snapshot.team!,
+                      }),
+                    });
+                    setSaid("This is their team. Change whoever you like.");
+                    pick.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Start from it
+                </Button>
+              </div>
+            )}
+          </div>
+          <section
+            aria-labelledby="pick"
+            className="flex min-w-0 flex-col gap-2.5"
+          >
+            <div>
+              <h2
+                id="pick"
+                ref={pick}
+                tabIndex={-1}
+                className="font-serif text-[21px] font-semibold leading-[1.2] [text-wrap:balance] focus:outline-none md:text-[24px]"
+              >
+                Pick up to 6 to build them a team
+              </h2>
+              <p className="mt-0.5 font-sans text-[14px] text-text-2 md:text-[15px]">
+                {index.ids.length === 0
+                  ? "They haven’t shared any characters, so choose from the whole game."
+                  : only
+                    ? "These are the characters they own."
+                    : "These are the characters they shared. You can use others too."}
+                {way.kind === "guest" && " No account needed."}
+              </p>
+            </div>
+            {catalogFailed ? (
+              <InlineNotice
+                tone="warning"
+                actions={<Button onClick={retryCatalog}>Try again</Button>}
+              >
+                The characters couldn’t be loaded.
+              </InlineNotice>
+            ) : !tiles ? (
+              <SealedRegion message="Loading characters…" />
+            ) : (
+              <CharacterPicker
+                theirs={tiles.theirs}
+                others={only ? null : tiles.others}
+                slots={slots}
+                onPick={(tile: CollectionTile) => choose(tile.formId)}
+              />
+            )}
+            <MosaicKey disclosure={request.snapshot.disclosure} />
+          </section>
+          {request.snapshot.team && (catalog || catalogFailed) && (
+            <Section id="team" title="The team they use now">
               <CurrentTeam
                 team={request.snapshot.team}
                 catalog={catalog ?? null}
               />
-            ) : (
-              <SealedRegion message="Loading their team…" />
-            )}
-          </Section>
-        )}
-        <Collection
-          request={request}
-          catalog={catalog}
-          failed={catalogFailed}
-          retry={retryCatalog}
-        />
-        {request.videos.length > 0 && (
-          <Section
-            id="videos"
-            title={`Videos · ${Math.min(request.videos.length, limits.videos)}`}
-          >
-            <div className="flex max-w-[760px] flex-col gap-3">
-              {request.videos.slice(0, limits.videos).map((video, index) => (
-                // Positional keys are enough: the list is fixed for the life of this resolved request.
-                <VideoCard
-                  key={`${playerEpoch}-${index}`}
-                  video={video}
-                  label={`Video ${index + 1}`}
-                />
-              ))}
-            </div>
-          </Section>
-        )}
-        <PolicyFooter className="-mx-1.5" />
-      </main>
-      <div className="sticky bottom-0 z-[4] border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[960px] flex-wrap items-center gap-x-3 gap-y-2">
-          <p
-            role="status"
-            className="min-w-[min(100%,14rem)] flex-1 font-sans text-[13.5px] text-text-2 [text-wrap:pretty]"
-          >
-            {message}
-          </p>
-          {account !== null ? (
-            <Button
-              variant="primary"
-              onClick={begin}
-              className="h-12 shrink-0 px-5 text-[15.5px]"
-            >
-              Start contributing
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              onClick={signIn}
-              disabled={!signInAvailable || session.state === "loading"}
-              className="h-12 shrink-0 px-5 text-[15.5px]"
-            >
-              Sign in to contribute
-            </Button>
+            </Section>
           )}
-        </div>
-        {cannotRemember && account === null && (
-          <div className="mx-auto mt-2 max-w-[960px]">
+          {request.videos.length > 0 && (
+            <Section
+              id="videos"
+              title={`Videos · ${Math.min(request.videos.length, limits.videos)}`}
+            >
+              <div className="flex max-w-[760px] flex-col gap-3">
+                {request.videos.slice(0, limits.videos).map((video, index) => (
+                  // Positional keys are enough: the list is fixed for the life of this resolved request.
+                  <VideoCard
+                    key={`${playerEpoch}-${index}`}
+                    video={video}
+                    label={`Video ${index + 1}`}
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
+          <p className="font-sans text-[13px] text-text-3">
+            {statusLine("open", request.expiresAt)}
+          </p>
+          <PolicyFooter className="-mx-1.5" />
+        </main>
+        <TeamPanel
+          headingRef={panel}
+          hidden={step === "pick" && !settled}
+          way={way}
+          signInAvailable={signInAvailable}
+          sent={sent}
+          settled={settled}
+          slots={slots}
+          views={views}
+          status={status}
+          note={draft.explanation}
+          missing={missing.map(
+            ({ formId }) => formView(formId, forms, catalog).name,
+          )}
+          onNote={(value) => {
+            if (!sent.busy) edit({ type: "text", field: "explanation", value });
+          }}
+          onRemove={(position) => {
+            const formId = draft.slots[position];
+            if (formId) choose(formId);
+          }}
+          onBack={() => turn("pick")}
+          onSend={async () => {
+            const outcome = await sent.send(draft);
+            if (outcome?.ok) {
+              picks.spend();
+              setSaid("");
+              flushSync(() => {
+                setChanging(false);
+                setStep("pick");
+              });
+              if (step === "send") window.scrollTo(0, 0);
+              panel.current?.focus({ preventScroll: true });
+            } else if (outcome?.code === "snapshot-stale") reread();
+            // A team they had already sent turned up: these picks are now a change to it.
+            else if (outcome?.code === "already-sent") setChanging(true);
+            return outcome;
+          }}
+          onChange={() => {
+            base();
+            turn("send");
+          }}
+          onKeep={() => {
+            picks.spend();
+            setChanging(false);
+            setStep("pick");
+          }}
+          onTakeBack={async () => {
+            const team = sent.team;
+            const outcome = await sent.takeBack();
+            if (outcome?.ok && team) {
+              // The characters stay picked, so taking a team back by mistake costs one press.
+              picks.edit({
+                type: "replace",
+                draft: { ...draft, slots: team.slots, explanation: team.note },
+              });
+              setChanging(false);
+              setSaid("Your team was taken back.");
+            }
+            return outcome;
+          }}
+          onNext={begin}
+          onSignIn={signIn}
+        >
+          {sent.failed && (
+            <InlineNotice
+              tone="warning"
+              actions={<Button onClick={sent.retry}>Try again</Button>}
+            >
+              We couldn’t check the team you sent from here.
+            </InlineNotice>
+          )}
+          {cannotRemember && account === null && (
             <InlineNotice
               tone="info"
               onDismiss={() => setCannotRemember(false)}
@@ -916,10 +948,8 @@ function OpenView({
               This browser won’t let EdenForge remember this page while you sign
               in. After signing in, open the link again.
             </InlineNotice>
-          </div>
-        )}
-        {notReady !== null && notReady === account && (
-          <div className="mx-auto mt-2 max-w-[960px]">
+          )}
+          {notReady !== null && notReady === account && (
             <InlineNotice
               tone="info"
               title="Contributing isn’t available yet"
@@ -928,9 +958,41 @@ function OpenView({
               The team builder for proposals is coming soon. Nothing was sent
               and nothing from your collection has been shared.
             </InlineNotice>
-          </div>
-        )}
+          )}
+        </TeamPanel>
       </div>
+      {step === "pick" && !settled && (
+        <div className="sticky bottom-0 z-[4] flex flex-col gap-2 border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2 backdrop-blur-md lg:hidden">
+          <TeamStrip
+            slots={slots}
+            views={views}
+            onRemove={(position) => {
+              const formId = draft.slots[position];
+              if (formId) choose(formId);
+            }}
+          />
+          <div className="flex items-center gap-3">
+            <p
+              role="status"
+              className="min-w-0 flex-1 font-sans text-[14px] leading-[1.35] text-text-2 [overflow-wrap:anywhere]"
+            >
+              {status}
+            </p>
+            <Button
+              ref={next}
+              variant="primary"
+              disabled={
+                (filled === 0 && account === null && !sent.team) ||
+                sent.checking
+              }
+              onClick={() => (way.kind === "account" ? begin() : turn("send"))}
+              className="h-12 shrink-0"
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }

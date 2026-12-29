@@ -45,7 +45,7 @@ export async function strategyRequestProposals(
     await tx.execute(
       sql`select proposal_id, handle, alias, content, snapshot_version, revision, state,
         hidden, blocked, requester_seen_revision, requester_saved_revision,
-        requester_saved_at, created_at, updated_at
+        requester_saved_at, created_at, updated_at, guest
       from edenforge.strategy_request_proposals(${requestId}::uuid, ${filter},
         ${before ?? null}::uuid)`,
     )
@@ -73,6 +73,7 @@ export async function strategyRequestProposals(
         row.requester_saved_at === null ? null : isoOf(row.requester_saved_at),
       hidden: row.hidden === true,
       blocked: row.blocked === true,
+      guest: row.guest === true,
       createdAt: isoOf(row.created_at),
       updatedAt: isoOf(row.updated_at),
     };
@@ -103,8 +104,8 @@ export async function strategyRequestContributors(
   const request = await ownedRequestSummary(tx, account, requestId);
   const rows = (
     await tx.execute(
-      sql`select handle, alias, alias_history, blocked, blocked_at, proposals, first_seen_at
-        from edenforge.strategy_request_roster(${requestId}::uuid)`,
+      sql`select handle, alias, alias_history, blocked, blocked_at, proposals, first_seen_at,
+          guest from edenforge.strategy_request_roster(${requestId}::uuid)`,
     )
   ).rows;
   return {
@@ -122,6 +123,7 @@ export async function strategyRequestContributors(
       blockedAt: row.blocked_at === null ? null : isoOf(row.blocked_at),
       proposals: Number(row.proposals),
       firstSeenAt: isoOf(row.first_seen_at),
+      guest: row.guest === true,
     })),
   };
 }

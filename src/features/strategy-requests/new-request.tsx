@@ -20,6 +20,7 @@ import {
   Card,
   DisclosureSwitch,
   FieldLabel,
+  GuestsSwitch,
   HeldNotice,
   LinkField,
   SheetBody,
@@ -64,6 +65,7 @@ type KeptForm = {
   expiresInDays: Duration;
   team: TeamPick;
   characters: RequestedCharacters;
+  acceptGuests: boolean;
 };
 
 export function NewRequestDialog({
@@ -119,6 +121,9 @@ export function NewRequestDialog({
   const [characters, setCharacters] = useState<RequestedCharacters>(
     keptForm?.characters ?? "owned",
   );
+  const [acceptGuests, setAcceptGuests] = useState(
+    keptForm?.acceptGuests ?? true,
+  );
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -164,6 +169,7 @@ export function NewRequestDialog({
       expiresInDays,
       team: pick,
       characters,
+      acceptGuests,
     });
   }, [
     client,
@@ -177,6 +183,7 @@ export function NewRequestDialog({
     expiresInDays,
     pick,
     characters,
+    acceptGuests,
   ]);
 
   /** Any change to what the snapshot contains retires the reviewed copy. */
@@ -252,6 +259,7 @@ export function NewRequestDialog({
           description: description.trim(),
           ...(lines.length ? { constraints: lines } : {}),
           ...(videos.length ? { videos } : {}),
+          acceptGuests,
         },
         linkNamespace,
       }),
@@ -573,6 +581,11 @@ export function NewRequestDialog({
                 setExpiresInDays(next);
                 retireReview();
               }}
+            />
+            <GuestsSwitch
+              brief
+              checked={acceptGuests}
+              onChange={setAcceptGuests}
             />
             {quota && (
               <p className="font-sans text-[13px] text-text-2">{quota}</p>

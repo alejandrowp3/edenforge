@@ -20,12 +20,15 @@ export default function PrivacyPage() {
           <li>
             <strong>You do not need an account.</strong> The Collection, the
             Team Builder and collection snapshot links work fully as a guest.
-            Everything you enter stays in your browser, and EdenForge never
-            receives it.
+            Everything you enter there stays in your browser, and EdenForge
+            never receives it.
           </li>
           <li>
             An account is only for saving to the Cloud, publishing links you can
-            revoke, and Strategy Requests (asking for help or proposing a team).
+            revoke, and asking for help with a Strategy Request. You can send a
+            team to someone who asked{" "}
+            <a href="#guest-teams">without an account</a>, unless they turned
+            that off.
           </li>
           <li>
             <strong>There is no email field.</strong> You sign in with Google,
@@ -71,6 +74,51 @@ export default function PrivacyPage() {
           snapshot itself; EdenForge keeps no copy and{" "}
           <strong>cannot revoke it</strong>. Anyone who has the link can open
           it.
+        </p>
+      </PolicySection>
+
+      <PolicySection id="guest-teams" title="Sending a team without an account">
+        <p>
+          When you answer a Strategy Request without signing in, the team you
+          press <strong>Send</strong> on is stored in the EdenForge database.
+        </p>
+        <ul>
+          <li>
+            <strong>What is stored:</strong> the characters you picked, the
+            explanation if you wrote one, the dates, and a name EdenForge gives
+            you, such as &ldquo;Guest 4F2A&rdquo;. No name, email or IP address
+            is stored with it.
+          </li>
+          <li>
+            <strong>Who can read it:</strong> the person who asked, and you from
+            the same browser.
+          </li>
+          <li>
+            <strong>How the browser is recognised:</strong> it keeps a random
+            key for that one request in its local storage, sent only when you
+            open, send, change or take back your team there. EdenForge stores a
+            one-way fingerprint of it, not the key, and it is different for
+            every request.
+          </li>
+          <li>
+            <strong>Taking it back:</strong> use <strong>Take it back</strong>{" "}
+            on the same page while the request is open. It erases the characters
+            and the explanation from the database. If you clear this
+            site&rsquo;s data the key is gone and nobody can give you access
+            again; ask through <Link href="/contact">Contact</Link> to have the
+            team removed. It is also removed when the request is deleted.
+          </li>
+          <li>
+            <strong>Automated senders:</strong> to keep them out, Vercel, which
+            hosts the site, checks your browser when you send. This runs in the
+            background without a puzzle, and only on pages where a team can be
+            sent without an account.
+          </li>
+        </ul>
+        <p>
+          The characters you pick and the text you write before sending stay in
+          your browser. If you sign in on that page, they move to your
+          account&rsquo;s draft in the same browser.
         </p>
       </PolicySection>
 
@@ -125,8 +173,8 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Unfinished proposal drafts are kept in your browser and are removed
-          from it when you sign out.
+          Unfinished proposal drafts you make while signed in are kept in your
+          browser and are removed from it when you sign out.
         </p>
       </PolicySection>
 
@@ -160,7 +208,8 @@ export default function PrivacyPage() {
           <li>
             <strong>Proposals</strong> you send are shown to the person who made
             the request and to you. They carry the alias you chose and a
-            contributor label for that request.
+            contributor label for that request, or a guest name if you sent it
+            without an account.
           </li>
         </ul>
         <p>
@@ -226,7 +275,8 @@ export default function PrivacyPage() {
             <strong>Vercel</strong> hosts the site and the character artwork.
             Like any host it receives your IP address and request details, uses
             them to deliver pages and limit abuse, and keeps its own operational
-            logs.
+            logs. It also runs the{" "}
+            <a href="#guest-teams">check against automated senders</a>.
           </li>
           <li>
             <strong>Neon</strong> hosts the database and the sign-in service,
@@ -250,9 +300,10 @@ export default function PrivacyPage() {
           Each of them handles that information under its own policies and
           retention periods, which EdenForge does not control. EdenForge&rsquo;s
           own code uses your IP address only in memory, briefly, to limit how
-          fast shared links can be opened and visits are counted, and to pass a
-          visit on to PostHog; it does not write it to its database or to the
-          messages it logs. EdenForge has added no advertising tools.
+          fast shared links can be opened, teams sent without an account and
+          visits counted, and to pass a visit on to PostHog; it does not write
+          it to its database or to the messages it logs. EdenForge has added no
+          advertising tools.
         </p>
       </PolicySection>
 
@@ -289,7 +340,9 @@ export default function PrivacyPage() {
         <ul>
           <li>
             You can delete Cloud teams, revoke links, close or delete requests
-            and withdraw proposals yourself at any time.
+            and withdraw proposals yourself at any time. A team sent without an
+            account is taken back from the browser that sent it, as{" "}
+            <a href="#guest-teams">described above</a>.
           </li>
           <li>
             You can export your collection as a file, and back up teams saved in

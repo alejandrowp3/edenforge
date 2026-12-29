@@ -21,6 +21,7 @@ export function MosaicFace({
   src,
   style,
   badges,
+  place,
   dim = false,
   children,
 }: {
@@ -29,6 +30,8 @@ export function MosaicFace({
   src: string | null;
   style?: Form["style"];
   badges?: { awakened: boolean; rarity: number | null; points: number | null };
+  /** The numeral of the position the character holds in the team being built. */
+  place?: string;
   dim?: boolean;
   /** A last line, such as where the character is in the team. */
   children?: React.ReactNode;
@@ -53,7 +56,12 @@ export function MosaicFace({
             className="absolute left-1 top-1"
           />
         )}
-        {badges?.awakened && (
+        {place && (
+          <span className="absolute right-1 top-1 grid h-6 min-w-6 place-items-center rounded-sm bg-primary-bottom px-1 font-serif text-[14px] font-semibold leading-none text-on-primary">
+            {place}
+          </span>
+        )}
+        {badges?.awakened && !place && (
           <span className={cn(corner, "right-1 top-1 text-gold-ink")}>
             <StarGlyph size={12} filled />
           </span>

@@ -49,7 +49,7 @@ export async function resolveRequest(
       credentials: "omit",
       referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, guests: true }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
     });
   } catch {

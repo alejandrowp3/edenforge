@@ -53,11 +53,18 @@ import { choiceClass } from "../../components/ui/fields";
 
 type Api = ReturnType<typeof useStrategyRequests>;
 
-const contributor = (handle: number) => `Contributor ${handle}`;
+/** Whoever a moderation is about. A guest is known by the name EdenForge gave them; an account, by its number here. */
+type Sender = { handle: number; guest: boolean; alias: string };
+const contributor = ({ handle, guest, alias }: Sender) =>
+  guest ? alias : `Contributor ${handle}`;
+/** "by Lena · Contributor 2", or just "by Guest 4F2A": a guest has no second name to give. */
+const signature = (sender: Sender) =>
+  sender.guest ? "" : `${contributor(sender)} · `;
 
 /** What a row and the reader say about a proposal's reading and saving state. */
 function proposalChips(p: RequestProposal) {
   const chips: { label: string; tone?: "warning" }[] = [];
+  if (p.guest) chips.push({ label: "No account" });
   if (p.unread) chips.push({ label: p.seenRevision > 0 ? "Updated" : "New" });
   if (p.revision > 1) chips.push({ label: `Edited · rev ${p.revision}` });
   if (p.earlierSnapshot)
@@ -71,7 +78,11 @@ function proposalChips(p: RequestProposal) {
     if (p.revision > p.savedRevision)
       chips.push({ label: "Updated since saved", tone: "warning" });
   }
-  if (p.blocked) chips.push({ label: "Blocked contributor", tone: "warning" });
+  if (p.blocked)
+    chips.push({
+      label: p.guest ? "Blocked guest" : "Blocked contributor",
+      tone: "warning",
+    });
   if (p.hidden) chips.push({ label: "Hidden", tone: "warning" });
   return chips;
 }
@@ -114,6 +125,22 @@ export function ProposalList({
   const [filter, setFilter] = useState<ProposalFilter>("all");
   const list = useRequestProposals(account, requestId, filter);
   const { catalog, forms } = useForms();
+  // People who signed in come first: they can be answered, and their teams may carry a guide.
+  const members = list.proposals.filter((p) => !p.guest);
+  const guests = list.proposals.filter((p) => p.guest);
+  const rows = (proposals: readonly RequestProposal[]) => (
+    <ul className="flex flex-col gap-2">
+      {proposals.map((p) => (
+        <ProposalRow
+          key={p.proposalId}
+          proposal={p}
+          forms={forms}
+          catalog={catalog}
+          onOpen={() => onOpen(p.proposalId)}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <section
@@ -191,18 +218,14 @@ export function ProposalList({
           {emptyCopy[filter]}
         </p>
       )}
-      {list.proposals.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {list.proposals.map((p) => (
-            <ProposalRow
-              key={p.proposalId}
-              proposal={p}
-              forms={forms}
-              catalog={catalog}
-              onOpen={() => onOpen(p.proposalId)}
-            />
-          ))}
-        </ul>
+      {members.length > 0 && rows(members)}
+      {guests.length > 0 && (
+        <>
+          <h3 className="font-serif text-[17px] text-text">
+            Teams from guests{list.hasMore ? "" : ` · ${guests.length}`}
+          </h3>
+          {rows(guests)}
+        </>
       )}
       {list.hasMore && (
         <div>
@@ -279,8 +302,14 @@ function ProposalRow({
             {envelope?.team.name ?? "A proposal this version can’t display"}
           </span>
           <span className="font-sans text-[13px] text-text-2 [overflow-wrap:anywhere]">
-            by {p.alias} · {contributor(p.handle)} · {shortDate(p.updatedAt)}
+            by {p.alias} · {signature(p)}
+            {shortDate(p.updatedAt)}
           </span>
+          {p.guest && envelope?.team.strategyNotes && (
+            <span className="line-clamp-2 font-sans text-[14px] text-text [overflow-wrap:anywhere]">
+              {envelope.team.strategyNotes}
+            </span>
+          )}
           <span className="flex flex-wrap gap-1.5">
             {guidance > 0 && <Chip>Combat guidance</Chip>}
             {videos > 0 && (
@@ -551,28 +580,40 @@ const moderation = {
       body: "It returns to All. If its contributor is blocked, it stays in Hidden until you unblock them.",
       done: "Proposal restored.",
     }),
-  block: (requestId: string, handle: number) => (expectedRevision: number) => ({
-    operation: { kind: "block" as const, requestId, handle, expectedRevision },
-    title: `Block ${contributor(handle)}?`,
-    label: "Block contributor",
+  block: (requestId: string, who: Sender) => (expectedRevision: number) => ({
+    operation: {
+      kind: "block" as const,
+      requestId,
+      handle: who.handle,
+      expectedRevision,
+    },
+    title: `Block ${contributor(who)}?`,
+    label: who.guest ? "Block guest" : "Block contributor",
     destructive: true,
-    body: `Every proposal from ${contributor(handle)} — under any alias, now or later — leaves All and New and moves to Hidden, and they can’t send more to this request. The block follows the contributor, not the alias, so changing alias doesn’t lift it. They aren’t told.`,
-    done: `${contributor(handle)} blocked.`,
+    body: who.guest
+      ? `Every team from ${contributor(who)} leaves All and New and moves to Hidden, and they can’t send more from the browser they used. They aren’t told. To stop all teams from guests, turn off “Accept teams without an account”.`
+      : `Every proposal from ${contributor(who)} — under any alias, now or later — leaves All and New and moves to Hidden, and they can’t send more to this request. The block follows the contributor, not the alias, so changing alias doesn’t lift it. They aren’t told.`,
+    done: `${contributor(who)} blocked.`,
   }),
-  unblock:
-    (requestId: string, handle: number) => (expectedRevision: number) => ({
-      operation: {
-        kind: "unblock" as const,
-        requestId,
-        handle,
-        expectedRevision,
-      },
-      title: `Unblock ${contributor(handle)}?`,
-      label: "Unblock contributor",
-      body: `Their proposals return to All. A proposal you hid on its own stays hidden.`,
-      done: `${contributor(handle)} unblocked.`,
-    }),
+  unblock: (requestId: string, who: Sender) => (expectedRevision: number) => ({
+    operation: {
+      kind: "unblock" as const,
+      requestId,
+      handle: who.handle,
+      expectedRevision,
+    },
+    title: `Unblock ${contributor(who)}?`,
+    label: who.guest ? "Unblock guest" : "Unblock contributor",
+    body: `Their proposals return to All. A proposal you hid on its own stays hidden.`,
+    done: `${contributor(who)} unblocked.`,
+  }),
 };
+
+const rosterSender = (c: {
+  handle: number;
+  guest: boolean;
+  alias: string | null;
+}): Sender => ({ ...c, alias: c.alias ?? `Guest ${c.handle}` });
 
 /** The aside card listing blocked contributors, with Unblock. */
 export function BlockedContributors({
@@ -629,12 +670,14 @@ export function BlockedContributors({
             >
               <span className="min-w-0 flex-1 font-sans text-[13.5px] [overflow-wrap:anywhere]">
                 <span className="font-semibold text-text">
-                  {contributor(c.handle)}
+                  {contributor(rosterSender(c))}
                 </span>
-                {c.aliasHistory.length > 0 && (
+                {!c.guest && c.alias && (
                   <span className="block text-text-3">
                     Seen as{" "}
-                    {c.aliasHistory.map((alias) => `“${alias}”`).join(", ")}
+                    {[c.alias, ...c.aliasHistory]
+                      .map((alias) => `“${alias}”`)
+                      .join(", ")}
                   </span>
                 )}
               </span>
@@ -643,7 +686,10 @@ export function BlockedContributors({
                 disabled={!authority.ready || !mod.idle}
                 data-unblock={c.handle}
                 onClick={() =>
-                  mod.open(moderation.unblock(requestId, c.handle), authority)
+                  mod.open(
+                    moderation.unblock(requestId, rosterSender(c)),
+                    authority,
+                  )
                 }
               >
                 Unblock
@@ -857,7 +903,8 @@ export function ProposalReview({
         </h1>
         <p className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
           by <span className="font-semibold text-text">{proposal.alias}</span> ·{" "}
-          {contributor(proposal.handle)} · {shortDate(proposal.updatedAt)}
+          {signature(proposal)}
+          {shortDate(proposal.updatedAt)}
           {earlierAliases.length > 0 &&
             ` · previously ${earlierAliases.map((a) => `“${a}”`).join(", ")}`}
         </p>
@@ -879,9 +926,17 @@ export function ProposalReview({
         <AuthorityNotice authority={authority} onRefresh={mod.refresh} />
       )}
       {proposal.blocked && (
-        <InlineNotice tone="warning" title="You blocked this contributor">
-          Their proposals stay in Hidden. The block follows their identity on
-          this request, so changing alias doesn’t lift it.
+        <InlineNotice
+          tone="warning"
+          title={
+            proposal.guest
+              ? "You blocked this guest"
+              : "You blocked this contributor"
+          }
+        >
+          {proposal.guest
+            ? "Their team stays in Hidden, and they can’t send another from the same browser."
+            : "Their proposals stay in Hidden. The block follows their identity on this request, so changing alias doesn’t lift it."}
         </InlineNotice>
       )}
       {proposal.hidden && (
@@ -916,7 +971,7 @@ export function ProposalReview({
           <p className="min-w-[min(100%,12rem)] flex-1 font-sans text-[13.5px] text-text-2 [overflow-wrap:anywhere]">
             From{" "}
             <span className="font-semibold text-text">{proposal.alias}</span> ·{" "}
-            {contributor(proposal.handle)} · private to you and them
+            {signature(proposal)}private to you and them
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -950,9 +1005,7 @@ export function ProposalReview({
               variant="secondary"
               disabled={!canModerate}
               data-moderate={proposal.blocked ? "unblock" : "block"}
-              aria-label={
-                proposal.blocked ? "Unblock contributor" : "Block contributor"
-              }
+              aria-label={`${proposal.blocked ? "Unblock" : "Block"} ${proposal.guest ? "guest" : "contributor"}`}
               icon={
                 proposal.blocked ? (
                   <Undo2 size={16} strokeWidth={1.9} aria-hidden="true" />
@@ -964,7 +1017,7 @@ export function ProposalReview({
                 mod.open(
                   (proposal.blocked ? moderation.unblock : moderation.block)(
                     requestId,
-                    proposal.handle,
+                    proposal,
                   ),
                   authority,
                 )

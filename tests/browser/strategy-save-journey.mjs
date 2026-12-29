@@ -47,6 +47,7 @@ function service(owner) {
     title: "Beat the Corrupted Guardian without healing",
     description: base.description,
     constraints: base.constraints,
+    acceptGuests: true,
     status: "open",
     createdAt: now(),
     updatedAt: now(),
@@ -94,6 +95,7 @@ function service(owner) {
     ...summary(),
     description: request.description,
     constraints: request.constraints,
+    acceptGuests: request.acceptGuests,
     videos: [],
     snapshot: request.snapshot,
     snapshotRefreshedAt: request.snapshotRefreshedAt,
@@ -104,6 +106,7 @@ function service(owner) {
     proposalId: p.proposalId,
     handle: p.handle,
     alias: p.alias,
+    guest: p.guest ?? false,
     content: p.state === "withdrawn" ? { version: 1, withdrawn: true } : p.content,
     snapshotVersion: p.snapshotVersion,
     revision: p.revision,
@@ -244,7 +247,7 @@ function service(owner) {
       log.reads.push({ filter: "contributors", generation });
       const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
         const mine = [...proposals.values()].filter((x) => x.handle === handle);
-        return { handle, alias: mine.at(-1).alias, aliasHistory: [mine.at(-1).alias], blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
+        return { handle, guest: mine[0].guest ?? false, alias: mine.at(-1).alias, aliasHistory: [mine.at(-1).alias], blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
       });
       return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, contributors } });
     }

@@ -28,6 +28,8 @@ export type ProposalFilter = (typeof proposalFilters)[number];
 export const requestProposalSchema = z.strictObject({
   proposalId: z.uuid(),
   handle,
+  /** Sent without an account: the alias is one EdenForge gave them. */
+  guest: z.boolean(),
   alias: z.string(),
   content: z.unknown(),
   snapshotVersion,
@@ -67,6 +69,7 @@ export type RequestProposals = z.infer<typeof requestProposalsSchema>;
 /** The moderation roster: handles, the aliases they have used, and blocks. */
 export const requestContributorSchema = z.strictObject({
   handle,
+  guest: z.boolean(),
   alias: z.string().nullable(),
   aliasHistory: z.array(z.string().max(limits.alias)).max(3),
   blocked: z.boolean(),

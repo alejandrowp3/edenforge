@@ -129,6 +129,14 @@ export type PickResult =
   /** Another style of an ordinary identity elsewhere: refused, nothing changed. */
   | { kind: "conflict"; other: Position };
 
+/** What tapping a character on the request page does. */
+export type TapResult =
+  | { kind: "placed" | "removed"; position: Position }
+  /** Another style of the same character was in the team: this one takes its place. */
+  | { kind: "swapped"; position: Position; previous: string }
+  /** Nothing changed: all six positions are taken. */
+  | { kind: "full" };
+
 export type DraftAction =
   | { type: "select"; position: Position }
   | { type: "pick"; formId: string; catalog: ReadonlyMap<string, Form> }
@@ -194,6 +202,58 @@ export function pick(
     result: previous
       ? { kind: "replaced", position: target, previous }
       : { kind: "placed", position: target },
+  };
+}
+
+/**
+ * One tap puts a character in the first free position, takes them out again, or trades one style of a character for
+ * another. Nothing has to be selected first, and nobody is pushed out of a full team.
+ */
+export function tap(
+  draft: Draft,
+  formId: string,
+  catalog: ReadonlyMap<string, Form>,
+): { draft: Draft; result: TapResult } {
+  const inTeam = draft.slots.indexOf(formId);
+  if (inTeam >= 0) {
+    const position = inTeam as Position;
+    return {
+      draft: {
+        ...draft,
+        slots: withSlot(draft, position, null),
+        selected: position,
+      },
+      result: { kind: "removed", position },
+    };
+  }
+  const free = draft.slots.indexOf(null);
+  const target = (free < 0 ? 0 : free) as Position;
+  const outcome = classifyPick(teamOf(draft), target, formId, catalog);
+  const twin =
+    outcome.kind === "identity-conflict"
+      ? outcome.at
+      : outcome.kind === "style-replace"
+        ? target
+        : null;
+  if (twin !== null)
+    return {
+      draft: { ...draft, slots: withSlot(draft, twin, formId) },
+      result: {
+        kind: "swapped",
+        position: twin,
+        previous: draft.slots[twin]!,
+      },
+    };
+  if (free < 0) return { draft, result: { kind: "full" } };
+  const slots = withSlot(draft, target, formId);
+  const next = slots.indexOf(null);
+  return {
+    draft: {
+      ...draft,
+      slots,
+      selected: next < 0 ? target : (next as Position),
+    },
+    result: { kind: "placed", position: target },
   };
 }
 

@@ -1,6 +1,6 @@
 # Strategy Requests: start a proposal before signing in
 
-Status: design only, nothing built. Raised by the Impeccable critique of Requests (F9, 2026-12-17) and approved by the founder as a design to write first.
+Status: superseded on 2026-12-28 by sending without an account (`strategy-requests-anonymous-ideas.md`). Characters picked before signing in are kept in the browser and follow the visitor into the account they sign in with. The rest of this design was not built. Raised by the Impeccable critique of Requests (F9, 2026-12-17) and approved by the founder as a design to write first.
 
 ## Problem
 

@@ -45,6 +45,14 @@ function snapshotOf(ids, disclosure, extraUnknown = 0) {
   return { version: 1, disclosure, forms };
 }
 
+/** A shared team of up to six forms, in formation order. */
+const teamOf = (ids) => ({
+  version: 1,
+  name: "The team I use",
+  slots: Array.from({ length: 6 }, (_, i) => ({ assignment: ids[i] ? { formId: ids[i] } : null })),
+  sidekicks: { main: null, sub: null },
+});
+
 const videoA = { id: "dQw4w9WgXcQ", start: 75, note: "How the first phase should look" };
 const videoB = { id: "9bZkp7q19f0", note: "Second phase, no timestamp" };
 const videoC = { id: "M7lc1UVf-VE", start: 3725 };
@@ -64,13 +72,18 @@ export function openRequest(name, over = {}) {
       "Must clear under 25 turns",
     ],
     videos: over.videos ?? [videoA, videoB],
-    snapshot: snapshotOf(
-      ids,
-      over.disclosure ?? { stellar: true, rarity: true, points: false },
-      over.unknown ?? 0,
-    ),
+    snapshot: {
+      ...snapshotOf(
+        ids,
+        over.disclosure ?? { stellar: true, rarity: true, points: false },
+        over.unknown ?? 0,
+      ),
+      ...(over.characters ? { characters: over.characters } : {}),
+      ...(over.team ? { team: teamOf(over.team) } : {}),
+    },
     snapshotVersion: 3,
     expiresAt: future(20),
+    acceptsGuests: over.acceptsGuests ?? true,
   };
 }
 
@@ -109,6 +122,8 @@ export async function install(context, origin, options = {}) {
     youtube: [],
     resolves: [],
     apiWrites: [],
+    /** Every call a guest makes: { path, body }. */
+    guest: [],
     requests: [],
     sameOriginFailures: [],
   };
@@ -118,6 +133,10 @@ export async function install(context, origin, options = {}) {
     session: options.session ?? { account: null, cloud: false },
     resolveDelay: 0,
     signInReturnsTo: null,
+    /** secret -> the one team that guest has on the request, kept across contexts through options.guestTeams. */
+    guestTeams: options.guestTeams ?? new Map(),
+    /** What the next guest command answers instead of running: { status, body } or "abort"; "lost" runs it first. */
+    guestRefusal: null,
   };
   await context.route("**/*", async (route) => {
     const request = route.request();
@@ -149,6 +168,11 @@ export async function install(context, origin, options = {}) {
           json: e.body,
         });
       }
+      if (url.pathname.startsWith("/api/strategy-requests/guest") && !options.real) {
+        const body = JSON.parse(request.postData() ?? "{}");
+        log.guest.push({ path: url.pathname, body, referer: request.headers().referer ?? null });
+        return guestReply(route, state, url.pathname, body);
+      }
       if (url.pathname === "/api/auth/session")
         return route.fulfill({ status: 200, json: state.session, headers: { "cache-control": "no-store" } });
       if (url.pathname === "/api/auth/sign-in/social") {
@@ -177,6 +201,64 @@ export async function install(context, origin, options = {}) {
       log.sameOriginFailures.push(`${request.method()} ${url.pathname} ${request.failure()?.errorText}`);
   });
   return { log, state };
+}
+
+const generation = "01990000-0000-4000-8000-0000000000aa";
+/** The guest routes as the real ones answer, over one team per secret. */
+function guestReply(route, state, path, body) {
+  const json = (status, value) => route.fulfill({ status, json: value, headers: { "cache-control": "no-store" } });
+  const mine = state.guestTeams.get(body.secret);
+  if (path.endsWith("/teams"))
+    return json(200, {
+      generation,
+      contributions: mine ? [mine] : [],
+      nextBefore: null,
+      perRequestLimit: 3,
+    });
+  const refusal = state.guestRefusal;
+  state.guestRefusal = null;
+  if (refusal === "abort") return route.abort("failed");
+  if (refusal && refusal !== "lost") return json(refusal.status, refusal.body);
+  const { commandId, operation } = body.command;
+  const now = new Date().toISOString();
+  const active = mine?.state === "active";
+  if (operation.kind === "submit" && active) return json(409, { error: "limit-reached" });
+  if (operation.kind !== "submit" && (!active || mine.revision !== operation.expectedRevision))
+    return json(409, { error: "proposal-conflict" });
+  const revision = operation.kind === "submit" ? 1 : mine.revision + 1;
+  const left = operation.kind === "withdraw";
+  const alias = `Guest ${createHash("sha256").update(body.secret).digest("hex").slice(0, 4).toUpperCase()}`;
+  const team = {
+    ...(mine ?? { handle: 1, createdAt: now }),
+    proposalId: operation.proposalId,
+    requestId: operation.requestId,
+    requestTitle: "",
+    requestStatus: "open",
+    requestSnapshotVersion: operation.expectedSnapshotVersion ?? mine?.requestSnapshotVersion ?? 1,
+    requestExpiresAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    alias,
+    content: left ? mine.content : operation.content,
+    snapshotVersion: operation.expectedSnapshotVersion ?? mine?.snapshotVersion ?? 1,
+    revision,
+    state: left ? "withdrawn" : "active",
+    status: left ? "withdrawn" : "active",
+    earlierSnapshot: false,
+    editable: !left,
+    updatedAt: now,
+  };
+  state.guestTeams.set(body.secret, team);
+  if (refusal === "lost") return route.abort("failed");
+  return json(200, {
+    generation,
+    commandId,
+    requestId: team.requestId,
+    proposalId: team.proposalId,
+    handle: team.handle,
+    revision,
+    snapshotVersion: team.snapshotVersion,
+    state: team.state,
+    changed: true,
+  });
 }
 
 /** Collects CSP violations and console problems inside the page. */
@@ -219,7 +301,7 @@ export const audit = (width) => {
         .map((i) => document.getElementById(i)?.textContent ?? "")
         .join(" ")
         .trim();
-    return (el.getAttribute("aria-label") || el.textContent?.trim() || el.getAttribute("title") || "").replace(/\s+/g, " ");
+    return (el.getAttribute("aria-label") || el.labels?.[0]?.textContent?.trim() || el.textContent?.trim() || el.getAttribute("title") || "").replace(/\s+/g, " ");
   };
   const problems = [];
   const root = document.documentElement;

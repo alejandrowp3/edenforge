@@ -288,7 +288,7 @@ const slot = (page, i) => page.locator(`[data-slot="${i}"]`);
 const startBuilder = async (ctx) => {
   await ctx.page.goto(`${origin}/r#r=${ctx.request.token}`);
   await ctx.page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
-  await ctx.page.getByRole("button", { name: "Start contributing" }).click();
+  await ctx.page.getByRole("button", { name: "Next", exact: true }).click();
   await ctx.page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
   await tile(ctx.page, f1).waitFor({ timeout: 20000 });
 };
@@ -317,7 +317,7 @@ if (p7) {
   await page.goto(`${origin}/r#r=${ctx.request.token}`);
   await page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
   check((await page.locator("[aria-label='Formation']").count()) === 0, "entry: no builder before an explicit action");
-  await page.getByRole("button", { name: "Start contributing" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.locator("[aria-label='Formation']").waitFor({ timeout: 20000 });
   await tile(page, f1).waitFor({ timeout: 20000 });
   check((await page.locator("[data-slot]").count()) === 6, "builder: six formation slots");
@@ -384,7 +384,7 @@ if (p7) {
   await page.reload();
   await page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
   check((await page.locator("[aria-label='Formation']").count()) === 0, "reload: the builder needs a new explicit start");
-  await page.getByRole("button", { name: "Start contributing" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByText("Your draft for this request was restored").waitFor({ timeout: 15000 });
   check((await page.getByLabel("Display name").inputValue()) === "Synthetic Strategist", "reload: the draft is restored");
   // send, and lose the answer after the server committed
@@ -514,7 +514,7 @@ if (p7) {
   check((await page.locator("[aria-label='Formation']").count()) === 0, "A→B: the builder is retired for another account");
   await refresh(person("acct-a"), "Signed in as Traveller acct-a");
   check((await page.locator("[aria-label='Formation']").count()) === 0, "A→B→A: the first account does not regain its active builder");
-  check(await page.getByRole("button", { name: "Start contributing" }).isVisible(), "A→B→A: contributing needs a new explicit start");
+  check(await page.getByRole("button", { name: "Next", exact: true }).isVisible(), "A→B→A: contributing needs a new explicit start");
   await finish(ctx, "account change");
 }
 
@@ -594,7 +594,7 @@ if (p7) {
   // Reload loses the held command but not the identity; later changes are not claimed as saved.
   await page.reload();
   await page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
-  await page.getByRole("button", { name: "Start contributing" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByText("Your draft for this request was restored").waitFor({ timeout: 15000 });
   await page.getByLabel("Why this team?").fill("A later change");
   await page.getByRole("button", { name: "Send proposal" }).click();
@@ -675,7 +675,7 @@ if (p7) {
   check((await formation(page).count()) === 0, "F38-3: A does not regain its active builder");
   // Leaving the builder while the read is still out.
   api.control.listDelay = 2500;
-  await page.getByRole("button", { name: "Start contributing" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await formation(page).waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Send proposal" }).click();
   await page.waitForTimeout(300);
@@ -1246,7 +1246,7 @@ const seededGuidance = {
 const seededVideos = [{ id: "dQw4w9WgXcQ", note: "Watch the break", start: 30 }];
 const reopenBuilder = async (page) => {
   await page.reload();
-  await page.getByRole("button", { name: "Start contributing" }).click({ timeout: 15000 }).catch(() => undefined);
+  await page.getByRole("button", { name: "Next", exact: true }).click({ timeout: 15000 }).catch(() => undefined);
   await formation(page).waitFor({ timeout: 20000 });
   await page.getByLabel("Display name").waitFor({ timeout: 10000 });
   await page.waitForTimeout(300);

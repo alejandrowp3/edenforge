@@ -27,6 +27,24 @@ During the public beta the only public contact channel is a Reddit message to th
 2. After deployment, open `/contact` and confirm that the profile link opens the owner's profile and the message link addresses that account.
 3. Set `/privacy` as the privacy policy link on the Google OAuth consent screen, if it is not set already.
 
+### Taking back a team that was sent without an account
+
+A guest changes or takes back their team from the browser they used. Someone who cleared it has only this channel, and only the owner can act for them. Ask what the team says, and change nothing unless exactly one team matches: a guest name (`Guest 4F2A`) is not proof, because the requester sees it too. The message and the team stay out of the operations record.
+
+1. Ask them to open **Report or contact** at the bottom of the request's page and send the reference it shows. `db:find-request` turns it into the request id; find the team in `edenforge.strategy_proposals` by `request_id`, `alias` and `state='active'`.
+2. Connected as the database owner, in one transaction, check that the update reports one row before committing:
+
+```sql
+begin;
+set local edenforge.maintenance_capability = 'strategy-requests-v4';
+update edenforge.strategy_proposals
+  set state='withdrawn', content='{"version":1,"withdrawn":true}'::jsonb, revision=revision+1, updated_at=now()
+  where id='<proposal id>' and request_id='<request id>' and state='active';
+commit;
+```
+
+`pnpm test:strategy-p4` runs the same statement. Copies that the requester saved stay theirs.
+
 ## Development regressions
 
 Requires `.env.auth-development.local` and `.env.neon-development.local` (development Auth and the `edenforge_test` database; both git-ignored). From the repository root:

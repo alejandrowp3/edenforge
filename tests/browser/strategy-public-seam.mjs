@@ -34,7 +34,7 @@ const refresh = async (ctx, session, waitFor) => {
   await ctx.page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await ctx.page.waitForFunction((text) => document.body.innerText.includes(text), waitFor, { timeout: 15000 });
 };
-const startBtn = (page) => page.getByRole("button", { name: "Start contributing" });
+const startBtn = (page) => page.getByRole("button", { name: "Next", exact: true });
 const goto = async (ctx, request) => {
   await ctx.page.goto(`${route}#r=${request.token}`);
   await ctx.page.waitForSelector("[data-public-state=open]", { timeout: 30000 });
@@ -79,7 +79,7 @@ const finish = async (ctx, label) => {
   check(await hasBuilder(ctx.page), "A→B→A: the same account's refresh keeps its builder");
   await refresh(ctx, person("acct-b"), "Signed in as Traveller acct-b");
   check(!(await hasBuilder(ctx.page)), "A→B→A: another account does not see it");
-  check((await startBtn(ctx.page).count()) === 1, "A→B→A: B must press Start contributing itself");
+  check((await startBtn(ctx.page).count()) === 1, "A→B→A: B must press Next itself");
   await refresh(ctx, person("acct-a"), "Signed in as Traveller acct-a");
   check(!(await hasBuilder(ctx.page)), "A→B→A: A does not get it back");
   check((await startBtn(ctx.page).count()) === 1, "A→B→A: A is asked again");
@@ -96,7 +96,7 @@ const finish = async (ctx, label) => {
   await goto(ctx, A);
   await startBtn(ctx.page).click();
   await ctx.page.locator("[data-test-builder]").waitFor();
-  await refresh(ctx, { account: null, cloud: false }, "Sign in");
+  await refresh(ctx, { account: null, cloud: false }, "Send team");
   check(!(await hasBuilder(ctx.page)), "A→out→A: sign-out removes the builder");
   check((await startBtn(ctx.page).count()) === 0, "A→out→A: a signed-out visitor cannot start");
   await refresh(ctx, person("acct-a"), "Signed in as Traveller acct-a");

@@ -247,6 +247,15 @@ test(
       });
     await apply(before);
     const runtimeBefore = await rows(owner, runtimePrivileges);
+    // Only 0016 itself: the migrations after it do grant the player runtime what they add.
+    const through = join(temporary, "drizzle-0016");
+    cpSync("drizzle", through, { recursive: true });
+    writeFileSync(
+      join(through, "meta", "_journal.json"),
+      JSON.stringify({ ...journal, entries: journal.entries.slice(0, at + 1) }),
+    );
+    await apply(through);
+    const runtimeAfter = await rows(owner, runtimePrivileges);
     await apply("drizzle");
     await seedCatalog(owner);
 
@@ -254,7 +263,7 @@ test(
       "the migration changes nothing the player runtime may do",
       async () => {
         assert.ok(runtimeBefore.length > 50);
-        assert.deepEqual(await rows(owner, runtimePrivileges), runtimeBefore);
+        assert.deepEqual(runtimeAfter, runtimeBefore);
       },
     );
 

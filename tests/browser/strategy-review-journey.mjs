@@ -45,6 +45,7 @@ function service(owner) {
     title: "Beat the Corrupted Guardian without healing",
     description: base.description,
     constraints: base.constraints,
+    acceptGuests: true,
     status: "open",
     createdAt: now(),
     updatedAt: now(),
@@ -99,6 +100,7 @@ function service(owner) {
     ...summary(),
     description: request.description,
     constraints: request.constraints,
+    acceptGuests: request.acceptGuests,
     videos: [],
     snapshot: request.snapshot,
     snapshotRefreshedAt: request.snapshotRefreshedAt,
@@ -109,6 +111,7 @@ function service(owner) {
     proposalId: p.proposalId,
     handle: p.handle,
     alias: p.alias,
+    guest: p.guest ?? false,
     content: p.state === "withdrawn" ? { version: 1, withdrawn: true } : p.content,
     snapshotVersion: p.snapshotVersion,
     revision: p.revision,
@@ -176,7 +179,8 @@ function service(owner) {
     } else if (op.kind === "edit") {
       request.title = op.metadata.title;
       request.description = op.metadata.description;
-      request.constraints = op.metadata.constraints;
+      request.constraints = op.metadata.constraints ?? [];
+      request.acceptGuests = op.metadata.acceptGuests ?? request.acceptGuests;
     } else if (op.kind === "close") {
       changed = request.status === "open";
       request.status = "closed";
@@ -258,7 +262,7 @@ function service(owner) {
     if (m[2] === "/contributors" && method === "GET") {
       const contributors = [...new Set([...proposals.values()].map((x) => x.handle))].map((handle) => {
         const mine = [...proposals.values()].filter((x) => x.handle === handle);
-        return { handle, alias: mine.at(-1).alias, aliasHistory: [...aliases.get(handle)].slice(-3), blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
+        return { handle, guest: mine[0].guest ?? false, alias: mine.at(-1).alias, aliasHistory: [...aliases.get(handle)].filter((alias) => alias !== mine.at(-1).alias).slice(-3), blocked: blocks.has(handle), blockedAt: blocks.get(handle) ?? null, proposals: mine.filter((x) => x.state === "active").length, firstSeenAt: mine[0].createdAt };
       });
       return route.fulfill({ json: { generation, requestId: request.id, revision: request.revision, contributors } });
     }
@@ -340,6 +344,7 @@ function service(owner) {
       proposalId: uuidv7(),
       handle,
       alias,
+      guest: over.guest ?? false,
       content: {
         version: 1,
         team: {
@@ -687,6 +692,58 @@ await run("block", "P9a 6 block", async (ctx) => {
   await settle(page);
   const after = await rows(page);
   check(after.includes(a.proposalId) && after.includes(b.proposalId) && !after.includes(c.proposalId), "6: unblock returns them, except the one hidden on its own");
+});
+
+/* ------------------------------------------------ teams sent without an account: their own group, their name, the switch */
+await run("guests", "guests", async (ctx) => {
+  const { page, api } = ctx;
+  const guest = api.seed(1, "Guest 4F2A", "Team from Guest 4F2A", { guest: true, notes: "Two healers keep everyone standing." });
+  const second = api.seed(2, "Guest 91BC", "Team from Guest 91BC", { guest: true });
+  const member = api.seed(3, "Night Owl", "Shieldwall opener");
+  await openDetail(ctx);
+  await page.locator(`[data-proposal-row="${member.proposalId}"]`).waitFor();
+  check((await rows(page))[0] === member.proposalId, "guests: people who signed in come first, even when a guest is newer");
+  await page.getByRole("heading", { name: "Teams from guests · 2" }).waitFor();
+  const text = await page.locator(`[data-proposal-row="${guest.proposalId}"]`).innerText();
+  check(/by Guest 4F2A/.test(text) && !/Contributor/.test(text) && /No account/.test(text) && /Two healers/.test(text), `guests: a row says who, that they have no account, and why (${text.replace(/\s+/g, " ")})`);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `guests: no horizontal scroll at ${width}px`);
+    await page.screenshot({ path: path.join(shots, `guests-${width}.png`), fullPage: true });
+  }
+  // the switch acts at once and sends the rest of the request unchanged
+  const accept = page.getByRole("switch", { name: /Accept teams without an account/ });
+  check((await accept.getAttribute("aria-checked")) === "true", "guests: requests accept them from the start");
+  await accept.click();
+  await page.getByText("Only people who sign in can send you teams now.", { exact: false }).waitFor({ timeout: 20000 });
+  const { operation } = JSON.parse(api.log.commands.at(-1));
+  check(operation.kind === "edit" && operation.metadata.acceptGuests === false && operation.metadata.title === api.request.title && api.request.acceptGuests === false, `guests: one edit turns them off (${JSON.stringify(operation).slice(0, 200)})`);
+  check(api.request.constraints.length > 0, "guests: and the rules are still there");
+  await page.locator(`[data-proposal-row="${guest.proposalId}"]`).waitFor();
+  await accept.click();
+  await page.getByText("Anyone with the link can send you a team now.").waitFor({ timeout: 20000 });
+  check(api.request.acceptGuests === true, "guests: and back on");
+  // block one
+  await openReader(ctx, guest);
+  check(/Guest 4F2A/.test(await page.locator("main").innerText()) && !/Contributor 1/.test(await page.locator("main").innerText()), "guests: the reader names them the same way");
+  await page.screenshot({ path: path.join(shots, "guests-reader.png"), fullPage: true });
+  await moderate(page, "block");
+  const dialog = await page.getByRole("dialog").innerText();
+  check(/Block Guest 4F2A\?/.test(dialog) && /from the browser they used/.test(dialog), "guests: the dialog says how far a block on a guest reaches");
+  await page.screenshot({ path: path.join(shots, "guests-block.png") });
+  await confirmButton(page).click();
+  await page.getByText("Guest 4F2A blocked.").waitFor({ timeout: 20000 });
+  check(ops(api.log.moderation).at(-1).operation.handle === 1, "guests: the block names the handle, as for anyone");
+  await openDetail(ctx);
+  await page.getByRole("heading", { name: "Teams from guests · 1" }).waitFor();
+  check((await rows(page)).includes(second.proposalId) && !(await rows(page)).includes(guest.proposalId), "guests: only that guest leaves the list");
+  await filterTo(page, "hidden");
+  const card = page.locator("[data-blocked-handle='1']");
+  check(/Guest 4F2A/.test(await card.innerText()), "guests: the blocked card names them");
+  await card.getByRole("button", { name: "Unblock" }).click();
+  await page.locator("[data-moderation-dialog=unblock]").waitFor();
+  await confirmButton(page).click();
+  await page.getByText("Guest 4F2A unblocked.").waitFor({ timeout: 20000 });
 });
 
 /* ------------------------------------------------ 7. concurrent edit + moderation: the commandLanded regression */
