@@ -214,6 +214,8 @@ export function CharacterPicker({
   );
   const apart = named || (beyond && !only);
   const extra = apart ? outside : [];
+  /** On one letter most of the game matches, and the next one says who is meant. */
+  const few = named && !beyond ? extra.slice(0, tilesAtFirst) : extra;
   const grouped = !none && (extra.length > 0 || !only);
   const shown = all || narrowed ? found : found.slice(0, tilesAtFirst);
   const { start, tools, stuck } = useStickyTools(
@@ -301,11 +303,18 @@ export function CharacterPicker({
         <p className="py-4 font-sans text-[15px] text-text-2">
           {named || none
             ? "Nobody matches."
-            : "They don’t have anyone like that."}
+            : "Nobody like that on their list."}
         </p>
       )}
       {grouped && found.length > 0 && (
-        <GroupHeading count={found.length}>They have</GroupHeading>
+        <GroupHeading count={found.length}>
+          {/* Someone they use may not be recorded as owned. */}
+          {found.every((tile) => tile.inTeam)
+            ? "In their team"
+            : found.some((tile) => tile.inTeam)
+              ? "They have, or use in their team"
+              : "They have"}
+        </GroupHeading>
       )}
       {found.length > 0 && (
         <ul
@@ -328,12 +337,13 @@ export function CharacterPicker({
       )}
       {found.length > shown.length && (
         <Button
-          onClick={() => {
+          onClick={(event) => {
+            if (sameTap.is(event)) return;
             // The button goes away: the keyboard goes on with the first of those it brings.
             flushSync(() => setAll(true));
             list.current?.children[shown.length]
               ?.querySelector("button")
-              ?.focus({ preventScroll: true });
+              ?.focus();
           }}
         >
           Show all {found.length}
@@ -352,7 +362,7 @@ export function CharacterPicker({
             aria-label="Characters not on their list"
             className={cn(mosaicGrid, "focus:outline-none")}
           >
-            {extra.map((tile) =>
+            {few.map((tile) =>
               only ? (
                 <li key={tile.formId} className="flex min-w-0">
                   <span
@@ -381,16 +391,21 @@ export function CharacterPicker({
               ),
             )}
           </ul>
+          {few.length < extra.length && (
+            <p className="font-sans text-[13px] text-text-2">
+              Keep typing to see fewer.
+            </p>
+          )}
         </div>
       )}
       {!only && !none && !apart && outside.length > 0 && (
         <Button
           variant="tertiary"
-          onClick={() => {
+          onClick={(event) => {
+            // It comes to where someone found by name was: a second tap there is not for it.
+            if (sameTap.is(event)) return;
             flushSync(() => setBeyond(true));
-            second.current
-              ?.querySelector("button")
-              ?.focus({ preventScroll: true });
+            second.current?.querySelector("button")?.focus();
           }}
         >
           Show {outside.length} not on their list

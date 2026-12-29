@@ -13,7 +13,7 @@ const corner =
 
 /**
  * One character of a mosaic. It shows only what was recorded and disclosed: a full star is awakened, an empty one is
- * not yet, and a missing badge says nothing (the key puts that in words), and the control or list item around it carries the full sentence for assistive technology.
+ * someone who could be and is not marked so, and a missing badge says nothing (the key puts the stars in words), and the control or list item around it carries the full sentence for assistive technology.
  */
 export function MosaicFace({
   name,
@@ -67,7 +67,7 @@ export function MosaicFace({
         )}
         {badges && badges.awakened !== null && !place && (
           <span
-            data-star={badges.awakened ? "awakened" : "not-yet"}
+            data-star={badges.awakened ? "awakened" : "not-marked"}
             className={cn(
               corner,
               "right-1 top-1",
@@ -112,16 +112,15 @@ export function MosaicKey({
           <span className="text-gold-ink">
             <StarGlyph size={13} filled />
           </span>
-          Stellar Awakened
+          <span className="sr-only">Full star:</span> Stellar Awakened
         </span>
       )}
       {disclosure.stellar && (
         <span className="inline-flex items-center gap-1">
           <StarGlyph size={13} />
-          Not yet
+          <span className="sr-only">Empty star:</span> Not marked as awakened
         </span>
       )}
-      {disclosure.stellar && <span>No star: unknown</span>}
       {disclosure.points && (
         <span>Number on the right: Light or Shadow points</span>
       )}

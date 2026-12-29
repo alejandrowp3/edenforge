@@ -33,6 +33,25 @@ export function formAvailability(
   );
 }
 
+/**
+ * The star of an owned character: full, empty or none. The empty one is what the requester sees in their own collection:
+ * someone who can be awakened and is not marked so. Marking a character as owned records nothing about awakening, so
+ * waiting for a recorded "no" would leave almost everyone without a star.
+ */
+export function starOf(
+  entry: Pick<StrategySnapshot["forms"][number], "awakened">,
+  form: Form | undefined,
+  disclosed: boolean,
+): boolean | null {
+  if (!disclosed) return null;
+  if (entry.awakened) return true;
+  if (form?.stellar === false) return null;
+  return entry.awakened === false || form?.stellar === true ? false : null;
+}
+
+/** Said of an empty star when "not awakened" was never recorded as such. */
+export const notMarked = "Not marked as awakened";
+
 /** The same derivation for an entry already looked up. */
 export function availabilityOf(
   form: StrategySnapshot["forms"][number] | undefined,

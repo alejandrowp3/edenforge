@@ -3,7 +3,8 @@ import { portraitSource } from "../catalog/portrait.ts";
 import { styleLabels, type Catalog, type Form } from "../catalog/schema.ts";
 import type { SnapshotIndex } from "./builder/snapshot-index.ts";
 import type { StrategySnapshot } from "./schema.ts";
-import { availabilityOf } from "./status.ts";
+import { fold, searchTerms } from "../team-builder/roster-search.ts";
+import { availabilityOf, notMarked, starOf } from "./status.ts";
 
 /**
  * What a visitor sees of the requester's collection. Only forms the requester shared as owned are present, and
@@ -22,6 +23,8 @@ export type CollectionTile = {
   rarity: string;
   points: string;
   style?: Form["style"];
+  /** Only known from the team the requester uses, not recorded as owned. */
+  inTeam?: boolean;
   /** The recorded values themselves, for the mosaic's badges. Null when unknown or not disclosed. */
   badges: {
     awakened: boolean | null;
@@ -49,15 +52,20 @@ function sharedTile(
   entry: StrategySnapshot["forms"][number],
   forms: ReadonlyMap<string, Form>,
   catalog: Catalog,
+  disclosed: boolean,
 ): CollectionTile {
   const form = forms.get(entry.formId);
   // The entry is already in hand: no second scan of the snapshot per tile (S1a).
   const status = availabilityOf(entry, entry.formId, forms);
   // `owned` is the only branch here: every listed form is shared as owned.
   const owned = status.ownership === "owned" ? status : null;
-  const awakening = owned
-    ? awakeningLabel[owned.awakening]
-    : awakeningLabel.unknown;
+  const star = starOf(entry, form, disclosed);
+  const awakening =
+    star === false && entry.awakened === null
+      ? notMarked
+      : owned
+        ? awakeningLabel[owned.awakening]
+        : awakeningLabel.unknown;
   const rarity = entry.rarity !== null ? `${entry.rarity}★` : "Rarity unknown";
   const points =
     entry.points !== null ? `${entry.points} points` : "Points unknown";
@@ -77,7 +85,7 @@ function sharedTile(
     points,
     style: form?.style,
     badges: {
-      awakened: entry.awakened,
+      awakened: star,
       rarity: entry.rarity,
       points: entry.points,
     },
@@ -110,7 +118,9 @@ export function buildCollectionTiles(
 ): CollectionTile[] {
   const forms = new Map<string, Form>(catalog.forms.map((f) => [f.id, f]));
   return snapshot.forms
-    .map((entry) => sharedTile(entry, forms, catalog))
+    .map((entry) =>
+      sharedTile(entry, forms, catalog, snapshot.disclosure.stellar),
+    )
     .sort(byName);
 }
 
@@ -132,7 +142,10 @@ export function pickerTiles(
       ...buildCollectionTiles(snapshot, catalog),
       ...catalog.forms
         .filter((form) => inTeam.has(form.id))
-        .map((form) => otherTile(form, catalog, "In their team.")),
+        .map((form) => ({
+          ...otherTile(form, catalog, "In their team."),
+          inTeam: true,
+        })),
     ].sort((a, b) => strength(b) - strength(a) || byName(a, b)),
     others: catalog.forms
       .filter((form) => !index.forms.has(form.id) && !inTeam.has(form.id))
@@ -144,20 +157,18 @@ export function pickerTiles(
 /** Enough to start picking without scrolling past everyone; the rest is one press away, and counted on it. */
 export const tilesAtFirst = 48;
 
-/** Every word typed must appear in the name or the style/alias, so "iphi" and "iphi fire" both narrow the list. */
+/** Every word typed must appear in the name, the alias or the style, which can be typed as its badge: "anabel as". */
 export function filterTiles(
   tiles: readonly CollectionTile[],
   query: string,
   element = "",
 ): CollectionTile[] {
-  const terms = query
-    .trim()
-    .toLocaleLowerCase("en")
-    .split(/\s+/)
-    .filter(Boolean);
+  const terms = searchTerms(query);
   return tiles.filter((tile) => {
     if (element && tile.element !== element) return false;
-    const text = `${tile.name} ${tile.detail}`.toLocaleLowerCase("en");
+    const text = fold(
+      `${tile.name} ${tile.detail} ${tile.style ? `${tile.style} ${styleLabels[tile.style]}` : ""}`,
+    );
     return terms.every((term) => text.includes(term));
   });
 }

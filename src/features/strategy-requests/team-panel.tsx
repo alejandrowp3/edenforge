@@ -134,7 +134,7 @@ export function TeamPanel({
       className={cn(
         "flex min-w-0 flex-1 flex-col gap-4 lg:sticky lg:top-[calc(68px+var(--ef-safe-top))] lg:max-h-[calc(100dvh-84px)] lg:w-[340px] lg:flex-none lg:overflow-y-auto lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-[18px]",
         // What the block at the bottom takes up, which is more with a refusal in it (support.css).
-        problem ? "[--ef-room-below:360px]" : "[--ef-room-below:190px]",
+        problem ? "[--ef-room-below:390px]" : "[--ef-room-below:222px]",
         hidden && "max-lg:hidden",
       )}
     >
@@ -236,11 +236,6 @@ export function TeamPanel({
               held === null && <p>Tap someone to move them or take them out.</p>
             )}
           </TeamBoard>
-          {outside.length > 0 && (
-            <p className="font-sans text-[14px] leading-normal text-text-2">
-              Not on their list: {outside.join(", ")}.
-            </p>
-          )}
           {way.kind === "guest" && (
             <div
               onFocus={({ target }) => {
@@ -269,6 +264,13 @@ export function TeamPanel({
             className="sticky bottom-0 z-[4] -mx-3.5 mt-auto flex flex-col gap-2.5 border-t border-border bg-plate px-3.5 pb-[calc(12px+var(--ef-safe-bottom))] pt-3 backdrop-blur-md md:-mx-6 md:px-6 lg:-mx-[18px] lg:bottom-[-18px] lg:-mb-[18px] lg:rounded-b-lg lg:mt-0 lg:bg-surface lg:px-[18px] lg:pb-[14px] lg:backdrop-blur-none max-lg:[@media(max-height:560px)]:static"
           >
             {failure}
+            {outside.length > 0 && (
+              <p className="font-sans text-[14px] leading-normal text-text">
+                {outside.length > 2
+                  ? `${outside.length} of these are not on their list.`
+                  : `Not on their list: ${outside.join(", ")}.`}
+              </p>
+            )}
             {missing.length > 0 && (
               <p
                 role="status"

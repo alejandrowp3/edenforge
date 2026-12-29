@@ -1375,20 +1375,24 @@ if (runs("guests")) {
     const body = openRequest(name, { characters });
     // two styles of the same character: one of theirs, not awakened yet, and one they did not list
     const [mine, other] = catalogForms.flatMap((a) => catalogForms.filter((b) => b.name === a.name && b.id !== a.id).map((b) => [a, b]))[0];
-    const [star, unknown] = body.snapshot.forms.filter((f) => !catalogForms.some((c) => c.id === f.formId && c.name.includes(mine.name)));
-    body.snapshot.forms = [{ ...star, awakened: true }, { ...unknown, awakened: null }, { ...star, formId: mine.id, awakened: false }].sort((a, b) => (a.formId < b.formId ? -1 : 1));
-    const ctx = await open(name, { width: 390, height: 844, resolve: { [tokenFor(name)]: { body } } });
+    const rest = catalogForms.filter((c) => !c.name.includes(mine.name));
+    const [star, unmarked] = rest.filter((c) => c.stellar === true);
+    const unlisted = rest.find((c) => c.stellar === undefined);
+    // Marking someone as owned records nothing about awakening: that is `unmarked`, and what nearly everyone is.
+    const entry = (form, awakened) => ({ formId: form.id, awakened, rarity: null, points: null });
+    body.snapshot.forms = [entry(star, true), entry(unmarked, null), entry(unlisted, null), entry(mine, false)].sort((a, b) => (a.formId < b.formId ? -1 : 1));
+    const ctx = await open(name, { width: 390, height: 844, touch: true, resolve: { [tokenFor(name)]: { body } } });
     const { page, token } = ctx;
     await page.goto(`${origin}/r#r=${token}`);
     await tile(page, 0).waitFor();
     const of = (id) => page.locator(`[data-form-id="${id}"]`);
-    const stars = await Promise.all([star.formId, mine.id, unknown.formId].map((id) => of(id).locator("[data-star]").evaluateAll((l) => l.map((e) => e.dataset.star).join())));
-    check(JSON.stringify(stars) === JSON.stringify(["awakened", "not-yet", ""]), `${name}: a full star, an empty one, and none when it was not said (${JSON.stringify(stars)})`);
-    check(/Not awakened/.test(await of(mine.id).getAttribute("aria-label")), `${name}: and it is said aloud`);
-    const key = await page.getByText("Not yet", { exact: true }).boundingBox();
+    const stars = await Promise.all([star, mine, unmarked, unlisted].map(({ id }) => id).map((id) => of(id).locator("[data-star]").evaluateAll((l) => l.map((e) => e.dataset.star).join())));
+    check(JSON.stringify(stars) === JSON.stringify(["awakened", "not-marked", "not-marked", ""]), `${name}: a full star, an empty one for whoever could be awakened and is not marked, and none for the rest (${JSON.stringify(stars)})`);
+    check(/Not awakened/.test(await of(mine.id).getAttribute("aria-label")) && /Not marked as awakened/.test(await of(unmarked.id).getAttribute("aria-label")), `${name}: and it is said aloud, each as it was recorded`);
+    const key = await page.getByText("Not marked as awakened").boundingBox();
     check(key && key.y + key.height <= (await tile(page, 0).boundingBox()).y, `${name}: what the stars mean is above the first of them`);
-    check((await page.getByText(only ? /^They own these 3 characters\./ : /^Theirs come first\. Others are fine\./).count()) === 1, `${name}: it says whose the characters are`);
-    check((await page.locator("[data-form-id]").count()) === 3 && (await page.locator("[data-apart]").count()) === 0, `${name}: only theirs at first`);
+    check((await page.getByText(only ? /^They own these 4 characters\./ : /^Theirs come first\. Others are fine\./).count()) === 1, `${name}: it says whose the characters are`);
+    check((await page.locator("[data-form-id]").count()) === 4 && (await page.locator("[data-apart]").count()) === 0, `${name}: only theirs at first`);
     const search = page.getByLabel("Search characters");
     await search.fill(mine.name);
     const apart = page.locator("[data-apart]");
@@ -1396,20 +1400,48 @@ if (runs("guests")) {
     check((await page.getByRole("heading", { name: "They have 1" }).count()) === 1 && (await apart.locator(`[data-form-id="${mine.id}"]`).count()) === 0, `${name}: a name splits into the ones they have and the ones they do not list`);
     check(((await apart.locator("button").count()) === 0) === only, `${name}: the others can be picked only when they are welcome`);
     await audited(page, 390, `${name}: both groups`);
+    await search.fill(`${mine.name} ${mine.style.toLowerCase()}`);
+    check((await page.locator("[data-form-id]").first().getAttribute("data-form-id")) === mine.id && (await of(other.id).count()) === 0, `${name}: the badge of a style can be typed`);
+    await search.fill(mine.name);
     if (only) {
       check((await apart.getByRole("img", { name: new RegExp(`^${mine.name}, .*Not on their list\\.$`) }).count()) > 0, `${name}: and they are named aloud all the same`);
       await search.fill("");
       check((await page.getByRole("button", { name: /not on their list$/ }).count()) === 0, `${name}: nobody else is offered`);
     } else {
-      await of(other.id).click();
-      check(!/: empty/.test(await page.locator('[data-seat="0"]:visible').getAttribute("aria-label")) && (await apart.count()) === 0, `${name}: someone else joins the team and the list goes back to theirs`);
+      // low on the tile, where the button that brings the others comes once the search empties
+      const low = await of(other.id).boundingBox();
+      for (const wait of [140, 100]) {
+        await page.touchscreen.tap(low.x + low.width / 2, low.y + low.height - 12);
+        await page.waitForTimeout(wait);
+      }
+      check(!/: empty/.test(await page.locator('[data-seat="0"]:visible').getAttribute("aria-label")) && (await apart.count()) === 0, `${name}: someone else joins the team and the list goes back to theirs, even with a double tap`);
       await page.waitForTimeout(450); // a tap right after the search emptied is the second half of the first one
       await button(page, "Next").click();
       check(await page.getByText(new RegExp(`^Not on their list: ${mine.name}`)).isVisible(), `${name}: before sending, it says who is not theirs`);
       await button(page, "Back to characters").click();
       await page.getByRole("button", { name: /^Show \d+ not on their list$/ }).click();
-      check(await page.evaluate(() => Boolean(document.activeElement.closest("[data-apart]"))), `${name}: everyone else is one press away, and the focus goes there`);
+      await page.waitForTimeout(150);
+      const seen = await page.evaluate(() => {
+        const box = document.activeElement.getBoundingClientRect();
+        const bar = [...document.querySelectorAll("[data-team]")].find((e) => e.offsetParent).getBoundingClientRect();
+        return { apart: Boolean(document.activeElement.closest("[data-apart]")), over: Math.round(box.top - document.querySelector("[data-tools]").getBoundingClientRect().bottom), under: Math.round(bar.top - box.bottom) };
+      });
+      check(seen.apart && seen.over >= -1 && seen.under >= -1, `${name}: everyone else is one press away, and the focus goes there in full view (${JSON.stringify(seen)})`);
     }
+    await finish(ctx, name);
+  }
+
+  /* 12m. a team that is not all recorded as owned: counted for what it is, and no list means no outsiders */
+  for (const [name, forms, says] of [["team-some", 3, /^They own 3 of these\. The rest are in their team\./], ["team-none", 0, /^They haven’t shared any characters, so choose from the whole game\./]]) {
+    const team = catalogForms.slice(10, 14).map((form) => form.id);
+    const body = openRequest(name, { forms, team, characters: "owned" });
+    const ctx = await open(name, { width: 390, height: 844, resolve: { [tokenFor(name)]: { body } } });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    check((await page.getByText(says).count()) === 1, `${name}: it says what was shared`);
+    check((await page.getByRole("heading", { name: /^They have|not on their list/i }).count()) === 0 && (await page.getByRole("button", { name: /not on their list$/ }).count()) === 0, `${name}: and claims nothing else`);
+    if (forms === 0) check((await page.locator("[data-form-id]").count()) === 48 && team.includes(await tile(page, 0).getAttribute("data-form-id")) && (await page.getByText("Stellar Awakened").count()) === 0, `${name}: one list, the team they use first, and no key for stars nobody has`);
     await finish(ctx, name);
   }
 

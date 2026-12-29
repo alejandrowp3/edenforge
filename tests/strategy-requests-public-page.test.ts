@@ -359,7 +359,9 @@ test("undisclosed values stay unknown and a missing form is shown, not hidden", 
   assert.equal(missing.name, "Unknown form");
   assert.equal(missing.detail, "not-in-this-catalog");
   const hidden = tiles.find((t) => t.formId === second.id)!;
-  assert.equal(hidden.awakening, "Awakening unknown");
+  // This one can be awakened, so the requester sees it unmarked and so does the visitor.
+  assert.equal(second.stellar, true);
+  assert.equal(hidden.awakening, "Not marked as awakened");
   assert.equal(hidden.rarity, "Rarity unknown");
   assert.equal(hidden.points, "Points unknown");
   for (const t of tiles) {
@@ -369,6 +371,38 @@ test("undisclosed values stay unknown and a missing form is shown, not hidden", 
     );
     assert.ok(!/\b0 points\b/.test(t.label), `never invents zero: ${t.label}`);
   }
+});
+
+test("a star is empty for whoever could be awakened and is not marked, and only when stars are shown", () => {
+  const eligible = demo.forms.find((form) => form.stellar === true)!;
+  const star = (formId: string, awakened: boolean | null, stellar = true) => {
+    const [tile] = buildCollectionTiles(
+      snapshot([{ formId, awakened, rarity: null, points: null }], {
+        stellar,
+        rarity: true,
+        points: false,
+      }),
+      demo,
+    );
+    return [tile.badges.awakened, tile.awakening];
+  };
+  // Marking a character as owned leaves the awakening unrecorded: that is the usual case, not an unknown one.
+  assert.deepEqual(star(eligible.id, null), [false, "Not marked as awakened"]);
+  assert.deepEqual(star(eligible.id, false), [false, "Not awakened"]);
+  assert.deepEqual(star(eligible.id, true), [true, "Awakened"]);
+  assert.deepEqual(star(first.id, null), [null, "Awakening unknown"]);
+  assert.deepEqual(star(eligible.id, null, false), [null, "Awakening unknown"]);
+});
+
+test("a name is found without its accents and with the badge of its style", () => {
+  const form = demo.forms.find((f) => f.style === "AS")!;
+  const tiles = buildCollectionTiles(
+    snapshot([{ formId: form.id, awakened: null, rarity: null, points: null }]),
+    { ...demo, forms: [{ ...form, name: "Suzuné" }] },
+  );
+  assert.equal(filterTiles(tiles, "suzune as").length, 1);
+  assert.equal(filterTiles(tiles, "suzuné another").length, 1);
+  assert.equal(filterTiles(tiles, "suzune es").length, 0);
 });
 
 test("zero points is a value, and a value is not confused with unknown", () => {

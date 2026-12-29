@@ -12,6 +12,7 @@ import { charactersLine } from "../current-team";
 import { MosaicFace, mosaicGrid, MosaicKey } from "../mosaic";
 import { availabilityText, formView, type FormView } from "./present";
 import { availabilityIn, type SnapshotIndex } from "./snapshot-index";
+import { notMarked, starOf } from "../status";
 
 const step = 120;
 
@@ -21,6 +22,8 @@ type Row = {
   /** In the requester's own team, although they did not share it as owned. */
   inTeam: boolean;
   style?: Form["style"];
+  /** Full, empty or none, as in the requester's own collection. */
+  star: boolean | null;
   awakening: string | null;
   detail: string | null;
   haystack: string;
@@ -63,12 +66,18 @@ export function SnapshotRoster({
       const view = formView(formId, forms, catalog);
       const text = availabilityText(availabilityIn(index, formId, forms));
       const form = forms.get(formId);
+      const entry = index.forms.get(formId);
+      const star = entry ? starOf(entry, form, index.disclosure.stellar) : null;
       return {
         view,
         shared: text.shared,
         inTeam: index.teamOnly.includes(formId),
         style: form?.style,
-        awakening: text.awakening,
+        star,
+        awakening:
+          star === false && entry?.awakened === null
+            ? notMarked
+            : text.awakening,
         detail: text.detail,
         haystack:
           `${view.name} ${form?.alias ?? ""} ${form ? `${form.style} ${styleLabels[form.style]}` : formId}`.toLocaleLowerCase(
@@ -277,7 +286,7 @@ export function SnapshotRoster({
                     dim={!row.shared && !row.inTeam}
                     badges={
                       entry && {
-                        awakened: entry.awakened,
+                        awakened: row.star,
                         rarity: entry.rarity,
                         points: entry.points,
                       }

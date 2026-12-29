@@ -577,10 +577,14 @@ function OpenView({
     () => new Map<string, Form>(catalog?.forms.map((f) => [f.id, f]) ?? []),
     [catalog],
   );
-  const tiles = useMemo(
-    () => (catalog ? pickerTiles(request.snapshot, catalog, index) : null),
-    [request.snapshot, catalog, index],
-  );
+  const tiles = useMemo(() => {
+    if (!catalog) return null;
+    const { theirs, others } = pickerTiles(request.snapshot, catalog, index);
+    // Without a list of theirs there is nobody outside it: the whole game, starting with the team they use.
+    return index.ids.length > 0
+      ? { theirs, others }
+      : { theirs: [], others: [...theirs, ...others] };
+  }, [request.snapshot, catalog, index]);
   // The same rule the full builder follows: only their characters when they asked for that and shared some.
   const only = index.characters === "owned" && index.ids.length > 0;
 
@@ -905,7 +909,11 @@ function OpenView({
                 {index.ids.length === 0
                   ? "They haven’t shared any characters, so choose from the whole game."
                   : only
-                    ? `They own these ${tiles ? `${tiles.theirs.length} ` : ""}characters.`
+                    ? index.teamOnly.length > 0
+                      ? `They own ${index.ids.length} of these. The rest are in their team.`
+                      : index.ids.length === 1
+                        ? "They own this character."
+                        : `They own these ${index.ids.length} characters.`
                     : "Theirs come first. Others are fine."}
                 {way.kind === "guest" && " No account needed."}
               </p>
@@ -925,21 +933,25 @@ function OpenView({
                 others={tiles.others}
                 only={only}
                 legend={
-                  <MosaicKey
-                    disclosure={{
-                      ...request.snapshot.disclosure,
-                      points: false,
-                    }}
-                  />
+                  index.ids.length > 0 && (
+                    <MosaicKey
+                      disclosure={{
+                        ...request.snapshot.disclosure,
+                        points: false,
+                      }}
+                    />
+                  )
                 }
                 slots={slots}
                 onPick={(tile: CollectionTile) => choose(tile.formId)}
                 sameTap={sameTap}
               />
             )}
-            <MosaicKey
-              disclosure={{ ...request.snapshot.disclosure, stellar: false }}
-            />
+            {index.ids.length > 0 && (
+              <MosaicKey
+                disclosure={{ ...request.snapshot.disclosure, stellar: false }}
+              />
+            )}
           </section>
           {request.snapshot.team && (catalog || catalogFailed) && (
             <Section id="team" title="The team they use now">
