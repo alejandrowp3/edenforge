@@ -53,7 +53,8 @@ export function ProposalTeam({
   const fullName = (formId: string) =>
     formView(formId, forms, catalog ?? undefined).full;
   const outside =
-    shared && unlisted && catalog
+    // With nobody shared the whole game was on offer, so nobody is out of place.
+    shared && shared.ids.length > 0 && unlisted && catalog
       ? formIds.filter(
           (formId): formId is string =>
             formId !== null &&

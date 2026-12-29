@@ -90,6 +90,18 @@ test("a full team takes nobody else, but another style replaces its own", () => 
     previous: one.id,
   });
   assert.deepEqual(swapped.draft.slots, [other.id, ...others.slice(0, 5)]);
+  // Asked for in a place, the new style goes there and trades with whoever was in it.
+  const placed = tap(full, other.id, forms, 5);
+  assert.deepEqual(placed.result, {
+    kind: "swapped",
+    position: 5,
+    previous: one.id,
+  });
+  assert.deepEqual(placed.draft.slots, [
+    others[4],
+    ...others.slice(0, 4),
+    other.id,
+  ]);
 });
 
 test("a character goes where they were asked to, in place of whoever was there", () => {

@@ -256,15 +256,15 @@ export function tap(
       : outcome.kind === "style-replace"
         ? target
         : null;
-  if (twin !== null)
+  if (twin !== null) {
+    const restyled = { ...draft, slots: withSlot(draft, twin, formId) };
+    // The place asked for still counts: whoever was there trades with the style that left.
+    const position = place ?? twin;
     return {
-      draft: { ...draft, slots: withSlot(draft, twin, formId) },
-      result: {
-        kind: "swapped",
-        position: twin,
-        previous: draft.slots[twin]!,
-      },
+      draft: position === twin ? restyled : trade(restyled, twin, position),
+      result: { kind: "swapped", position, previous: draft.slots[twin]! },
     };
+  }
   if (free < 0 && place === undefined)
     return { draft, result: { kind: "full" } };
   const previous = draft.slots[target];

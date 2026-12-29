@@ -42,7 +42,13 @@ import type { RenderBuilder } from "./contribution-handoff";
 import { loadGuestCheck, useGuestTeam } from "./guest-team";
 import { limits } from "./limits";
 import { pickerTiles, type CollectionTile } from "./public-collection";
-import { CharacterPicker, shortName, TeamStrip } from "./quick-team";
+import {
+  besideCharacters,
+  CharacterPicker,
+  shortName,
+  TeamStrip,
+  useSameTap,
+} from "./quick-team";
 import { useRequestDraft } from "./request-draft";
 import { TeamPanel, type Way } from "./team-panel";
 import { readRequestToken } from "./api";
@@ -163,9 +169,6 @@ export function Page({
     </div>
   );
 }
-
-/** Whether the team sits next to the characters (Tailwind's lg) instead of on a screen of its own. */
-const besideCharacters = () => window.matchMedia("(min-width: 64rem)").matches;
 
 /** Moves focus to the heading once, when a state first appears and nothing else holds focus. */
 function useHeadingFocus() {
@@ -624,6 +627,13 @@ function OpenView({
   /** The position that was pressed: the next press on another one trades the two, and the next character goes there. */
   const [pressed, setHeld] = useState<Position | null>(null);
   const held = settled ? null : pressed;
+  // It points at a position of one account's picks, so it goes with them.
+  const [heldBy, setHeldBy] = useState(account);
+  if (heldBy !== account) {
+    setHeldBy(account);
+    setHeld(null);
+  }
+  const sameTap = useSameTap();
   const who = (formId: string) => shortName(formView(formId, forms, catalog));
   const place = (position: Position) => positionLabels[position];
   const status =
@@ -649,7 +659,7 @@ function OpenView({
       draft: { ...draft, slots: sent.team.slots, explanation: sent.team.note },
     });
   }
-  /** Answers whether the character joined the team. */
+  /** Answers whether the character has its place in the team. */
   function choose(formId: string) {
     // What is on its way is what was on screen when they pressed Send.
     if (sent.busy) return false;
@@ -657,7 +667,7 @@ function OpenView({
     const there = slots.indexOf(formId);
     if (held !== null && there >= 0 && there !== held) {
       press(there as Position);
-      return false;
+      return true;
     }
     const from = base();
     const { draft: after, result } = tap(
@@ -693,8 +703,11 @@ function OpenView({
       // On a phone the characters are on the other screen, so an empty position leads to them.
       if (step === "send" && !slots[position] && !besideCharacters()) {
         turn("pick");
+        sameTap.expect();
         pick.current?.focus({ preventScroll: true });
       }
+      // What was said before is over; letting go would announce it again.
+      setSaid("");
       setHeld(held === position ? null : position);
       return;
     }
@@ -716,6 +729,8 @@ function OpenView({
     flushSync(() => {
       choose(formId);
     });
+    // On the phone's bar Next comes back in its place.
+    sameTap.expect();
     team?.querySelector<HTMLElement>(seat)?.focus({ preventScroll: true });
   }
 
@@ -730,6 +745,7 @@ function OpenView({
         setStarted(null);
         picks.reload();
         setSaid("");
+        setHeld(null);
       },
     });
     if (builder) return <>{builder}</>;
@@ -899,6 +915,7 @@ function OpenView({
                 others={only ? null : tiles.others}
                 slots={slots}
                 onPick={(tile: CollectionTile) => choose(tile.formId)}
+                sameTap={sameTap}
               />
             )}
             <MosaicKey disclosure={request.snapshot.disclosure} />
@@ -976,10 +993,13 @@ function OpenView({
             turn("send");
           }}
           onKeep={() => {
-            setHeld(null);
             picks.spend();
-            setChanging(false);
-            setStep("pick");
+            flushSync(() => {
+              setHeld(null);
+              setChanging(false);
+              setStep("pick");
+            });
+            panel.current?.focus({ preventScroll: true });
           }}
           onTakeBack={async () => {
             const team = sent.team;
@@ -990,8 +1010,13 @@ function OpenView({
                 type: "replace",
                 draft: { ...draft, slots: team.slots, explanation: team.note },
               });
-              setChanging(false);
-              setSaid("Your team was taken back.");
+              flushSync(() => {
+                setChanging(false);
+                setSaid("Your team was taken back.");
+              });
+              (besideCharacters() ? panel : pick).current?.focus({
+                preventScroll: true,
+              });
             }
             return outcome;
           }}
@@ -1030,10 +1055,10 @@ function OpenView({
       {step === "pick" && !settled && (
         <div
           data-team
-          className="sticky bottom-0 z-[4] flex flex-col gap-2 border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2 backdrop-blur-md lg:hidden"
+          className="sticky bottom-0 z-[4] flex flex-col gap-2 border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2 backdrop-blur-md md:flex-row md:items-end md:gap-4 md:px-6 lg:hidden"
         >
           <TeamStrip slots={slots} views={views} held={held} onPress={press} />
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 md:min-w-0 md:flex-1">
             <p
               role="status"
               className="min-w-0 flex-1 font-sans text-[14px] leading-[1.35] text-text-2 [overflow-wrap:anywhere]"
@@ -1052,9 +1077,11 @@ function OpenView({
                   (filled === 0 && account === null && !sent.team) ||
                   sent.checking
                 }
-                onClick={() =>
-                  way.kind === "account" ? begin() : turn("send")
-                }
+                onClick={(event) => {
+                  if (sameTap.is(event)) return;
+                  if (way.kind === "account") begin();
+                  else turn("send");
+                }}
                 className="h-12 shrink-0"
               >
                 Next

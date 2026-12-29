@@ -161,11 +161,13 @@ function Line({
   share: string;
 }) {
   const nobody = seats.every((seat) => !seat.formId);
+  // In the library each team has a heading of its own above these two; a board read on its own does not.
+  const Heading = full ? "h3" : "h4";
   return (
     <div className={cn("min-w-0", full && "flex flex-col", share)}>
-      <h4 className="mb-1 font-serif text-[13px] leading-none text-text-2">
+      <Heading className="mb-1 font-serif text-[13px] leading-none text-text-2">
         {label}
-      </h4>
+      </Heading>
       <ol
         className={cn(
           "m-0 grid list-none gap-1 p-0",

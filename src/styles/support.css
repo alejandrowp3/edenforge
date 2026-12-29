@@ -94,3 +94,33 @@
     padding: 4px;
   }
 }
+/* An open request keeps its search at the top and the team at the bottom. What can be focused between the two leaves
+   room for them. The page itself does not: typing in a search that is already held at the top would scroll it. */
+html:has([data-public-state="open"]) {
+  scroll-padding-top: 0;
+}
+[data-public-state="open"] {
+  --ef-room-above: 124px;
+  --ef-room-below: 180px;
+}
+[data-public-state="open"] :is(main, aside) :is(a, button, summary, textarea) {
+  scroll-margin-block: var(--ef-room-above) var(--ef-room-below);
+}
+[data-public-state="open"] :is([data-tools], [data-send]) * {
+  scroll-margin-block: 0;
+}
+@media (max-height: 560px) {
+  [data-public-state="open"] {
+    --ef-room-above: 8px;
+    --ef-room-below: 84px;
+  }
+}
+@media (min-width: 64rem) {
+  [data-public-state="open"] main {
+    --ef-room-above: 124px;
+    --ef-room-below: 8px;
+  }
+  [data-public-state="open"] aside :is(a, button, summary, textarea) {
+    scroll-margin-top: 28px;
+  }
+}

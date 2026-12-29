@@ -700,6 +700,9 @@ await run("guests", "guests", async (ctx) => {
   const guest = api.seed(1, "Guest 4F2A", "Team from Guest 4F2A", { guest: true, notes: "Two healers keep everyone standing." });
   const second = api.seed(2, "Guest 91BC", "Team from Guest 91BC", { guest: true });
   const member = api.seed(3, "Night Owl", "Shieldwall opener");
+  // one of the four with points, so the cards have both kinds
+  api.request.snapshot.disclosure.points = true;
+  api.request.snapshot.forms.find((f) => f.formId === guest.content.team.slots[1].assignment.formId).points = 120;
   await openDetail(ctx);
   await page.locator(`[data-proposal-row="${member.proposalId}"]`).waitFor();
   check((await rows(page))[0] === member.proposalId, "guests: people who signed in come first, even when a guest is newer");
@@ -732,6 +735,9 @@ await run("guests", "guests", async (ctx) => {
   const seats = await board.getByRole("listitem").allInnerTexts();
   check(seats.length === 6 && seats.slice(0, 4).every((t, i) => new RegExp(`^Front ${i + 1}: .+, (Normal|Another|Extra|Alter) `).test(t)) && seats.slice(4).every((t, i) => t.startsWith(`Reserve ${i + 1}: empty`)), `guests: six seats, four of them with who and which style (${JSON.stringify(seats).slice(0, 300)})`);
   check(/Why this team\s+Two healers/.test(await board.innerText()) && !/Not among the characters you shared/.test(await board.innerText()), "guests: the explanation is under the team, and nobody is called missing when all were shared");
+  // what they shared about each one is on its card: the star and the points, and neither when it was not recorded
+  const shared = seats.slice(0, 4).map((said, i) => ({ said, entry: api.request.snapshot.forms.find((f) => f.formId === guest.content.team.slots[i].assignment.formId) }));
+  check(shared.every(({ said, entry }) => /Stellar Awakened/.test(said) === (entry.awakened === true) && (entry.points == null ? !/\d points/.test(said) : said.includes(`. ${entry.points} points`))) && shared.some(({ entry }) => entry.awakened) && shared.some(({ entry }) => entry.points != null), `guests: each card has the star and points they shared (${JSON.stringify(shared.map(({ said, entry }) => [said.slice(0, 80), entry.awakened, entry.points]))})`);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const fit = await board.evaluate((el) => ({ page: document.documentElement.scrollWidth <= innerWidth, cut: [...el.querySelectorAll("li span")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).position !== "absolute" && e.clientWidth > 1).length }));
@@ -761,6 +767,13 @@ await run("guests", "guests", async (ctx) => {
   await openReader(ctx, stray);
   await page.getByText(/^Not among the characters you shared: /).waitFor({ timeout: 30000 });
   check((await page.getByText(/^Not among the characters you shared: /).innerText()).includes(outsider.name), "guests: a character the requester did not share is named under the team");
+  // with nobody shared the whole game was on offer, so nobody is out of place
+  const forms = api.request.snapshot.forms;
+  api.request.snapshot.forms = [];
+  await page.reload();
+  await page.locator("[aria-labelledby='contribution-team']").getByText("Front line", { exact: true }).waitFor({ timeout: 30000 });
+  check((await page.getByText(/^Not among the characters you shared/).count()) === 0, "guests: nobody is out of place when no characters were shared");
+  api.request.snapshot.forms = forms;
 });
 
 /* ------------------------------------------------ 7. concurrent edit + moderation: the commandLanded regression */

@@ -63,11 +63,12 @@ const themes = ["light", "dark"];
 const stateOf = (page) => page.getAttribute("[data-public-state]", "data-public-state");
 const violationsAll = [];
 
-async function open(name, { width = 1280, height = 900, theme = "light", reduced = false, resolve, session } = {}) {
+async function open(name, { width = 1280, height = 900, theme = "light", reduced = false, touch = false, resolve, session } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: theme,
     reducedMotion: reduced ? "reduce" : "no-preference",
+    hasTouch: touch,
   });
   const token = tokenFor(name);
   const installed = await install(context, origin, {
@@ -984,6 +985,7 @@ if (runs("guests")) {
     await page.locator('[data-seat="5"]:visible').click();
     await said(page, "Reserve 2: pick who goes there.");
     check(await page.evaluate(() => document.activeElement?.id === "pick"), `${label}: an empty position leads to the characters`);
+    await page.waitForTimeout(450); // a tap right after the screen changed is the second half of the first one
     await tile(page, 6).click();
     check(!/: empty/.test(await page.locator('[data-seat="5"]:visible').getAttribute("aria-label")), `${label}: and the next one goes there`);
     await button(page, "Next").click();
@@ -1060,6 +1062,15 @@ if (runs("guests")) {
       });
       check(at.shown && at.below <= 1 && (height < 900 || at.clear > 0), `computer: Send is always in view, and covers the note only on a low screen (${height}: ${JSON.stringify(at)})`);
     }
+    // on a low screen the note comes out from under it, by keyboard and by mouse
+    const note = page.getByLabel(/Why this team/);
+    const over = () => note.evaluate((el) => (el === document.activeElement ? Math.round(el.closest("aside").querySelector("[data-send]").getBoundingClientRect().top - el.getBoundingClientRect().bottom) : null));
+    await seat(5).focus();
+    await page.keyboard.press("Tab");
+    check((await over()) >= 0, `computer: the note is in view when Tab reaches it (${await over()})`);
+    await page.locator("aside").evaluate((el) => (document.activeElement.blur(), (el.scrollTop = 0)));
+    await note.click({ position: { x: 20, y: 6 } });
+    check((await over()) >= 0, `computer: and when it is clicked (${await over()})`);
     await page.setViewportSize({ width: 1280, height: 900 });
     // keyboard only
     await tile(page, distinct[1]).focus();
@@ -1280,6 +1291,81 @@ if (runs("guests")) {
     }
     check(await button(page, "Start from it").isVisible(), "their team: and it comes back once nobody is picked");
     await finish(ctx, "their team");
+  }
+
+  /* 12k. a hurried finger, a page that stays where it is, and the room between the two bars */
+  {
+    const ctx = await openSame({ width: 390, height: 844, touch: true });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    const search = page.getByLabel("Search characters");
+    const name = (await tile(page, 5).getAttribute("aria-label")).split(",")[0];
+    const middle = async (at) => {
+      const box = await at.boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    const twice = async (at) => {
+      const [x, y] = await middle(at);
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(120);
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(100);
+    };
+    await search.fill(name);
+    await twice(tile(page, 0));
+    check((await inTeam(page)) === 1 && (await search.inputValue()) === "", `hurried: a double tap on someone found adds one, not two (${await inTeam(page)})`);
+    await page.waitForTimeout(400);
+    await page.locator('[data-seat="0"]:visible').click();
+    await twice(button(page, "Take out"));
+    check((await inTeam(page)) === 0 && (await page.locator("#pick").isVisible()), "hurried: a double tap on Take out does not go on to the next screen");
+    await page.waitForTimeout(400);
+    await tile(page, 0).click();
+    await button(page, "Next").click();
+    await twice(page.locator('[data-seat="4"]:visible'));
+    check((await inTeam(page)) === 1, "hurried: a double tap on an empty position picks nobody");
+    // typing brings the search to the top once, and then nothing moves
+    await page.evaluate(() => scrollTo(0, 0));
+    await search.focus();
+    await page.keyboard.type(name[0]);
+    const at = () => page.evaluate(() => ({ y: Math.round(scrollY), search: Math.round(document.querySelector("[data-tools]").getBoundingClientRect().top), first: Math.round(document.querySelector("[data-form-id]").getBoundingClientRect().top) }));
+    const first = await at();
+    await page.keyboard.type(name.slice(1));
+    const last = await at();
+    check(first.search <= 1 && last.search === first.search && last.first < 200, `typing: what is found starts right under the search (${JSON.stringify([first, last])})`);
+    await search.fill("");
+    // the keyboard never lands behind a bar
+    await search.focus();
+    const hidden = [];
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      // Safari's engine scrolls to what has the focus a frame or two later
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
+      hidden.push(await page.evaluate(() => {
+        const el = document.activeElement;
+        const box = el.getBoundingClientRect();
+        if (el.closest("[data-tools], [data-team]")) return null;
+        const top = document.querySelector("[data-tools]").getBoundingClientRect().bottom;
+        const bottom = [...document.querySelectorAll("[data-team]")].find((e) => e.offsetParent).getBoundingClientRect().top;
+        return box.top >= top - 1 && box.bottom <= bottom + 1 ? null : [Math.round(box.top), Math.round(box.bottom), Math.round(top), Math.round(bottom)];
+      }));
+    }
+    check(hidden.every((h) => h === null), `focus: 40 stops of the Tab key are all in view (${JSON.stringify(hidden.filter(Boolean).slice(0, 4))})`);
+    // held sideways, or enlarged to 200% and 400%, whole characters still fit
+    for (const [width, height] of [[844, 390], [667, 375], [720, 430], [320, 256]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(400); // the mark of Theirs and Everyone slides to its new size
+      await tile(page, 12).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 10));
+      const free = await page.evaluate(() => {
+        const tools = document.querySelector("[data-tools]").getBoundingClientRect();
+        const bar = [...document.querySelectorAll("[data-team]")].find((e) => e.offsetParent).getBoundingClientRect();
+        return Math.round(bar.top - Math.max(0, tools.bottom));
+      });
+      const tall = (await tile(page, 12).boundingBox()).height;
+      check(free > tall, `low ${width}x${height}: a whole character fits between the bars (${free} for ${Math.round(tall)})`);
+      await audited(page, width, `low ${width}x${height}`);
+    }
+    await finish(ctx, "hurried");
   }
 
   /* 12j. the bot check, which the page leaves out on localhost itself: check.localhost is the same server. A blocked

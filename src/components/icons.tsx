@@ -80,25 +80,30 @@ export function ElementIcon({
   element,
   size = 14,
   className,
+  drawn = false,
 }: {
   element?: string;
   size?: number;
   className?: string;
+  /** Always the drawing. The game's icons differ only in color, so without a name beside them they do not say enough. */
+  drawn?: boolean;
 }) {
   const key = elementKey(element);
+  const drawing = (
+    <PathIcon
+      d={elementPaths[key][1]}
+      size={size}
+      stroke={2}
+      className={clsx(elementInk[key], className)}
+    />
+  );
+  if (drawn) return drawing;
   return (
     <GameIcon
       name={"element-" + key}
       size={size}
       className={className}
-      fallback={
-        <PathIcon
-          d={elementPaths[key][1]}
-          size={size}
-          stroke={2}
-          className={clsx(elementInk[key], className)}
-        />
-      }
+      fallback={drawing}
     />
   );
 }

@@ -38,6 +38,28 @@ const places = [0, 1, 2, 3, 4, 5] as const satisfies readonly Position[];
 export const shortName = ({ name, style }: FormView) =>
   style ? `${name} ${styleShort[style] ?? style}` : name;
 
+/** Whether the team sits next to the characters (Tailwind's lg) instead of on a screen of its own. */
+export const besideCharacters = () =>
+  window.matchMedia("(min-width: 64rem)").matches;
+
+/**
+ * What is under the finger can change with a tap: the search empties, or another screen comes in. For a moment the next
+ * tap is the second half of the same one and not a choice. The keyboard (detail 0) is never held back.
+ */
+export function useSameTap() {
+  const until = useRef(0);
+  return {
+    expect: () => {
+      until.current = performance.now() + 400;
+    },
+    over: () => {
+      until.current = 0;
+    },
+    is: (event: MouseEvent) =>
+      event.detail > 0 && performance.now() < until.current,
+  };
+}
+
 /** How far the page has scrolled past where the search belongs: below zero once it is held at the top. */
 function room(start: HTMLElement | null, tools: HTMLElement | null) {
   if (!start || !tools) return 0;
@@ -48,14 +70,19 @@ function room(start: HTMLElement | null, tools: HTMLElement | null) {
 
 /**
  * Keeps the search in reach along a list of hundreds. `stuck` is true while the page has scrolled past where it
- * belongs. When what it shows changes, the list starts again right under it instead of somewhere above the screen.
+ * belongs. When what it shows changes, the list starts again right under it instead of somewhere above the screen; on a
+ * phone, typing also brings the search to the top, so what it finds is not behind the keyboard.
  */
-function useStickyTools(shown: string) {
+function useStickyTools(shown: string, typing: boolean) {
   const start = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
-    const look = () => setStuck(room(start.current, tools.current) < 0);
+    const look = () =>
+      setStuck(
+        room(start.current, tools.current) < 0 &&
+          getComputedStyle(tools.current!).position === "sticky",
+      );
     look();
     window.addEventListener("scroll", look, { passive: true });
     window.addEventListener("resize", look);
@@ -69,8 +96,8 @@ function useStickyTools(shown: string) {
     if (before.current === shown) return;
     before.current = shown;
     const gap = room(start.current, tools.current);
-    if (gap < 0) window.scrollBy(0, gap);
-  }, [shown]);
+    if (gap < 0 || (typing && !besideCharacters())) window.scrollBy(0, gap);
+  }, [shown, typing]);
   return { start, tools, stuck };
 }
 
@@ -91,7 +118,8 @@ function ElementFilter({
   const stop = elements.includes(last) ? last : elements[0];
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    if (!step) return;
+    // Alt and an arrow is the browser's own Back.
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     const at = elements.indexOf(stop) + step;
     event.currentTarget
@@ -125,7 +153,7 @@ function ElementFilter({
               : "rounded-md hover:bg-secondary",
           )}
         >
-          <ElementIcon element={name} size={19} />
+          <ElementIcon element={name} size={19} drawn />
         </button>
       ))}
     </div>
@@ -138,12 +166,14 @@ export function CharacterPicker({
   others,
   slots,
   onPick,
+  sameTap,
 }: {
   theirs: readonly CollectionTile[];
   others: readonly CollectionTile[] | null;
   slots: Slots;
-  /** Answers whether the character joined the team. */
+  /** Answers whether the character found has its place. */
   onPick: (tile: CollectionTile) => boolean;
+  sameTap: ReturnType<typeof useSameTap>;
 }) {
   const [search, setSearch] = useState("");
   const [element, setElement] = useState("");
@@ -169,16 +199,19 @@ export function CharacterPicker({
   const shown = all || narrowed ? found : found.slice(0, tilesAtFirst);
   const { start, tools, stuck } = useStickyTools(
     `${search}|${element}|${everyone}`,
+    search !== "",
   );
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   /** Someone found by name is done being looked for: the search empties for the next one. */
   function pick(event: MouseEvent<HTMLButtonElement>, tile: CollectionTile) {
+    if (sameTap.is(event)) return;
     const pressed = event.currentTarget;
     const typing =
       event.detail === 0 || window.matchMedia("(pointer: fine)").matches;
     if (!onPick(tile) || !search) return;
     flushSync(() => setSearch(""));
+    sameTap.expect();
     // Never on a touch screen: it would bring the keyboard up over the characters.
     if (typing) input.current?.focus({ preventScroll: true });
     else if (!pressed.isConnected) list.current?.focus({ preventScroll: true });
@@ -188,9 +221,10 @@ export function CharacterPicker({
       <div ref={start} aria-hidden="true" className="-mb-2.5" />
       <div
         ref={tools}
-        data-stuck={stuck || undefined}
+        data-tools
         className={cn(
-          "sticky top-0 z-[3] -mx-3.5 flex flex-col gap-1.5 border-b px-3.5 pb-1.5 pt-[max(6px,var(--ef-safe-top))] md:-mx-6 md:px-6 lg:top-[calc(52px+var(--ef-safe-top))] lg:-mx-3 lg:flex-row lg:items-center lg:gap-3 lg:px-3 lg:pt-1.5",
+          // On a phone held sideways there is no height to spare: the search scrolls with the rest.
+          "sticky top-0 [@media(max-height:560px)]:static z-[3] -mx-3.5 flex flex-col gap-1.5 border-b px-3.5 pb-1.5 pt-[max(6px,var(--ef-safe-top))] md:-mx-6 md:px-6 lg:top-[calc(52px+var(--ef-safe-top))] lg:-mx-3 lg:flex-row lg:items-center lg:gap-3 lg:px-3 lg:pt-1.5",
           stuck
             ? "border-border bg-plate backdrop-blur-md"
             : "border-transparent",
@@ -207,14 +241,21 @@ export function CharacterPicker({
             aria-label="Search characters"
             placeholder="Search by name"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              sameTap.over();
+              setSearch(event.target.value);
+            }}
             className="h-full min-w-0 flex-1 rounded-sm border-0 bg-transparent font-sans text-[16px] text-text placeholder:text-text-3 focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {search && (
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => setSearch("")}
+              onClick={() => {
+                // The button goes away with the text, and the next name is typed here.
+                input.current?.focus({ preventScroll: true });
+                setSearch("");
+              }}
               className="grid size-11 shrink-0 place-items-center rounded-sm text-text-2 hover:bg-secondary"
             >
               <X size={16} aria-hidden="true" />
@@ -275,7 +316,17 @@ export function CharacterPicker({
         </ul>
       )}
       {found.length > shown.length && (
-        <Button onClick={() => setAll(true)}>Show all {found.length}</Button>
+        <Button
+          onClick={() => {
+            // The button goes away: the keyboard goes on with the first of those it brings.
+            flushSync(() => setAll(true));
+            list.current?.children[shown.length]
+              ?.querySelector("button")
+              ?.focus({ preventScroll: true });
+          }}
+        >
+          Show all {found.length}
+        </Button>
       )}
     </div>
   );
@@ -393,10 +444,10 @@ type TeamProps = {
 /** Six small positions that show the team filling up beside the characters. */
 export function TeamStrip({ slots, views, held = null, onPress }: TeamProps) {
   return (
-    <div className="flex w-full flex-col gap-1.5">
+    <div className="flex w-full flex-col gap-1.5 md:max-w-[400px] md:[@media(max-height:560px)]:max-w-[310px]">
       <div
         aria-hidden="true"
-        className="grid grid-cols-6 gap-1 font-sans text-[12px] font-semibold text-text-3 min-[360px]:gap-1.5"
+        className="grid grid-cols-6 gap-1 font-sans text-[12px] font-semibold text-text-3 min-[360px]:gap-1.5 [@media(max-height:560px)]:hidden"
       >
         <span className="col-span-4 border-b border-border pb-0.5">Front</span>
         <span className="col-span-2 border-b border-dashed border-border-control pb-0.5">
@@ -522,7 +573,11 @@ export function TeamBoard({
     </div>
   );
   return (
-    <div data-team className="flex w-full flex-col gap-3 text-left">
+    <div
+      data-team
+      // On a tablet or a phone held sideways the six still fit on one screen.
+      className="flex w-full max-w-[440px] flex-col gap-3 text-left [@media(max-height:560px)]:max-w-[300px]"
+    >
       {line("Front line", 0, 4, "grid-cols-4")}
       <div className="grid grid-cols-2 gap-1.5">
         {line("Reserves", 4, 6, "grid-cols-2")}
