@@ -810,6 +810,7 @@ function Shell({
       <div>
         <Button
           variant="tertiary"
+          className="-ml-2 px-2"
           icon={<ArrowLeft size={16} strokeWidth={1.9} aria-hidden="true" />}
           onClick={onBack}
         >

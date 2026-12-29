@@ -20,7 +20,9 @@ import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
 import { positions } from "../team-builder/model";
+import { teamNameFor } from "./builder/draft";
 import { envelopeOf, ProposalTeam } from "./builder/proposal-reader";
+import { indexSnapshot } from "./builder/snapshot-index";
 import { formView } from "./builder/present";
 import {
   strategyMessage,
@@ -796,6 +798,11 @@ export function ProposalReview({
     (alias) => alias !== proposal?.alias,
   );
   const envelope = proposal ? envelopeOf(proposal.content) : null;
+  const detail = mod.detail;
+  const shared = useMemo(
+    () => detail && indexSnapshot(detail.snapshot, detail.snapshotVersion),
+    [detail],
+  );
   // Save to my teams (P9b): Cloud teams only, never a hidden proposal or one of
   // a blocked contributor, and only the revision a coherent, fresh read shows.
   const liveTarget: SaveTarget | null =
@@ -824,6 +831,7 @@ export function ProposalReview({
     <div>
       <Button
         variant="tertiary"
+        className="-ml-2 px-2"
         icon={<ArrowLeft size={16} strokeWidth={1.9} aria-hidden="true" />}
         onClick={onBack}
       >
@@ -902,15 +910,23 @@ export function ProposalReview({
           {envelope?.team.name ?? "A proposal this version can’t display"}
         </h1>
         <p className="font-sans text-[14px] text-text-2 [overflow-wrap:anywhere]">
-          by <span className="font-semibold text-text">{proposal.alias}</span> ·{" "}
-          {signature(proposal)}
+          {/* A guest's team is named after them unless they named it, so the line under it need not repeat who. */}
+          {!(
+            proposal.guest &&
+            envelope?.team.name === teamNameFor(proposal.alias)
+          ) && (
+            <>
+              by{" "}
+              <span className="font-semibold text-text">{proposal.alias}</span>{" "}
+              · {signature(proposal)}
+            </>
+          )}
           {shortDate(proposal.updatedAt)}
           {earlierAliases.length > 0 &&
             ` · previously ${earlierAliases.map((a) => `“${a}”`).join(", ")}`}
         </p>
         <div className="flex flex-wrap gap-1.5" data-reader-chips>
           {status && status !== "open" && <StatePill status={status} />}
-          <Chip>Snapshot v{proposal.snapshotVersion}</Chip>
           {proposalChips(proposal)
             .filter((chip) => chip.label !== "New" && chip.label !== "Updated")
             .map((chip) => (
@@ -959,14 +975,20 @@ export function ProposalReview({
       )}
 
       {envelope ? (
-        <ProposalTeam envelope={envelope} named={false} />
+        <ProposalTeam
+          envelope={envelope}
+          named={false}
+          shared={shared}
+          unlisted="Not among the characters you shared"
+        />
       ) : (
         <InlineNotice tone="warning" title="This proposal can’t be displayed">
           It was saved in a newer format than this version of EdenForge reads.
         </InlineNotice>
       )}
 
-      <div className="sticky bottom-0 z-[5] -mx-4 border-t border-border bg-plate px-4 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+      {/* Inside the letter's inner line, down to where it closes. */}
+      <div className="sticky bottom-0 z-[5] -mb-[18px] ml-[calc(10px-var(--ef-letter-pad))] mr-[calc(10px-var(--ef-letter-pad))] border-t border-border bg-plate px-[calc(var(--ef-letter-pad)-10px)] pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center gap-x-3 gap-y-2">
           <p className="min-w-[min(100%,12rem)] flex-1 font-sans text-[13.5px] text-text-2 [overflow-wrap:anywhere]">
             From{" "}

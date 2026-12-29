@@ -288,7 +288,9 @@ if (runs("content")) {
       const interactive = el?.matches("a[href],button,input,select,textarea");
       const name = (el?.getAttribute("aria-label") || el?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
       const style = el ? getComputedStyle(el) : null;
-      const ring = Boolean(style && (style.outlineStyle !== "none" || style.boxShadow !== "none"));
+      // The search is framed by its label, which draws the focus for it.
+      const frame = el?.closest("label.ef-field");
+      const ring = Boolean(style && (style.outlineStyle !== "none" || style.boxShadow !== "none")) || Boolean(frame && getComputedStyle(frame).borderImageSource.includes("field-focus"));
       return { interactive: Boolean(interactive), name, ring, visible: el?.matches(":focus-visible") ?? false };
     });
   const forward = [];
@@ -307,7 +309,7 @@ if (runs("content")) {
   const idx = (re) => names.findIndex((n) => re.test(n));
   // The characters come before the videos: search, element, whose, the characters themselves, and then the rest.
   const play = idx(/^Play video/);
-  const controls = [/^Read more/, /^Their 2 videos/, /^Search characters/, /^Filter by element/, /^Theirs/];
+  const controls = [/^Read more/, /^Their 2 videos/, /^Search characters/, /^Fire/, /^Theirs/];
   check(controls.every((re, i) => idx(re) === i), `keyboard: the way to the characters is short (${names.join(" > ")})`);
   check(play > idx(/^Show all/) && idx(/^Show all/) > 0, `keyboard: the videos follow the characters (${names.join(" > ")})`);
   if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
@@ -945,6 +947,13 @@ if (runs("guests")) {
     check((await inTeam(page)) === 2, `${label}: a second tap takes them out`);
     check(log.guest.length === 0, `${label}: picking sends nothing`);
     await audited(page, width, `${label}: picking`);
+    await tile(page, 24).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 400));
+    const search = page.getByLabel("Search characters");
+    const reach = await search.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    check(reach >= 0 && reach < 30, `${label}: the search stays in reach down the list (${reach})`);
+    await search.fill("no such character");
+    check(await page.getByText(/Nobody matches|anyone by that name/).first().isVisible(), `${label}: and says when nobody is found`);
+    await search.fill("");
     await button(page, "Next").click();
     check(await page.evaluate(() => document.activeElement?.textContent === "Your team for them"), `${label}: focus moves to the send screen`);
     await page.getByText(/You’ll appear as Guest [0-9A-F]{4}/).waitFor();
@@ -972,8 +981,11 @@ if (runs("guests")) {
     await button(page, "Change my team").click();
     await button(page, "Save changes").waitFor();
     check((await note.inputValue()) === "Two healers keep everyone standing.", `${label}: changing starts from what they have`);
-    await button(page, "Back to characters").click();
+    await page.locator('[data-seat="5"]:visible').click();
+    await said(page, "Reserve 2: pick who goes there.");
+    check(await page.evaluate(() => document.activeElement?.id === "pick"), `${label}: an empty position leads to the characters`);
     await tile(page, 6).click();
+    check(!/: empty/.test(await page.locator('[data-seat="5"]:visible').getAttribute("aria-label")), `${label}: and the next one goes there`);
     await button(page, "Next").click();
     await button(page, "Save changes").click();
     await sentNote(page).waitFor();
@@ -1008,16 +1020,49 @@ if (runs("guests")) {
       });
     });
     for (const i of distinct.slice(0, 6)) await tile(page, i).click();
-    await said(page, "goes to position VI.");
+    await said(page, /^6 of 6 · .* added$/);
     await tile(page, distinct[6]).click();
-    await said(page, "The team is full. Tap someone in it to take them out.");
+    await said(page, "6 of 6 · Tap who to replace first");
     check((await inTeam(page)) === 6, "computer: a seventh character changes nothing");
-    const seats = page.getByRole("list", { name: "Your team" });
-    await seats.getByRole("button").first().click();
-    check((await inTeam(page)) === 5, "computer: a seat takes its character out");
+    // a position is pressed to move, replace or take out who is there
+    const seat = (n) => page.locator(`[data-seat="${n}"]:visible`);
+    const who = async () => (await Promise.all([0, 1, 2, 3, 4, 5].map((n) => seat(n).getAttribute("aria-label")))).map((l) => l.split(": ")[1]);
+    const before = await who();
+    const top = () => seat(0).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const still = await top();
+    await seat(0).click();
+    check((await seat(0).getAttribute("aria-pressed")) === "true" && (await top()) === still, "computer: holding someone moves nothing");
+    await seat(4).click();
+    let now = await who();
+    check(now[0] === before[4] && now[4] === before[0] && (await inTeam(page)) === 6, "computer: two positions trade their characters");
+    await said(page, /^6 of 6 · .* and .* swapped$/);
+    await seat(4).click();
+    await tile(page, distinct[4]).click();
+    check(JSON.stringify(await who()) === JSON.stringify(before), "computer: pressing the other one in the list trades them too");
+    await seat(2).click();
+    await tile(page, distinct[6]).click();
+    now = await who();
+    check(now[2] !== before[2] && now.filter((n, i) => n === before[i]).length === 5, "computer: someone else takes the place of who is held");
+    await seat(2).click();
+    await seat(2).click();
+    check((await seat(2).getAttribute("aria-pressed")) === "false" && (await inTeam(page)) === 6, "computer: pressing again lets go");
+    await seat(1).click();
+    await button(page, "Take out").click();
+    check((await inTeam(page)) === 5 && (await seat(1).getAttribute("aria-label")).endsWith(": empty"), "computer: and they can be taken out");
     check(await button(page, "Send team").isEnabled(), "computer: five are enough to send");
+    for (const height of [900, 650]) {
+      await page.setViewportSize({ width: 1280, height });
+      const at = await button(page, "Send team").evaluate((el) => {
+        const panel = el.closest("aside").getBoundingClientRect();
+        const block = el.parentElement.getBoundingClientRect();
+        const note = el.closest("aside").querySelector("textarea").getBoundingClientRect();
+        return { below: Math.round(panel.bottom - block.bottom), clear: Math.round(block.top - note.bottom), shown: el.getBoundingClientRect().bottom <= innerHeight };
+      });
+      check(at.shown && at.below <= 1 && (height < 900 || at.clear > 0), `computer: Send is always in view, and covers the note only on a low screen (${height}: ${JSON.stringify(at)})`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     // keyboard only
-    await tile(page, distinct[6]).focus();
+    await tile(page, distinct[1]).focus();
     await page.keyboard.press("Enter");
     check((await inTeam(page)) === 6, "computer: Enter picks too");
     // a reload keeps what was picked, and nobody has been told
@@ -1026,12 +1071,30 @@ if (runs("guests")) {
     await page.locator("[data-form-id][aria-pressed=true]").first().waitFor();
     check((await inTeam(page)) === 6 && ctx.log.guest.length === 0, "computer: the picks are kept on this device only");
     // taking people out one after another with the keyboard
-    await seats.getByRole("button").first().focus();
-    for (let left = 5; left >= 0; left--) {
+    for (const n of [0, 5]) {
+      await seat(n).focus();
       await page.keyboard.press("Enter");
-      const at = await page.evaluate(() => ({ tag: document.activeElement?.tagName, team: !!document.activeElement?.closest("ul[aria-label='Your team']") }));
-      check((await inTeam(page)) === left && at.team && at.tag === (left ? "BUTTON" : "UL"), `computer: with ${left} left, the keyboard stays in the team (${JSON.stringify(at)})`);
+      await button(page, "Take out").focus();
+      await page.keyboard.press("Enter");
+      const at = await page.evaluate(() => document.activeElement?.getAttribute("data-seat"));
+      check((await inTeam(page)) === (n ? 4 : 5) && at === String(n), `computer: the keyboard goes on from the place they leave (${at})`);
     }
+    // the search is done once someone is found by name, and the keyboard goes back to it for the next one
+    const search = page.getByLabel("Search characters");
+    await search.fill((await tile(page, distinct[7]).getAttribute("aria-label")).split(",")[0]);
+    await page.locator("[data-form-id][aria-pressed=false]").first().click();
+    check((await search.inputValue()) === "" && (await search.evaluate((el) => el === document.activeElement)) && (await inTeam(page)) === 5, "computer: the search empties for the next one");
+    // one press filters by element, another shows everyone again; the search stays in reach
+    const all = await page.locator("[data-form-id]").count();
+    const elements = page.getByRole("toolbar", { name: "Filter by element" }).getByRole("button");
+    const fire = elements.first();
+    await fire.focus();
+    await page.keyboard.press("ArrowRight");
+    check(await elements.nth(1).evaluate((el) => el === document.activeElement && el.tabIndex === 0) && (await fire.evaluate((el) => el.tabIndex)) === -1, "computer: arrows move among the elements, one stop for Tab");
+    await fire.click();
+    check((await fire.getAttribute("aria-pressed")) === "true" && (await page.locator("[data-form-id]").count()) < all, "computer: an element narrows the characters");
+    await fire.click();
+    check((await page.locator("[data-form-id]").count()) === all, "computer: and shows everyone again");
     await finish(ctx, "guest computer");
   }
 
@@ -1211,8 +1274,10 @@ if (runs("guests")) {
     check((await inTeam(page)) === 3, "their team: it is where the new one starts");
     check(await page.evaluate(() => document.activeElement?.id === "pick"), "their team: the keyboard goes on to the characters");
     check((await button(page, "Start from it").count()) === 0 && (await top()) === before, "their team: it is not offered over someone's own picks, and nothing moves");
-    const seats = page.getByRole("list", { name: "Your team" });
-    for (let i = 0; i < 3; i++) await seats.getByRole("button").first().click();
+    for (let i = 0; i < 3; i++) {
+      await page.locator(`[data-seat="${i}"]:visible`).click();
+      await button(page, "Take out").click();
+    }
     check(await button(page, "Start from it").isVisible(), "their team: and it comes back once nobody is picked");
     await finish(ctx, "their team");
   }

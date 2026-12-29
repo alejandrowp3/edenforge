@@ -5,6 +5,7 @@ Status: **built on 2026-12-28** (migration `0017_guest_proposals`). It changes t
 it differs, this section is what the application does.
 
 - **The page.** `/r` starts with the characters: tapping them builds a team, and "Send team" sends it. Nobody has to sign in.
+  Pressing a position of the team holds it, and the next press moves that character, replaces them or takes them out.
   Signing in adds videos, combat guidance and Sidekicks.
 - **On by default**, for new and existing requests ("Accept teams without an account", in the new-request form and on the
   request). Turning it off refuses new guest teams and changes; taking one back always works.

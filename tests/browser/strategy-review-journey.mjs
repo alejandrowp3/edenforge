@@ -726,6 +726,17 @@ await run("guests", "guests", async (ctx) => {
   // block one
   await openReader(ctx, guest);
   check(/Guest 4F2A/.test(await page.locator("main").innerText()) && !/Contributor 1/.test(await page.locator("main").innerText()), "guests: the reader names them the same way");
+  // the team is a board of portraits, and each seat says in words what its card shows
+  const board = page.locator("[aria-labelledby='contribution-team']");
+  await board.getByText("Front line", { exact: true }).waitFor({ timeout: 30000 });
+  const seats = await board.getByRole("listitem").allInnerTexts();
+  check(seats.length === 6 && seats.slice(0, 4).every((t, i) => new RegExp(`^Front ${i + 1}: .+, (Normal|Another|Extra|Alter) `).test(t)) && seats.slice(4).every((t, i) => t.startsWith(`Reserve ${i + 1}: empty`)), `guests: six seats, four of them with who and which style (${JSON.stringify(seats).slice(0, 300)})`);
+  check(/Why this team\s+Two healers/.test(await board.innerText()) && !/Not among the characters you shared/.test(await board.innerText()), "guests: the explanation is under the team, and nobody is called missing when all were shared");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const fit = await board.evaluate((el) => ({ page: document.documentElement.scrollWidth <= innerWidth, cut: [...el.querySelectorAll("li span")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).position !== "absolute" && e.clientWidth > 1).length }));
+    check(fit.page && fit.cut === 0, `guests: the team fits at ${width}px and no name is cut (${JSON.stringify(fit)})`);
+  }
   await page.screenshot({ path: path.join(shots, "guests-reader.png"), fullPage: true });
   await moderate(page, "block");
   const dialog = await page.getByRole("dialog").innerText();
@@ -744,6 +755,12 @@ await run("guests", "guests", async (ctx) => {
   await page.locator("[data-moderation-dialog=unblock]").waitFor();
   await confirmButton(page).click();
   await page.getByText("Guest 4F2A unblocked.").waitFor({ timeout: 20000 });
+  // someone outside the list is named under the team
+  const outsider = catalogForms.find((f) => !api.request.snapshot.forms.some((x) => x.formId === f.id) && !(api.request.snapshot.team?.slots ?? []).some((x) => x.assignment?.formId === f.id));
+  const stray = api.seed(4, "Guest 77AA", "Team by Guest 77AA", { guest: true, forms: [outsider.id] });
+  await openReader(ctx, stray);
+  await page.getByText(/^Not among the characters you shared: /).waitFor({ timeout: 30000 });
+  check((await page.getByText(/^Not among the characters you shared: /).innerText()).includes(outsider.name), "guests: a character the requester did not share is named under the team");
 });
 
 /* ------------------------------------------------ 7. concurrent edit + moderation: the commandLanded regression */
