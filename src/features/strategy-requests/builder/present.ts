@@ -1,5 +1,5 @@
 import { visibleAlias } from "../../catalog/display.ts";
-import { portraitSource } from "../../catalog/portrait.ts";
+import { portraitSource, renditionSource } from "../../catalog/portrait.ts";
 import { styleLabels, type Catalog, type Form } from "../../catalog/schema.ts";
 import { formTitle } from "../../team-builder/present.ts";
 import { awakeningLabel } from "../public-collection.ts";
@@ -19,6 +19,9 @@ export type FormView = {
   detail: string;
   element?: string;
   portrait: string | null;
+  /** The larger picture, for a card. */
+  card?: string | null;
+  style?: Form["style"];
   identityId?: string;
 };
 
@@ -46,6 +49,8 @@ export function formView(
     detail,
     element: form.elements[0],
     portrait: portraitSource(form, catalog, "thumbnail"),
+    card: renditionSource(form, catalog, "card"),
+    style: form.style,
     identityId: form.identityId,
   };
 }

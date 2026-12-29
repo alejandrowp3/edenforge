@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { ArrowLeft } from "lucide-react";
 import { StarGlyph } from "../../components/icons";
 import { Button, buttonClass } from "../../components/ui/button";
@@ -12,7 +19,7 @@ import type { FormView } from "./builder/present";
 import { guestNoteProblem, signInHelps } from "./guest-client";
 import type { GuestOutcome, useGuestTeam } from "./guest-team";
 import { Field } from "./inputs";
-import { NamedSeats, TeamStrip } from "./quick-team";
+import { besideCharacters, shortName, TeamBoard } from "./quick-team";
 
 /** How this visitor sends a team. `ready` is false while the session is still being checked. */
 export type Way =
@@ -41,7 +48,9 @@ export function TeamPanel({
   note,
   missing,
   onNote,
-  onRemove,
+  held,
+  onPress,
+  onTakeOut,
   onBack,
   onSend,
   onChange,
@@ -66,7 +75,10 @@ export function TeamPanel({
   /** Characters in the team that the requester no longer shares, when only theirs will do. */
   missing: readonly string[];
   onNote: (value: string) => void;
-  onRemove: (position: Position) => void;
+  /** The position that was pressed first, waiting for where it goes. */
+  held: Position | null;
+  onPress: (position: Position) => void;
+  onTakeOut: (event: MouseEvent<HTMLButtonElement>) => void;
   onBack: () => void;
   onSend: () => Promise<GuestOutcome | null>;
   onChange: () => void;
@@ -81,12 +93,24 @@ export function TeamPanel({
     GuestOutcome,
     { ok: false }
   > | null>(null);
-  const attempt = async (work: () => Promise<GuestOutcome | null>) => {
+  const pressed = useRef<HTMLButtonElement>(null);
+  const attempt = async (
+    event: MouseEvent<HTMLButtonElement>,
+    work: () => Promise<GuestOutcome | null>,
+  ) => {
+    pressed.current = event.currentTarget;
     setProblem(null);
     const outcome = await work();
     if (outcome && !outcome.ok) setProblem(outcome);
   };
+  // A button that waits lets go of the focus: after a refusal it is where the visitor left it.
+  useEffect(() => {
+    if (problem && !sent.busy && document.activeElement === document.body)
+      pressed.current?.focus({ preventScroll: true });
+  }, [problem, sent.busy]);
   const empty = !slots.some(Boolean);
+  const holding =
+    held !== null && slots[held] ? views.get(slots[held]) : undefined;
   const linked = way.kind === "guest" ? guestNoteProblem(note) : undefined;
   const failure = problem && (
     <InlineNotice
@@ -106,6 +130,8 @@ export function TeamPanel({
       aria-label="Your team"
       className={cn(
         "flex min-w-0 flex-1 flex-col gap-4 lg:sticky lg:top-[calc(68px+var(--ef-safe-top))] lg:max-h-[calc(100dvh-84px)] lg:w-[340px] lg:flex-none lg:overflow-y-auto lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-[18px]",
+        // What the block at the bottom takes up, which is more with a refusal in it (support.css).
+        problem ? "[--ef-room-below:360px]" : "[--ef-room-below:190px]",
         hidden && "max-lg:hidden",
       )}
     >
@@ -133,7 +159,7 @@ export function TeamPanel({
                   : "This browser won’t remember it, so change it or take it back before you close this page."}
             </p>
           </div>
-          <TeamStrip slots={slots} views={views} />
+          <TeamBoard slots={slots} views={views} />
           {failure}
           {children}
           <div className="flex flex-col gap-2">
@@ -149,7 +175,7 @@ export function TeamPanel({
             <Button
               variant="tertiary"
               disabled={sent.busy}
-              onClick={() => void attempt(onTakeBack)}
+              onClick={(event) => void attempt(event, onTakeBack)}
               className="self-center"
             >
               Take it back
@@ -171,6 +197,7 @@ export function TeamPanel({
             <Button
               variant="tertiary"
               icon={<ArrowLeft size={18} aria-hidden="true" />}
+              disabled={sent.busy}
               onClick={onBack}
               className="-ml-2 -mt-2 px-2 lg:hidden"
             >
@@ -187,25 +214,52 @@ export function TeamPanel({
               role="status"
               className="mt-0.5 font-sans text-[14px] text-text-2"
             >
-              {status}
+              {holding ? `Moving ${shortName(holding)}` : status}
             </p>
           </div>
-          <NamedSeats slots={slots} views={views} onRemove={onRemove} />
+          <TeamBoard slots={slots} views={views} held={held} onPress={onPress}>
+            {holding ? (
+              <>
+                <p>
+                  Tap their new place
+                  <span className="max-lg:hidden">, or a replacement</span>.
+                </p>
+                <Button disabled={sent.busy} onClick={onTakeOut}>
+                  Take out
+                </Button>
+              </>
+            ) : (
+              !empty &&
+              held === null && <p>Tap someone to move them or take them out.</p>
+            )}
+          </TeamBoard>
           {way.kind === "guest" && (
-            <Field
-              label="Why this team?"
-              optional
-              rows={4}
-              counterInLabel
-              value={note}
-              maxLength={explanationLimit}
-              placeholder="How to play it, or who can be swapped"
-              error={linked}
-              onChange={onNote}
-            />
+            <div
+              onFocus={({ target }) => {
+                // A click leaves the note where it is, which on a low screen is partly behind the block below.
+                if (besideCharacters())
+                  target.scrollIntoView({ block: "nearest" });
+              }}
+            >
+              <Field
+                label="Why this team?"
+                optional
+                rows={4}
+                counterInLabel
+                value={note}
+                maxLength={explanationLimit}
+                placeholder="How to play it, or who can be swapped"
+                error={linked}
+                onChange={onNote}
+              />
+            </div>
           )}
           {children}
-          <div className="sticky bottom-0 z-[4] -mx-3.5 mt-auto flex flex-col gap-2.5 border-t border-border bg-plate px-3.5 pb-[calc(12px+var(--ef-safe-bottom))] pt-3 backdrop-blur-md md:-mx-6 md:px-6 lg:static lg:mx-0 lg:mt-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          {/* A sticky child stops at the panel's padding, so on a computer it reaches past it to the edge. */}
+          <div
+            data-send
+            className="sticky bottom-0 z-[4] -mx-3.5 mt-auto flex flex-col gap-2.5 border-t border-border bg-plate px-3.5 pb-[calc(12px+var(--ef-safe-bottom))] pt-3 backdrop-blur-md md:-mx-6 md:px-6 lg:-mx-[18px] lg:bottom-[-18px] lg:-mb-[18px] lg:rounded-b-lg lg:mt-0 lg:bg-surface lg:px-[18px] lg:pb-[14px] lg:backdrop-blur-none max-lg:[@media(max-height:560px)]:static"
+          >
             {failure}
             {missing.length > 0 && (
               <p
@@ -234,7 +288,7 @@ export function TeamPanel({
                   disabled={
                     empty || !way.ready || missing.length > 0 || !!linked
                   }
-                  onClick={() => void attempt(onSend)}
+                  onClick={(event) => void attempt(event, onSend)}
                   className="h-[50px] w-full text-[18px]"
                 >
                   {sent.team ? "Save changes" : "Send team"}

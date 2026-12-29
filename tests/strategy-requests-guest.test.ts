@@ -6,6 +6,7 @@ import { catalogSchema, type Form } from "../src/features/catalog/schema.ts";
 import {
   emptyDraft,
   tap,
+  trade,
   type Draft,
 } from "../src/features/strategy-requests/builder/draft.ts";
 import { indexSnapshot } from "../src/features/strategy-requests/builder/snapshot-index.ts";
@@ -89,6 +90,68 @@ test("a full team takes nobody else, but another style replaces its own", () => 
     previous: one.id,
   });
   assert.deepEqual(swapped.draft.slots, [other.id, ...others.slice(0, 5)]);
+  // Asked for in a place, the new style goes there and trades with whoever was in it.
+  const placed = tap(full, other.id, forms, 5);
+  assert.deepEqual(placed.result, {
+    kind: "swapped",
+    position: 5,
+    previous: one.id,
+  });
+  assert.deepEqual(placed.draft.slots, [
+    others[4],
+    ...others.slice(0, 4),
+    other.id,
+  ]);
+});
+
+test("a character goes where they were asked to, in place of whoever was there", () => {
+  const team = tapped(ids[0], ids[1]);
+  const reserve = tap(team, ids[2], forms, 4);
+  assert.deepEqual(reserve.result, { kind: "placed", position: 4 });
+  assert.deepEqual(reserve.draft.slots, [
+    ids[0],
+    ids[1],
+    null,
+    null,
+    ids[2],
+    null,
+  ]);
+  // The next one still goes to the first gap.
+  assert.equal(tap(reserve.draft, ids[3], forms).draft.slots[2], ids[3]);
+  const full = tapped(...ids.slice(0, 6));
+  const replaced = tap(full, ids[6], forms, 3);
+  assert.deepEqual(replaced.result, {
+    kind: "swapped",
+    position: 3,
+    previous: ids[3],
+  });
+  assert.equal(replaced.draft.slots[3], ids[6]);
+  assert.equal(replaced.draft.slots.includes(ids[3]), false);
+});
+
+test("two positions trade what they hold: notes follow the character, roles stay", () => {
+  const team = tapped(ids[0], ids[1]);
+  const noted = {
+    ...team,
+    kept: {
+      ...team.kept,
+      intents: team.kept.intents.map((intent, i) => (i ? intent : "Tank")),
+      notes: team.kept.notes.map((note, i) =>
+        i ? note : { formId: ids[0], notes: "Taunt first" },
+      ),
+    },
+  };
+  const swapped = trade(noted, 0, 1);
+  assert.deepEqual(swapped.slots.slice(0, 2), [ids[1], ids[0]]);
+  assert.deepEqual(swapped.kept.notes[1], {
+    formId: ids[0],
+    notes: "Taunt first",
+  });
+  assert.equal(swapped.kept.notes[0], undefined);
+  assert.equal(swapped.kept.intents[0], "Tank");
+  const moved = trade(noted, 0, 5);
+  assert.deepEqual(moved.slots, [null, ids[1], null, null, null, ids[0]]);
+  assert.equal(moved.selected, 0);
 });
 
 test("the strongest characters come first, and nobody is listed twice", () => {

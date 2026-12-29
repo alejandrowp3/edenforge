@@ -7,6 +7,7 @@ import {
   useState,
   useReducer,
   useSyncExternalStore,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -22,7 +23,8 @@ import { AccountTrigger, useAccountSession } from "../account/account";
 import { catalogQuery, type CatalogReference } from "../catalog/query";
 import { PolicyFooter } from "../policy/report";
 import type { Catalog, Form } from "../catalog/schema";
-import { positionNumerals } from "../team-builder/picks";
+import type { Position } from "../team-builder/model";
+import { positionLabels } from "../team-builder/picks";
 import { CurrentTeam } from "./current-team";
 import { statusLine } from "./format";
 import { MosaicKey } from "./mosaic";
@@ -31,6 +33,7 @@ import {
   draftReducer,
   filledCount,
   tap,
+  trade,
   type DraftAction,
 } from "./builder/draft";
 import { formView, type FormView } from "./builder/present";
@@ -39,7 +42,13 @@ import type { RenderBuilder } from "./contribution-handoff";
 import { loadGuestCheck, useGuestTeam } from "./guest-team";
 import { limits } from "./limits";
 import { pickerTiles, type CollectionTile } from "./public-collection";
-import { CharacterPicker, TeamStrip } from "./quick-team";
+import {
+  besideCharacters,
+  CharacterPicker,
+  shortName,
+  TeamStrip,
+  useSameTap,
+} from "./quick-team";
 import { useRequestDraft } from "./request-draft";
 import { TeamPanel, type Way } from "./team-panel";
 import { readRequestToken } from "./api";
@@ -107,7 +116,7 @@ function useRequest(token: string | null | undefined) {
 
 function Header({ action }: { action?: boolean }) {
   return (
-    <header className="sticky top-0 z-10 flex h-[calc(52px+var(--ef-safe-top))] items-center gap-2 min-[360px]:gap-2.5 border-b border-border bg-plate px-4 pt-[var(--ef-safe-top)] backdrop-blur-md">
+    <header className="z-10 flex h-[calc(52px+var(--ef-safe-top))] items-center gap-2 min-[360px]:gap-2.5 border-b border-border bg-plate px-4 pt-[var(--ef-safe-top)] backdrop-blur-md lg:sticky lg:top-0">
       <Symbol size={24} gold />
       <span className="font-serif text-[19px] tracking-[0.01em]">
         EdenForge
@@ -609,18 +618,34 @@ function OpenView({
     flushSync(() => {
       setStep(to);
       setSaid("");
+      setHeld(null);
     });
     window.scrollTo(0, to === "send" ? 0 : scrolled.current);
     (to === "send" ? panel : next).current?.focus({ preventScroll: true });
   }
   const [said, setSaid] = useState("");
+  /** The position that was pressed: the next press on another one trades the two, and the next character goes there. */
+  const [pressed, setHeld] = useState<Position | null>(null);
+  const held = settled ? null : pressed;
+  // It points at a position of one account's picks, so it goes with them.
+  const [heldBy, setHeldBy] = useState(account);
+  if (heldBy !== account) {
+    setHeldBy(account);
+    setHeld(null);
+  }
+  const sameTap = useSameTap();
+  const who = (formId: string) => shortName(formView(formId, forms, catalog));
+  const place = (position: Position) => positionLabels[position];
   const status =
-    said ||
-    (sent.checking
-      ? "Looking for the team you sent…"
-      : filled === 0
-        ? "Nobody picked yet"
-        : `${filled} of 6 picked`);
+    held !== null
+      ? slots[held]
+        ? `${who(slots[held])}: tap a new place, or a replacement.`
+        : `${place(held)}: pick who goes there.`
+      : sent.checking
+        ? "Looking for the team you sent…"
+        : filled === 0
+          ? said || "Tap up to 6 characters"
+          : `${filled} of 6${said ? ` · ${said}` : " picked"}`;
 
   function edit(action: DraftAction) {
     setChanging(true);
@@ -634,25 +659,79 @@ function OpenView({
       draft: { ...draft, slots: sent.team.slots, explanation: sent.team.note },
     });
   }
+  /** Answers whether the character has its place in the team. */
   function choose(formId: string) {
     // What is on its way is what was on screen when they pressed Send.
-    if (sent.busy) return;
+    if (sent.busy) return false;
+    // Someone already in the team trades places with whoever is held, as pressing their position does.
+    const there = slots.indexOf(formId);
+    if (held !== null && there >= 0 && there !== held) {
+      press(there as Position);
+      return true;
+    }
     const from = base();
-    const { draft: after, result } = tap(from, formId, forms);
+    const { draft: after, result } = tap(
+      from,
+      formId,
+      forms,
+      held ?? undefined,
+    );
     if (guest && request.acceptsGuests) void loadGuestCheck();
     if (result.kind === "full") {
-      setSaid("The team is full. Tap someone in it to take them out.");
-      return;
+      setSaid("Tap who to replace first");
+      return false;
     }
     edit({ type: "replace", draft: after });
-    const { name, detail } = formView(formId, forms, catalog);
+    setHeld(null);
     setSaid(
       result.kind === "removed"
-        ? `${name} is out of the team.`
+        ? `${who(formId)} is out`
         : result.kind === "swapped"
-          ? `${name}: ${detail} takes the place of ${formView(result.previous, forms, catalog).detail}.`
-          : `${name} goes to position ${positionNumerals[result.position]}.`,
+          ? `${who(formId)} in for ${who(result.previous)}`
+          : `${who(formId)} added`,
     );
+    return result.kind !== "removed";
+  }
+  /** A first press holds a position, the same one lets go, and another one trades the two. */
+  function press(position: Position) {
+    if (sent.busy) return;
+    if (
+      held === null ||
+      held === position ||
+      (!slots[held] && !slots[position])
+    ) {
+      // On a phone the characters are on the other screen, so an empty position leads to them.
+      if (step === "send" && !slots[position] && !besideCharacters()) {
+        turn("pick");
+        sameTap.expect();
+        pick.current?.focus({ preventScroll: true });
+      }
+      // What was said before is over; letting go would announce it again.
+      setSaid("");
+      setHeld(held === position ? null : position);
+      return;
+    }
+    edit({ type: "replace", draft: trade(draft, held, position) });
+    setHeld(null);
+    const [one, other] = [slots[held], slots[position]];
+    setSaid(
+      one && other
+        ? `${who(one)} and ${who(other)} swapped`
+        : `${who((one ?? other)!)} moved to ${place(one ? position : held)}`,
+    );
+  }
+  function takeOut(event: MouseEvent<HTMLButtonElement>) {
+    const formId = held !== null && draft.slots[held];
+    if (!formId || sent.busy) return;
+    // The button goes away with who it was about, so the keyboard goes on from the place they leave.
+    const team = event.currentTarget.closest("[data-team]");
+    const seat = `[data-seat="${held}"]`;
+    flushSync(() => {
+      choose(formId);
+    });
+    // On the phone's bar Next comes back in its place.
+    sameTap.expect();
+    team?.querySelector<HTMLElement>(seat)?.focus({ preventScroll: true });
   }
 
   if (started && renderBuilder) {
@@ -666,6 +745,7 @@ function OpenView({
         setStarted(null);
         picks.reload();
         setSaid("");
+        setHeld(null);
       },
     });
     if (builder) return <>{builder}</>;
@@ -781,6 +861,7 @@ function OpenView({
                 <Button
                   className={filled > 0 ? "invisible" : undefined}
                   onClick={() => {
+                    setHeld(null);
                     edit({
                       type: "replace",
                       draft: draftReducer(draft, {
@@ -834,6 +915,7 @@ function OpenView({
                 others={only ? null : tiles.others}
                 slots={slots}
                 onPick={(tile: CollectionTile) => choose(tile.formId)}
+                sameTap={sameTap}
               />
             )}
             <MosaicKey disclosure={request.snapshot.disclosure} />
@@ -885,12 +967,12 @@ function OpenView({
           onNote={(value) => {
             if (!sent.busy) edit({ type: "text", field: "explanation", value });
           }}
-          onRemove={(position) => {
-            const formId = draft.slots[position];
-            if (formId) choose(formId);
-          }}
+          held={held}
+          onPress={press}
+          onTakeOut={takeOut}
           onBack={() => turn("pick")}
           onSend={async () => {
+            setHeld(null);
             const outcome = await sent.send(draft);
             if (outcome?.ok) {
               picks.spend();
@@ -912,8 +994,12 @@ function OpenView({
           }}
           onKeep={() => {
             picks.spend();
-            setChanging(false);
-            setStep("pick");
+            flushSync(() => {
+              setHeld(null);
+              setChanging(false);
+              setStep("pick");
+            });
+            panel.current?.focus({ preventScroll: true });
           }}
           onTakeBack={async () => {
             const team = sent.team;
@@ -924,8 +1010,13 @@ function OpenView({
                 type: "replace",
                 draft: { ...draft, slots: team.slots, explanation: team.note },
               });
-              setChanging(false);
-              setSaid("Your team was taken back.");
+              flushSync(() => {
+                setChanging(false);
+                setSaid("Your team was taken back.");
+              });
+              (besideCharacters() ? panel : pick).current?.focus({
+                preventScroll: true,
+              });
             }
             return outcome;
           }}
@@ -962,34 +1053,40 @@ function OpenView({
         </TeamPanel>
       </div>
       {step === "pick" && !settled && (
-        <div className="sticky bottom-0 z-[4] flex flex-col gap-2 border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2 backdrop-blur-md lg:hidden">
-          <TeamStrip
-            slots={slots}
-            views={views}
-            onRemove={(position) => {
-              const formId = draft.slots[position];
-              if (formId) choose(formId);
-            }}
-          />
-          <div className="flex items-center gap-3">
+        <div
+          data-team
+          className="sticky bottom-0 z-[4] flex flex-col gap-2 border-t border-border bg-plate px-3.5 pb-[calc(10px+var(--ef-safe-bottom))] pt-2 backdrop-blur-md md:flex-row md:items-end md:gap-4 md:px-6 lg:hidden"
+        >
+          <TeamStrip slots={slots} views={views} held={held} onPress={press} />
+          <div className="flex items-center gap-3 md:min-w-0 md:flex-1">
             <p
               role="status"
               className="min-w-0 flex-1 font-sans text-[14px] leading-[1.35] text-text-2 [overflow-wrap:anywhere]"
             >
               {status}
             </p>
-            <Button
-              ref={next}
-              variant="primary"
-              disabled={
-                (filled === 0 && account === null && !sent.team) ||
-                sent.checking
-              }
-              onClick={() => (way.kind === "account" ? begin() : turn("send"))}
-              className="h-12 shrink-0"
-            >
-              Next
-            </Button>
+            {held !== null && slots[held] ? (
+              <Button onClick={takeOut} className="h-12 shrink-0">
+                Take out
+              </Button>
+            ) : (
+              <Button
+                ref={next}
+                variant="primary"
+                disabled={
+                  (filled === 0 && account === null && !sent.team) ||
+                  sent.checking
+                }
+                onClick={(event) => {
+                  if (sameTap.is(event)) return;
+                  if (way.kind === "account") begin();
+                  else turn("send");
+                }}
+                className="h-12 shrink-0"
+              >
+                Next
+              </Button>
+            )}
           </div>
         </div>
       )}

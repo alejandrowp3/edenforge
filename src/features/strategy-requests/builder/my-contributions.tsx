@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Pencil } from "lucide-react";
 import { Dialog } from "../../../components/dialog";
@@ -36,6 +36,7 @@ import {
 } from "./contributor-client";
 import { contributorMessage } from "./messages";
 import { envelopeOf, ProposalTeam } from "./proposal-reader";
+import { indexSnapshot } from "./snapshot-index";
 
 type Status = z.infer<typeof contributionStatusSchema>;
 
@@ -350,12 +351,21 @@ export function ContributionDetail({
     };
   }, []);
 
+  const request = query.data?.request;
+  /** What the requester shares about their characters, for as long as this can be edited. */
+  const shared = useMemo(() => {
+    const snapshot = snapshotSchema.safeParse(request?.snapshot);
+    return snapshot.success
+      ? indexSnapshot(snapshot.data, query.data!.requestSnapshotVersion)
+      : undefined;
+  }, [request, query.data]);
+
   const back = (
     <Button
       variant="tertiary"
       onClick={onBack}
       icon={<ArrowLeft size={16} aria-hidden="true" />}
-      className="-ml-2 self-start"
+      className="-ml-2 self-start px-2"
     >
       My contributions
     </Button>
@@ -633,7 +643,7 @@ export function ContributionDetail({
         </InlineNotice>
       )}
 
-      {envelope && <ProposalTeam envelope={envelope} />}
+      {envelope && <ProposalTeam envelope={envelope} shared={shared} />}
 
       <div className="sticky bottom-0 z-[5] -mx-4 border-t border-border bg-plate px-4 pb-[calc(10px+var(--ef-safe-bottom))] pt-2.5 backdrop-blur-md md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center gap-x-3 gap-y-2">

@@ -120,8 +120,9 @@
 .ef-letter,
 .ef-mail > div:has(> ol),
 .ef-teams [aria-labelledby="library-title"] {
+  --ef-letter-pad: clamp(16px, 2vw, 32px);
   border-top: 2px solid var(--ef-border-deco);
-  padding: clamp(16px, 2vw, 32px);
+  padding: var(--ef-letter-pad);
   background: var(--ef-surface);
   box-shadow: 0 8px 26px var(--ef-folio-shadow);
   min-width: 0;

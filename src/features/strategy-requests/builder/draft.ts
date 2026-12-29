@@ -74,6 +74,10 @@ export function emptyDraft(reviewedVersion: number): Draft {
   };
 }
 
+/** What a team is called when whoever sends it gives it no name. */
+export const teamNameFor = (alias: string) =>
+  `Team by ${alias}`.slice(0, teamNameLimit);
+
 /** Loads a stored envelope for editing. Nothing is dropped: what P7 cannot edit is kept as is. */
 export function draftFromEnvelope(
   envelope: ProposalEnvelope,
@@ -81,7 +85,7 @@ export function draftFromEnvelope(
   reviewedVersion: number,
 ): Draft {
   const { team } = envelope;
-  const generated = `Team by ${alias}`.slice(0, teamNameLimit);
+  const generated = teamNameFor(alias);
   const slots = team.slots.map((slot) => slot.assignment?.formId ?? null);
   const first = slots.findIndex((slot) => slot === null);
   return {
@@ -132,7 +136,7 @@ export type PickResult =
 /** What tapping a character on the request page does. */
 export type TapResult =
   | { kind: "placed" | "removed"; position: Position }
-  /** Another style of the same character was in the team: this one takes its place. */
+  /** This one takes the place of another: another style of the same character, or whoever was in the place asked for. */
   | { kind: "swapped"; position: Position; previous: string }
   /** Nothing changed: all six positions are taken. */
   | { kind: "full" };
@@ -205,14 +209,31 @@ export function pick(
   };
 }
 
+/** Trades what two positions hold. A note goes with its character; a role stays with its position. */
+export function trade(draft: Draft, from: Position, to: Position): Draft {
+  const swap = <T>(list: readonly T[]) =>
+    list.map((item, i) =>
+      i === from ? list[to] : i === to ? list[from] : item,
+    );
+  const slots = swap(draft.slots);
+  const next = slots.indexOf(null);
+  return {
+    ...draft,
+    slots,
+    selected: next < 0 ? to : (next as Position),
+    kept: { ...draft.kept, notes: swap(draft.kept.notes) },
+  };
+}
+
 /**
  * One tap puts a character in the first free position, takes them out again, or trades one style of a character for
- * another. Nothing has to be selected first, and nobody is pushed out of a full team.
+ * another. Nothing has to be selected first, and nobody is pushed out of a full team unless their `place` was asked for.
  */
 export function tap(
   draft: Draft,
   formId: string,
   catalog: ReadonlyMap<string, Form>,
+  place?: Position,
 ): { draft: Draft; result: TapResult } {
   const inTeam = draft.slots.indexOf(formId);
   if (inTeam >= 0) {
@@ -227,7 +248,7 @@ export function tap(
     };
   }
   const free = draft.slots.indexOf(null);
-  const target = (free < 0 ? 0 : free) as Position;
+  const target = place ?? ((free < 0 ? 0 : free) as Position);
   const outcome = classifyPick(teamOf(draft), target, formId, catalog);
   const twin =
     outcome.kind === "identity-conflict"
@@ -235,16 +256,18 @@ export function tap(
       : outcome.kind === "style-replace"
         ? target
         : null;
-  if (twin !== null)
+  if (twin !== null) {
+    const restyled = { ...draft, slots: withSlot(draft, twin, formId) };
+    // The place asked for still counts: whoever was there trades with the style that left.
+    const position = place ?? twin;
     return {
-      draft: { ...draft, slots: withSlot(draft, twin, formId) },
-      result: {
-        kind: "swapped",
-        position: twin,
-        previous: draft.slots[twin]!,
-      },
+      draft: position === twin ? restyled : trade(restyled, twin, position),
+      result: { kind: "swapped", position, previous: draft.slots[twin]! },
     };
-  if (free < 0) return { draft, result: { kind: "full" } };
+  }
+  if (free < 0 && place === undefined)
+    return { draft, result: { kind: "full" } };
+  const previous = draft.slots[target];
   const slots = withSlot(draft, target, formId);
   const next = slots.indexOf(null);
   return {
@@ -253,7 +276,9 @@ export function tap(
       slots,
       selected: next < 0 ? target : (next as Position),
     },
-    result: { kind: "placed", position: target },
+    result: previous
+      ? { kind: "swapped", position: target, previous }
+      : { kind: "placed", position: target },
   };
 }
 
@@ -473,7 +498,7 @@ export function buildEnvelope(
   const alias = draft.alias.trim();
   if (!alias || alias.length > limits.alias)
     return { ok: false, problem: "no-alias" };
-  const name = draft.name.trim() || `Team by ${alias}`.slice(0, teamNameLimit);
+  const name = draft.name.trim() || teamNameFor(alias);
   const explanation = draft.explanation.trim();
   const { kept } = draft;
   const candidate = {
