@@ -12,8 +12,8 @@ const corner =
   "absolute flex h-[18px] items-center rounded-sm bg-plate px-1 font-sans text-[12px] font-semibold leading-none text-text";
 
 /**
- * One character of a mosaic. It shows only what was recorded and disclosed: a missing badge says nothing (the
- * key puts that in words), and the control or list item around it carries the full sentence for assistive technology.
+ * One character of a mosaic. It shows only what was recorded and disclosed: a full star is awakened, an empty one is
+ * someone who could be and is not marked so, and a missing badge says nothing (the key puts the stars in words), and the control or list item around it carries the full sentence for assistive technology.
  */
 export function MosaicFace({
   name,
@@ -29,7 +29,11 @@ export function MosaicFace({
   element?: string;
   src: string | null;
   style?: Form["style"];
-  badges?: { awakened: boolean; rarity: number | null; points: number | null };
+  badges?: {
+    awakened: boolean | null;
+    rarity: number | null;
+    points: number | null;
+  };
   /** The numeral of the position the character holds in the team being built. */
   place?: string;
   dim?: boolean;
@@ -61,9 +65,16 @@ export function MosaicFace({
             {place}
           </span>
         )}
-        {badges?.awakened && !place && (
-          <span className={cn(corner, "right-1 top-1 text-gold-ink")}>
-            <StarGlyph size={12} filled />
+        {badges && badges.awakened !== null && !place && (
+          <span
+            data-star={badges.awakened ? "awakened" : "not-marked"}
+            className={cn(
+              corner,
+              "right-1 top-1",
+              badges.awakened ? "text-gold-ink" : "text-text-2",
+            )}
+          >
+            <StarGlyph size={12} filled={badges.awakened} />
           </span>
         )}
         {badges && badges.rarity !== null && (
@@ -101,11 +112,14 @@ export function MosaicKey({
           <span className="text-gold-ink">
             <StarGlyph size={13} filled />
           </span>
-          Stellar Awakened
+          <span className="sr-only">Full star:</span> Stellar Awakened
         </span>
       )}
       {disclosure.stellar && (
-        <span>No star: not awakened, or not recorded</span>
+        <span className="inline-flex items-center gap-1">
+          <StarGlyph size={13} />
+          <span className="sr-only">Empty star:</span> Not marked as awakened
+        </span>
       )}
       {disclosure.points && (
         <span>Number on the right: Light or Shadow points</span>

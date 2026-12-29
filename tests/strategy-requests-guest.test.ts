@@ -181,6 +181,7 @@ test("the strongest characters come first, and nobody is listed twice", () => {
   );
   const order = theirs.map((tile) => tile.formId);
   assert.deepEqual(order.slice(0, 3), [ids[2], ids[1], ids[0]]);
+  assert.ok(others.every((tile) => tile.label.endsWith("Not on their list.")));
   // Someone in their team whom they did not record as owned is theirs too.
   assert.deepEqual(new Set(order.slice(3)), new Set([ids[3], ids[4]]));
   const all = [...order, ...others.map((tile) => tile.formId)];
