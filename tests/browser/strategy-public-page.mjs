@@ -1216,6 +1216,47 @@ if (runs("guests")) {
     check(await button(page, "Start from it").isVisible(), "their team: and it comes back once nobody is picked");
     await finish(ctx, "their team");
   }
+
+  /* 12j. the bot check, which the page leaves out on localhost itself: check.localhost is the same server. A blocked
+     script is said, and the next press loads it again. --live-check runs Vercel's own script instead of a stand-in. */
+  if (engine === "chromium") {
+    const named = `http://check.localhost:${new URL(origin).port}`;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const body = fixtures.open();
+    const token = tokenFor("open");
+    const { log, state } = await install(context, named, { resolve: { [token]: () => ({ body }) } });
+    let blocked = true;
+    let loads = 0;
+    const script = process.argv.includes("--live-check")
+      ? await fetch("https://edenforge.vercel.app/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/a-4-a/c.js?i=0&v=3&h=edenforge.vercel.app&t=1").then((r) => r.text())
+      : "(window.V_C = window.V_C || []).push(() => ({ b: 1, d: 0, answer: 'stand-in' }));";
+    await context.route("**/149e9513-01fa-4fb0-aad4-566afd725d1b/**", (route) => {
+      loads++;
+      return blocked ? route.abort("blockedbyclient") : route.fulfill({ contentType: "text/javascript", body: script });
+    });
+    const page = await context.newPage();
+    const problems = await watch(page);
+    const signed = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/strategy-requests/guest") signed.push(request.headers()["x-is-human"] ?? null);
+    });
+    await page.goto(`${named}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    check(loads === 0, "bot check: reading a request does not load it");
+    await tile(page, 0).click();
+    await button(page, "Send team").click();
+    await page.getByText(/Your team wasn’t sent. Try again. If you block ads/).waitFor({ timeout: 20000 });
+    check(state.guestTeams.size === 0 && signed.length === 0 && loads === 1, `bot check: a blocked script sends nothing and says so (${loads})`);
+    blocked = false;
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor({ timeout: 20000 });
+    check(loads === 2 && signed.length === 1 && !!signed[0], `bot check: the next press loads it again, and the team carries its answer (${loads}, ${String(signed[0]).slice(0, 40)})`);
+    const violations = await problems.collect();
+    violationsAll.push(...violations);
+    check(violations.length === 0 && problems.pageErrors.length === 0, `bot check: nothing in it breaks the page's policy (${JSON.stringify(violations.slice(0, 3))} ${problems.pageErrors.join("|").slice(0, 200)})`);
+    check(log.external.length === 0, "bot check: it stays on this site");
+    await context.close();
+  }
 }
 
 check(violationsAll.length === 0, `csp: ${violationsAll.length} violation(s) across every scenario: ${JSON.stringify(violationsAll.slice(0, 5))}`);
