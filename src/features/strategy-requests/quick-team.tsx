@@ -16,7 +16,7 @@ import { StyleBadge, styleShort } from "../../components/codex/controls";
 import { PortraitArt } from "../../components/codex/portrait";
 import { ElementIcon, elementLabels } from "../../components/icons";
 import { Button } from "../../components/ui/button";
-import { choiceClass, SegmentedControl } from "../../components/ui/fields";
+import { choiceClass } from "../../components/ui/fields";
 import { cn } from "../../lib/cn";
 import { styleLabels } from "../catalog/schema";
 import type { Position } from "../team-builder/model";
@@ -160,16 +160,25 @@ function ElementFilter({
   );
 }
 
-/** Every character on offer, one tap each. `others` is null when the requester wants only their own characters. */
+/**
+ * Every character on offer, one tap each. Whose they are is never left to guess: the requester's own come first, and
+ * anyone else is in a group of their own, faded. With `only`, the others cannot be used and appear just when a name
+ * is looked for, so "they don't have that one" has an answer.
+ */
 export function CharacterPicker({
   theirs,
   others,
+  only,
+  legend,
   slots,
   onPick,
   sameTap,
 }: {
   theirs: readonly CollectionTile[];
-  others: readonly CollectionTile[] | null;
+  others: readonly CollectionTile[];
+  only: boolean;
+  /** What the stars mean, right above the first of them. */
+  legend?: ReactNode;
   slots: Slots;
   /** Answers whether the character found has its place. */
   onPick: (tile: CollectionTile) => boolean;
@@ -177,12 +186,14 @@ export function CharacterPicker({
 }) {
   const [search, setSearch] = useState("");
   const [element, setElement] = useState("");
-  const [everyone, setEveryone] = useState(false);
+  const [beyond, setBeyond] = useState(false);
   const [all, setAll] = useState(false);
-  const beyond = others !== null && (everyone || theirs.length === 0);
+  // Without any of theirs there is only one group: the whole game.
+  const none = theirs.length === 0;
+  const main = none ? others : theirs;
   const offered = useMemo(
-    () => (beyond ? [...theirs, ...others] : theirs),
-    [beyond, theirs, others],
+    () => (only ? theirs : [...theirs, ...others]),
+    [only, theirs, others],
   );
   const elements = useMemo(
     () =>
@@ -192,17 +203,26 @@ export function CharacterPicker({
     [offered],
   );
   const found = useMemo(
-    () => filterTiles(offered, search, element),
-    [offered, search, element],
+    () => filterTiles(main, search, element),
+    [main, search, element],
   );
-  const narrowed = search.trim() !== "" || element !== "";
+  const named = search.trim() !== "";
+  const narrowed = named || element !== "";
+  const outside = useMemo(
+    () => (none ? [] : filterTiles(others, search, element)),
+    [none, others, search, element],
+  );
+  const apart = named || (beyond && !only);
+  const extra = apart ? outside : [];
+  const grouped = !none && (extra.length > 0 || !only);
   const shown = all || narrowed ? found : found.slice(0, tilesAtFirst);
   const { start, tools, stuck } = useStickyTools(
-    `${search}|${element}|${everyone}`,
+    `${search}|${element}`,
     search !== "",
   );
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const second = useRef<HTMLUListElement>(null);
   /** Someone found by name is done being looked for: the search empties for the next one. */
   function pick(event: MouseEvent<HTMLButtonElement>, tile: CollectionTile) {
     if (sameTap.is(event)) return;
@@ -270,39 +290,30 @@ export function CharacterPicker({
           />
         )}
       </div>
-      {others !== null && theirs.length > 0 && (
-        <SegmentedControl
-          label="Whose characters"
-          value={everyone ? "everyone" : "theirs"}
-          onChange={(next) => {
-            setEveryone(next === "everyone");
-            setElement("");
-          }}
-          height={44}
-          options={[
-            { value: "theirs", label: "Theirs", count: theirs.length },
-            { value: "everyone", label: "Everyone" },
-          ]}
-        />
-      )}
+      {legend}
       {narrowed && (
         <p role="status" className="sr-only">
-          {found.length} of {offered.length} match
+          {found.length} of {main.length} match
+          {extra.length > 0 && `, and ${extra.length} not on their list`}
         </p>
       )}
-      {found.length === 0 ? (
+      {found.length === 0 && extra.length === 0 && (
         <p className="py-4 font-sans text-[15px] text-text-2">
-          {beyond
+          {named || none
             ? "Nobody matches."
-            : element
-              ? "They don’t have anyone like that."
-              : "They don’t have anyone by that name."}
+            : "They don’t have anyone like that."}
         </p>
-      ) : (
+      )}
+      {grouped && found.length > 0 && (
+        <GroupHeading count={found.length}>They have</GroupHeading>
+      )}
+      {found.length > 0 && (
         <ul
           ref={list}
           tabIndex={-1}
-          aria-label="Characters to choose from"
+          aria-label={
+            none ? "Characters to choose from" : "Characters they have"
+          }
           className={cn(mosaicGrid, "focus:outline-none")}
         >
           {shown.map((tile) => (
@@ -328,7 +339,81 @@ export function CharacterPicker({
           Show all {found.length}
         </Button>
       )}
+      {extra.length > 0 && (
+        <div data-apart className="mt-1 flex flex-col gap-2">
+          <GroupHeading count={extra.length}>Not on their list</GroupHeading>
+          <p className="-mt-1.5 font-sans text-[13px] text-text-2">
+            They don’t have these, or haven’t said so.
+            {only && " Only their own can go in the team."}
+          </p>
+          <ul
+            ref={second}
+            tabIndex={-1}
+            aria-label="Characters not on their list"
+            className={cn(mosaicGrid, "focus:outline-none")}
+          >
+            {extra.map((tile) =>
+              only ? (
+                <li key={tile.formId} className="flex min-w-0">
+                  <span
+                    role="img"
+                    aria-label={tile.label}
+                    title={`${tile.name}, ${tile.detail}`}
+                    className="flex w-full min-w-0 overflow-hidden rounded-md border border-dashed border-border-control [contain-intrinsic-size:auto_124px] [content-visibility:auto]"
+                  >
+                    <MosaicFace
+                      name={tile.name}
+                      element={tile.element}
+                      src={tile.portrait}
+                      style={tile.style}
+                      dim
+                    />
+                  </span>
+                </li>
+              ) : (
+                <PickTile
+                  key={tile.formId}
+                  tile={tile}
+                  at={slots.indexOf(tile.formId)}
+                  onPick={pick}
+                  outside
+                />
+              ),
+            )}
+          </ul>
+        </div>
+      )}
+      {!only && !none && !apart && outside.length > 0 && (
+        <Button
+          variant="tertiary"
+          onClick={() => {
+            flushSync(() => setBeyond(true));
+            second.current
+              ?.querySelector("button")
+              ?.focus({ preventScroll: true });
+          }}
+        >
+          Show {outside.length} not on their list
+        </Button>
+      )}
     </div>
+  );
+}
+
+function GroupHeading({
+  count,
+  children,
+}: {
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <h3 className="font-serif text-[17px] font-semibold leading-tight">
+      {children}{" "}
+      <span className="font-sans text-[14px] font-medium tabular-nums text-text-2">
+        {count}
+      </span>
+    </h3>
   );
 }
 
@@ -336,11 +421,14 @@ function PickTile({
   tile,
   at,
   onPick,
+  outside = false,
 }: {
   tile: CollectionTile;
   /** Its position in the team, or -1. */
   at: number;
   onPick: (event: MouseEvent<HTMLButtonElement>, tile: CollectionTile) => void;
+  /** Not one of the requester's. */
+  outside?: boolean;
 }) {
   const inTeam = at >= 0;
   return (
@@ -356,7 +444,9 @@ function PickTile({
           "flex w-full min-w-0 overflow-hidden rounded-md border bg-surface text-left text-text transition-[border-color,box-shadow] duration-fast [contain-intrinsic-size:auto_124px] [content-visibility:auto] hover:bg-secondary",
           inTeam
             ? "border-selected-border shadow-[0_0_0_2px_var(--ef-selected-border)]"
-            : "border-border",
+            : outside
+              ? "border-dashed border-border-control"
+              : "border-border",
         )}
       >
         <MosaicFace
@@ -365,6 +455,7 @@ function PickTile({
           src={tile.portrait}
           style={tile.style}
           badges={tile.badges}
+          dim={outside}
           place={inTeam ? positionNumerals[at as Position] : undefined}
         />
       </button>

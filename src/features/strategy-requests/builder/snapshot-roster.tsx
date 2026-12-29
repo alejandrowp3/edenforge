@@ -277,7 +277,7 @@ export function SnapshotRoster({
                     dim={!row.shared && !row.inTeam}
                     badges={
                       entry && {
-                        awakened: entry.awakened === true,
+                        awakened: entry.awakened,
                         rarity: entry.rarity,
                         points: entry.points,
                       }

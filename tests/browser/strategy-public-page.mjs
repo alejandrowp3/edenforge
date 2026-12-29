@@ -308,9 +308,9 @@ if (runs("content")) {
   }
   const names = forward.filter((s) => s.interactive).map((s) => s.name);
   const idx = (re) => names.findIndex((n) => re.test(n));
-  // The characters come before the videos: search, element, whose, the characters themselves, and then the rest.
+  // The characters come before the videos: search, element, the characters themselves, and then the rest.
   const play = idx(/^Play video/);
-  const controls = [/^Read more/, /^Their 2 videos/, /^Search characters/, /^Fire/, /^Theirs/];
+  const controls = [/^Read more/, /^Their 2 videos/, /^Search characters/, /^Fire/];
   check(controls.every((re, i) => idx(re) === i), `keyboard: the way to the characters is short (${names.join(" > ")})`);
   check(play > idx(/^Show all/) && idx(/^Show all/) > 0, `keyboard: the videos follow the characters (${names.join(" > ")})`);
   if (engine !== "webkit") check(idx(/Open on YouTube/) === play + 1, "keyboard: the external link follows Play");
@@ -953,7 +953,7 @@ if (runs("guests")) {
     const reach = await search.evaluate((el) => Math.round(el.getBoundingClientRect().top));
     check(reach >= 0 && reach < 30, `${label}: the search stays in reach down the list (${reach})`);
     await search.fill("no such character");
-    check(await page.getByText(/Nobody matches|anyone by that name/).first().isVisible(), `${label}: and says when nobody is found`);
+    check(await page.getByText("Nobody matches.").first().isVisible(), `${label}: and says when nobody is found`);
     await search.fill("");
     await button(page, "Next").click();
     check(await page.evaluate(() => document.activeElement?.textContent === "Your team for them"), `${label}: focus moves to the send screen`);
@@ -1332,7 +1332,7 @@ if (runs("guests")) {
     const first = await at();
     await page.keyboard.type(name.slice(1));
     const last = await at();
-    check(first.search <= 1 && last.search === first.search && last.first < 200, `typing: what is found starts right under the search (${JSON.stringify([first, last])})`);
+    check(first.search <= 1 && last.search === first.search && last.first < 210, `typing: what is found starts right under the search (${JSON.stringify([first, last])})`);
     await search.fill("");
     // the keyboard never lands behind a bar
     await search.focus();
@@ -1354,7 +1354,7 @@ if (runs("guests")) {
     // held sideways, or enlarged to 200% and 400%, whole characters still fit
     for (const [width, height] of [[844, 390], [667, 375], [720, 430], [320, 256]]) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(400); // the mark of Theirs and Everyone slides to its new size
+      await page.waitForTimeout(100);
       await tile(page, 12).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 10));
       const free = await page.evaluate(() => {
         const tools = document.querySelector("[data-tools]").getBoundingClientRect();
@@ -1366,6 +1366,51 @@ if (runs("guests")) {
       await audited(page, width, `low ${width}x${height}`);
     }
     await finish(ctx, "hurried");
+  }
+
+  /* 12l. whose each character is, and whether they are awakened, is never left to guess */
+  for (const characters of ["owned", "any"]) {
+    const only = characters === "owned";
+    const name = "whose-" + characters;
+    const body = openRequest(name, { characters });
+    // two styles of the same character: one of theirs, not awakened yet, and one they did not list
+    const [mine, other] = catalogForms.flatMap((a) => catalogForms.filter((b) => b.name === a.name && b.id !== a.id).map((b) => [a, b]))[0];
+    const [star, unknown] = body.snapshot.forms.filter((f) => !catalogForms.some((c) => c.id === f.formId && c.name.includes(mine.name)));
+    body.snapshot.forms = [{ ...star, awakened: true }, { ...unknown, awakened: null }, { ...star, formId: mine.id, awakened: false }].sort((a, b) => (a.formId < b.formId ? -1 : 1));
+    const ctx = await open(name, { width: 390, height: 844, resolve: { [tokenFor(name)]: { body } } });
+    const { page, token } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    const of = (id) => page.locator(`[data-form-id="${id}"]`);
+    const stars = await Promise.all([star.formId, mine.id, unknown.formId].map((id) => of(id).locator("[data-star]").evaluateAll((l) => l.map((e) => e.dataset.star).join())));
+    check(JSON.stringify(stars) === JSON.stringify(["awakened", "not-yet", ""]), `${name}: a full star, an empty one, and none when it was not said (${JSON.stringify(stars)})`);
+    check(/Not awakened/.test(await of(mine.id).getAttribute("aria-label")), `${name}: and it is said aloud`);
+    const key = await page.getByText("Not yet", { exact: true }).boundingBox();
+    check(key && key.y + key.height <= (await tile(page, 0).boundingBox()).y, `${name}: what the stars mean is above the first of them`);
+    check((await page.getByText(only ? /^They own these 3 characters\./ : /^Theirs come first\. Others are fine\./).count()) === 1, `${name}: it says whose the characters are`);
+    check((await page.locator("[data-form-id]").count()) === 3 && (await page.locator("[data-apart]").count()) === 0, `${name}: only theirs at first`);
+    const search = page.getByLabel("Search characters");
+    await search.fill(mine.name);
+    const apart = page.locator("[data-apart]");
+    await apart.getByRole("heading", { name: /^Not on their list/ }).waitFor();
+    check((await page.getByRole("heading", { name: "They have 1" }).count()) === 1 && (await apart.locator(`[data-form-id="${mine.id}"]`).count()) === 0, `${name}: a name splits into the ones they have and the ones they do not list`);
+    check(((await apart.locator("button").count()) === 0) === only, `${name}: the others can be picked only when they are welcome`);
+    await audited(page, 390, `${name}: both groups`);
+    if (only) {
+      check((await apart.getByRole("img", { name: new RegExp(`^${mine.name}, .*Not on their list\\.$`) }).count()) > 0, `${name}: and they are named aloud all the same`);
+      await search.fill("");
+      check((await page.getByRole("button", { name: /not on their list$/ }).count()) === 0, `${name}: nobody else is offered`);
+    } else {
+      await of(other.id).click();
+      check(!/: empty/.test(await page.locator('[data-seat="0"]:visible').getAttribute("aria-label")) && (await apart.count()) === 0, `${name}: someone else joins the team and the list goes back to theirs`);
+      await page.waitForTimeout(450); // a tap right after the search emptied is the second half of the first one
+      await button(page, "Next").click();
+      check(await page.getByText(new RegExp(`^Not on their list: ${mine.name}`)).isVisible(), `${name}: before sending, it says who is not theirs`);
+      await button(page, "Back to characters").click();
+      await page.getByRole("button", { name: /^Show \d+ not on their list$/ }).click();
+      check(await page.evaluate(() => Boolean(document.activeElement.closest("[data-apart]"))), `${name}: everyone else is one press away, and the focus goes there`);
+    }
+    await finish(ctx, name);
   }
 
   /* 12j. the bot check, which the page leaves out on localhost itself: check.localhost is the same server. A blocked

@@ -181,6 +181,18 @@ test("the strongest characters come first, and nobody is listed twice", () => {
   );
   const order = theirs.map((tile) => tile.formId);
   assert.deepEqual(order.slice(0, 3), [ids[2], ids[1], ids[0]]);
+  // "Not awakened yet" and "not said" are different answers, and nobody else has one.
+  const awakened = new Map(theirs.map((t) => [t.formId, t.badges.awakened]));
+  assert.deepEqual(
+    [ids[2], ids[0], ids[3], ids[4]].map((id) => awakened.get(id)),
+    [true, false, null, null],
+  );
+  assert.ok(
+    others.every(
+      (t) =>
+        t.badges.awakened === null && t.label.endsWith("Not on their list."),
+    ),
+  );
   // Someone in their team whom they did not record as owned is theirs too.
   assert.deepEqual(new Set(order.slice(3)), new Set([ids[3], ids[4]]));
   const all = [...order, ...others.map((tile) => tile.formId)];

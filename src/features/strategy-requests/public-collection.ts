@@ -23,7 +23,11 @@ export type CollectionTile = {
   points: string;
   style?: Form["style"];
   /** The recorded values themselves, for the mosaic's badges. Null when unknown or not disclosed. */
-  badges: { awakened: boolean; rarity: number | null; points: number | null };
+  badges: {
+    awakened: boolean | null;
+    rarity: number | null;
+    points: number | null;
+  };
   /** One sentence for assistive technology. */
   label: string;
 };
@@ -73,7 +77,7 @@ function sharedTile(
     points,
     style: form?.style,
     badges: {
-      awakened: entry.awakened === true,
+      awakened: entry.awakened,
       rarity: entry.rarity,
       points: entry.points,
     },
@@ -95,7 +99,7 @@ function otherTile(form: Form, catalog: Catalog, said: string): CollectionTile {
     rarity: "Rarity unknown",
     points: "Points unknown",
     style: form.style,
-    badges: { awakened: false, rarity: null, points: null },
+    badges: { awakened: null, rarity: null, points: null },
     label: `${form.name}, ${detail}. ${said}`,
   };
 }
@@ -112,7 +116,8 @@ export function buildCollectionTiles(
 
 /**
  * The characters to build with. The ones a helper would reach for come first: awakened, then the most Light or Shadow
- * points. `others` is everybody else in the game, for a request that welcomes them.
+ * points. `others` is everybody else in the game: to use, when the request welcomes them, or to find out that someone
+ * looked for by name is not among theirs.
  */
 export function pickerTiles(
   snapshot: StrategySnapshot,
@@ -131,7 +136,7 @@ export function pickerTiles(
     ].sort((a, b) => strength(b) - strength(a) || byName(a, b)),
     others: catalog.forms
       .filter((form) => !index.forms.has(form.id) && !inTeam.has(form.id))
-      .map((form) => otherTile(form, catalog, "Not shared as owned."))
+      .map((form) => otherTile(form, catalog, "Not on their list."))
       .sort(byName),
   };
 }

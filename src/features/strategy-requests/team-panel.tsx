@@ -47,6 +47,7 @@ export function TeamPanel({
   status,
   note,
   missing,
+  outside,
   onNote,
   held,
   onPress,
@@ -74,6 +75,8 @@ export function TeamPanel({
   note: string;
   /** Characters in the team that the requester no longer shares, when only theirs will do. */
   missing: readonly string[];
+  /** Characters in the team that are not among the requester's, when others are welcome. */
+  outside: readonly string[];
   onNote: (value: string) => void;
   /** The position that was pressed first, waiting for where it goes. */
   held: Position | null;
@@ -233,6 +236,11 @@ export function TeamPanel({
               held === null && <p>Tap someone to move them or take them out.</p>
             )}
           </TeamBoard>
+          {outside.length > 0 && (
+            <p className="font-sans text-[14px] leading-normal text-text-2">
+              Not on their list: {outside.join(", ")}.
+            </p>
+          )}
           {way.kind === "guest" && (
             <div
               onFocus={({ target }) => {

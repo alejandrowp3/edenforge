@@ -777,6 +777,16 @@ function OpenView({
         ? { kind: "guest", ready: guest }
         : { kind: "sign-in", ready: session.state !== "loading" };
   const missing = only ? affectedSelections(draft, index) : [];
+  // Allowed when others are welcome, and still worth knowing before it is sent.
+  const outside =
+    only || index.ids.length === 0
+      ? []
+      : slots.filter(
+          (formId): formId is string =>
+            formId !== null &&
+            !index.forms.has(formId) &&
+            !index.teamOnly.includes(formId),
+        );
   const faces = (theirTeam ?? []).map((formId) =>
     formView(formId, forms, catalog),
   );
@@ -895,8 +905,8 @@ function OpenView({
                 {index.ids.length === 0
                   ? "They haven’t shared any characters, so choose from the whole game."
                   : only
-                    ? "These are the characters they own."
-                    : "These are the characters they shared. You can use others too."}
+                    ? `They own these ${tiles ? `${tiles.theirs.length} ` : ""}characters.`
+                    : "Theirs come first. Others are fine."}
                 {way.kind === "guest" && " No account needed."}
               </p>
             </div>
@@ -912,13 +922,24 @@ function OpenView({
             ) : (
               <CharacterPicker
                 theirs={tiles.theirs}
-                others={only ? null : tiles.others}
+                others={tiles.others}
+                only={only}
+                legend={
+                  <MosaicKey
+                    disclosure={{
+                      ...request.snapshot.disclosure,
+                      points: false,
+                    }}
+                  />
+                }
                 slots={slots}
                 onPick={(tile: CollectionTile) => choose(tile.formId)}
                 sameTap={sameTap}
               />
             )}
-            <MosaicKey disclosure={request.snapshot.disclosure} />
+            <MosaicKey
+              disclosure={{ ...request.snapshot.disclosure, stellar: false }}
+            />
           </section>
           {request.snapshot.team && (catalog || catalogFailed) && (
             <Section id="team" title="The team they use now">
@@ -964,6 +985,7 @@ function OpenView({
           missing={missing.map(
             ({ formId }) => formView(formId, forms, catalog).name,
           )}
+          outside={outside.map(who)}
           onNote={(value) => {
             if (!sent.busy) edit({ type: "text", field: "explanation", value });
           }}
