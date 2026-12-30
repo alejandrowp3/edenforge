@@ -4,14 +4,34 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { catalogSchema, type Form } from "../src/features/catalog/schema.ts";
 import {
+  buildEnvelope,
+  draftFromEnvelope,
+  draftReducer,
   emptyDraft,
   tap,
   trade,
   type Draft,
 } from "../src/features/strategy-requests/builder/draft.ts";
+import {
+  readDraft,
+  restoreDraft,
+  writeDraft,
+} from "../src/features/strategy-requests/builder/storage.ts";
+import {
+  gearCount,
+  gearOf,
+  plainBuild,
+} from "../src/features/strategy-requests/gear.ts";
+import {
+  withCatalogEdit,
+  withGrastaOre,
+  type Build,
+} from "../src/features/team-builder/build.ts";
+import type { PublicTeam } from "../src/features/team-sharing/projection.ts";
 import { indexSnapshot } from "../src/features/strategy-requests/builder/snapshot-index.ts";
 import {
   beyondGuest,
+  fitsGuest,
   guestAlias,
   guestCommandRequestSchema,
   guestSecretPattern,
@@ -21,6 +41,7 @@ import {
   carriesTeam,
   guestDigest,
   guestEnvelope,
+  guestGearProblem,
   guestTeamOf,
   keepGuestSecret,
   newGuestSecret,
@@ -191,7 +212,7 @@ test("the strongest characters come first, and nobody is listed twice", () => {
 
 test("signing in keeps the characters just picked and what the account had written", () => {
   const picked: Draft = {
-    ...tapped(ids[0], ids[1]),
+    ...wearing(tapped(ids[0], ids[1]), ids[0], equipped),
     explanation: "As a guest",
   };
   assert.equal(takeOver(picked, null), picked);
@@ -204,6 +225,7 @@ test("signing in keeps the characters just picked and what the account had writt
   const joined = takeOver(picked, theirs);
   assert.deepEqual(joined.slots, picked.slots);
   assert.equal(joined.name, "Mine");
+  assert.deepEqual(joined.gear, picked.gear);
   assert.deepEqual(joined.kept, theirs.kept);
   assert.equal(joined.explanation, "As a guest");
   assert.equal(
@@ -314,6 +336,190 @@ test("a guest's team is characters and one explanation, and reads back as sent",
     { content: { version: 9 } },
   ])
     assert.equal(guestTeamOf(answer(over), requestId), null);
+});
+
+/* ------------------------------------------------------------------ what the characters carry */
+
+const item = (domain: "weapons" | "armor" | "badges" | "grastas", id: string) =>
+  ({ kind: "catalog", domain, id }) as const;
+const ore = { kind: "catalog", domain: "ores", id: "dormant-ore" } as const;
+const equipped: Build = {
+  catalogVersion: "eq-1",
+  weapon: item("weapons", "void-katana"),
+  armor: [item("armor", "subspace-ring")],
+  badges: [item("badges", "pwr-plus-30"), item("badges", "spd-plus-35")],
+  grastas: [1, 2, 3, 4].map(() => ({
+    ...item("grastas", "power-of-pain-pwr-5-lck-5-t2"),
+    ore,
+  })),
+  special: item("grastas", "fated-star-proof"),
+};
+const wearing = (draft: Draft, formId: string, build: Build | undefined) =>
+  draftReducer(draft, { type: "gear", formId, build });
+
+test("gear goes with its character, is sent only for who is in the team, and reads back as sent", () => {
+  let draft = wearing(tapped(ids[0], ids[1]), ids[0], equipped);
+  draft = wearing(draft, ids[1], { grastas: [] });
+  assert.deepEqual(Object.keys(draft.gear), [ids[0]]);
+  // Moved to another place, and then taken out: nobody else ends up with it.
+  const moved = trade(draft, 0, 4);
+  const content = guestEnvelope(moved, "Guest 4F2A")!;
+  assert.deepEqual(content.team.slots[4].assignment, {
+    formId: ids[0],
+    build: equipped,
+  });
+  assert.equal("build" in content.team.slots[1].assignment!, false);
+  assert.equal(beyondGuest(content), false);
+  const out = tap(moved, ids[0], forms).draft;
+  assert.ok(!JSON.stringify(guestEnvelope(out, "Guest 4F2A")).includes("void"));
+  assert.deepEqual(gearOf(tap(out, ids[0], forms).draft.slots, out.gear), {
+    [ids[0]]: equipped,
+  });
+
+  // The database gives the keys back in its own order.
+  const turned = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(turned)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, inner]) => [key, turned(inner)]),
+          )
+        : value;
+  const team = guestTeamOf(
+    {
+      contributions: [
+        {
+          requestId,
+          proposalId: "01990000-0000-7000-8000-000000000002",
+          state: "active",
+          status: "active",
+          revision: 1,
+          content: turned(content),
+        },
+      ],
+    } as unknown as StrategyContributions,
+    requestId,
+  )!;
+  assert.equal(carriesTeam(team, moved), true);
+  assert.equal(
+    carriesTeam(team, wearing(moved, ids[0], withGrastaOre(equipped, 0, null))),
+    false,
+  );
+  assert.equal(carriesTeam(team, wearing(moved, ids[0], undefined)), false);
+});
+
+test("what nobody was shown is not sent, and no more than the game has room for", () => {
+  const typed = { kind: "user-defined", name: "A katana", note: "ask me" };
+  const plain = plainBuild({
+    ...equipped,
+    weapon: typed,
+    badges: [...equipped.badges!, item("badges", "third")],
+    grastas: [...equipped.grastas!, { ...typed, ore: typed }],
+    ores: [ore],
+    notes: "Never on the page",
+  } as Build)!;
+  assert.deepEqual(plain, {
+    ...equipped,
+    weapon: { kind: "user-defined", name: "A katana" },
+  });
+  assert.equal(gearCount(plain), 9);
+  assert.equal(plainBuild({ notes: "Only a note" }), undefined);
+  assert.equal(plainBuild(undefined), undefined);
+  // A version belongs to catalog items; without one there is nothing to date.
+  assert.deepEqual(
+    plainBuild({ catalogVersion: "eq-1", weapon: typed } as Build),
+    { weapon: { kind: "user-defined", name: "A katana" } },
+  );
+  const link = withCatalogEdit(undefined, "weapon", {
+    typed: "www.example.test",
+  });
+  assert.match(guestGearProblem(link)!, /can’t send links/);
+  assert.equal(guestGearProblem(equipped), undefined);
+  assert.equal(
+    beyondGuest(
+      guestEnvelope(wearing(tapped(ids[0]), ids[0], link), "Guest 4F2A"),
+    ),
+    true,
+  );
+});
+
+test("starting from their team brings what they already carry, without their notes", () => {
+  const team = {
+    version: 1,
+    name: "Theirs",
+    slots: [ids[0], ids[1], null, null, null, null].map((formId) => ({
+      assignment: formId
+        ? {
+            formId,
+            ...(formId === ids[0]
+              ? { build: { ...equipped, notes: "Mine" } }
+              : {}),
+          }
+        : null,
+    })),
+    sidekicks: { main: null, sub: null },
+  } as unknown as PublicTeam;
+  const draft = draftReducer(emptyDraft(1), { type: "start", team });
+  assert.deepEqual(draft.gear, { [ids[0]]: equipped });
+});
+
+test("gear survives a reload, an unreadable one costs only itself, and taking it all off an edit is remembered", () => {
+  const kept = new Map<string, string>();
+  const store = {
+    get length() {
+      return kept.size;
+    },
+    key: (at: number) => [...kept.keys()][at] ?? null,
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  };
+  const scope = { kind: "request", requestId } as const;
+  const identity = { proposalId: "01990000-0000-7000-8000-000000000002" };
+  const draft = wearing(tapped(ids[0], ids[1]), ids[0], equipped);
+  assert.equal(writeDraft(store, "guest", scope, draft, identity), true);
+  const back = restoreDraft(readDraft(store, "guest", scope)!);
+  assert.deepEqual(back.gear, draft.gear);
+  const [[key, raw]] = [...kept];
+  const broken = JSON.parse(raw);
+  broken.gear[ids[0]].weapon = { kind: "catalog", domain: "armor", id: "x" };
+  kept.set(key, JSON.stringify(broken));
+  const rest = restoreDraft(readDraft(store, "guest", scope)!);
+  assert.deepEqual([rest.gear, rest.slots], [{}, draft.slots]);
+  // Characters alone are kept as they always were.
+  writeDraft(store, "guest", scope, tapped(ids[0]), identity);
+  assert.equal("gear" in JSON.parse(kept.get(key)!), false);
+
+  const named = { ...draft, alias: "Lark" };
+  const built = buildEnvelope(named);
+  assert.ok(built.ok);
+  const saved = draftFromEnvelope(built.envelope, "Lark", 1);
+  assert.deepEqual(saved.gear, draft.gear);
+  const bare = wearing(saved, ids[0], undefined);
+  writeDraft(store, "a", scope, bare, { ...identity, baseRevision: 1 });
+  assert.deepEqual(restoreDraft(readDraft(store, "a", scope)!, saved).gear, {});
+});
+
+test("six characters with everything on and a long explanation fit in what the database takes", () => {
+  let draft = tapped(...ids.slice(0, 6));
+  for (const formId of ids.slice(0, 6))
+    draft = wearing(draft, formId, equipped);
+  const stored = (content: unknown) =>
+    // jsonb is written out with a space after each comma and colon.
+    new TextEncoder().encode(
+      JSON.stringify(content, null, 1).replace(/\n\s*/g, " "),
+    ).byteLength;
+  const full = guestEnvelope({ ...draft, explanation: "a".repeat(4000) }, "G")!;
+  assert.equal(fitsGuest(full), true);
+  // The longest that is still sent: whatever is let through here is never refused there.
+  const wide = (count: number) =>
+    guestEnvelope({ ...draft, explanation: "あ".repeat(count) }, "G")!;
+  let most = 4000;
+  while (!fitsGuest(wide(most))) most -= 1;
+  assert.ok(most > 1500);
+  assert.ok(stored(wide(most)) <= 16384, String(stored(wide(most))));
 });
 
 test("the guest contract carries the secret in the body and refuses anything else beside it", () => {

@@ -473,7 +473,7 @@ await run("save", "P9b 1 save", async (ctx) => {
   check((await saveButton(page).getAttribute("class")).includes("primary") || (await saveButton(page).evaluate((b) => getComputedStyle(b).backgroundImage !== "none")), "1: Save is the primary action");
   await openSave(page);
   const text = (await dialog(page).innerText()).replace(/\s+/g, " ");
-  check(/Copied Formation, Main and Sub Sidekick and the “why this team” explanation/.test(text), "1: the dialog says what is copied");
+  check(/Copied Formation, gear, Main and Sub Sidekick and the “why this team” explanation/.test(text), "1: the dialog says what is copied");
   check(/Stays with the proposal Combat guidance \(2 steps\) and 1 video reference/.test(text), `1: the dialog says guidance and videos stay with the proposal (${text.slice(0, 260)})`);
   check(/Cloud teams/.test(text) && !/This device|Guest library/.test(text), "1: Cloud teams only, no Guest library destination");
   check(await page.evaluate(() => !!document.activeElement?.closest("dialog")), "1: focus moves into the dialog");

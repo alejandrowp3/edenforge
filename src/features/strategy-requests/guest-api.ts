@@ -9,6 +9,15 @@ export const guestSecretPattern = /^[A-Za-z0-9_-]{32}$/;
 /** The database refuses a guest team above 16 KB; this leaves room for the command around it. */
 export const maxGuestRequestBytes = 24 * 1024;
 
+/**
+ * The database measures a guest team as it stores it, with a space after every comma and colon. This is measured
+ * without them, so it stops a little short of those 16 KB.
+ */
+const maxGuestContentBytes = 15 * 1024;
+export const fitsGuest = (content: unknown) =>
+  new TextEncoder().encode(JSON.stringify(content)).byteLength <=
+  maxGuestContentBytes;
+
 const secret = z.string().regex(guestSecretPattern);
 export const guestCommandRequestSchema = z.strictObject({
   secret,

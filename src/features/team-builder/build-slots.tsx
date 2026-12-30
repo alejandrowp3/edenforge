@@ -7,8 +7,8 @@ import {
   useState,
   type ComponentType,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   Gem,
@@ -21,8 +21,6 @@ import {
   Sword,
   X,
 } from "lucide-react";
-import { Dialog } from "../../components/dialog";
-import { Button } from "../../components/ui/button";
 import { WeaponIcon, weaponName } from "../../components/icons";
 import { cn } from "../../lib/cn";
 import { useSettled } from "./double-click";
@@ -36,8 +34,13 @@ import {
   type BuildField,
   type EquipmentReference,
 } from "./build";
-import { describe, slotLocked, type Entry } from "./equipment-entries";
-import { explainResult, useRecordedPoints, type TeamResult } from "./runtime";
+import {
+  describe,
+  slotCounts,
+  slotLocked,
+  type Entry,
+} from "./equipment-entries";
+import { explainResult, type TeamResult } from "./result";
 import { pointsName, SlotPicker, type Picking } from "./slot-picker";
 
 export type BuildBoardProps<Token> = {
@@ -47,11 +50,12 @@ export type BuildBoardProps<Token> = {
   armorType?: string;
   /** The character's form ID, to offer its own Valor Chant Grasta first in the special slot. */
   formId?: string;
-  /** Open the equipment dialog on arrival, or when this turns true. The seat card asks for it. */
-  autoOpen?: boolean;
-  onAutoOpened?: () => void;
   /** Light or Shadow points recorded for the character. Some slots are locked while they fall short of a threshold. */
   points?: number;
+  /** Leave every slot open while the points are not known: a proposal for someone who did not say them. */
+  openWithoutPoints?: boolean;
+  /** Where the points come from and what to do about a locked slot. */
+  pointsHelp?: ReactNode;
   /** Which of the two the character collects. Absent when the catalog does not say. */
   lightShadow?: "light" | "shadow";
   build: Build | undefined;
@@ -104,7 +108,7 @@ const armor: Group = {
   label: "Armor",
   noun: "armor",
   Icon: Shield,
-  slots: 1,
+  slots: slotCounts.armor,
 };
 /** The points a position asks for. One past the last slot, which a copied team can have, asks for as many as the last. */
 const slotNeed = (group: Group, index: number) =>
@@ -115,7 +119,7 @@ const badges: Group = {
   label: "Badges",
   noun: "badge",
   Icon: Medal,
-  slots: 2,
+  slots: slotCounts.badges,
   unlocks: [0, 120],
 };
 const grastas: Group = {
@@ -123,7 +127,7 @@ const grastas: Group = {
   label: "Grastas",
   noun: "Grasta",
   Icon: Hexagon,
-  slots: 4,
+  slots: slotCounts.grastas,
   unlocks: [0, 0, 0, 200],
 };
 const special: Group = {
@@ -145,9 +149,11 @@ const oreOfGrasta: Group = {
 /** Ores recorded before an ore belonged to a Grasta. They stay visible so they can be removed. */
 const legacyOres = oreOfGrasta;
 const allGroups = [weapon, armor, badges, grastas, special, legacyOres];
+/** What the seat summary names, one by one or by how many. */
+export const summaryGroups = { weapon, armor, special, badges, grastas };
 
 /** True when the build holds a catalog reference anywhere, including the ore of a Grasta. */
-function hasCatalogItems(build: Build | undefined) {
+export function hasCatalogItems(build: Build | undefined) {
   return (
     allGroups.some((g) =>
       buildEntries(build, g.field).some((e) => e.kind === "catalog"),
@@ -160,8 +166,11 @@ function hasCatalogItems(build: Build | undefined) {
  * four Grasta slots. Tap a slot to choose from the catalog or type a name; tap the cross to clear it. The catalog is
  * fetched when the build already holds catalog items, or when a picker opens.
  */
-function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
-  const { build, writable } = props;
+export function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
+  const { build, writable, pointsHelp } = props;
+  const unlocked = props.openWithoutPoints && props.points === undefined;
+  const reachable = (group: Group): Group =>
+    unlocked ? { ...group, unlocks: undefined } : group;
   const [picking, setPicking] = useState<Picking | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const hasCatalog = hasCatalogItems(build);
@@ -250,15 +259,6 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
   );
   const settled = useSettled(picking ? "picker" : `board ${held}`);
   const pointsLabel = pointsName(props.lightShadow);
-  const recorded = useRecordedPoints();
-  const collection = (
-    <Link
-      href="/"
-      className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
-    >
-      My Collection
-    </Link>
-  );
   const slotProps = {
     points: props.points,
     pointsLabel,
@@ -338,189 +338,20 @@ function EquipmentPanel<Token>(props: BuildBoardProps<Token>) {
       </ul>
       <p className="m-0 font-sans text-[13px] text-text-2">
         Tap a slot to choose from the catalog or type a name. Each Grasta can
-        carry an ore; the special Grasta cannot.{" "}
-        {props.points === undefined ? (
-          recorded.state === "read" ? (
-            <>
-              The second badge and the fourth Grasta stay locked until the{" "}
-              {pointsLabel} are known. Record them in {collection}, for a
-              character marked as owned.
-            </>
-          ) : recorded.state === "failed" ? (
-            <>
-              The recorded {pointsLabel} could not be read, so the second badge
-              and the fourth Grasta stay locked.{" "}
-              {recorded.retry ? (
-                <button
-                  type="button"
-                  aria-disabled={recorded.retrying || undefined}
-                  onClick={() => void recorded.retry?.()}
-                  className="rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus"
-                >
-                  {recorded.retrying ? "Trying again…" : "Try again"}
-                </button>
-              ) : (
-                <>Open {collection} to check them.</>
-              )}
-            </>
-          ) : (
-            <span role="status">
-              {recorded.state === "paused"
-                ? `Waiting for a network connection to read the ${pointsLabel}.`
-                : `Reading the ${pointsLabel} recorded in My Collection…`}
-            </span>
-          )
-        ) : (
-          slotLocked(200, props.points) && (
-            <>Locked slots follow the points recorded in {collection}.</>
-          )
-        )}
+        carry an ore; the special Grasta cannot. {pointsHelp}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <SlotGroup group={weapon} {...slotProps} />
         <SlotGroup group={armor} {...slotProps} />
       </div>
-      <SlotGroup group={badges} columns={2} {...slotProps} />
+      <SlotGroup group={reachable(badges)} columns={2} {...slotProps} />
       <div className="flex flex-col gap-4 rounded-md border border-border bg-canvas p-3">
-        <SlotGroup group={grastas} columns={2} {...slotProps} />
+        <SlotGroup group={reachable(grastas)} columns={2} {...slotProps} />
         <SlotGroup group={special} {...slotProps} />
       </div>
       {buildEntries(build, "ores").length > 0 && (
         <SlotGroup group={legacyOres} {...slotProps} />
       )}
-    </div>
-  );
-}
-
-/**
- * The build in the seat console is one summary row. The slots live in a dialog that follows the game's Change Equipment
- * screen: the board first, and a list of items in place of the board when a slot is tapped.
- */
-export function BuildBoard<Token>(props: BuildBoardProps<Token>) {
-  const { name, build, autoOpen, onAutoOpened } = props;
-  const [open, setOpen] = useState(false);
-  // On a phone the seat console is itself a modal sheet that opens in the same commit. Open this dialog one task
-  // later so it is shown after the sheet and stays on top of it; opened in the same commit it ends up underneath.
-  useEffect(() => {
-    if (!autoOpen) return;
-    const timer = setTimeout(() => {
-      setOpen(true);
-      onAutoOpened?.();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [autoOpen, onAutoOpened]);
-  const query = useQuery({
-    ...equipmentQuery,
-    enabled: hasCatalogItems(build),
-  });
-  const lookup = useMemo(() => {
-    const map = new Map<string, Entry>();
-    if (query.data)
-      for (const domain of [
-        "grastas",
-        "weapons",
-        "armor",
-        "ores",
-        "badges",
-      ] as const)
-        for (const entry of describe(query.data, domain))
-          map.set(`${domain}:${entry.id}`, entry);
-    return map;
-  }, [query.data]);
-  const nameOf = (field: BuildField) => {
-    const entry = buildEntries(build, field)[0];
-    if (!entry) return null;
-    return entry.kind === "user-defined"
-      ? entry.name
-      : (lookup.get(`${entry.domain}:${entry.id}`)?.name ?? entry.id);
-  };
-  const bare = [weapon, armor, special, badges, grastas].every(
-    (group) => buildEntries(build, group.field).length === 0,
-  );
-  const count = (group: Group) =>
-    `${Math.min(buildEntries(build, group.field).length, group.slots)}/${group.slots}`;
-  const grastaSummary = (() => {
-    const names = buildEntries(build, "grastas").map((entry) =>
-      entry.kind === "user-defined"
-        ? entry.name
-        : (lookup.get(`${entry.domain}:${entry.id}`)?.name ?? entry.id),
-    );
-    return names.length
-      ? `${count(grastas)} · ${names.join(", ")}`
-      : count(grastas);
-  })();
-  return (
-    <section aria-label={`Build for ${name}`} className="flex flex-col gap-2">
-      <h4 className="m-0 font-serif text-[13.5px] font-semibold text-text">
-        Equipment
-      </h4>
-      {bare ? (
-        <p className="m-0 font-sans text-[14px] text-text-2">
-          Nothing equipped yet.
-        </p>
-      ) : (
-        <dl className="m-0 grid gap-x-4 gap-y-1 font-sans text-[14px] [grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))]">
-          <SummaryItem label="Weapon" value={nameOf("weapon")} />
-          <SummaryItem label="Armor" value={nameOf("armor")} />
-          <SummaryItem label="Special" value={nameOf("special")} />
-          <SummaryItem label="Badges" value={count(badges)} muted />
-          <SummaryItem
-            label="Grastas"
-            value={grastaSummary}
-            muted={buildEntries(build, "grastas").length === 0}
-            wide
-          />
-        </dl>
-      )}
-      <Button
-        className="self-start"
-        onClick={() => setOpen(true)}
-        icon={<Sword size={16} aria-hidden="true" />}
-      >
-        Edit equipment
-      </Button>
-      {open && (
-        <Dialog
-          title={`Equipment for ${name}`}
-          wide
-          steady
-          onClose={() => setOpen(false)}
-        >
-          <EquipmentPanel {...props} />
-        </Dialog>
-      )}
-    </section>
-  );
-}
-
-function SummaryItem({
-  label,
-  value,
-  muted,
-  wide,
-}: {
-  label: string;
-  value: string | null;
-  muted?: boolean;
-  wide?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 items-baseline gap-2",
-        wide && "col-span-full",
-      )}
-    >
-      <dt className="shrink-0 text-text-2">{label}</dt>
-      <dd
-        className={cn(
-          "m-0 truncate font-stretch-normal",
-          muted || !value ? "text-text-2" : "text-text",
-          muted && "tabular-nums",
-        )}
-      >
-        {value ?? "Empty"}
-      </dd>
     </div>
   );
 }

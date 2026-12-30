@@ -1302,6 +1302,15 @@ await p8("P8-B 1 create, send and read guidance and videos", async (ctx) => {
   await linkField(page).fill(P8_VIDEO);
   await linkField(page).press("Enter");
   await startField(page, 0).fill("1:30");
+  // gear is optional here too, with the same screen a guest gets
+  await openSection(page, "Add gear");
+  await page.locator("[data-gear]").first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Add armor/ }).click();
+  await page.getByRole("dialog").getByRole("searchbox").or(page.getByRole("dialog").getByRole("textbox")).first().fill("my own ring");
+  await page.getByRole("dialog").getByRole("button", { name: /as a typed name/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Remove my own ring/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.screenshot({ path: path.join(p8shots, "builder-guidance-1280.png"), fullPage: true });
   await sendButton(page).click();
   await page.getByText("Proposal sent").waitFor({ timeout: 20000 });
@@ -1312,6 +1321,7 @@ await p8("P8-B 1 create, send and read guidance and videos", async (ctx) => {
     `P8-B 1: the guidance was sent as authored (${JSON.stringify(content.guidance)})`,
   );
   check(JSON.stringify(content.videos) === JSON.stringify([{ id: "dQw4w9WgXcQ", start: 90 }]), `P8-B 1: the video was sent with its start (${JSON.stringify(content.videos)})`);
+  check(content.team.slots[0].assignment.build?.armor?.[0].name === "my own ring" && content.team.slots.slice(1).every((s) => !s.assignment?.build), `P8-B 1: the gear was sent with its character (${JSON.stringify(content.team.slots[0])})`);
   check((await page.locator("[data-later-kept]").count()) === 0, "P8-B 1: nothing changed after the send, so no later-changes note");
   await page.waitForTimeout(400);
   check(Object.keys(await draftStorage(page)).length === 0, "P8-B 1: the confirmed draft is removed");
@@ -1321,6 +1331,7 @@ await p8("P8-B 1 create, send and read guidance and videos", async (ctx) => {
   await page.locator("[data-contribution-guidance]").waitFor({ timeout: 30000 });
   const guide = await page.locator("[data-contribution-guidance]").innerText();
   check(/Break the barrier/.test(guide) && /Buff the team/.test(guide), "P8-B 14: the reader shows the authored steps");
+  check(/my own ring/.test(await page.locator("[data-contribution-gear]").innerText()), "P8-B 14: and the gear");
   check((await page.locator("[data-contribution-videos] iframe").count()) === 0, "P8-B 14: no player before an explicit Play");
   check(ctx.log.external.length === 0, "P8-B 14: no YouTube request before Play");
   await page.screenshot({ path: path.join(p8shots, "reader-1280.png"), fullPage: true });

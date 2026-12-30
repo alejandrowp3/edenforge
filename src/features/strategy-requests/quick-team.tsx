@@ -33,6 +33,7 @@ type Slots = readonly (string | null)[];
 type Views = ReadonlyMap<string, FormView>;
 
 const places = [0, 1, 2, 3, 4, 5] as const satisfies readonly Position[];
+const longWord = /\S{9,}/;
 
 /** "Rufus AS": who it is and which one, short enough for a line that changes with every tap. */
 export const shortName = ({ name, style }: FormView) =>
@@ -664,7 +665,11 @@ export function TeamBoard({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "grid min-h-6 flex-1 place-items-center px-0.5 py-1 text-center font-serif text-[13px] leading-[1.15] [overflow-wrap:anywhere]",
+                    "grid min-h-6 flex-1 place-items-center py-1 text-center font-serif leading-[1.15] [overflow-wrap:anywhere]",
+                    // A card is as narrow as 68 pixels: a long name goes a size down instead of being cut in two.
+                    view && longWord.test(view.name)
+                      ? "text-[13px] tracking-tight lg:text-[11px] max-[374px]:text-[11px] [@media(max-height:560px)]:text-[11px]"
+                      : "px-0.5 text-[13px] lg:text-[12px] max-[359px]:text-[12px] [@media(max-height:560px)]:text-[12px]",
                     view &&
                       "border-t border-gold bg-party-plate text-party-name",
                   )}

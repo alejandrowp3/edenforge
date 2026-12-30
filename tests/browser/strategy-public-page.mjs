@@ -1445,6 +1445,96 @@ if (runs("guests")) {
     await finish(ctx, name);
   }
 
+  /* 12n. gear, for whoever wants to say it: folded until asked for, with the requester's own already on */
+  for (const theme of themes) {
+    const width = theme === "light" ? 320 : 390;
+    const label = `gear ${width}px ${theme}`;
+    const [mine, other] = [...new Map(catalogForms.slice(0, 40).map((form) => [form.name, form.id])).values()];
+    const body = openRequest("open", { team: [mine, other], disclosure: { stellar: true, rarity: true, points: true } });
+    for (const form of body.snapshot.forms) form.points = form.formId === mine ? 105 : null;
+    const item = (domain, id) => ({ kind: "catalog", domain, id });
+    const ring = { catalogVersion: "fixture", armor: [item("armor", "subspace-ring")] };
+    body.snapshot.team.slots[0].assignment.build = { ...ring, notes: "Theirs alone" };
+    const ctx = await open("open", { width, height: 844, theme, resolve: { [tokenFor("open")]: () => ({ body }) } });
+    const { page, token, log } = ctx;
+    await page.goto(`${origin}/r#r=${token}`);
+    await tile(page, 0).waitFor();
+    await button(page, "Start from it").click();
+    await button(page, "Next").click();
+    const toggle = page.locator("[data-section-toggle]", { hasText: "Gear" });
+    check((await toggle.getAttribute("aria-expanded")) === "false" && /For 1 of 2 characters/.test(await toggle.innerText()), `${label}: folded, and it says their own gear came along (${await toggle.innerText()})`);
+    // The screen that is loaded when it is opened may not arrive.
+    await ctx.context.setOffline(true);
+    await toggle.click();
+    const card = (id) => page.locator(`[data-gear="${id}"]`);
+    await card(other).click();
+    await page.getByText(/The gear screen didn’t load/).waitFor();
+    await ctx.context.setOffline(false);
+    await card(other).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^Add weapon/ }).waitFor();
+    check((await page.getByText(/The gear screen didn’t load/).count()) === 0, `${label}: a screen that didn’t load is asked for again`);
+    check(/every slot is open/.test(await dialog.innerText()) && (await dialog.getByText(/^Reach \d+/).count()) === 0, `${label}: with points they didn’t share, nothing is locked and it says so`);
+    await audited(page, width, `${label}: the gear screen`);
+    await dialog.getByRole("button", { name: /^Add weapon/ }).click();
+    const search = dialog.getByRole("searchbox").or(dialog.getByRole("textbox")).first();
+    await search.fill("www.example.test");
+    await dialog.getByRole("button", { name: /as a typed name/ }).click();
+    await dialog.getByText(/Guests can’t send links/).waitFor();
+    check(true, `${label}: a link in a name is refused where it is typed`);
+    await search.fill("Their best weapon");
+    await dialog.getByRole("button", { name: /as a typed name/ }).click();
+    await dialog.getByText("Their best weapon").first().waitFor();
+    await dialog.getByRole("button", { name: /^Add Grasta, slot 4/ }).click();
+    await dialog.getByRole("searchbox").or(dialog.getByRole("textbox")).first().fill("power of pain");
+    await page.keyboard.press("Enter");
+    await dialog.getByText(/Power of Pain/).first().waitFor();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog.waitFor({ state: "detached" });
+    check(await card(other).evaluate((el) => el === document.activeElement), `${label}: closing it goes back to the character`);
+    check(/2 items$/.test(await card(other).getAttribute("aria-label")) && /For 2 of 2 characters/.test(await toggle.innerText()), `${label}: what they carry is counted (${await card(other).getAttribute("aria-label")})`);
+    // someone whose points were shared
+    await card(mine).focus();
+    await page.keyboard.press("Enter");
+    await dialog.getByText(/^Reach 120/).waitFor();
+    check((await dialog.getByText(/^Reach \d+/).count()) === 2 && /Subspace Ring/.test(await dialog.innerText()) && !/Theirs alone/.test(await dialog.innerText()), `${label}: with 105 points the second badge and the fourth Grasta are locked`);
+    await page.keyboard.press("Escape");
+    await audited(page, width, `${label}: the characters`);
+    await page.screenshot({ path: path.join(shots, `guest-gear-${width}-${theme}.png`) });
+    // a new visit before sending keeps it
+    await page.reload();
+    await button(page, "Next").click();
+    check(/For 2 of 2 characters/.test(await toggle.innerText()), `${label}: it is kept in this browser until it is sent`);
+    await button(page, "Send team").click();
+    await sentNote(page).waitFor();
+    const builds = (operation) => operation.content.team.slots.map((slot) => slot.assignment?.build ?? null);
+    const [first, second, ...others] = builds(commands(log)[0]);
+    check(JSON.stringify(first) === JSON.stringify(ring) && second?.weapon.name === "Their best weapon" && second.grastas.length === 1 && others.every((build) => build === null), `${label}: it is sent with each character, without their notes (${JSON.stringify([first, second])})`);
+    check((await page.getByText(/^With gear for .+, .+\.$/).count()) === 1, `${label}: the answer names who carries something`);
+    await audited(page, width, `${label}: sent`);
+    // changed later, and taken off
+    await page.reload();
+    await button(page, "Change my team").click();
+    await toggle.click();
+    await card(mine).click();
+    await dialog.getByRole("button", { name: /^Remove Subspace Ring/ }).click();
+    await dialog.getByRole("button", { name: /^Add armor/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await button(page, "Save changes").click();
+    await sentNote(page).waitFor();
+    const changed = commands(log).at(-1);
+    check(changed.kind === "revise" && builds(changed)[0] === null && builds(changed)[1]?.weapon.name === "Their best weapon", `${label}: taking it off reaches them too (${JSON.stringify(builds(changed).slice(0, 2))})`);
+    // whoever is taken out takes their gear along
+    await button(page, "Change my team").click();
+    await page.locator('[data-seat="1"]:visible').click();
+    await button(page, "Take out").click();
+    check((await card(other).count()) === 0 && /Weapons, badges and Grastas/.test(await toggle.innerText()), `${label}: gear leaves with its character`);
+    await page.locator('[data-seat="0"]:visible').click();
+    await button(page, "Take out").click();
+    check((await toggle.count()) === 0, `${label}: with nobody picked there is nothing to equip`);
+    await finish(ctx, label, { expected: [/ERR_INTERNET_DISCONNECTED|Failed to load|internet connection|Load failed|preload/i], failures: true });
+  }
+
   /* 12j. the bot check, which the page leaves out on localhost itself: check.localhost is the same server. A blocked
      script is said, and the next press loads it again. --live-check runs Vercel's own script instead of a stand-in. */
   if (engine === "chromium") {

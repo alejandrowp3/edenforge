@@ -43,7 +43,7 @@ import {
 } from "./equipment-entries";
 import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import { fold } from "./roster-search";
-import { explainResult, type TeamResult } from "./runtime";
+import { explainResult, type TeamResult } from "./result";
 
 export type Picking = {
   group: Group;

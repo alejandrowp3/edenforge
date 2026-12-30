@@ -84,10 +84,10 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>
-            <strong>What is stored:</strong> the characters you picked, the
-            explanation if you wrote one, the dates, and a name EdenForge gives
-            you, such as &ldquo;Guest 4F2A&rdquo;. No name, email or IP address
-            is stored with it.
+            <strong>What is stored:</strong> the characters you picked, the gear
+            you gave them and the explanation if you wrote one, the dates, and a
+            name EdenForge gives you, such as &ldquo;Guest 4F2A&rdquo;. No name,
+            email or IP address is stored with it.
           </li>
           <li>
             <strong>Who can read it:</strong> the person who asked, and you from
@@ -102,11 +102,12 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Taking it back:</strong> use <strong>Take it back</strong>{" "}
-            on the same page while the request is open. It erases the characters
-            and the explanation from the database. If you clear this
-            site&rsquo;s data the key is gone and nobody can give you access
-            again; ask through <Link href="/contact">Contact</Link> to have the
-            team removed. It is also removed when the request is deleted.
+            on the same page while the request is open. It erases the
+            characters, their gear and the explanation from the database. If you
+            clear this site&rsquo;s data the key is gone and nobody can give you
+            access again; ask through <Link href="/contact">Contact</Link> to
+            have the team removed. It is also removed when the request is
+            deleted.
           </li>
           <li>
             <strong>Automated senders:</strong> to keep them out, Vercel, which

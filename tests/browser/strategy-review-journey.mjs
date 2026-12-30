@@ -350,7 +350,7 @@ function service(owner) {
         team: {
           version: 1,
           name,
-          slots: Array.from({ length: 6 }, (_, i) => ({ assignment: formIds[i] ? { formId: formIds[i] } : null })),
+          slots: Array.from({ length: 6 }, (_, i) => ({ assignment: formIds[i] ? { formId: formIds[i], ...(over.builds?.[i] ? { build: over.builds[i] } : {}) } : null })),
           sidekicks: { main: null, sub: null },
           ...(over.notes ? { strategyNotes: over.notes } : {}),
         },
@@ -697,7 +697,9 @@ await run("block", "P9a 6 block", async (ctx) => {
 /* ------------------------------------------------ teams sent without an account: their own group, their name, the switch */
 await run("guests", "guests", async (ctx) => {
   const { page, api } = ctx;
-  const guest = api.seed(1, "Guest 4F2A", "Team from Guest 4F2A", { guest: true, notes: "Two healers keep everyone standing." });
+  const item = (domain, id) => ({ kind: "catalog", domain, id });
+  const build = { catalogVersion: "fixture", armor: [item("armor", "subspace-ring")], weapon: { kind: "user-defined", name: "Their best weapon" }, grastas: [{ ...item("grastas", "boost-proficiency"), ore: item("ores", "dormant-ore") }] };
+  const guest = api.seed(1, "Guest 4F2A", "Team from Guest 4F2A", { guest: true, notes: "Two healers keep everyone standing.", builds: [null, build] });
   const second = api.seed(2, "Guest 91BC", "Team from Guest 91BC", { guest: true });
   const member = api.seed(3, "Night Owl", "Shieldwall opener");
   // one of the four with points, so the cards have both kinds
@@ -732,7 +734,7 @@ await run("guests", "guests", async (ctx) => {
   // the team is a board of portraits, and each seat says in words what its card shows
   const board = page.locator("[aria-labelledby='contribution-team']");
   await board.getByText("Front line", { exact: true }).waitFor({ timeout: 30000 });
-  const seats = await board.getByRole("listitem").allInnerTexts();
+  const seats = await board.locator("li:not([data-contribution-gear] *)").allInnerTexts();
   check(seats.length === 6 && seats.slice(0, 4).every((t, i) => new RegExp(`^Front ${i + 1}: .+, (Normal|Another|Extra|Alter) `).test(t)) && seats.slice(4).every((t, i) => t.startsWith(`Reserve ${i + 1}: empty`)), `guests: six seats, four of them with who and which style (${JSON.stringify(seats).slice(0, 300)})`);
   check(/Why this team\s+Two healers/.test(await board.innerText()) && !/Not among the characters you shared/.test(await board.innerText()), "guests: the explanation is under the team, and nobody is called missing when all were shared");
   // what they shared about each one is on its card: the star and the points, and neither when it was not recorded
@@ -743,6 +745,15 @@ await run("guests", "guests", async (ctx) => {
     const fit = await board.evaluate((el) => ({ page: document.documentElement.scrollWidth <= innerWidth, cut: [...el.querySelectorAll("li span")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).position !== "absolute" && e.clientWidth > 1).length }));
     check(fit.page && fit.cut === 0, `guests: the team fits at ${width}px and no name is cut (${JSON.stringify(fit)})`);
   }
+  // what each one carries is listed after the reasons, only for who carries something
+  const gear = page.locator("[data-contribution-gear]");
+  await gear.getByText("Subspace Ring").waitFor({ timeout: 20000 });
+  const carried = await gear.innerText();
+  check((await gear.getByRole("listitem").count()) >= 1 && /Their best weapon/.test(carried) && /Boost: Proficiency/.test(carried) && /Dormant Ore/i.test(carried), `guests: the gear of the one who carries some is listed (${carried.replace(/\s+/g, " ")})`);
+  await gear.scrollIntoViewIfNeeded();
+  await gear.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: path.join(shots, "guests-gear.png") });
+  check(await gear.evaluate((el) => !!(document.querySelector("[aria-labelledby='contribution-team']").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)), "guests: the gear comes after the team");
   await page.screenshot({ path: path.join(shots, "guests-reader.png"), fullPage: true });
   await moderate(page, "block");
   const dialog = await page.getByRole("dialog").innerText();
@@ -763,6 +774,7 @@ await run("guests", "guests", async (ctx) => {
   await page.getByText("Guest 4F2A unblocked.").waitFor({ timeout: 20000 });
   // someone outside the list is named under the team
   const outsider = catalogForms.find((f) => !api.request.snapshot.forms.some((x) => x.formId === f.id) && !(api.request.snapshot.team?.slots ?? []).some((x) => x.assignment?.formId === f.id));
+  check((await page.locator("[data-contribution-gear]").count()) === 0, "guests: the list has no gear in it");
   const stray = api.seed(4, "Guest 77AA", "Team by Guest 77AA", { guest: true, forms: [outsider.id] });
   await openReader(ctx, stray);
   await page.getByText(/^Not among the characters you shared: /).waitFor({ timeout: 30000 });

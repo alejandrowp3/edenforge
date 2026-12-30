@@ -48,6 +48,8 @@ export function TeamPanel({
   note,
   missing,
   outside,
+  gear,
+  carrying,
   onNote,
   held,
   onPress,
@@ -77,6 +79,10 @@ export function TeamPanel({
   missing: readonly string[];
   /** Characters in the team that are not among the requester's, when others are welcome. */
   outside: readonly string[];
+  /** Where a guest equips the team. */
+  gear?: ReactNode;
+  /** Who carries something in the team that was sent. */
+  carrying: readonly string[];
   onNote: (value: string) => void;
   /** The position that was pressed first, waiting for where it goes. */
   held: Position | null;
@@ -163,6 +169,11 @@ export function TeamPanel({
             </p>
           </div>
           <TeamBoard slots={slots} views={views} />
+          {carrying.length > 0 && (
+            <p className="font-sans text-[14px] leading-normal text-text-2">
+              With gear for {carrying.join(", ")}.
+            </p>
+          )}
           {failure}
           {children}
           <div className="flex flex-col gap-2">
@@ -236,6 +247,7 @@ export function TeamPanel({
               held === null && <p>Tap someone to move them or take them out.</p>
             )}
           </TeamBoard>
+          {way.kind === "guest" && gear}
           {way.kind === "guest" && (
             <div
               onFocus={({ target }) => {
@@ -329,8 +341,8 @@ export function TeamPanel({
               <>
                 <p className="font-sans text-[14px] leading-normal text-text-2">
                   {way.name && `Signed in as ${way.name}. `}Next, say why, and
-                  add videos or a guide if you want. Only the person who asked
-                  can read it.
+                  add gear, videos or a guide if you want. Only the person who
+                  asked can read it.
                 </p>
                 <Button
                   variant="primary"

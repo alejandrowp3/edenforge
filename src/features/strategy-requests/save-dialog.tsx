@@ -223,7 +223,7 @@ export function SaveDialog({
                   Copied
                 </p>
                 <p className="m-0 mt-1 font-sans text-[13px] leading-[1.45] text-text-2">
-                  Formation, Main and Sub Sidekick and the “why this team”
+                  Formation, gear, Main and Sub Sidekick and the “why this team”
                   explanation.
                 </p>
               </div>

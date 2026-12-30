@@ -39,6 +39,7 @@ import { limits } from "../limits";
 import type { ProposalEnvelope, StrategySnapshot } from "../schema";
 import { sameCommandInput } from "../commands";
 import { charactersLine, CurrentTeam } from "../current-team";
+import { GearSection } from "../gear-section";
 import { recordOnce } from "../../usage/record";
 import {
   PhaseEditor,
@@ -1565,6 +1566,16 @@ export function ContributionBuilder({
               hint="Plain text only. A team and a few words is a complete proposal."
               onChange={(value) =>
                 edit({ type: "text", field: "explanation", value })
+              }
+            />
+            <GearSection
+              slots={draft.slots}
+              views={views}
+              forms={forms}
+              gear={draft.gear}
+              index={index}
+              onChange={(formId, build) =>
+                edit({ type: "gear", formId, build })
               }
             />
             <StrategySection

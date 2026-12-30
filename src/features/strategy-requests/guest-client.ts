@@ -1,9 +1,10 @@
 import { proposalEnvelopeSchema, type ProposalEnvelope } from "./schema.ts";
 import type { StrategyContributions } from "./contributor-api.ts";
-import { guestSecretPattern, hasLink } from "./guest-api.ts";
+import { beyondGuest, guestSecretPattern, hasLink } from "./guest-api.ts";
 import { buildEnvelope, emptyDraft, type Draft } from "./builder/draft.ts";
 import { contributorMessage } from "./builder/messages.ts";
 import { sameCommandInput } from "./commands.ts";
+import { gearOf, teamGear, type Gear } from "./gear.ts";
 
 /**
  * What this browser needs to send, change and take back a team without an account. The secret proves whose team it is:
@@ -59,6 +60,7 @@ export type GuestTeam = {
   revision: number;
   slots: readonly (string | null)[];
   note: string;
+  gear: Gear;
   /** False while the requester has it hidden. */
   shown: boolean;
 };
@@ -79,32 +81,32 @@ export function guestTeamOf(
     revision: mine.revision,
     slots: team.slots.map((slot) => slot.assignment?.formId ?? null),
     note: team.strategyNotes ?? "",
+    gear: teamGear(team),
     shown: mine.status !== "not-shown",
   };
 }
 
-/** Characters and one explanation: the whole of what a guest sends. */
+/** What a guest sends: characters, what they carry and one explanation. */
+export type GuestDraft = Pick<Draft, "slots" | "explanation" | "gear">;
 export function guestEnvelope(
-  draft: Pick<Draft, "slots" | "explanation">,
+  draft: GuestDraft,
   alias: string,
 ): ProposalEnvelope | null {
   const built = buildEnvelope({
     ...emptyDraft(1),
     slots: draft.slots,
     explanation: draft.explanation,
+    gear: gearOf(draft.slots, draft.gear),
     alias,
   });
   return built.ok ? built.envelope : null;
 }
 
 /** Whether what the server holds is what was just sent, for an answer that never arrived. */
-export const carriesTeam = (
-  team: GuestTeam,
-  sent: Pick<Draft, "slots" | "explanation">,
-) =>
+export const carriesTeam = (team: GuestTeam, sent: GuestDraft) =>
   sameCommandInput(
-    [team.slots, team.note],
-    [sent.slots, sent.explanation.trim()],
+    [team.slots, team.note, team.gear],
+    [sent.slots, sent.explanation.trim(), gearOf(sent.slots, sent.gear)],
   );
 
 /** The characters just picked, in whatever the account had already begun: its text, guidance and videos stay. */
@@ -114,6 +116,7 @@ export const takeOver = (picked: Draft, theirs: Draft | null): Draft =>
         ...theirs,
         slots: picked.slots,
         selected: picked.selected,
+        gear: { ...theirs.gear, ...picked.gear },
         explanation: theirs.explanation || picked.explanation,
       }
     : picked;
@@ -121,6 +124,12 @@ export const takeOver = (picked: Draft, theirs: Draft | null): Draft =>
 export const guestNoteProblem = (note: string) =>
   hasLink(note)
     ? "Guests can’t send links. Take it out, or sign in to add videos."
+    : undefined;
+
+/** Gear can be named by hand, so a link can be in there too. */
+export const guestGearProblem = (gear: unknown) =>
+  beyondGuest(gear)
+    ? "Guests can’t send links. Write the name of the gear instead."
     : undefined;
 
 /** The shared wording speaks to someone with an account and a list of contributions; a guest has neither. */
@@ -136,7 +145,7 @@ const messages: Record<string, string> = {
     "You’ve made many changes today. Your team is kept here; try again tomorrow.",
   "invalid-input": "Some of this can’t be sent. Check your explanation.",
   "payload-too-large":
-    "Your explanation is too long. Shorten it and try again.",
+    "This is too much to send. Shorten your explanation or take off some gear, then try again.",
 };
 export const guestMessage = (code: string) =>
   messages[code] ?? contributorMessage(code);
