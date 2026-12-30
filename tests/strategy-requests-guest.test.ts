@@ -44,6 +44,7 @@ import {
   guestGearProblem,
   guestTeamOf,
   keepGuestSecret,
+  linkedGear,
   newGuestSecret,
   readGuestSecret,
   takeOver,
@@ -280,6 +281,14 @@ test("addresses are caught and ordinary sentences are not", () => {
     "see my-site.dev",
   ])
     assert.equal(hasLink(text), true, text);
+  // Split by characters nobody sees, or with the dot of another script.
+  for (const hidden of ["\u2064", "\u034F", "\uFE0F", "\u2066", "\u3164"])
+    assert.equal(
+      hasLink(`example.c${hidden}om`),
+      true,
+      hidden.codePointAt(0)!.toString(16),
+    );
+  assert.equal(hasLink("www。example。test"), true);
   for (const text of [
     "Two healers keep everyone standing.",
     "Swap in turn 3.Then attack",
@@ -435,8 +444,13 @@ test("what nobody was shown is not sent, and no more than the game has room for"
   const link = withCatalogEdit(undefined, "weapon", {
     typed: "www.example.test",
   });
-  assert.match(guestGearProblem(link)!, /can’t send links/);
-  assert.equal(guestGearProblem(equipped), undefined);
+  // Refused where it is written, and named by whose it is when it came with the requester's own team.
+  assert.match(guestGearProblem("www.example.test")!, /can’t send links/);
+  assert.equal(guestGearProblem("Their best weapon"), undefined);
+  assert.deepEqual(
+    linkedGear([ids[1], ids[0]], { [ids[0]]: link, [ids[1]]: equipped }),
+    [ids[0]],
+  );
   assert.equal(
     beyondGuest(
       guestEnvelope(wearing(tapped(ids[0]), ids[0], link), "Guest 4F2A"),
@@ -463,6 +477,15 @@ test("starting from their team brings what they already carry, without their not
   } as unknown as PublicTeam;
   const draft = draftReducer(emptyDraft(1), { type: "start", team });
   assert.deepEqual(draft.gear, { [ids[0]]: equipped });
+  // What the helper had already chosen for someone is not replaced.
+  const chosen: Build = { weapon: { kind: "user-defined", name: "Mine" } };
+  assert.deepEqual(
+    draftReducer(wearing(emptyDraft(1), ids[0], chosen), {
+      type: "start",
+      team,
+    }).gear,
+    { [ids[0]]: chosen },
+  );
 });
 
 test("gear survives a reload, an unreadable one costs only itself, and taking it all off an edit is remembered", () => {
@@ -497,6 +520,15 @@ test("gear survives a reload, an unreadable one costs only itself, and taking it
   assert.ok(built.ok);
   const saved = draftFromEnvelope(built.envelope, "Lark", 1);
   assert.deepEqual(saved.gear, draft.gear);
+  // An edit keeps what another client wrote in it, through a reload too.
+  const noted: Build = { ...equipped, notes: "For turn 1", ores: [ore] };
+  writeDraft(store, "a", scope, wearing(saved, ids[0], noted), {
+    ...identity,
+    baseRevision: 1,
+  });
+  assert.deepEqual(restoreDraft(readDraft(store, "a", scope)!, saved).gear, {
+    [ids[0]]: noted,
+  });
   const bare = wearing(saved, ids[0], undefined);
   writeDraft(store, "a", scope, bare, { ...identity, baseRevision: 1 });
   assert.deepEqual(restoreDraft(readDraft(store, "a", scope)!, saved).gear, {});

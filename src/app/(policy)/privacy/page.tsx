@@ -117,9 +117,9 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          The characters you pick and the text you write before sending stay in
-          your browser. If you sign in on that page, they move to your
-          account&rsquo;s draft in the same browser.
+          The characters you pick, their gear and the text you write before
+          sending stay in your browser. If you sign in on that page, they move
+          to your account&rsquo;s draft in the same browser.
         </p>
       </PolicySection>
 

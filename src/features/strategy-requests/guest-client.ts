@@ -127,10 +127,16 @@ export const guestNoteProblem = (note: string) =>
     : undefined;
 
 /** Gear can be named by hand, so a link can be in there too. */
-export const guestGearProblem = (gear: unknown) =>
-  beyondGuest(gear)
+export const guestGearProblem = (name: string) =>
+  hasLink(name)
     ? "Guests can’t send links. Write the name of the gear instead."
     : undefined;
+
+/** Whose gear has a link in it: their own can bring one, from the player who asked. */
+export const linkedGear = (slots: Draft["slots"], gear: Gear) =>
+  Object.entries(gearOf(slots, gear)).flatMap(([formId, build]) =>
+    beyondGuest(build) ? [formId] : [],
+  );
 
 /** The shared wording speaks to someone with an account and a list of contributions; a guest has neither. */
 const messages: Record<string, string> = {

@@ -394,7 +394,7 @@ function reduce(draft: Draft, action: DraftAction): Draft {
             ? draft.sidekicks
             : action.team.sidekicks,
         // They change what needs changing instead of filling in again what is already equipped.
-        gear: { ...draft.gear, ...teamGear(action.team) },
+        gear: { ...teamGear(action.team), ...draft.gear },
         selected: 0,
       };
     case "sidekick":

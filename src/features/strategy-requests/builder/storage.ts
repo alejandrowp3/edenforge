@@ -4,8 +4,7 @@ import {
   positions,
   sidekickReferenceSchema,
 } from "../../team-builder/model.ts";
-import { buildSchema } from "../../team-builder/build.ts";
-import { gearOf } from "../gear.ts";
+import { buildSchema, isEmptyBuild } from "../../team-builder/build.ts";
 import { limits } from "../limits.ts";
 import { videosSchema } from "../video.ts";
 import {
@@ -32,6 +31,10 @@ import {
  * link that was not added, start text that did not parse, the formation's
  * actor list, portraits or snapshot data. Each is validated on its own; an
  * invalid one is dropped without dropping the rest of the draft.
+ *
+ * The gear of the characters is optional in the same way. "Start from it" puts
+ * the requester's own characters and gear in the draft, names written by hand
+ * included and notes left out: from then on they are the author's to change.
  */
 const prefix = "edenforge-contribution-draft:v1:";
 /** A draft nobody came back to is dropped rather than kept forever on a shared device. */
@@ -88,7 +91,7 @@ export const storedGuidanceSchema = z
       g.phases.reduce((n, p) => n + p.steps.length, 0) <= limits.stepsTotal,
   );
 const storedBaseSchema = z.array(stableId.nullable()).length(positions.length);
-/** What the characters of the team carry: catalog ids and names the author typed, like the rest of the draft. */
+/** What the characters of the team carry: catalog ids and names written by hand. */
 const storedGearSchema = z
   .record(stableId, buildSchema)
   .refine((gear) => Object.keys(gear).length <= positions.length);
@@ -203,7 +206,13 @@ export function writeDraft(
     alias: draft.alias,
   });
   if (!value.success) return false;
-  const gear = gearOf(draft.slots, draft.gear);
+  const gear = Object.fromEntries(
+    draft.slots.flatMap((formId) =>
+      formId && !isEmptyBuild(draft.gear[formId])
+        ? [[formId, draft.gear[formId]]]
+        : [],
+    ),
+  );
   const equipped = Object.keys(gear).length > 0;
   const extra = optionalFields({
     // In an edit, no gear says that what the server holds was taken off.

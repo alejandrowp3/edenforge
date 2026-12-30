@@ -21,7 +21,6 @@ import {
   carriesTeam,
   guestDigest,
   guestEnvelope,
-  guestGearProblem,
   guestMessage,
   guestTeamOf,
   keepGuestSecret,
@@ -210,19 +209,16 @@ export function useGuestTeam({
       if (own !== secret) setSecret(own);
       const name = guestAlias(await guestDigest(own));
       const content = guestEnvelope(draft, name);
-      // Their own gear can come with a link in a name, from the player who asked.
-      const linked = guestGearProblem(gearOf(draft.slots, draft.gear));
-      const refused =
-        !content || linked
-          ? "invalid-input"
-          : fitsGuest(content)
-            ? null
-            : "payload-too-large";
+      const refused = !content
+        ? "invalid-input"
+        : fitsGuest(content)
+          ? null
+          : "payload-too-large";
       if (!content || refused)
         return {
           ok: false,
           code: refused!,
-          message: linked ?? guestMessage(refused!),
+          message: guestMessage(refused!),
         };
       // Kept before anything leaves, so a team that was sent is never out of reach.
       setKept(keepGuestSecret(draftStore(), request.id, own));

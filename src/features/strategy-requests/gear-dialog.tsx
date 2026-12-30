@@ -6,6 +6,8 @@ import {
   withCatalogEdit,
   withGrastaOre,
   type Build,
+  type CatalogEdit,
+  type OreEdit,
 } from "../team-builder/build";
 import { EquipmentPanel } from "../team-builder/build-slots";
 import { slotLocked } from "../team-builder/equipment-entries";
@@ -30,17 +32,20 @@ export function GearDialog({
   build: Build | undefined;
   /** What the requester said about their Light or Shadow points, if they did. */
   points: number | undefined;
-  /** Why this gear can't be sent, for whoever is sending it. */
-  problem?: (build: Build) => string | undefined;
+  /** Why a name written by hand can't be sent, for whoever is sending it. */
+  problem?: (name: string) => string | undefined;
   onChange: (build: Build) => void;
   onClose: () => void;
 }) {
-  const apply = async (change: () => Build): Promise<TeamResult> => {
+  const apply = async (
+    edit: CatalogEdit | OreEdit,
+    change: () => Build,
+  ): Promise<TeamResult> => {
+    // Only what is written now: gear that came with a problem can still be taken off or replaced.
+    const message = edit && "typed" in edit ? problem?.(edit.typed) : undefined;
+    if (message) return { status: "invalid", message };
     try {
-      const next = change();
-      const message = problem?.(next);
-      if (message) return { status: "invalid", message };
-      onChange(next);
+      onChange(change());
       return { status: "saved" };
     } catch (error) {
       return {
@@ -63,8 +68,8 @@ export function GearDialog({
         pointsHelp={
           points === undefined ? (
             <>
-              They haven’t shared their {label}, so every slot is open. The
-              second badge needs 120 and the fourth Grasta 200.
+              We don’t know their {label}, so every slot is open. The second
+              badge needs 120 and the fourth Grasta 200.
             </>
           ) : slotLocked(200, points) ? (
             <>Locked slots follow the points this player has.</>
@@ -74,10 +79,10 @@ export function GearDialog({
         writable
         begin={() => null}
         onBuildCatalog={(field, edit) =>
-          apply(() => withCatalogEdit(build, field, edit))
+          apply(edit, () => withCatalogEdit(build, field, edit))
         }
         onGrastaOre={({ index, grasta }, edit) =>
-          apply(() => withGrastaOre(build, index, edit, grasta))
+          apply(edit, () => withGrastaOre(build, index, edit, grasta))
         }
         onUnsaved={() => {}}
       />

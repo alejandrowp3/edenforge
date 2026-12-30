@@ -41,7 +41,7 @@ import { indexSnapshot } from "./builder/snapshot-index";
 import type { RenderBuilder } from "./contribution-handoff";
 import { gearOf } from "./gear";
 import { GearSection } from "./gear-section";
-import { guestGearProblem } from "./guest-client";
+import { guestGearProblem, linkedGear } from "./guest-client";
 import { loadGuestCheck, useGuestTeam } from "./guest-team";
 import { limits } from "./limits";
 import { pickerTiles, type CollectionTile } from "./public-collection";
@@ -1034,6 +1034,13 @@ function OpenView({
           onBack={() => turn("pick")}
           onSend={async () => {
             setHeld(null);
+            const linked = linkedGear(slots, draft.gear).map(who);
+            if (linked.length > 0)
+              return {
+                ok: false,
+                code: "invalid-input",
+                message: `Guests can’t send links. There is one in the gear of ${linked.join(", ")}: take it off or write its name.`,
+              };
             const outcome = await sent.send(draft);
             if (outcome?.ok) {
               picks.spend();

@@ -37,7 +37,9 @@ export function hasLink(text: string) {
   // Full-width letters and characters nobody sees would otherwise hide one.
   const plain = text
     .normalize("NFKC")
-    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+    // A browser reads the full stop of Japanese and Chinese as a dot in an address.
+    .replaceAll("。", ".");
   return (
     /[a-z]:\/\/|\/\/[a-z0-9-]+\.[a-z]|\bwww\.|[a-z0-9-]\.(?:com|net|org|io|co|gg|me|ru|uk|xyz|app|dev|ly|tv|info|link|shop|site|cc)\b|\b\d{1,3}(?:\.\d{1,3}){3}\b/i.test(
       plain,

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Plus, Sword } from "lucide-react";
 import { PortraitArt } from "../../components/codex/portrait";
 import { InlineNotice } from "../../components/ui/feedback";
 import { cn } from "../../lib/cn";
 import type { Form } from "../catalog/schema";
 import type { Build } from "../team-builder/build";
+import { useClickMemory } from "../team-builder/double-click";
 import type { FormView } from "./builder/present";
 import type { SnapshotIndex } from "./builder/snapshot-index";
 import type { GearDialog } from "./gear-dialog";
@@ -41,36 +43,48 @@ export function GearSection({
   problem?: ComponentProps<typeof GearDialog>["problem"];
   onChange: (formId: string, build: Build | undefined) => void;
 }) {
+  // The equipment screen ignores the second half of a double tap, and it has to know where the first one was.
+  useClickMemory();
   const [editing, setEditing] = useState<string | null>(null);
-  const [screen, setScreen] = useState<{
-    Dialog: (props: ComponentProps<typeof GearDialog>) => React.ReactNode;
-  } | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [screen, setScreen] = useState<{
+    Dialog: (props: ComponentProps<typeof GearDialog>) => ReactNode;
+  } | null>(null);
   const list = useRef<HTMLUListElement>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const load = () => {
-    if (screen) return;
+  const asked = useRef<HTMLButtonElement>(null);
+
+  async function press(formId: string, card: HTMLButtonElement) {
+    // Safari does not focus a button that is pressed, and closing the screen goes back to what had it.
+    card.focus({ preventScroll: true });
+    asked.current = card;
     setFailed(false);
-    loadDialog().then(
-      ({ GearDialog: Dialog }) => alive.current && setScreen({ Dialog }),
-      () => alive.current && setFailed(true),
-    );
-  };
+    if (screen) return setEditing(formId);
+    setWaiting(formId);
+    const loaded = await loadDialog().catch(() => null);
+    if (loaded) setScreen({ Dialog: loaded.GearDialog });
+    if (asked.current !== card) return;
+    setWaiting(null);
+    // On a slow connection they may have gone on to something else: the screen does not open over that.
+    const here =
+      card.offsetParent !== null &&
+      !card.disabled &&
+      (document.activeElement === card ||
+        document.activeElement === document.body);
+    if (!here) return;
+    if (loaded) setEditing(formId);
+    else setFailed(true);
+  }
 
   const team = slots.flatMap((formId) => {
     const view = formId ? views.get(formId) : undefined;
     return view ? [view] : [];
   });
+  const open = team.find((view) => view.formId === editing);
+  // Someone who left the team while their gear was open does not open it by coming back.
+  if (editing !== null && !open) setEditing(null);
   if (team.length === 0) return null;
   const equipped = Object.keys(gearOf(slots, gear)).length;
-  // Someone taken out of the team while their gear was open has nothing left to edit.
-  const open = team.find((view) => view.formId === editing);
   return (
     <StrategySection
       title="Gear"
@@ -83,7 +97,11 @@ export function GearSection({
       }
       onOpenChange={(next) => {
         if (!next) return;
-        load();
+        // On its way before anyone is pressed. If it does not arrive, the press asks again and says so.
+        loadDialog().then(
+          ({ GearDialog: Dialog }) => setScreen({ Dialog }),
+          () => {},
+        );
         // What it brings can be behind the block at the bottom of the screen.
         requestAnimationFrame(() =>
           list.current
@@ -106,13 +124,9 @@ export function GearSection({
                 disabled={disabled}
                 data-gear={view.formId}
                 aria-haspopup="dialog"
-                aria-label={`Gear for ${shortName(view)}: ${count ? items(count) : "none yet"}`}
-                onClick={({ currentTarget }) => {
-                  // Safari does not focus a button that is pressed, and closing the screen goes back to what had it.
-                  currentTarget.focus({ preventScroll: true });
-                  load();
-                  setEditing(view.formId);
-                }}
+                onClick={({ currentTarget }) =>
+                  void press(view.formId, currentTarget)
+                }
                 className={cn(
                   "flex min-h-[52px] w-full min-w-0 items-center gap-2 rounded-md border bg-surface p-1.5 text-left hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60",
                   count
@@ -139,7 +153,9 @@ export function GearSection({
                     {shortName(view)}
                   </span>
                   <span className="flex items-center gap-1 font-sans text-[13px] text-text-2">
-                    {count ? (
+                    {waiting === view.formId ? (
+                      "Opening…"
+                    ) : count ? (
                       items(count)
                     ) : (
                       <>
@@ -154,24 +170,28 @@ export function GearSection({
           );
         })}
       </ul>
-      {failed && open && (
-        <InlineNotice tone="error" onDismiss={() => setEditing(null)}>
+      {failed && (
+        <InlineNotice tone="error" onDismiss={() => setFailed(false)}>
           The gear screen didn’t load. Check your connection, then press the
           character again. Your team is kept here.
         </InlineNotice>
       )}
-      {screen && open && !disabled && (
-        <screen.Dialog
-          key={open.formId}
-          name={shortName(open)}
-          form={forms.get(open.formId)}
-          build={gear[open.formId]}
-          points={index.forms.get(open.formId)?.points ?? undefined}
-          problem={problem}
-          onChange={(build) => onChange(open.formId, build)}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {screen &&
+        open &&
+        // Outside the panel: a dialog inside something that gets hidden holds the page without being seen.
+        createPortal(
+          <screen.Dialog
+            key={open.formId}
+            name={shortName(open)}
+            form={forms.get(open.formId)}
+            build={gear[open.formId]}
+            points={index.forms.get(open.formId)?.points ?? undefined}
+            problem={problem}
+            onChange={(build) => onChange(open.formId, build)}
+            onClose={() => setEditing(null)}
+          />,
+          document.body,
+        )}
     </StrategySection>
   );
 }
