@@ -2,6 +2,9 @@ import type { EquipmentCatalog } from "../catalog/equipment";
 import type { BuildField } from "./build";
 import { fold, searchTerms } from "./roster-search.ts";
 
+/** How many of each the game's Change Equipment screen has room for. */
+export const slotCounts = { armor: 1, badges: 2, grastas: 4 } as const;
+
 export type PickDomain = "grastas" | "weapons" | "armor" | "ores" | "badges";
 export const domainOf: Record<BuildField, PickDomain> = {
   grastas: "grastas",

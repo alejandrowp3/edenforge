@@ -7,6 +7,7 @@ import { positions } from "../../team-builder/model";
 import { PartyBoard } from "../../team-builder/party-strip";
 import { positionLabels } from "../../team-builder/picks";
 import { sidekickName } from "../../team-builder/sidekicks";
+import { ProposedGear } from "../current-team";
 import { PhaseList } from "../guidance";
 import { readProposalEnvelope, type ProposalEnvelope } from "../schema";
 import { useRequestsCatalog } from "../snapshot-view";
@@ -138,6 +139,9 @@ export function ProposalTeam({
             {envelope.team.strategyNotes}
           </p>
         </div>
+      )}
+      {(catalog || failed) && (
+        <ProposedGear team={envelope.team} catalog={catalog ?? null} />
       )}
       {phases.length > 0 && (
         <section

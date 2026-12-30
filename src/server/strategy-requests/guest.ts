@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import type { ContributorCommand } from "../../features/strategy-requests/contributor-api.ts";
 import {
   beyondGuest,
+  fitsGuest,
   guestAlias,
 } from "../../features/strategy-requests/guest-api.ts";
+import { plainBuild } from "../../features/strategy-requests/gear.ts";
 import { proposalEnvelopeSchema } from "../../features/strategy-requests/schema.ts";
 import {
   withCollectionSession,
@@ -37,9 +39,9 @@ export async function withGuest<T>(
 }
 
 /**
- * What a guest's team is stored as: their characters and their explanation, under the server's own name. The full
- * contract also has a purpose, intents, Sidekicks and a note on each character, which the page never sends and the
- * requester would not be shown before saving the team as their own, so nothing of that is kept.
+ * What a guest's team is stored as: their characters, what they carry and the explanation, under the server's own name.
+ * The full contract also has a purpose, intents, Sidekicks and notes on a character or its gear, which the page never
+ * sends and the requester would not be shown before saving the team as their own, so nothing of that is kept.
  */
 export function guestContent(content: unknown, alias: string) {
   const parsed = proposalEnvelopeSchema.safeParse(content);
@@ -52,9 +54,14 @@ export function guestContent(content: unknown, alias: string) {
       version: 1,
       name: `Team by ${alias}`,
       ...(strategyNotes ? { strategyNotes } : {}),
-      slots: slots.map(({ assignment }) => ({
-        assignment: assignment ? { formId: assignment.formId } : null,
-      })),
+      slots: slots.map(({ assignment }) => {
+        const build = plainBuild(assignment?.build);
+        return {
+          assignment: assignment
+            ? { formId: assignment.formId, ...(build ? { build } : {}) }
+            : null,
+        };
+      }),
       sidekicks: { main: null, sub: null },
     },
   });
@@ -76,6 +83,7 @@ export async function runGuestCommand(
   const alias = guestAlias(guest.slice("guest_".length));
   const content = guestContent(operation.content, alias);
   if (!content) return fail("invalid-input", 400);
+  if (!fitsGuest(content)) return fail("payload-too-large", 413);
   return runContributorCommand(tx, guest, {
     ...command,
     operation: { ...operation, alias, content },

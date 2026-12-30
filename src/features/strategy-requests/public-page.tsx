@@ -39,6 +39,9 @@ import {
 import { formView, type FormView } from "./builder/present";
 import { indexSnapshot } from "./builder/snapshot-index";
 import type { RenderBuilder } from "./contribution-handoff";
+import { gearOf } from "./gear";
+import { GearSection } from "./gear-section";
+import { guestGearProblem, linkedGear } from "./guest-client";
 import { loadGuestCheck, useGuestTeam } from "./guest-team";
 import { limits } from "./limits";
 import { pickerTiles, type CollectionTile } from "./public-collection";
@@ -660,7 +663,12 @@ function OpenView({
     if (!settled || !sent.team) return draft;
     return edit({
       type: "replace",
-      draft: { ...draft, slots: sent.team.slots, explanation: sent.team.note },
+      draft: {
+        ...draft,
+        slots: sent.team.slots,
+        explanation: sent.team.note,
+        gear: sent.team.gear,
+      },
     });
   }
   /** Answers whether the character has its place in the team. */
@@ -998,6 +1006,25 @@ function OpenView({
             ({ formId }) => formView(formId, forms, catalog).name,
           )}
           outside={outside.map(who)}
+          gear={
+            <GearSection
+              slots={slots}
+              views={views}
+              forms={forms}
+              gear={draft.gear}
+              index={index}
+              disabled={sent.busy}
+              problem={guestGearProblem}
+              onChange={(formId, build) =>
+                void edit({ type: "gear", formId, build })
+              }
+            />
+          }
+          carrying={
+            settled && sent.team
+              ? Object.keys(gearOf(slots, sent.team.gear)).map(who)
+              : []
+          }
           onNote={(value) => {
             if (!sent.busy) edit({ type: "text", field: "explanation", value });
           }}
@@ -1007,6 +1034,13 @@ function OpenView({
           onBack={() => turn("pick")}
           onSend={async () => {
             setHeld(null);
+            const linked = linkedGear(slots, draft.gear).map(who);
+            if (linked.length > 0)
+              return {
+                ok: false,
+                code: "invalid-input",
+                message: `Guests can’t send links. There is one in the gear of ${linked.join(", ")}: take it off or write its name.`,
+              };
             const outcome = await sent.send(draft);
             if (outcome?.ok) {
               picks.spend();
@@ -1042,7 +1076,12 @@ function OpenView({
               // The characters stay picked, so taking a team back by mistake costs one press.
               picks.edit({
                 type: "replace",
-                draft: { ...draft, slots: team.slots, explanation: team.note },
+                draft: {
+                  ...draft,
+                  slots: team.slots,
+                  explanation: team.note,
+                  gear: team.gear,
+                },
               });
               flushSync(() => {
                 setChanging(false);

@@ -4,6 +4,7 @@ import {
   positions,
   sidekickReferenceSchema,
 } from "../../team-builder/model.ts";
+import { buildSchema, isEmptyBuild } from "../../team-builder/build.ts";
 import { limits } from "../limits.ts";
 import { videosSchema } from "../video.ts";
 import {
@@ -30,6 +31,10 @@ import {
  * link that was not added, start text that did not parse, the formation's
  * actor list, portraits or snapshot data. Each is validated on its own; an
  * invalid one is dropped without dropping the rest of the draft.
+ *
+ * The gear of the characters is optional in the same way. "Start from it" puts
+ * the requester's own characters and gear in the draft, names written by hand
+ * included and notes left out: from then on they are the author's to change.
  */
 const prefix = "edenforge-contribution-draft:v1:";
 /** A draft nobody came back to is dropped rather than kept forever on a shared device. */
@@ -86,19 +91,25 @@ export const storedGuidanceSchema = z
       g.phases.reduce((n, p) => n + p.steps.length, 0) <= limits.stepsTotal,
   );
 const storedBaseSchema = z.array(stableId.nullable()).length(positions.length);
+/** What the characters of the team carry: catalog ids and names written by hand. */
+const storedGearSchema = z
+  .record(stableId, buildSchema)
+  .refine((gear) => Object.keys(gear).length <= positions.length);
 const optional = {
+  gear: storedGearSchema,
   guidance: storedGuidanceSchema,
   videos: videosSchema,
   guidanceBase: storedBaseSchema,
 } as const;
 
 export type StoredDraft = z.infer<typeof storedSchema> & {
+  gear?: z.infer<typeof storedGearSchema>;
   guidance?: z.infer<typeof storedGuidanceSchema>;
   videos?: z.infer<typeof videosSchema>;
   guidanceBase?: z.infer<typeof storedBaseSchema>;
 };
 
-/** Each optional P8-B field on its own: an invalid one is left out, the rest of the draft is kept. */
+/** Each optional field on its own: an invalid one is left out, the rest of the draft is kept. */
 function optionalFields(raw: unknown) {
   const out: Partial<Pick<StoredDraft, keyof typeof optional>> = {};
   if (!raw || typeof raw !== "object") return out;
@@ -195,7 +206,17 @@ export function writeDraft(
     alias: draft.alias,
   });
   if (!value.success) return false;
+  const gear = Object.fromEntries(
+    draft.slots.flatMap((formId) =>
+      formId && !isEmptyBuild(draft.gear[formId])
+        ? [[formId, draft.gear[formId]]]
+        : [],
+    ),
+  );
+  const equipped = Object.keys(gear).length > 0;
   const extra = optionalFields({
+    // In an edit, no gear says that what the server holds was taken off.
+    ...(equipped || identity.baseRevision ? { gear } : {}),
     // The review point means something only next to guidance; a quick draft
     // is stored exactly as P7 stored it.
     ...(draft.kept.guidance
@@ -216,6 +237,7 @@ export function writeDraft(
   // The review point is not authored: an unknown one is left out on purpose and
   // restores as a conservative review.
   return (
+    (!equipped || "gear" in extra) &&
     (!draft.kept.guidance || "guidance" in extra) &&
     (!draft.kept.videos || "videos" in extra)
   );
@@ -260,6 +282,7 @@ export function restoreDraft(stored: StoredDraft, base?: Draft): Draft {
     sidekicks: stored.sidekicks,
     name: stored.name,
     explanation: stored.explanation,
+    gear: stored.gear ?? draft.gear,
     alias: stored.alias,
     reviewedVersion: stored.reviewedVersion,
     // The author's own guidance and videos win over what the server holds; a

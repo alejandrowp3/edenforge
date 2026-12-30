@@ -9,14 +9,14 @@ import {
   readFailure,
   signalFor,
 } from "./builder/contributor-client";
-import type { Draft } from "./builder/draft";
 import { draftStore } from "./builder/storage";
 import {
   contributionsSchema,
   contributorCommandResponseSchema,
   type ContributorCommand,
 } from "./contributor-api";
-import { guestAlias } from "./guest-api";
+import { gearOf } from "./gear";
+import { fitsGuest, guestAlias } from "./guest-api";
 import {
   carriesTeam,
   guestDigest,
@@ -26,6 +26,7 @@ import {
   keepGuestSecret,
   newGuestSecret,
   readGuestSecret,
+  type GuestDraft,
   type GuestTeam,
 } from "./guest-client";
 import type { OpenRequest } from "./public-request";
@@ -201,18 +202,23 @@ export function useGuestTeam({
   /** After an unknown outcome: what the server holds now, or null when it cannot be read either. */
   const look = (own = secret) => readTeams(own, request.id).catch(() => null);
 
-  const send = (draft: Pick<Draft, "slots" | "explanation">) =>
+  const send = (draft: GuestDraft) =>
     run(async () => {
       // Another tab may have sent the first team since this one was opened: they are the same guest.
       const own = readGuestSecret(draftStore(), request.id) ?? secret;
       if (own !== secret) setSecret(own);
       const name = guestAlias(await guestDigest(own));
       const content = guestEnvelope(draft, name);
-      if (!content)
+      const refused = !content
+        ? "invalid-input"
+        : fitsGuest(content)
+          ? null
+          : "payload-too-large";
+      if (!content || refused)
         return {
           ok: false,
-          code: "invalid-input",
-          message: guestMessage("invalid-input"),
+          code: refused!,
+          message: guestMessage(refused!),
         };
       // Kept before anything leaves, so a team that was sent is never out of reach.
       setKept(keepGuestSecret(draftStore(), request.id, own));
@@ -269,6 +275,7 @@ export function useGuestTeam({
           revision: receipt.revision,
           slots: draft.slots,
           note: draft.explanation.trim(),
+          gear: gearOf(draft.slots, draft.gear),
           shown: before.team?.shown ?? true,
         });
       } catch (error) {

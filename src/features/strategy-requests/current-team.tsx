@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { PortraitArt } from "../../components/codex/portrait";
 import { renditionSource } from "../catalog/portrait";
 import type { Catalog } from "../catalog/schema";
+import { buildItems } from "../team-builder/build";
 import { SeatBuild } from "../team-builder/seat-build";
 import { elementOf } from "../team-builder/present";
 import type { PublicTeam } from "../team-sharing/projection";
@@ -15,6 +16,9 @@ export const charactersLine: Record<RequestedCharacters, string> = {
   owned: "They want a team made only with these characters.",
   any: "They also welcome characters that aren’t on this list.",
 };
+
+const seatGrid =
+  "m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))]";
 
 function Seat({
   slot,
@@ -81,6 +85,52 @@ function Seat({
   );
 }
 
+/** What each character of a proposal carries. Nothing when it is a team of characters alone. */
+export function ProposedGear({
+  team,
+  catalog,
+}: {
+  team: PublicTeam;
+  catalog: Catalog | null;
+}) {
+  const view = useMemo(
+    () =>
+      buildTeamView(
+        team,
+        new Map(catalog?.forms.map((form) => [form.id, form])),
+      ),
+    [team, catalog],
+  );
+  const equipped = [...view.front, ...view.reserve].filter(
+    (slot) => buildItems(slot.build).length > 0 || slot.build?.notes,
+  );
+  if (equipped.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="contribution-gear"
+      className="flex min-w-0 flex-col gap-2"
+      data-contribution-gear
+    >
+      <h3
+        id="contribution-gear"
+        className="font-serif text-[17px] font-semibold text-text"
+      >
+        Gear
+      </h3>
+      <ul className={seatGrid}>
+        {equipped.map((slot) => (
+          <Seat
+            key={slot.position}
+            slot={slot}
+            formId={team.slots[slot.position].assignment?.formId}
+            catalog={catalog}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The team the requester uses now, with everything they publish about it: the owner reviews it here before confirming,
  * so nothing in the team may be left out, with or without a catalog. Plain text only, like a shared team.
@@ -114,10 +164,7 @@ export function CurrentTeam({
           This team has no characters yet.
         </p>
       ) : (
-        <ul
-          aria-label="Characters in the team"
-          className="m-0 grid list-none gap-2 p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))]"
-        >
+        <ul aria-label="Characters in the team" className={seatGrid}>
           {seats.map((slot) => (
             <Seat
               key={slot.position}

@@ -2924,6 +2924,64 @@ test("P4 contributor commands and moderation on a disposable Neon Development da
     assert.ok(!JSON.stringify(read).includes(guestIdentity(guestA).slice(12)));
     assert.ok(!JSON.stringify(read).includes(guestA));
   }
+  // What each one carries is kept with it, without the notes the page never offered. It may come later, as a change.
+  // (The guest's own team is changed below: this is somebody else's.)
+  const geared = newSecret();
+  const gear = {
+    catalogVersion: "eq-1",
+    weapon: { kind: "catalog", domain: "weapons", id: "void-katana" },
+    grastas: [
+      {
+        kind: "catalog",
+        domain: "grastas",
+        id: "power-of-pain",
+        ore: { kind: "catalog", domain: "ores", id: "dormant-ore" },
+      },
+    ],
+  } as const;
+  const wearing = (build: object) => {
+    const content = guestTeam("Hold the front.");
+    const [first, ...rest] = content.team.slots;
+    return {
+      ...content,
+      team: {
+        ...content.team,
+        slots: [
+          { ...first, assignment: { ...first.assignment, build } },
+          ...rest,
+        ],
+      },
+    } as unknown as ReturnType<typeof guestTeam>;
+  };
+  const gearedTeam = proposalId();
+  await asGuest(
+    geared,
+    guestSubmit(wearing({ ...gear, notes: "Ask me why" }), gearedTeam),
+  );
+  const kept = (
+    await as(hostG, (tx) =>
+      strategyRequestProposals(tx, hostG, welcoming.id, "all"),
+    )
+  ).proposals.find((entry) => entry.proposalId === gearedTeam)!;
+  const { team: keptTeam } = kept.content as ReturnType<typeof guestTeam>;
+  assert.deepEqual(keptTeam.slots[0], {
+    assignment: { formId: forms[0], build: gear },
+  });
+  await refuses(
+    asGuest(
+      newSecret(),
+      guestSubmit(
+        wearing({ weapon: { kind: "user-defined", name: "www.example.test" } }),
+      ),
+    ),
+    "invalid-input",
+  );
+  await asGuest(geared, {
+    kind: "withdraw",
+    requestId: welcoming.id,
+    proposalId: gearedTeam,
+    expectedRevision: 1,
+  });
   // One team per guest and request; it is changed, never multiplied.
   await refuses(asGuest(guestA, guestSubmit()), "limit-reached");
   const revised = await asGuest(guestA, {

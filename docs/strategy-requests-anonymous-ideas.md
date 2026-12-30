@@ -11,8 +11,9 @@ it differs, this section is what the application does.
   request). Turning it off refuses new guest teams and changes; taking one back always works.
 - **Identity.** `guest_` plus the SHA-256 of a random secret kept in the browser, one per request. A guest is an ordinary
   contributor with that identity, so receipts, revisions, blocks, withdrawal and recovery are the existing ones.
-- **What it carries.** Characters and one explanation; the service drops anything else the full contract allows. Links are
-  refused by the service; videos and guidance also by the database.
+- **What it carries.** Characters, what each one is equipped with (optional: weapon, armor, badges, Grastas and their ores)
+  and one explanation; the service drops anything else the full contract allows, notes on the gear included. Links are
+  refused by the service; videos and guidance also by the database. "Start from it" brings the requester's own gear along.
 - **Limits** (`edenforge.strategy_guest_guard`): one team per guest and request; 20 guest teams at a time per request (hidden,
   blocked and withdrawn ones free their place, and accounts keep their own 40); 40 new guest teams a day per request, whatever
   became of them; 200 a day in total, answered with its own code (`guests-paused`).

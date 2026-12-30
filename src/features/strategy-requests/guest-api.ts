@@ -9,6 +9,15 @@ export const guestSecretPattern = /^[A-Za-z0-9_-]{32}$/;
 /** The database refuses a guest team above 16 KB; this leaves room for the command around it. */
 export const maxGuestRequestBytes = 24 * 1024;
 
+/**
+ * The database measures a guest team as it stores it, with a space after every comma and colon. This is measured
+ * without them, so it stops a little short of those 16 KB.
+ */
+const maxGuestContentBytes = 15 * 1024;
+export const fitsGuest = (content: unknown) =>
+  new TextEncoder().encode(JSON.stringify(content)).byteLength <=
+  maxGuestContentBytes;
+
 const secret = z.string().regex(guestSecretPattern);
 export const guestCommandRequestSchema = z.strictObject({
   secret,
@@ -28,7 +37,9 @@ export function hasLink(text: string) {
   // Full-width letters and characters nobody sees would otherwise hide one.
   const plain = text
     .normalize("NFKC")
-    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "");
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+    // A browser reads the full stop of Japanese and Chinese as a dot in an address.
+    .replaceAll("。", ".");
   return (
     /[a-z]:\/\/|\/\/[a-z0-9-]+\.[a-z]|\bwww\.|[a-z0-9-]\.(?:com|net|org|io|co|gg|me|ru|uk|xyz|app|dev|ly|tv|info|link|shop|site|cc)\b|\b\d{1,3}(?:\.\d{1,3}){3}\b/i.test(
       plain,

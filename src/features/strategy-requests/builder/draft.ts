@@ -17,6 +17,8 @@ import {
 import type { VideoReference } from "../video.ts";
 import type { Phase } from "../guidance/operations.ts";
 import type { PublicTeam } from "../../team-sharing/projection.ts";
+import { isEmptyBuild, type Build } from "../../team-builder/build.ts";
+import { teamGear, type Gear } from "../gear.ts";
 import type { SnapshotIndex } from "./snapshot-index.ts";
 
 /**
@@ -38,6 +40,8 @@ export type Draft = {
   sidekicks: Record<SidekickPosition, SidekickReference | null>;
   name: string;
   explanation: string;
+  /** Weapons, badges and Grastas, by character. Optional: a team of characters is a whole proposal. */
+  gear: Gear;
   alias: string;
   /** The snapshot version the author last reviewed this draft against. */
   reviewedVersion: number;
@@ -64,6 +68,7 @@ export function emptyDraft(reviewedVersion: number): Draft {
     sidekicks: { main: null, sub: null },
     name: "",
     explanation: "",
+    gear: {},
     alias: "",
     reviewedVersion,
     kept: {
@@ -95,6 +100,12 @@ export function draftFromEnvelope(
     // A name the server generated from the alias is not the author's own text.
     name: team.name === generated ? "" : team.name,
     explanation: team.strategyNotes ?? "",
+    // Whole, not plain: what another client wrote in it is not dropped by editing the team here.
+    gear: Object.fromEntries(
+      team.slots.flatMap(({ assignment }) =>
+        assignment?.build ? [[assignment.formId, assignment.build]] : [],
+      ),
+    ),
     alias,
     reviewedVersion,
     kept: {
@@ -154,6 +165,7 @@ export type DraftAction =
       reference: SidekickReference | null;
     }
   | { type: "text"; field: "name" | "explanation" | "alias"; value: string }
+  | { type: "gear"; formId: string; build: Build | undefined }
   | { type: "reviewed"; version: number }
   | { type: "guidance"; phases: Phase[] }
   | { type: "videos"; videos: VideoReference[] }
@@ -381,12 +393,21 @@ function reduce(draft: Draft, action: DraftAction): Draft {
           draft.sidekicks.main || draft.sidekicks.sub
             ? draft.sidekicks
             : action.team.sidekicks,
+        // They change what needs changing instead of filling in again what is already equipped.
+        gear: { ...teamGear(action.team), ...draft.gear },
         selected: 0,
       };
     case "sidekick":
       return chooseSidekick(draft, action.position, action.reference).draft;
     case "text":
       return { ...draft, [action.field]: action.value };
+    case "gear": {
+      const gear = { ...draft.gear };
+      if (action.build && !isEmptyBuild(action.build))
+        gear[action.formId] = action.build;
+      else delete gear[action.formId];
+      return { ...draft, gear };
+    }
     case "reviewed":
       return { ...draft, reviewedVersion: action.version };
     case "guidance":
@@ -511,6 +532,7 @@ export function buildEnvelope(
       slots: draft.slots.map((formId, index) => {
         const intent = kept.intents[index];
         const note = kept.notes[index];
+        const build = formId ? draft.gear[formId] : undefined;
         return {
           ...(intent ? { intent } : {}),
           assignment: formId
@@ -519,6 +541,7 @@ export function buildEnvelope(
                 ...(note && note.formId === formId
                   ? { notes: note.notes }
                   : {}),
+                ...(isEmptyBuild(build) ? {} : { build }),
               }
             : null,
         };

@@ -43,7 +43,7 @@ import {
 } from "./equipment-entries";
 import { BadgeMark, GrastaMark, OreMark } from "./equipment-icons";
 import { fold } from "./roster-search";
-import { explainResult, type TeamResult } from "./runtime";
+import { explainResult, type TeamResult } from "./result";
 
 export type Picking = {
   group: Group;
@@ -61,8 +61,9 @@ const preview = 6;
 /** A flat list stops here. Only a list of every weapon or armor type is longer. */
 const flatLimit = 200;
 
+// Inside a sentence, but as tall to a finger as any other control.
 const textButton =
-  "rounded-sm font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus";
+  "-my-3 rounded-sm py-3 font-medium text-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus";
 const help = "m-0 font-sans text-[13.5px] text-text-2 [overflow-wrap:anywhere]";
 
 /** The Light or Shadow points of a character, by the name the game gives them. */
